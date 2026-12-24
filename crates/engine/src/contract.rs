@@ -16,8 +16,8 @@ pub trait Engine: Send + Sync {
     /// The version on this machine, or why it cannot be used, in words for the person who has to fix it.
     fn installed(&self) -> Result<String, EngineError>;
 
-    /// The files its sessions read. The server unpacks them into a folder per Boathouse version, so that an upgrade
-    /// never changes them under a running session.
+    /// The files its sessions read. The server unpacks them into a folder named after what they hold, so that an
+    /// upgrade never changes them under a running session.
     fn files(&self) -> Vec<File>;
 
     /// How to start or resume a session. The host runs it.

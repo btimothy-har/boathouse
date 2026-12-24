@@ -167,6 +167,12 @@ A person may have set omp to ask before a tool runs. Nobody is there to answer, 
 Listing every tool in Boathouse's own settings would miss the next one that omp adds. A tool the person forbade is
 refused by omp before anything is asked.
 
+## 31. A working copy gets its branch last
+
+A copy is checked out on no branch, the repository's set-up command runs in it, and only then does the branch start.
+Boathouse never deletes a branch, so one made earlier would stay behind after every failed set-up. The command runs in
+`/bin/sh` with the environment of the person's login shell, and has ten minutes.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

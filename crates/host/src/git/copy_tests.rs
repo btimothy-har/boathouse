@@ -20,7 +20,7 @@ fn copies_are_filed_by_label_inside_the_copies_folder() {
     assert_eq!(subfolder_of(&s.main_dir, &s.root.join("other")), None);
     let ctx = s.ctx(&SandboxRunner);
     for (label, folder) in [("..My Repo/Name!!", "My-Repo-Name-"), ("...", "repository")] {
-        let copy = make_copy(&ctx, &s.repository(label), &s.main_dir).unwrap();
+        let copy = make_copy(&ctx, &s.repository(label), &s.main_dir, None).unwrap();
         assert_eq!(copy.path.parent(), Some(s.copies.join(folder).as_path()));
     }
 }
@@ -139,6 +139,8 @@ fn start_point_handles_ls_remote_errors_hook_cleanup_and_local_fallbacks() {
         .filter(|l| l.starts_with("worktree "))
         .count();
     assert_eq!(wt_count, wt_before + 1);
+    let branches = run_git(&s.main_dir, &["branch", "--list", "boat/*"]);
+    assert_eq!(branches.lines().count(), wt_before);
     run_git(&s.main_dir, &["config", "--unset", "core.hooksPath"]);
 
     run_git(&s.main_dir, &["remote", "remove", "origin"]);
@@ -189,6 +191,7 @@ fn atomic_claim_resampling_and_non_eexist_failure_match_rules() {
                         &s_r.ctx_with(&SandboxRunner, &u),
                         &s_r.repository("alpha"),
                         &s_r.main_dir,
+                        None,
                     )
                     .unwrap()
                 })
@@ -220,6 +223,7 @@ fn atomic_claim_resampling_and_non_eexist_failure_match_rules() {
         &s.ctx_with(&SandboxRunner, &numbers),
         &s.repository("alpha"),
         &s.main_dir,
+        None,
     )
     .unwrap();
     assert_eq!(copy.path, dir.join(format!("{ts}-{:016x}", ids[3])));
@@ -253,6 +257,7 @@ fn atomic_claim_resampling_and_non_eexist_failure_match_rules() {
             &s.ctx_with(&SandboxRunner, &u),
             &s.repository("read-only"),
             &s.main_dir,
+            None,
         )
         .unwrap_err();
         fs::set_permissions(&ro_dir, fs::Permissions::from_mode(0o700)).unwrap();
@@ -321,4 +326,83 @@ fn stamps_are_utc_dates() {
             stamp
         );
     }
+}
+
+fn folders(s: &Scratch) -> usize {
+    fs::read_dir(s.copies.join("alpha")).unwrap().count()
+}
+
+fn worktrees(s: &Scratch) -> usize {
+    let list = run_git(&s.main_dir, &["worktree", "list", "--porcelain"]);
+    list.lines().filter(|l| l.starts_with("worktree ")).count()
+}
+
+fn branches(s: &Scratch) -> String {
+    run_git(&s.main_dir, &["branch", "--list", "boat/*"])
+}
+
+fn make_with(s: &Scratch, command: &str, limit: Duration) -> Result<WorkingCopy, GitError> {
+    let env = [("FROM_THE_SHELL".to_owned(), "yes".to_owned())];
+    let setup = Setup { command, env: &env };
+    make_copy_within(
+        &s.ctx(&SandboxRunner),
+        &s.repository("alpha"),
+        &s.main_dir.join("areas/team-a"),
+        Some(setup),
+        limit,
+    )
+}
+
+#[test]
+fn a_setup_command_runs_in_the_copy_before_its_branch_exists() {
+    let s = Scratch::new("setup");
+    let command = concat!(
+        r#"git show-ref --quiet "refs/heads/$BOATHOUSE_BRANCH" && touch early; "#,
+        r#"printf '%s|' "$PWD" "$BOATHOUSE_COPY" "$BOATHOUSE_WORK_DIR" "$BOATHOUSE_BRANCH" "#,
+        r#""$BOATHOUSE_MAIN" "$FROM_THE_SHELL" > seen"#
+    );
+    let copy = make_with(&s, command, Duration::from_secs(20)).unwrap();
+    assert!(!copy.path.join("early").exists());
+    let seen = fs::read_to_string(copy.path.join("seen")).unwrap();
+    let path = copy.path.display();
+    let main = s.main_dir.display();
+    let branch = &copy.branch;
+    assert_eq!(
+        seen,
+        format!("{path}|{path}|{path}/areas/team-a|{branch}|{main}|yes|")
+    );
+    assert_eq!(
+        run_git(&copy.path, &["symbolic-ref", "--short", "HEAD"]),
+        copy.branch
+    );
+}
+
+#[test]
+fn a_setup_command_that_fails_leaves_nothing_behind() {
+    let s = Scratch::new("setup-fails");
+    let command = "touch made; echo first >&2; printf 'no \\033[31mpackages\\n\\n' >&2; exit 3";
+    let error = make_with(&s, command, Duration::from_secs(20)).unwrap_err();
+    let start = "the repository's set-up command failed (exit 3): no ";
+    assert!(error.message.starts_with(start), "{error}");
+    assert!(error.message.ends_with("packages"), "{error}");
+    assert!(!error.message.contains('\u{1b}'));
+    let error = make_with(&s, "echo out; exit 1", Duration::from_secs(20)).unwrap_err();
+    assert!(error.message.ends_with("(exit 1): out"), "{error}");
+    let error = make_with(&s, "sleep 30", Duration::from_millis(200)).unwrap_err();
+    assert!(error.message.ends_with("timed out after 200 ms"), "{error}");
+    assert_eq!((folders(&s), worktrees(&s)), (0, 1));
+    assert_eq!(branches(&s), "");
+}
+
+#[test]
+fn a_branch_that_the_setup_command_made_is_kept() {
+    let s = Scratch::new("setup-branch");
+    let command = r#"git update-ref "refs/heads/$BOATHOUSE_BRANCH" HEAD"#;
+    let error = make_with(&s, command, Duration::from_secs(20)).unwrap_err();
+    assert!(
+        error.message.starts_with("cannot start the branch boat/"),
+        "{error}"
+    );
+    assert_eq!((folders(&s), worktrees(&s)), (0, 1));
+    assert!(branches(&s).starts_with("boat/"));
 }

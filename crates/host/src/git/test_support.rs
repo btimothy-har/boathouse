@@ -227,6 +227,6 @@ impl Scratch {
         runner: &dyn CommandRunner,
         folder: &Path,
     ) -> Result<WorkingCopy, GitError> {
-        make_copy(&self.ctx(runner), &self.repository("alpha"), folder)
+        make_copy(&self.ctx(runner), &self.repository("alpha"), folder, None)
     }
 }
