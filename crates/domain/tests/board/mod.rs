@@ -66,6 +66,11 @@ impl Board {
         Self::default()
     }
 
+    /// The time the next action, withdrawal or refusal will see.
+    pub fn next_time(&self) -> i64 {
+        self.clock + 1
+    }
+
     pub fn numbers(&self) -> Vec<TicketNumber> {
         self.rows.keys().copied().collect()
     }
@@ -181,6 +186,7 @@ impl Board {
             id: boat(n),
             dock: dock_of(n),
             open: !self.closed_boats.contains(&boat(n)),
+            in_place: true,
         };
         let key = (number, boat(n));
         let row = self.rows.get_mut(&number).expect("exists");

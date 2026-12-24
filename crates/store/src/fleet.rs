@@ -1,0 +1,105 @@
+//! Docks, boats and their agents: only the records that tickets and conversations need to say who somebody is.
+
+use crate::{Result, Store, people, places, unreadable};
+use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal};
+use rusqlite::{OptionalExtension, params};
+
+impl Store {
+    /// Records a dock and its dockmaster.
+    pub fn record_dock(
+        &self,
+        dock: &DockId,
+        place: &PlaceKey,
+        dockmaster: &AgentId,
+        now: i64,
+    ) -> Result<()> {
+        self.write(|tx| {
+            places::check_exists(tx, place)?;
+            tx.execute(
+                "INSERT INTO docks (id, place, created_at) VALUES (?1, ?2, ?3)",
+                params![dock.as_str(), place.as_str(), now],
+            )?;
+            tx.execute(
+                "INSERT INTO agents (id, kind, dock_id, created_at) VALUES (?1, 'dockmaster', ?2, ?3)",
+                params![dockmaster.as_str(), dock.as_str(), now],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Records a boat and its skipper.
+    pub fn record_boat(
+        &self,
+        boat: &BoatId,
+        dock: &DockId,
+        name: &str,
+        skipper: &AgentId,
+        now: i64,
+    ) -> Result<()> {
+        self.write(|tx| {
+            tx.execute(
+                "INSERT INTO boats (id, dock_id, name, created_at) VALUES (?1, ?2, ?3, ?4)",
+                params![boat.as_str(), dock.as_str(), name, now],
+            )?;
+            tx.execute(
+                "INSERT INTO agents (id, kind, dock_id, boat_id, created_at) VALUES (?1, 'skipper', ?2, ?3, ?4)",
+                params![skipper.as_str(), dock.as_str(), boat.as_str(), now],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn close_boat(&self, boat: &BoatId, now: i64) -> Result<()> {
+        self.write(|tx| {
+            tx.execute(
+                "UPDATE boats SET closed_at = ?2 WHERE id = ?1 AND closed_at IS NULL",
+                params![boat.as_str(), now],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Who an agent is to the rules. Refused once its dock has ended or its boat is closed.
+    pub fn caller_for_agent(&self, agent: &AgentId) -> Result<Caller> {
+        self.read(|db| caller(db, agent))
+    }
+}
+
+pub(crate) fn caller(db: &rusqlite::Connection, agent: &AgentId) -> Result<Caller> {
+    let person =
+        people::find(db, agent)?.ok_or_else(|| Refusal::not_found("there is no such agent"))?;
+    let (place, ended): (String, bool) = db
+        .prepare_cached(
+            "SELECT d.place, d.ended_at IS NOT NULL OR b.closed_at IS NOT NULL
+             FROM agents a JOIN docks d ON d.id = a.dock_id LEFT JOIN boats b ON b.id = a.boat_id
+             WHERE a.id = ?1",
+        )?
+        .query_row([agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?
+        .ok_or_else(|| unreadable("an agent"))?;
+    if ended {
+        return Err(Refusal::forbidden("your work here has been closed").into());
+    }
+    match people::holder(&person)? {
+        boathouse_domain::Holder::Human => Err(unreadable("an agent")),
+        boathouse_domain::Holder::Dockmaster { agent, dock } => {
+            Ok(Caller::Dockmaster { agent, dock })
+        }
+        boathouse_domain::Holder::Skipper { agent, boat, dock } => Ok(Caller::Skipper {
+            agent,
+            boat,
+            dock,
+            place: PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?,
+        }),
+    }
+}
+
+/// The place a dock works in.
+pub(crate) fn place_of(db: &rusqlite::Connection, dock: &DockId) -> Result<PlaceKey> {
+    let place: String = db
+        .prepare_cached("SELECT place FROM docks WHERE id = ?1")?
+        .query_row([dock.as_str()], |r| r.get(0))
+        .optional()?
+        .ok_or_else(|| Refusal::not_found("there is no such dock"))?;
+    PlaceKey::parse(&place).map_err(|_| unreadable("a place"))
+}

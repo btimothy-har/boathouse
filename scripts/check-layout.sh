@@ -50,6 +50,7 @@ depends() {
 depends boathouse-domain ""
 depends boathouse-protocol "boathouse-domain"
 depends boathouse-host "boathouse-domain"
+depends boathouse-store "boathouse-domain boathouse-protocol"
 
 extra=$(cargo tree --locked -p boathouse-domain -e normal --prefix none | tail -n +2)
 if [[ -n $extra ]]; then

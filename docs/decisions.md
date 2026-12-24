@@ -104,6 +104,22 @@ A browser allows about six connections to one server, so the tabs share one feed
 on, and a tab that finds a number missing reads everything on its screen again. So does every tab after each new
 connection. The app therefore sends no cursor: reading again is right whatever was missed, and it costs a few requests.
 
+## 20. A restore starts the change feed at the time of day
+
+A client may hold a cursor from after the backup, and it must not look valid again. The newest cursor cannot always be
+read, since a broken store is one reason to restore. So the sequence jumps to the time in milliseconds, which is past any
+id there ever was. Everybody signs in again after a restore, or a sign-in that was ended would come back.
+
+## 21. A new key locks everybody out
+
+The person's key is in a file. When the server finds another key there, it ends every link and browser the old one
+signed in. That is the whole answer to a lost phone: replace the file and restart. A browser otherwise stays signed in
+for 90 days, and a link works for ten minutes.
+
+## 22. What a boat is told with an assignment is a post
+
+It goes into the ticket's conversation like everything else that is said. Undoing the assignment leaves it there.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

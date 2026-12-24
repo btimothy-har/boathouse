@@ -9,6 +9,8 @@ pub struct BoatFacts {
     pub id: BoatId,
     pub dock: DockId,
     pub open: bool,
+    /// Whether its dock works in the ticket's place. A skipper cannot reach a ticket anywhere else.
+    pub in_place: bool,
 }
 
 /// Who the caller saw holding the ticket when it decided to assign it.
@@ -77,6 +79,12 @@ pub fn assign(
     let boat = request.boat;
     if !boat.open {
         return Err(Refusal::conflict(format!("boat {} is closed", boat.id)));
+    }
+    if !boat.in_place {
+        return Err(Refusal::invalid(format!(
+            "boat {} works in another place than ticket {number}",
+            boat.id
+        )));
     }
     if caller.dock().is_some_and(|dock| *dock != boat.dock) {
         return Err(Refusal::forbidden(
