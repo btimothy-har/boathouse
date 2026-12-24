@@ -36,8 +36,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: try the Agents and Session views against the real server, which has their routes now. Then Waiting on
-you, whose route and shapes are in [api.md](api.md).
+Lane 2: Waiting on you, whose route and shapes are in [api.md](api.md).
 Lane 1: the rest of phase 4's server side, as listed under its lane.
 Lane 3: phase 2's test. Its Linux run waits for a machine.
 
@@ -92,9 +91,11 @@ already, so that lane 2 can build the Agents and Session views against its stand
 3. Board, Ticket and Channels: **done**.
 4. Phase 1's test against the built binary: **done**, as `check:real`. It builds a debug binary with the web app inside.
    `BOATHOUSE_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` tries any other one.
-5. **Taken: the browser side of phases 2 and 3.** Written: receipts, direct lines, mentions, assigning a ticket, and the
-   Agents and Session views with the terminal screen and its keys. Tried against the stand-in only. What is left is a
-   test in `web/tests/real` that opens a Dock and a Boat, once the server has the routes.
+5. The browser side of phases 2 and 3: **done**. Receipts, direct lines, mentions, assigning a ticket, and the Agents
+   and Session views with the terminal screen and its keys. `web/tests/real/agents.spec.ts` tries them on the built
+   binary with the fake engine. The test in which agents really run skips itself without a core, and CI is such a place.
+   Run it with `BOATHOUSE_TEST_CORE=$(which herdr-core) pnpm check:real` in `web`. It starts a core of its own.
+6. **Taken: the browser side of phase 4,** starting with Waiting on you.
 
 To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
 `boathouse link http://localhost:5173`.
