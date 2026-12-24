@@ -11,6 +11,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
+| `web`: shell for desktop and phone, safe Markdown, a composer with drafts. Every view still says "Not built yet" | 43, and 12 in a real browser at both sizes |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
 `make check` passes on Linux and on macOS (Apple silicon). Real omp has run under the real core
@@ -21,7 +22,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 - **[PR 2](https://github.com/btimothy-har/boathouse/pull/2), a draft: the store, about a third built.** All phase 1
   tables, migrations, places, docks, boats and the change feed work and have 6 tests. Its description lists what is
   missing.
-- **Phase 1 has no server and no web app.** Everything after it is untouched.
+- **Phase 1 has no server, and the web app has no views.** Everything after it is untouched.
 - **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
   dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
   Skills, rules, sign-ins and models stay the person's.
@@ -59,9 +60,8 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 
 ### Lane 2: web app
 
-1. **First PR:** the shell in Preact and Vite with pnpm, and what needs no API: layout for desktop and phone, styles,
-   safe Markdown, drafts that survive a reload. Add its checks to `make check`, so CI's one job covers it. The type
-   check has to include `web/tests/wire/examples.ts`, since that is what compares `wire.ts` with the Rust side.
+1. The shell: **done**. New checks go under a `check:` name in `web/package.json`, and `make check` runs them.
+   `web/tests/browser/pieces.tsx` shows single components to the browser tests and goes once the views use them all.
 2. Sign-in, Board, Ticket and Channels against the types from lane 1.
 3. The live feed shared across tabs, with a full reload of data on `resync`.
 
@@ -88,7 +88,7 @@ Linux with only Herdr's core.
 | `crates/store/migrations` | Lane 1 only. Until launch, edit `0001` instead of adding numbers |
 | Root `Cargo.toml` | Any lane, for its own crate and dependencies only |
 | `Cargo.lock`, `pnpm-lock.yaml` | Never merge by hand. Take main's copy and run the tool again |
-| `Makefile`, `.github/workflows`, `scripts` | Lane 1. Lane 2 adds the web checks once, in its first PR |
+| `Makefile`, `.github/workflows`, `scripts` | Lane 1 |
 | `README.md`, `AGENTS.md`, `docs` | Any lane, for its own part, in the PR that makes it true |
 
 Merge main into your branch before you ask for a merge. Two green PRs can still break each other.
@@ -136,4 +136,9 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
   also long, and a socket's path may have 103 bytes.
 - **Lock files hold the versions airport used.** A plain `cargo update` moves them all. Update one package at a time.
 - **`rustup` downloads the pinned toolchain** the first time a command runs in this folder.
+- **`make check` needs Node 22.12 or newer, pnpm and a browser** of the Chromium family.
+- **Listen in `useLayoutEffect`, not in `useEffect`.** The second one starts after the first paint, and an address that
+  changed before it was missed.
+- **The app may be open over plain HTTP from another machine.** `crypto.randomUUID` and `navigator.locks` do not exist
+  there, although they do on `localhost`.
 - **Place names are paths,** so a place goes in the query of a URL and not in its path.

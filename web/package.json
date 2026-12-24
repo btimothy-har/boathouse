@@ -1,0 +1,33 @@
+{
+  "name": "boathouse-web",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.9.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "format": "biome check --write",
+    "check": "pnpm run \"/^check:/\"",
+    "check:lint": "biome check --error-on-warnings",
+    "check:types": "tsc --noEmit",
+    "check:unit": "vitest run",
+    "check:build": "vite build",
+    "check:browser": "playwright test"
+  },
+  "dependencies": {
+    "marked": "^18.4.2",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "preact-render-to-string": "^6.8.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}

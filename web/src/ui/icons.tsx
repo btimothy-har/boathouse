@@ -1,0 +1,54 @@
+import type { ComponentChildren } from "preact";
+
+function Icon({ children }: { children: ComponentChildren }) {
+  return (
+    <svg
+      class="icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const WaitingIcon = () => (
+  <Icon>
+    <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0" />
+  </Icon>
+);
+
+export const ChannelsIcon = () => (
+  <Icon>
+    <path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h16M3.5 15h16" />
+  </Icon>
+);
+
+export const BoardIcon = () => (
+  <Icon>
+    <path d="M4 4h4.5v16H4zM9.8 4h4.5v10H9.8zM15.5 4H20v13h-4.5z" />
+  </Icon>
+);
+
+export const AgentsIcon = () => (
+  <Icon>
+    <path d="M3 15h18l-2.5 5h-13zM11 4v8H5zM13.5 6v6H18z" />
+  </Icon>
+);
+
+export const SendIcon = () => (
+  <Icon>
+    <path d="M4 12 3.5 4.5 21 12 3.5 19.5zM4 12h8" />
+  </Icon>
+);
+
+export const BackIcon = () => (
+  <Icon>
+    <path d="m15 5-7 7 7 7" />
+  </Icon>
+);
