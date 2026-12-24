@@ -69,8 +69,7 @@ fn make_copy_within(
             path: real(&path),
             branch,
             base,
-            subfolder: subfolder_of(&repository.main, folder)
-                .filter(|folder| path.join(folder).is_dir()),
+            subfolder: place_inside(ctx, folder).filter(|folder| path.join(folder).is_dir()),
         };
         if let Some(setup) = setup {
             set_up(ctx, repository, &copy, setup, limit)?;
@@ -199,6 +198,13 @@ fn give_up(
             .push_str(&format!(". Its folder {} is still there", path.display()));
     }
     error
+}
+
+/// Where `folder` is in its checkout, which may be a worktree beside the main one. `None` at the top.
+fn place_inside(ctx: &Context<'_>, folder: &Path) -> Option<String> {
+    let top = Git { ctx, dir: folder }.run(&["rev-parse", "--show-toplevel"]);
+    let top = (top.code == 0).then(|| PathBuf::from(top.stdout.trim_end_matches('\n')))?;
+    subfolder_of(&top, folder)
 }
 
 /// The path of `target` inside `root`, or `None` when it is `root` itself or lies outside it.

@@ -3,6 +3,7 @@
 
 mod copy;
 mod fetch;
+mod find;
 mod locks;
 pub mod patch;
 mod remove;
@@ -10,6 +11,7 @@ mod remove;
 mod test_support;
 
 pub use copy::{Setup, WorkingCopy, make_copy, subfolder_of};
+pub use find::find_repository;
 pub use remove::{PATCH_DAYS, Removed, remove_copy, undo_copy};
 
 use crate::Random;
