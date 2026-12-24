@@ -82,6 +82,24 @@ test("an agent is told something, stopped, restarted and closed", async ({ page,
   await expect(page.getByRole("link", { name: /kestrel/ })).toContainText("Closed");
 });
 
+test("a stop whose answer got lost is no trouble once the turn has ended", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.addAgent(REPO, SKIPPER);
+  workspace.setState("ag_1", { state: "working" });
+  await page.goto("/#/agents/ag_1");
+  await expect.poll(() => server.feeds.size).toBe(1);
+  server.loseNextAnswer = true;
+  const lost = page.waitForEvent("requestfailed");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await lost;
+  await expect(about(page)).toContainText("Turn ended");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("an agent that waits at its terminal is seen and answered there", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);

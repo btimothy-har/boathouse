@@ -4,7 +4,7 @@
 // conversation or in the server. docs/engines.md describes the requests, and crates/engine their shapes.
 
 import { randomUUID } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
@@ -105,6 +105,8 @@ process.env.BOATHOUSE_KEY = "";
 
 /** Longer than the server keeps a request open. */
 const PATIENCE = 30_000;
+/** A tool may work for a while, such as one that closes a boat. */
+const TOOL_PATIENCE = 240_000;
 
 let ended = false;
 
@@ -117,7 +119,7 @@ async function ask<T>(path: string, body: object, signal?: AbortSignal): Promise
     if (ended) throw new Ended();
     signal?.throwIfAborted();
     try {
-      const patience = AbortSignal.timeout(PATIENCE);
+      const patience = AbortSignal.timeout(path === "tool" ? TOOL_PATIENCE : PATIENCE);
       const answer = await fetch(`${ADDRESS}/agent/v1/${path}`, {
         method: "POST",
         headers: { authorization: `Bearer ${KEY}`, "content-type": "application/json" },
@@ -140,6 +142,18 @@ function tell<T>(path: string, body: object): Promise<T | undefined> {
   const told = telling.then(() => ask<T>(path, body)).catch(() => undefined);
   telling = told;
   return told;
+}
+
+/**
+ * omp cannot start a turn, for example with no model or no sign-in, and would sit there as if it had nothing to do. An
+ * ended session shows, and the posts it never took go to the next one.
+ */
+function giveUp(error: unknown): never {
+  const why = String(error instanceof Error ? error.message : error).split("\n", 1)[0];
+  const line = `omp cannot start a turn: ${why} Put that right in omp on this machine, then restart the agent.`;
+  // Last, below whatever omp draws while it goes.
+  process.on("exit", () => writeSync(1, `\r\n\x1b[J${line}\r\n`));
+  process.exit(1);
 }
 
 // ---- The session ----
@@ -253,10 +267,18 @@ export default function boathouse(omp: Omp): void {
   }
 
   /** Joins the turn that runs, at its next step, or starts one. */
-  function hand(mark: string, text: string): void {
-    omp
-      .sendUserMessage(text, { deliverAs: "aside", attribution: "agent" })
-      .catch(() => holding.delete(mark));
+  async function hand(mark: string, text: string): Promise<void> {
+    for (let left = 3; ; ) {
+      try {
+        return await omp.sendUserMessage(text, { deliverAs: "aside", attribution: "agent" });
+      } catch (error) {
+        left -= 1;
+        if (left === 0) giveUp(error);
+        await pause(1000);
+        // It got into a turn all the same.
+        if (!holding.has(mark)) return;
+      }
+    }
   }
 
   async function open(ctx: Context): Promise<void> {

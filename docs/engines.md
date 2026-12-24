@@ -35,6 +35,11 @@ agent runs as the same user and could find it, so the server lets a key do only 
   have written the mark into them.
 - **`turn-ended` names the post that started the turn.** Posts that joined it later have a `taken` of their own.
 
+- **A session that cannot start turns ends itself,** for example with no model, and says why as the last line on its
+  terminal. The post it could not take was never reported as taken, so the next session gets it.
+- **A tool call may take four minutes.** After that it is sent again with the same id, also while the first is still
+  being worked on.
+
 ## Tools
 
 `boathouse_engine::tools::of(role)` is the list for a role, and `tools::read` turns a call into a typed `Call` or a
@@ -49,6 +54,10 @@ answers and go down, and the contract tests. An engine's crate runs the same tes
 ```rust
 boathouse_fake_engine::contract_tests!(rig);
 ```
+
+`crates/host/rig` runs the built server in a private core that nobody is attached to. `boathouse_rig::phase_2` is phase
+2's test: five agents at once, one killed, the server killed and started again, and unsaved work kept. The fake runs it
+there and omp in its own tests, which also cause every stop that a person's settings can.
 
 The fake speaks to a real server too. Give the server `Fake::new(program, folder)` as its engine and post
 `Script::then_say(steps, "words").words()`.

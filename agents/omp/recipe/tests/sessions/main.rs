@@ -3,6 +3,7 @@
 //! Skipped where omp is not installed. `BOATHOUSE_REQUIRE_OMP=1` makes that a failure instead.
 
 mod own;
+mod server;
 mod support;
 
 /// The contract that every engine is held to.

@@ -146,7 +146,7 @@ Nothing may wait at a terminal. All but the last three were caused on purpose wi
 | A form from an MCP server | MCP servers are off. No setting limits the wait |
 | A dialog from the person's own extensions | Only the adapter is loaded |
 | Sign-in expired, or a usage limit | The turn ends as `error`, with the reason, and shows under Waiting on you. Signing in again happens on the machine |
-| No model chosen | omp sits at `idle`. The start counts as failed when the adapter never calls |
+| No model chosen, or no sign-in for it | omp would sit at `idle` with the post unsent. The adapter ends the session and says why, and the post waits for the restart |
 | First start | `startup.setupWizard` and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it |
 | Resuming when the folder is gone | Resume by the session file's path, never by its id |
 | Updates | `startup.checkUpdate` and `update.auto` are off |
