@@ -173,6 +173,17 @@ export function offersFor(ticket: Pick<Ticket, "state" | "holder">): Offer[] {
   }
 }
 
+/** Whether a ticket is with an agent: it holds it, finished it, or it is assigned to the agent's Boat. */
+export function isWith(
+  ticket: Pick<Ticket, "holder" | "done_by" | "assigned_to">,
+  id: AgentId,
+  person?: Person,
+): boolean {
+  const { holder, done_by, assigned_to } = ticket;
+  if ([holder, done_by].some((one) => one !== null && agentId(one) === id)) return true;
+  return person?.kind === "skipper" && assigned_to?.id === person.boat.id;
+}
+
 /** Whether it stopped although it still has something to do. The end of a turn is not the end of the work. */
 export const stoppedWithWork = (agent: Agent) =>
   ["idle", "done", "ended"].includes(agent.state) && agent.holds.length > 0;

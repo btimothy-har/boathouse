@@ -1,6 +1,6 @@
 import { api, queries, ticketsMoved, useQuery } from "../data";
 import { useDraftFields } from "../drafts";
-import { go, hrefTo } from "../route";
+import { BOARD, go, hrefTo } from "../route";
 import { Failure, Field, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
@@ -13,7 +13,7 @@ const EMPTY = { place: "", title: "", body: "", labels: "", waits: "", parent: "
 export function FileTicketView({ place }: { place: PlaceKey | null }) {
   const places = useQuery(queries.places());
   return (
-    <Page title="File a ticket" back={hrefTo({ view: "board", place, label: null, closed: false })}>
+    <Page title="File a ticket" back={hrefTo({ ...BOARD, place })}>
       <Loaded answer={places}>{(held) => <Form places={held} from={place} />}</Loaded>
     </Page>
   );
