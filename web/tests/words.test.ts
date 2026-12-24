@@ -6,6 +6,7 @@ import type {
   HoldReason,
   Person,
   Plan,
+  Ticket,
   TicketState,
 } from "../src/wire";
 import {
@@ -15,6 +16,7 @@ import {
   agentsToMention,
   dayName,
   holdOffers,
+  isWith,
   offersFor,
   personName,
   readLabels,
@@ -122,6 +124,17 @@ test("only a step that passed its check says so", () => {
   expect(stepState(stopped, 1)).toBe("Passed its check");
   expect(stepState(stopped, 3)).toBe("Not done");
   expect(stepState(stopped, 4)).toBe("Not done");
+});
+
+test("a ticket is with whoever holds it, finished it or has it assigned", () => {
+  const id = (SKIPPER as { agent_id: `ag_${string}` }).agent_id;
+  const boat = (SKIPPER as { boat: Ticket["assigned_to"] }).boat;
+  const free = { holder: null, done_by: null, assigned_to: null };
+  expect(isWith(free, id, SKIPPER)).toBe(false);
+  expect(isWith({ ...free, holder: HUMAN }, id, SKIPPER)).toBe(false);
+  expect(isWith({ ...free, holder: SKIPPER }, id)).toBe(true);
+  expect(isWith({ ...free, done_by: SKIPPER }, id)).toBe(true);
+  expect(isWith({ ...free, assigned_to: boat }, id, SKIPPER)).toBe(true);
 });
 
 test("days near today have a name", () => {

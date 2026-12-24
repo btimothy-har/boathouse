@@ -5,19 +5,21 @@ import { Labels } from "../ui/bits";
 import { Failure, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
-import type { ActOnTicket, Place, PlaceKey, Ticket, TicketState } from "../wire";
-import { personName, reasonNames, STATES, stateNames } from "../words";
+import type { ActOnTicket, Agent, AgentId, Place, PlaceKey, Ticket, TicketState } from "../wire";
+import { agentId, isWith, personName, reasonNames, STATES, stateNames } from "../words";
 import { AddPlaceDialog } from "./places";
 
 export interface BoardProps {
   place: PlaceKey | null;
   label: string | null;
+  agent: AgentId | null;
   closed: boolean;
 }
 
 export function BoardView(props: BoardProps) {
   const places = useQuery(queries.places());
   const [adding, setAdding] = useState(false);
+  const agents = useQuery(queries.agents({ place: props.place })).data?.agents ?? [];
   const none = places.data?.places.length === 0;
 
   return (
@@ -42,8 +44,8 @@ export function BoardView(props: BoardProps) {
             </Empty>
           ) : (
             <>
-              <Filters {...props} places={held.places} />
-              <Tickets {...props} places={held.places} />
+              <Filters {...props} places={held.places} agents={agents} />
+              <Tickets {...props} places={held.places} agents={agents} />
             </>
           )
         }
@@ -53,19 +55,23 @@ export function BoardView(props: BoardProps) {
   );
 }
 
-function Filters({ places, ...filter }: BoardProps & { places: Place[] }) {
+function Filters({ places, agents, ...filter }: BoardProps & { places: Place[]; agents: Agent[] }) {
   const labels = useQuery(filter.place ? queries.labels(filter.place) : null);
   const show = (changed: Partial<BoardProps>) => go({ view: "board", ...filter, ...changed });
   const names = labels.data?.labels.map((label) => label.name) ?? [];
   // A label from the address stays choosable even when no ticket has it any more.
   if (filter.label && !names.includes(filter.label)) names.unshift(filter.label);
+  const labelOf = (key: PlaceKey) => places.find((place) => place.key === key)?.label ?? key;
+  const known = agents.some((agent) => agentId(agent.person) === filter.agent);
 
   return (
     <div class="filters">
       <select
         aria-label="Place"
         value={filter.place ?? ""}
-        onChange={(event) => show({ place: event.currentTarget.value || null, label: null })}
+        onChange={(event) =>
+          show({ place: event.currentTarget.value || null, label: null, agent: null })
+        }
       >
         <option value="">Every place</option>
         {places.map((place) => (
@@ -88,6 +94,24 @@ function Filters({ places, ...filter }: BoardProps & { places: Place[] }) {
           ))}
         </select>
       )}
+      {(agents.length > 0 || filter.agent) && (
+        <select
+          aria-label="Agent"
+          value={filter.agent ?? ""}
+          onChange={(event) =>
+            show({ agent: (event.currentTarget.value || null) as AgentId | null })
+          }
+        >
+          <option value="">Every agent</option>
+          {filter.agent && !known && <option value={filter.agent}>An agent that is closed</option>}
+          {agents.map(({ person, place }) => (
+            <option key={agentId(person)} value={agentId(person) ?? ""}>
+              {personName(person)}
+              {!filter.place && places.length > 1 && ` in ${labelOf(place)}`}
+            </option>
+          ))}
+        </select>
+      )}
       <label>
         <input
           type="checkbox"
@@ -100,10 +124,20 @@ function Filters({ places, ...filter }: BoardProps & { places: Place[] }) {
   );
 }
 
-function Tickets({ place, label, closed, places }: BoardProps & { places: Place[] }) {
+function Tickets({
+  place,
+  label,
+  agent,
+  closed,
+  places,
+  agents,
+}: BoardProps & { places: Place[]; agents: Agent[] }) {
   // Named in full only when closed ones are wanted: the server leaves them out by itself.
   const answer = useQuery(queries.tickets({ place, label, ...(closed && { states: STATES }) }));
   const states = STATES.filter((state) => closed || state !== "closed");
+  // The server has no such filter, so it is done here, on what it sent.
+  const person = agents.find((one) => agentId(one.person) === agent)?.person;
+  const shown = (ticket: Ticket) => agent === null || isWith(ticket, agent, person);
   const placeNames = place ? null : new Map(places.map((one) => [one.key, one.label]));
 
   return (
@@ -120,7 +154,8 @@ function Tickets({ place, label, closed, places }: BoardProps & { places: Place[
               <Column
                 key={state}
                 state={state}
-                tickets={tickets.filter((ticket) => ticket.state === state)}
+                tickets={tickets.filter((ticket) => ticket.state === state && shown(ticket))}
+                all={tickets}
                 placeNames={placeNames}
               />
             ))}
@@ -134,10 +169,13 @@ function Tickets({ place, label, closed, places }: BoardProps & { places: Place[
 function Column({
   state,
   tickets,
+  all,
   placeNames,
 }: {
   state: TicketState;
   tickets: Ticket[];
+  /** Also those that are not shown. They count for the order of the queue. */
+  all: Ticket[];
   placeNames: Map<PlaceKey, string> | null;
 }) {
   return (
@@ -151,7 +189,7 @@ function Column({
             key={`${ticket.place} ${ticket.number}`}
             ticket={ticket}
             placeName={placeNames?.get(ticket.place) ?? null}
-            last={!tickets.some((other) => isBehind(other, ticket))}
+            last={!all.some((other) => isBehind(other, ticket))}
           />
         ))}
       </ul>

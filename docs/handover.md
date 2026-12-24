@@ -39,7 +39,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: the Board's filter by agent, the last thing in the plan's table of views that is not there.
+Lane 2: nothing is left until phase 6. A run on a real model may show something for it.
 Lane 1: a Checker on a real model, which waits for the same answer as phase 4's test.
 Lane 3: phase 2's Linux run, which waits for a machine.
 
@@ -95,7 +95,7 @@ already, so that lane 2 can build the Agents and Session views against its stand
 1. The shell: **done**. New checks go under a `check:` name in `web/package.json`, and `make check` runs them.
 2. Sign-in and the live feed: **done**. The browser tests run against `web/tests/browser/stand-in.ts`, a small server
    that answers as [api.md](api.md) says. It is no proof about the real one.
-3. Board, Ticket and Channels: **done**.
+3. Board, Ticket and Channels: **done**. The Board filters by agent in the browser, on the tickets that the server sent.
 4. Phase 1's test against the built binary: **done**, as `check:real`. It builds a debug binary with the web app inside.
    `BOATHOUSE_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` tries any other one.
 5. The browser side of phases 2 and 3: **done**. Receipts, direct lines, mentions, assigning a ticket, and the Agents
