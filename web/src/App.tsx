@@ -1,5 +1,7 @@
-import { useEffect } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
+import { checkSignIn, useFeed, useFeedStatus, useSignIn } from "./data";
 import { hrefTo, type Route, type Section, useRoute } from "./route";
+import { SignInPage } from "./SignIn";
 import { Empty, Page, Shell } from "./ui/Shell";
 
 const TITLES: Record<Section, string> = {
@@ -10,6 +12,36 @@ const TITLES: Record<Section, string> = {
 };
 
 export function App() {
+  const signIn = useSignIn();
+  if (signIn === "unknown") return <Knock />;
+  if (signIn === "out") return <SignInPage />;
+  return <Workspace />;
+}
+
+/** Shown until the server has said whether this browser is signed in. */
+function Knock() {
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const knock = useCallback(() => {
+    checkSignIn().catch((error: Error) => setTrouble(error.message));
+  }, []);
+  useEffect(() => {
+    knock();
+    const timer = setInterval(knock, 3000);
+    return () => clearInterval(timer);
+  }, [knock]);
+  if (!trouble) return null;
+  return (
+    <main class="gate">
+      <h1>Boathouse is not there</h1>
+      <p role="alert">{trouble}</p>
+      <p>This page looks for it again by itself.</p>
+    </main>
+  );
+}
+
+function Workspace() {
+  useFeed();
+  const feed = useFeedStatus();
   const route = useRoute();
   const title = route.view === "unknown" ? "Not found" : TITLES[route.view];
 
@@ -18,7 +50,10 @@ export function App() {
   }, [title]);
 
   return (
-    <Shell section={route.view === "unknown" ? null : route.view}>
+    <Shell
+      section={route.view === "unknown" ? null : route.view}
+      notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
+    >
       <Page title={title}>
         <View route={route} />
       </Page>
