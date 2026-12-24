@@ -224,6 +224,12 @@ Airport gave them back to the queue when a session ended. Here an agent keeps it
 conversation when it runs again, so it goes on where it was. Until then it shows as ended with open work. Closing it
 releases what it holds and takes back what is assigned to it.
 
+## 41. The app learns who can be told of a post from the direct lines
+
+Every agent has a direct line from its start, so the list of conversations already says which agents a place has. The
+composer offers them as boxes to tick, and in a channel only Dockmasters, because Skippers do not read channels.
+Typing `@kestrel` tells nobody: the text is only text (decision 34).
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

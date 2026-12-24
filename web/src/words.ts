@@ -1,4 +1,14 @@
-import type { CloseReason, Person, Ticket, TicketAction, TicketState, UpdateKind } from "./wire";
+import type {
+  CloseReason,
+  Conversation,
+  Person,
+  PlaceKey,
+  Receipt,
+  Ticket,
+  TicketAction,
+  TicketState,
+  UpdateKind,
+} from "./wire";
 
 export function personName(person: Person): string {
   switch (person.kind) {
@@ -17,6 +27,34 @@ export function personName(person: Person): string {
 export function samePerson(one: Person, other: Person): boolean {
   if (one.kind === "human" || one.kind === "program") return one.kind === other.kind;
   return "agent_id" in other && one.agent_id === other.agent_id;
+}
+
+/** How far a post got with one agent, after the agent's name. */
+export const progressWords: Record<Receipt["progress"], string> = {
+  posted: "has not seen it yet",
+  taken: "has seen it",
+  answered: "answered",
+};
+
+export type Agent = Extract<Person, { agent_id: unknown }>;
+
+/**
+ * The agents a post can name. Each has a direct line, so the list of conversations tells who there is. A skipper does
+ * not read channels, and the server refuses to have one told of a post there.
+ */
+export function agentsToMention(
+  conversations: readonly Conversation[],
+  place: PlaceKey,
+  where: "channel" | "ticket",
+): Agent[] {
+  return conversations.flatMap((one) =>
+    one.kind === "direct" &&
+    one.place === place &&
+    "agent_id" in one.agent &&
+    (where === "ticket" || one.agent.kind === "dockmaster")
+      ? [one.agent]
+      : [],
+  );
 }
 
 export const STATES: readonly TicketState[] = [

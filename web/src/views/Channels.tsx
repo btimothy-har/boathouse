@@ -6,6 +6,7 @@ import { Failure, Field, FormDialog, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page, Split } from "../ui/Shell";
 import type { Conversation, Place } from "../wire";
+import { personName } from "../words";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
 import { AddPlaceDialog } from "./places";
 import { TicketPage } from "./Ticket";
@@ -86,6 +87,7 @@ function PlaceGroup({
   const [opening, setOpening] = useState(false);
   const [everything, setEverything] = useState(false);
   const channels = conversations.filter((one) => one.kind === "channel");
+  const directs = conversations.filter((one) => one.kind === "direct");
   const tickets = conversations.filter((one) => one.kind === "ticket");
   const shown = tickets.filter(
     (one, index) => everything || index < SHOWN_TICKETS || one.unread > 0 || one.id === open,
@@ -105,15 +107,15 @@ function PlaceGroup({
         </button>
       </header>
       <ul>
-        {[...channels, ...shown].map((one) => (
+        {[...channels, ...directs, ...shown].map((one) => (
           <li key={one.id}>
             <a
               href={hrefTo({ view: "channels", conversation: one.id })}
               class={one.unread > 0 ? "row has-unread" : "row"}
               aria-current={one.id === open ? "page" : undefined}
             >
-              <span class="row-mark">{one.kind === "channel" ? "#" : `#${one.number}`}</span>
-              <span class="row-name">{one.kind === "channel" ? one.name : one.title}</span>
+              <span class="row-mark">{rowMark(one)}</span>
+              <span class="row-name">{rowName(one)}</span>
               {one.kind === "channel" && one.archived_at !== null && (
                 <span class="quiet">archived</span>
               )}
@@ -130,6 +132,16 @@ function PlaceGroup({
       {opening && <OpenChannelDialog place={place} onClose={() => setOpening(false)} />}
     </section>
   );
+}
+
+function rowMark(one: Conversation): string {
+  if (one.kind === "ticket") return `#${one.number}`;
+  return one.kind === "channel" ? "#" : "@";
+}
+
+function rowName(one: Conversation): string {
+  if (one.kind === "ticket") return one.title;
+  return one.kind === "channel" ? one.name : personName(one.agent);
 }
 
 function OpenChannelDialog({ place, onClose }: { place: Place; onClose: () => void }) {
@@ -163,6 +175,7 @@ function OpenConversation({ id }: { id: number }) {
     return <TicketPage place={conversation.place} number={conversation.number} back={LIST} />;
   }
   if (conversation?.kind === "channel") return <Channel conversation={conversation} />;
+  if (conversation?.kind === "direct") return <DirectLine conversation={conversation} />;
   return (
     <Page title="Conversation" back={LIST}>
       <Loaded answer={answer}>{() => null}</Loaded>
@@ -210,10 +223,36 @@ function Channel({ conversation }: { conversation: ChannelConversation }) {
               This channel is archived and takes no posts. {button("Open it again")}
             </p>
           ) : (
-            <PostComposer id={id} label={`Write in #${name}`} />
+            <PostComposer
+              id={id}
+              label={`Write in #${name}`}
+              mentions={{ place: conversation.place, where: "channel" }}
+            />
           )}
         </>
       }
+    >
+      <FromTheEnd>
+        <Posts id={id} />
+      </FromTheEnd>
+    </Page>
+  );
+}
+
+function DirectLine({ conversation }: { conversation: Extract<Conversation, { kind: "direct" }> }) {
+  const { id, agent } = conversation;
+  const name = personName(agent);
+
+  useEffect(() => {
+    document.title = `${name} · Boathouse`;
+  }, [name]);
+
+  return (
+    <Page
+      title={name}
+      back={LIST}
+      scrolls={false}
+      foot={<PostComposer id={id} label={`Write to ${name}`} />}
     >
       <FromTheEnd>
         <Posts id={id} />
