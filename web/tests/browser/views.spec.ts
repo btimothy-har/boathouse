@@ -1,0 +1,257 @@
+import { expect, type Page, test } from "./stand";
+import { SKIPPER } from "./workspace";
+
+const REPO = "/work/repo";
+const heading = (page: Page) => page.getByRole("heading", { level: 1 });
+const posts = (page: Page) => page.getByRole("list", { name: "Posts" }).getByRole("listitem");
+const at = (path: string, place = REPO) => `/#/${path}?place=${encodeURIComponent(place)}`;
+const ticket = (title: string, more = {}) => ({
+  place: REPO,
+  title,
+  body: "Why it matters.",
+  ...more,
+});
+
+test("from nothing to a filed ticket with a post in it", async ({ page, server }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Add a place" }).click();
+  await page.getByLabel(/^Folder/).fill("work/repo");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("a place is a full path");
+  await page.getByLabel(/^Folder/).fill(REPO);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+
+  await page.getByRole("link", { name: "File a ticket" }).click();
+  await page.getByLabel("Title").fill("Show the queue");
+  await page.getByLabel("Text").fill("In **order**.");
+  await page.getByLabel("Labels").fill("web, board");
+  await page.reload();
+  await expect(page.getByLabel("Title")).toHaveValue("Show the queue");
+  await page.getByRole("button", { name: "File it" }).click();
+
+  await expect(heading(page)).toHaveText("#1 Show the queue");
+  await expect(page).toHaveTitle("#1 Show the queue · Boathouse");
+  await page.getByRole("textbox", { name: "Write in #1" }).fill("By rank, please.");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(posts(page).last()).toContainText("By rank, please.");
+  await expect(posts(page).last()).toBeInViewport();
+  expect(server.workspace.tickets[0]?.labels.map((label) => label.name)).toEqual(["web", "board"]);
+
+  await page.goto(at("file"));
+  await expect(page.getByLabel("Title")).toHaveValue("");
+});
+
+test("a ticket whose answer got lost is filed once", async ({ page, server }) => {
+  server.workspace.addPlace(REPO);
+  await page.goto(at("file"));
+  await page.getByLabel("Title").fill("Only one");
+  await page.getByLabel("Text").fill("Please.");
+  server.loseNextAnswer = true;
+  await page.getByRole("button", { name: "File it" }).click();
+  await expect(page.getByRole("alert")).toContainText("Try again.");
+  await page.getByRole("button", { name: "File it" }).click();
+  await expect(heading(page)).toHaveText("#1 Only one");
+  expect(server.workspace.tickets).toHaveLength(1);
+});
+
+test("a ticket goes through its states, and each step shows in its conversation", async ({
+  page,
+  server,
+}) => {
+  server.workspace.addPlace(REPO);
+  server.workspace.file(ticket("Move me"));
+  await page.goto(at("tickets/1"));
+  const act = async (name: string, fill?: () => Promise<void>) => {
+    await page.getByRole("button", { name, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await fill?.();
+    await dialog.getByRole("button", { name, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await act("Make ready");
+  await expect(posts(page).last()).toContainText("You made it ready");
+  await act("Claim");
+  await act("Finish", async () => {
+    await page.getByLabel("What to say").fill("It moves.");
+    await page.getByLabel("Pull request").fill("https://example.com/pull/1");
+  });
+  await expect(posts(page).last()).toContainText("You finished it");
+  await expect(posts(page).last()).toContainText("It moves.");
+  await act("Close", async () => {
+    await page.getByLabel("Reason").selectOption("Merged");
+  });
+  await expect(page.getByLabel("About this ticket")).toContainText("Merged");
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
+  expect(server.workspace.tickets[0]).toMatchObject({ state: "closed", closed_as: "merged" });
+});
+
+test("a refused action says why and keeps the words", async ({ page, server }) => {
+  server.workspace.addPlace(REPO);
+  server.workspace.file(ticket("Contested"));
+  server.workspace.act(REPO, 1, { action: "promote" });
+  await page.goto(at("tickets/1"));
+  await page.getByRole("button", { name: "Claim" }).click();
+  await page.getByLabel("What to say").fill("Mine now");
+  server.workspace.act(REPO, 1, { action: "claim" }, SKIPPER);
+  await page.getByRole("dialog").getByRole("button", { name: "Claim" }).click();
+  await expect(page.getByRole("alert")).toHaveText("ticket #1 is claimed");
+  await expect(page.getByLabel("What to say")).toHaveValue("Mine now");
+});
+
+test("an action whose answer got lost is never blindly done again", async ({ page, server }) => {
+  server.workspace.addPlace(REPO);
+  server.workspace.file(ticket("Doubtful"));
+  await page.goto(at("tickets/1"));
+  await page.getByRole("button", { name: "Make ready" }).click();
+  server.loseNextAnswer = true;
+  await page.getByRole("dialog").getByRole("button", { name: "Make ready" }).click();
+  await expect(page.getByRole("alert")).toContainText("may have happened or not");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByLabel("About this ticket")).toContainText("number 1 in the queue");
+});
+
+test("an edit sends only what was changed", async ({ page, server }) => {
+  server.workspace.addPlace(REPO);
+  server.workspace.file(ticket("Before", { labels: ["web"] }));
+  await page.goto(at("tickets/1"));
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Title").fill("After");
+  const sent = page.waitForRequest((request) => request.method() === "PATCH");
+  await page.getByRole("button", { name: "Save" }).click();
+  expect((await sent).postDataJSON()).toEqual({ title: "After" });
+  await expect(heading(page)).toHaveText("#1 After");
+});
+
+test("the board shows what others do, filters, and reorders the queue", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.addPlace("/work/other");
+  for (const title of ["One", "Two", "Three"]) {
+    workspace.file(ticket(title, title === "Two" ? { labels: ["web"] } : {}));
+    workspace.act(REPO, workspace.tickets.length, { action: "promote", rank: 9 });
+  }
+  workspace.file({ ...ticket("Elsewhere"), place: "/work/other" });
+  await page.goto("/");
+  const column = (name: string) => page.getByRole("region", { name, exact: true });
+  const cards = (name: string) => column(name).getByRole("link");
+  await expect(cards("Ready")).toHaveText(["#1 One", "#2 Two", "#3 Three"]);
+  await expect(cards("New")).toHaveText(["#1 Elsewhere"]);
+
+  await page.getByLabel("Place").selectOption("repo");
+  await expect(cards("New")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Up|Down)/ })).toHaveCount(4);
+  await page.getByRole("button", { name: "Up: #3" }).click();
+  await expect(cards("Ready")).toHaveText(["#1 One", "#3 Three", "#2 Two"]);
+
+  await expect.poll(() => server.feeds.size).toBe(1);
+  workspace.act(REPO, 1, { action: "claim" }, SKIPPER);
+  await expect(column("Claimed")).toContainText("kestrel");
+
+  await page.getByLabel("Label").selectOption("web");
+  await expect(cards("Ready")).toHaveText(["#2 Two"]);
+  await page.reload();
+  await expect(cards("Ready")).toHaveText(["#2 Two"]);
+});
+
+test("posts by others count as unread until they were on the screen", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.file(ticket("Talk"));
+  await page.goto("/#/channels");
+  const row = page.getByRole("link", { name: /Talk/ });
+  await expect(row).toBeVisible();
+  await expect.poll(() => server.feeds.size).toBe(1);
+  workspace.post(2, "Which order?", SKIPPER);
+  workspace.post(2, "See #1.", SKIPPER);
+  await expect(row).toContainText("2 unread");
+  await expect(page.getByRole("link", { name: /^Channels/ })).toContainText("2 unread");
+  await row.click();
+  await expect(posts(page).last()).toContainText("See #1.");
+  await expect(page.getByText("New", { exact: true }).first()).toBeAttached();
+  await posts(page).last().scrollIntoViewIfNeeded();
+  await expect(page.getByRole("link", { name: /^Channels/ })).not.toContainText("unread");
+  await expect(page.getByRole("link", { name: "#1", exact: true })).toHaveAttribute(
+    "href",
+    at("tickets/1").slice(1),
+  );
+});
+
+test("a long channel opens at its end and goes back page by page", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  for (let n = 1; n <= 120; n += 1) workspace.post(1, `post ${n}`);
+  await page.goto("/#/channels/1");
+  await expect(page.getByText("post 120", { exact: true })).toBeInViewport();
+  await expect(posts(page)).toHaveCount(50);
+  const older = page.getByRole("button", { name: "Show older posts" });
+  await older.click();
+  await expect(posts(page)).toHaveCount(100);
+  await older.click();
+  await expect(posts(page)).toHaveCount(120);
+  await expect(older).toHaveCount(0);
+  workspace.post(1, "and one more", SKIPPER);
+  await expect(posts(page)).toHaveCount(121);
+});
+
+test("a channel is opened, archived and opened again", async ({ page, server }) => {
+  server.workspace.addPlace(REPO);
+  await page.goto("/#/channels");
+  await page.getByRole("button", { name: "Open a channel in repo" }).click();
+  await page.getByLabel("Name").fill("release");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(heading(page).last()).toHaveText("#release");
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByText("takes no posts")).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await page.getByRole("button", { name: "Open it again" }).click();
+  await expect(page.getByRole("textbox", { name: "Write in #release" })).toBeVisible();
+  await page.goto("/#/channels/1");
+  await expect(page.getByRole("textbox", { name: "Write in #general" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
+});
+
+test("a post written while the server is down is there once it is back", async ({
+  page,
+  server,
+}) => {
+  server.workspace.addPlace(REPO);
+  server.workspace.file(ticket("Survive"));
+  await page.goto(at("tickets/1"));
+  const text = page.getByRole("textbox", { name: "Write in #1" });
+  await text.fill("Still here?");
+  await server.stop();
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("alert").first()).toContainText("did not answer");
+  await expect(text).toHaveValue("Still here?");
+  await server.start();
+  await expect(page.getByText("Connection lost")).toHaveCount(0);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(posts(page).last()).toContainText("Still here?");
+  expect(server.workspace.conversations[1]?.posts).toHaveLength(2);
+});
+
+test("a ticket that is not there says so", async ({ page, server }) => {
+  server.workspace.addPlace(REPO);
+  await page.goto(at("tickets/9"));
+  await expect(page.getByRole("alert")).toContainText("there is no ticket #9");
+});
+
+test("no view is wider than its screen", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO, "a-place-with-quite-a-long-name-to-show");
+  workspace.file(ticket(`A${"very".repeat(20)}long title`, { labels: ["one", "two", "three"] }));
+  for (const path of ["/#/board", "/#/channels", "/#/channels/2", at("tickets/1"), at("file")]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading").first()).toBeAttached();
+    await expect(page.getByText("Loading…")).toHaveCount(0);
+    const wide = await page.evaluate(() =>
+      [...document.querySelectorAll(".page, .split-list, .view")]
+        .filter((part) => part.scrollWidth > part.clientWidth + 1)
+        .map((part) => part.className),
+    );
+    expect(wide, path).toEqual([]);
+  }
+});
