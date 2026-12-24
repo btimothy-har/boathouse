@@ -203,6 +203,21 @@ CREATE TABLE deliveries (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX deliveries_waiting ON deliveries (agent_id, post_id) WHERE taken_at IS NULL;
 
+-- `body` is the whole plan as the rules know it, and `stage` its stage again, to search by.
+CREATE TABLE plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    boat_id TEXT NOT NULL REFERENCES boats (id),
+    stage TEXT NOT NULL CHECK (stage IN ('working', 'checking', 'held', 'finished', 'stopped')),
+    body TEXT NOT NULL,
+    -- The files of the working copy when the open step began, as a git tree.
+    step_tree TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK (body ->> 'stage' = stage)
+) STRICT;
+CREATE INDEX plans_by_boat ON plans (boat_id, id);
+CREATE UNIQUE INDEX one_plan_at_a_time ON plans (boat_id) WHERE stage IN ('working', 'checking', 'held');
+
 CREATE TABLE scratchpad_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     place TEXT NOT NULL REFERENCES places (key),

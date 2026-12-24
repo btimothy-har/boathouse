@@ -437,6 +437,71 @@ fn skippers_write_and_others_judge() {
     assert_eq!(check_judges(&dockmaster, &own), Ok(Judge::Dockmaster));
     assert!(check_judges(&dockmaster, &other).is_err());
     assert!(check_judges(&skipper, &own).is_err());
+    let reads = |who, boat, dock| check_reads(who, boat, dock).is_ok();
+    assert!(reads(&skipper, &boat, &own) && !reads(&skipper, &far, &own));
+    assert!(reads(&dockmaster, &far, &own) && !reads(&dockmaster, &far, &other));
+}
+
+#[test]
+fn whoever_could_not_know_is_told() {
+    let start = plan(&[StepKind::Build, StepKind::Build]);
+    let checking = end(&start);
+    let tell = |before: &Plan, after: &Plan, by| {
+        let told = notices(before, after, by, "kestrel", "mind the gap");
+        (
+            told.skipper.unwrap_or_default(),
+            told.dockmaster.unwrap_or_default(),
+        )
+    };
+    let none = (String::new(), String::new());
+    assert_eq!(tell(&start, &checking, Mover::Skipper), none);
+
+    let passed = checked(&checking, &report(0, 0));
+    let (skipper, dockmaster) = tell(&checking, &passed, Mover::Checker);
+    assert!(
+        skipper.contains("Step 1 passed") && skipper.contains("Step 2 is open"),
+        "{skipper}"
+    );
+    assert_eq!(dockmaster, "");
+    let changed = checked(&checking, &Outcome::FilesChanged);
+    assert!(
+        tell(&checking, &changed, Mover::Checker)
+            .0
+            .contains("Files changed")
+    );
+    let found = checked(&checking, &report(1, 0));
+    assert!(
+        tell(&checking, &found, Mover::Checker)
+            .0
+            .contains("answer_items")
+    );
+
+    // It would only wait on, and the answer tells it.
+    let failed = checked(&checking, &Outcome::Failed("x".into()));
+    let (skipper, dockmaster) = tell(&checking, &failed, Mover::Checker);
+    assert_eq!(skipper, "");
+    assert!(
+        dockmaster.contains("kestrel is held at step 1"),
+        "{dockmaster}"
+    );
+    let go_on = Mover::Judge(Judge::Person, Verdict::Approve);
+    let let_pass = verdict(&failed, Verdict::Approve).expect("passes");
+    let (skipper, dockmaster) = tell(&failed, &let_pass, go_on);
+    assert!(
+        skipper.contains("The person approved at step 1"),
+        "{skipper}"
+    );
+    assert!(
+        skipper.contains("mind the gap") && skipper.contains("Step 2 is open"),
+        "{skipper}"
+    );
+    assert_eq!(dockmaster, "");
+    let last = checked(&end(&passed), &report(0, 0));
+    assert!(
+        tell(&end(&passed), &last, Mover::Checker)
+            .0
+            .contains("finish its tickets")
+    );
 }
 
 /// Whatever anybody does in whatever order, a step ends as passed only after a report with nothing left to fix.

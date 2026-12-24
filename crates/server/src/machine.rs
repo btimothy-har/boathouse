@@ -35,6 +35,12 @@ pub(crate) trait Machine: Send + Sync {
     fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String>;
     /// Says what became of it.
     fn remove_copy(&self, place: &PlaceKey, copy: &CopyRecord) -> String;
+    /// The files of a working copy as they are now, as a git tree.
+    fn tree(&self, copy: &CopyRecord) -> Result<String, String>;
+    /// The commit that a working copy's branch started from.
+    fn base(&self, copy: &CopyRecord) -> Result<String, String>;
+    /// The files that differ between two trees.
+    fn changed(&self, copy: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String>;
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError>;
     fn end(&self, session: &SessionId) -> Result<(), TerminalError>;
     fn list(&self) -> Result<Vec<Session>, TerminalError>;
@@ -136,6 +142,20 @@ impl Machine for RealMachine {
                 Err(e) => format!("Its working copy stays at {}: {}", copy.path, e.message),
             },
         )
+    }
+
+    fn tree(&self, copy: &CopyRecord) -> Result<String, String> {
+        git::patch::capture_tree(Path::new(&copy.path), &SystemRunner).map_err(|e| e.message)
+    }
+
+    fn base(&self, copy: &CopyRecord) -> Result<String, String> {
+        git::patch::base_commit(Path::new(&copy.path), &copy.base, &SystemRunner)
+            .map_err(|e| e.message)
+    }
+
+    fn changed(&self, copy: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String> {
+        git::patch::changed_paths(Path::new(&copy.path), from, to, &SystemRunner)
+            .map_err(|e| e.message)
     }
 
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {

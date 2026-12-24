@@ -18,6 +18,8 @@ pub struct Settings {
     pub log_days: usize,
     /// What to run in every new working copy of a place, such as `pnpm install`.
     pub setup: BTreeMap<PlaceKey, String>,
+    /// How long the check of a Float plan's step may take, in minutes.
+    pub check_minutes: u64,
 }
 
 impl Default for Settings {
@@ -28,6 +30,7 @@ impl Default for Settings {
             backups: 7,
             log_days: 7,
             setup: BTreeMap::new(),
+            check_minutes: 60,
         }
     }
 }

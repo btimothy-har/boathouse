@@ -392,7 +392,7 @@ fn a_call_that_comes_again_does_nothing_twice() {
         .ask(&server, "/agent/v1/session", &json!({"conversation": "x"}))
         .json();
     assert!(next["rules"].as_str().expect("rules").contains("Skipper"));
-    assert_eq!(next["tools"].as_array().expect("tools").len(), 8);
+    assert_eq!(next["tools"].as_array().expect("tools").len(), 13);
 }
 
 #[test]

@@ -1,0 +1,239 @@
+//! The checks of Float plans, on a machine in memory.
+
+use super::*;
+use boathouse_domain::plans::{Ended, ItemAnswer, ItemId, NewStep, Reason, StepKind};
+use boathouse_protocol::{ActOnPlan, Plan};
+use serde_json::{Value, json};
+
+struct Work {
+    world: World,
+    skipper: Caller,
+    boat: AgentId,
+}
+
+fn nothing() -> Value {
+    json!({"blocking": [], "suggestions": [], "fixes": []})
+}
+
+fn step(kind: StepKind) -> NewStep {
+    NewStep {
+        kind,
+        goal: format!("a {kind}"),
+        criteria: vec![format!("the {kind} holds")],
+    }
+}
+
+impl Work {
+    /// A skipper that holds ticket 1 and has filed a plan while the files were at `start`.
+    fn new(kinds: &[StepKind]) -> Self {
+        let world = World::new();
+        world.follow();
+        world.all();
+        world.dock();
+        let boat = world.boat("kestrel");
+        world.opened(&boat, "talk");
+        let skipper = world.store.caller_for_agent(&boat).expect("a caller");
+        let place = world.place();
+        let ticket = FileTicket {
+            place: place.clone(),
+            title: "Work".into(),
+            body: "Do it.".into(),
+            parent: None,
+            waits_for: vec![],
+            labels: vec![],
+            key: None,
+        };
+        let number = world.store.file_ticket(&Caller::Human, &ticket, 0, 1);
+        let number = number.expect("a ticket").number;
+        for (who, action) in [
+            (&Caller::Human, TicketAction::Promote { rank: None }),
+            (&skipper, TicketAction::Claim),
+        ] {
+            let act = ActOnTicket {
+                action,
+                text: String::new(),
+                branch: None,
+                pull: None,
+            };
+            let done = world.store.act_on_ticket(who, &place, number, &act, 2);
+            done.expect("act");
+        }
+        world.memory().files = "start".into();
+        let steps: Vec<NewStep> = kinds.iter().map(|kind| step(*kind)).collect();
+        let wanted = (&["it works".to_owned()][..], &[number][..], &steps[..]);
+        world.crew.file_plan(&skipper, wanted).expect("a plan");
+        Self {
+            world,
+            skipper,
+            boat,
+        }
+    }
+
+    fn answer(
+        &self,
+        play: impl FnOnce(&mut Memory) -> Result<Value, EngineError> + Send + 'static,
+    ) {
+        self.world.memory().answers.push_back(Box::new(play));
+    }
+
+    fn end(&self, files: &str) -> Plan {
+        self.world.memory().files = files.into();
+        let ended = self.world.crew.end_step(&self.skipper, "I did it");
+        ended.expect("ends")
+    }
+
+    fn plan(&self) -> Plan {
+        let plan = self.world.store.plan_of(&self.skipper, &self.boat);
+        plan.expect("a plan")
+    }
+
+    fn after_check(&self) -> Plan {
+        until("the result", || {
+            Some(self.plan()).filter(|plan| !matches!(plan.plan.stage, Stage::Checking { .. }))
+        })
+    }
+
+    fn held(&self) -> (u32, Reason) {
+        match self.after_check().plan.stage {
+            Stage::Held { hold, because } => (hold, because),
+            other => panic!("not held: {other:?}"),
+        }
+    }
+
+    fn asked(&self, n: usize) -> Once {
+        until("the question", || self.world.memory().asked.get(n).cloned())
+    }
+}
+
+#[test]
+fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
+    let work = Work::new(&[StepKind::Design, StepKind::Build]);
+    work.answer(|_| Ok(json!({"blocking": ["no example"], "suggestions": [], "fixes": []})));
+    assert!(matches!(
+        work.end("drawn").plan.stage,
+        Stage::Checking { .. }
+    ));
+    let first = work.asked(0);
+    assert_eq!((first.limit, first.cwd), (LIMIT, std::env::temp_dir()));
+    for part in [
+        "git diff start drawn",
+        "- start-drawn.rs",
+        "- the design holds",
+        "- it works",
+        "I did it",
+    ] {
+        assert!(first.prompt.contains(part), "{part}: {}", first.prompt);
+    }
+    assert!(!first.prompt.contains("last step that builds"));
+    assert_eq!(work.after_check().plan.steps[0].items.len(), 1);
+
+    let fixed = [(
+        ItemId::Blocking(1),
+        ItemAnswer::Fixed,
+        "added it".to_owned(),
+    )];
+    let noted = work.world.crew.answer_items(&work.skipper, &fixed);
+    noted.expect("answers");
+    let holds = json!({"item": "B1", "holds": true, "remark": "seen"});
+    let good = json!({"blocking": [], "suggestions": [], "fixes": [holds]});
+    work.answer(move |_| Ok(good));
+    work.end("redrawn");
+    let second = work.asked(1).prompt;
+    assert!(second.contains("git diff start redrawn"), "{second}");
+    assert!(
+        second.contains("- B1: no example\n  The worker says: added it"),
+        "{second}"
+    );
+    assert_eq!(work.after_check().plan.steps[0].ended, Some(Ended::Passed));
+
+    work.answer(|_| Ok(nothing()));
+    work.end("built");
+    let last = work.asked(2).prompt;
+    assert!(last.contains("git diff the-base built"), "{last}");
+    assert!(last.contains("last step that builds"), "{last}");
+    assert_eq!(work.after_check().plan.stage, Stage::Finished);
+}
+
+#[test]
+fn a_check_without_a_result_holds_the_plan_whatever_went_wrong() {
+    let work = Work::new(&[StepKind::Build]);
+    let agree = |hold| ActOnPlan::Continue {
+        hold,
+        text: String::new(),
+    };
+    work.answer(|_| Err(EngineError::TimedOut));
+    let plan = work.end("built").id;
+    type Bad = fn(&mut Memory) -> Result<Value, EngineError>;
+    let next: [Bad; 4] = [
+        |_| Err(EngineError::Failed("it crashed".into())),
+        |_| Ok(json!({"blocking": "none", "suggestions": [], "fixes": []})),
+        |_| Ok(json!({"suggestions": [], "fixes": []})),
+        |_| panic!("planted"),
+    ];
+    let whys = ["in time", "it crashed", "form", "form", "itself failed"];
+    for (n, why) in whys.into_iter().enumerate() {
+        let (hold, because) = work.held();
+        let Reason::CheckFailed { why: said } = because else {
+            panic!("{because:?}");
+        };
+        assert!(said.contains(why), "{said}");
+        let waiting = work.world.crew.waiting().expect("reads");
+        assert_eq!(waiting.plans.len(), 1);
+        if let Some(play) = next.get(n).copied() {
+            work.answer(play);
+            let again = work
+                .world
+                .crew
+                .act_on_plan(&Caller::Human, plan, &agree(hold));
+            assert!(matches!(
+                again.expect("again").plan.stage,
+                Stage::Checking { .. }
+            ));
+        }
+    }
+    assert_eq!(work.plan().plan.steps[0].ended, None);
+}
+
+#[test]
+fn what_a_checker_says_of_files_that_changed_meanwhile_does_not_count() {
+    let work = Work::new(&[StepKind::Build]);
+    work.answer(|memory| {
+        memory.files = "touched".into();
+        Ok(nothing())
+    });
+    work.end("built");
+    let plan = work.after_check().plan;
+    assert_eq!((plan.stage, plan.steps[0].looks), (Stage::Working, 0));
+}
+
+#[test]
+fn a_new_server_runs_the_checks_that_the_last_one_left() {
+    let mut work = Work::new(&[StepKind::Build]);
+    work.end("built");
+    work.asked(0);
+    // The old server's checker still waits for an answer, and the new one asks again.
+    work.world.restart_server();
+    work.asked(1);
+    for _ in 0..2 {
+        work.answer(|_| Ok(nothing()));
+    }
+    assert_eq!(work.after_check().plan.stage, Stage::Finished);
+}
+
+#[test]
+fn a_skipper_that_waits_for_a_check_does_not_wait_for_the_person() {
+    let work = Work::new(&[StepKind::Build]);
+    let session = work.world.session(&work.boat);
+    work.world.becomes(&session, State::Done);
+    work.world.reaches(&work.boat, &AgentState::Done);
+    let waiting = || {
+        let found = work.world.crew.waiting().expect("reads");
+        (found.plans.len(), found.agents.len())
+    };
+    assert_eq!(waiting(), (0, 1), "it stopped with open work");
+    work.end("built");
+    assert_eq!(waiting(), (0, 0));
+    work.answer(|_| Err(EngineError::TimedOut));
+    work.held();
+    assert_eq!(waiting(), (1, 0));
+}

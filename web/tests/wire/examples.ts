@@ -1200,6 +1200,543 @@ export const waiting = {
       }
     }
   ],
+  "plans": [
+    {
+      "id": 6,
+      "place": "/work/repo",
+      "skipper": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "goals": [
+        "The board shows what comes next"
+      ],
+      "tickets": [
+        4
+      ],
+      "steps": [
+        {
+          "kind": "research",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "unchecked"
+          }
+        },
+        {
+          "kind": "design",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "passed"
+          }
+        },
+        {
+          "kind": "spec",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "approved",
+            "by": "person",
+            "text": "Good enough"
+          }
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": "The board reads the ranks",
+          "looks": 2,
+          "look_due": false,
+          "items": [
+            {
+              "id": "B1",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "open"
+            },
+            {
+              "id": "B2",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "fixed",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "B3",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "resolved"
+            },
+            {
+              "id": "S1",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "declined",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "S2",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "accepted"
+            }
+          ],
+          "ended": null
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": null
+        }
+      ],
+      "stage": "held",
+      "hold": 3,
+      "because": {
+        "kind": "declined"
+      },
+      "count": 3,
+      "created_at": 1800000000000,
+      "updated_at": 1800000060000
+    },
+    {
+      "id": 6,
+      "place": "/work/repo",
+      "skipper": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "goals": [
+        "The board shows what comes next"
+      ],
+      "tickets": [
+        4
+      ],
+      "steps": [
+        {
+          "kind": "research",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "unchecked"
+          }
+        },
+        {
+          "kind": "design",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "passed"
+          }
+        },
+        {
+          "kind": "spec",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "approved",
+            "by": "person",
+            "text": "Good enough"
+          }
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": "The board reads the ranks",
+          "looks": 2,
+          "look_due": false,
+          "items": [
+            {
+              "id": "B1",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "open"
+            },
+            {
+              "id": "B2",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "fixed",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "B3",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "resolved"
+            },
+            {
+              "id": "S1",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "declined",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "S2",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "accepted"
+            }
+          ],
+          "ended": null
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": null
+        }
+      ],
+      "stage": "held",
+      "hold": 3,
+      "because": {
+        "kind": "not_settled"
+      },
+      "count": 3,
+      "created_at": 1800000000000,
+      "updated_at": 1800000060000
+    },
+    {
+      "id": 6,
+      "place": "/work/repo",
+      "skipper": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "goals": [
+        "The board shows what comes next"
+      ],
+      "tickets": [
+        4
+      ],
+      "steps": [
+        {
+          "kind": "research",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "unchecked"
+          }
+        },
+        {
+          "kind": "design",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "passed"
+          }
+        },
+        {
+          "kind": "spec",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "approved",
+            "by": "person",
+            "text": "Good enough"
+          }
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": "The board reads the ranks",
+          "looks": 2,
+          "look_due": false,
+          "items": [
+            {
+              "id": "B1",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "open"
+            },
+            {
+              "id": "B2",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "fixed",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "B3",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "resolved"
+            },
+            {
+              "id": "S1",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "declined",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "S2",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "accepted"
+            }
+          ],
+          "ended": null
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": null
+        }
+      ],
+      "stage": "held",
+      "hold": 3,
+      "because": {
+        "kind": "check_failed",
+        "why": "The engine did not answer in time"
+      },
+      "count": 3,
+      "created_at": 1800000000000,
+      "updated_at": 1800000060000
+    },
+    {
+      "id": 6,
+      "place": "/work/repo",
+      "skipper": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "goals": [
+        "The board shows what comes next"
+      ],
+      "tickets": [
+        4
+      ],
+      "steps": [
+        {
+          "kind": "research",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "unchecked"
+          }
+        },
+        {
+          "kind": "design",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "passed"
+          }
+        },
+        {
+          "kind": "spec",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": {
+            "how": "approved",
+            "by": "person",
+            "text": "Good enough"
+          }
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": "The board reads the ranks",
+          "looks": 2,
+          "look_due": false,
+          "items": [
+            {
+              "id": "B1",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "open"
+            },
+            {
+              "id": "B2",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "fixed",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "B3",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "resolved"
+            },
+            {
+              "id": "S1",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "declined",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "S2",
+              "text": "It breaks on an empty queue.",
+              "remark": "It still does",
+              "state": "accepted"
+            }
+          ],
+          "ended": null
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "ended": null
+        }
+      ],
+      "stage": "held",
+      "hold": 3,
+      "because": {
+        "kind": "change_asked",
+        "change": {
+          "reason": "The ticket changed",
+          "goals": null,
+          "criteria": [
+            "The oldest ticket is on top"
+          ],
+          "later_steps": [
+            {
+              "kind": "research",
+              "goal": "Find out who reads it",
+              "criteria": []
+            }
+          ]
+        }
+      },
+      "count": 3,
+      "created_at": 1800000000000,
+      "updated_at": 1800000060000
+    }
+  ],
   "agents": [
     {
       "person": {

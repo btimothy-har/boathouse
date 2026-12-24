@@ -1,0 +1,263 @@
+//! Float plans on the built server: a skipper's calls, checks in a real repository, and the person's answers.
+
+use crate::machine::{Answer, Home, Server, send, until};
+use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey, SessionId, TokenId};
+use boathouse_store::{CopyRecord, NewToken, Store};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::process::Command;
+
+fn git(folder: &Path, args: &[&str]) {
+    let done = Command::new("git")
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.net"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .expect("run git");
+    assert!(done.status.success(), "{args:?}: {done:?}");
+}
+
+/// A checker's part, as a criterion that the fake engine follows when it is asked to check.
+fn plays(answer: &str) -> String {
+    format!("PLAY {}", json!({"say": answer}))
+}
+
+struct Boat {
+    home: Home,
+    server: Server,
+    calls: std::cell::Cell<u32>,
+}
+
+impl Boat {
+    /// A dockmaster and a skipper that holds ticket 1, in a repository with something to check.
+    fn new() -> Self {
+        let home = Home::with_agents();
+        let folder = home.path("repo");
+        std::fs::create_dir(&folder).expect("a folder");
+        git(&folder, &["init", "-q", "-b", "main"]);
+        git(&folder, &["commit", "-q", "--allow-empty", "-m", "first"]);
+        git(&folder, &["switch", "-q", "-c", "boat/one"]);
+        std::fs::write(folder.join("sum.txt"), "2 + 2 = 5\n").expect("a file");
+        let server = home.serve();
+        let key = folder.display().to_string();
+        server.post("/api/v1/places", &json!({"key": key}));
+        let ticket = json!({"place": key, "title": "Work", "body": "Do it."});
+        server.post("/api/v1/tickets", &ticket);
+        let place = PlaceKey::parse(&key).expect("a place");
+        let store = Store::open(&home.path("state/boathouse.db")).expect("open");
+        let (dock, boat) = (DockId::mint(1), BoatId::mint(1));
+        let agents = [AgentId::mint(1), AgentId::mint(2)];
+        store
+            .record_dock(&dock, &place, &agents[0], 1)
+            .expect("a dock");
+        store
+            .record_boat(&boat, &dock, "swift", &agents[1], 1)
+            .expect("a boat");
+        let copy = CopyRecord {
+            path: key.clone(),
+            branch: "boat/one".into(),
+            base: "refs/heads/main".into(),
+            subfolder: None,
+        };
+        store.keep_copy(&boat, &copy, 1).expect("a copy");
+        for (n, agent) in (1..).zip(&agents) {
+            let token = NewToken {
+                id: TokenId::mint(n),
+                secret: ["dockmaster", "skipper"][n as usize - 1],
+            };
+            let started = store.start_session(&SessionId::mint(n), agent, &token, 60);
+            started.expect("a session");
+        }
+        let boat = Self {
+            home,
+            server,
+            calls: 0.into(),
+        };
+        boat.good(
+            "dockmaster",
+            "act_on_ticket",
+            json!({"number": 1, "action": "promote"}),
+        );
+        boat.good(
+            "skipper",
+            "act_on_ticket",
+            json!({"number": 1, "action": "claim"}),
+        );
+        boat
+    }
+
+    fn call(&self, who: &str, tool: &str, arguments: Value) -> (bool, String) {
+        self.calls.set(self.calls.get() + 1);
+        let call = format!("c{}", self.calls.get());
+        let answer = self.send(who, &call, tool, &arguments).json();
+        let said = answer["text"].as_str().expect("words").to_owned();
+        (answer["failed"] == json!(true), said)
+    }
+
+    fn send(&self, who: &str, call: &str, tool: &str, arguments: &Value) -> Answer {
+        let key = format!("Authorization: Bearer {who}");
+        let body =
+            json!({"call": call, "name": tool, "arguments": arguments, "by_subagent": false});
+        let host = &self.server.host;
+        send(host, "POST", "/agent/v1/tool", &[&key], Some(&body)).expect("an answer")
+    }
+
+    fn good(&self, who: &str, tool: &str, arguments: Value) -> String {
+        let (failed, said) = self.call(who, tool, arguments);
+        assert!(!failed, "{tool}: {said}");
+        said
+    }
+
+    fn file(&self, criterion: &str) {
+        let step = json!({"kind": "build", "goal": "add", "criteria": [criterion]});
+        let plan = json!({"goals": ["sums are right"], "tickets": [1], "steps": [step]});
+        self.good("skipper", "file_plan", plan);
+    }
+
+    fn end(&self) {
+        let said = self.good("skipper", "end_step", json!({"result": "I added"}));
+        assert!(said.contains("being checked"), "{said}");
+    }
+
+    fn plan(&self) -> Value {
+        self.server.get("/api/v1/plans?over=true")["plans"][0].clone()
+    }
+
+    fn after_check(&self) -> Value {
+        until("the result", || {
+            Some(self.plan()).filter(|plan| plan["stage"] != "checking")
+        })
+    }
+
+    fn act(&self, action: Value) -> Answer {
+        let path = format!("/api/v1/plans/{}/act", self.plan()["id"]);
+        self.server.ask("POST", &path, Some(&action))
+    }
+}
+
+#[test]
+fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
+    let boat = Boat::new();
+    boat.file(&plays(
+        r#"{"blocking": ["2 + 2 is not 5"], "suggestions": [], "fixes": []}"#,
+    ));
+    boat.end();
+    let plan = boat.after_check();
+    assert_eq!(plan["stage"], "working");
+    assert_eq!(plan["steps"][0]["items"][0]["text"], "2 + 2 is not 5");
+    let (failed, said) = boat.call("skipper", "end_step", json!({"result": "so?"}));
+    assert!(failed && said.contains("B1"), "{said}");
+    let finish = json!({"number": 1, "action": "finish", "text": "done"});
+    let (failed, said) = boat.call("skipper", "act_on_ticket", finish.clone());
+    assert!(failed && said.contains("your plan"), "{said}");
+
+    let decline = json!({"answers": [{"item": "B1", "answer": "declined", "text": "it is 5"}]});
+    boat.good("skipper", "answer_items", decline);
+    let said = boat.good("skipper", "end_step", json!({"result": "it is 5"}));
+    assert!(said.contains("held"), "{said}");
+    let held = boat.server.get("/api/v1/waiting")["plans"][0].clone();
+    assert_eq!(held["because"]["kind"], "declined");
+    let news = boat.good("dockmaster", "read_posts", json!({}));
+    assert!(news.contains("plan of swift is held"), "{news}");
+
+    let hold = held["hold"].as_u64().expect("a number");
+    let old = boat.act(json!({"action": "approve", "hold": hold + 1}));
+    old.refused(409, "conflict");
+    boat.act(json!({"action": "refuse", "hold": hold}))
+        .refused(400, "invalid");
+    let refuse = json!({"action": "refuse", "hold": hold, "text": "It is 4."});
+    assert_eq!(boat.act(refuse).json()["stage"], "working");
+    assert_eq!(boat.server.get("/api/v1/waiting")["plans"], json!([]));
+    let news = boat.good("skipper", "read_posts", json!({}));
+    assert!(news.contains("It is 4."), "{news}");
+
+    // The second look is played from what the skipper says about its fix.
+    let fixes = r#"{"blocking": [], "suggestions": [], "fixes": [{"item": "B1", "holds": true, "remark": "4"}]}"#;
+    std::fs::write(boat.home.path("repo/sum.txt"), "2 + 2 = 4\n").expect("a file");
+    let fixed = json!({"answers": [{"item": "B1", "answer": "fixed", "text": plays(fixes)}]});
+    boat.good("skipper", "answer_items", fixed);
+    boat.end();
+    let plan = boat.after_check();
+    assert_eq!(
+        (&plan["stage"], &plan["steps"][0]["ended"]["how"]),
+        (&json!("finished"), &json!("passed"))
+    );
+    boat.good("skipper", "act_on_ticket", finish);
+}
+
+#[test]
+fn a_checker_that_crashes_or_runs_too_long_never_counts_as_a_pass() {
+    for (part, why) in [
+        (plays("I crashed"), "schema"),
+        (
+            format!("PLAY {}", json!({"steps": [{"wait": 61 * 60 * 1000}]})),
+            "in time",
+        ),
+    ] {
+        let boat = Boat::new();
+        boat.file(&part);
+        boat.end();
+        let plan = boat.after_check();
+        assert_eq!(
+            (&plan["stage"], &plan["steps"][0]["ended"]),
+            (&json!("held"), &Value::Null)
+        );
+        let because = &plan["because"];
+        assert_eq!(because["kind"], "check_failed");
+        assert!(
+            because["why"].as_str().expect("words").contains(why),
+            "{because}"
+        );
+
+        let hold = &plan["hold"];
+        let approve = json!({"boat": "swift", "hold": hold, "answer": "approve"});
+        let (failed, said) = boat.call("dockmaster", "answer_hold", approve);
+        assert!(failed && said.contains("only the person"), "{said}");
+        let again = json!({"boat": "swift", "hold": hold, "answer": "continue"});
+        boat.good("dockmaster", "answer_hold", again);
+        assert_eq!(boat.after_check()["stage"], "held");
+        let hold = boat.plan()["hold"].clone();
+        let passed = boat.act(json!({"action": "approve", "hold": hold, "text": "I looked"}));
+        let ended = &passed.json()["steps"][0]["ended"];
+        assert_eq!(
+            ended,
+            &json!({"how": "approved", "by": "person", "text": "I looked"})
+        );
+    }
+}
+
+#[test]
+fn a_call_that_comes_again_moves_a_plan_once_and_nobody_else_reads_it() {
+    let boat = Boat::new();
+    let step = json!({"kind": "research", "goal": "look around"});
+    let plan = json!({"goals": ["g"], "tickets": [1], "steps": [step, step]});
+    let twice = |call: &str, tool: &str, arguments: &Value| {
+        let [first, second] = [(); 2].map(|()| boat.send("skipper", call, tool, arguments).json());
+        assert_eq!((&first, &first["failed"]), (&second, &json!(false)));
+    };
+    twice("file", "file_plan", &plan);
+    twice("end", "end_step", &json!({"result": "seen"}));
+    let shown = boat.plan();
+    assert_eq!(
+        (
+            &shown["steps"][0]["ended"]["how"],
+            &shown["steps"][1]["ended"]
+        ),
+        (&json!("unchecked"), &Value::Null)
+    );
+    let stop = json!({"boat": "swift", "reason": "not needed"});
+    boat.good("dockmaster", "stop_plan", stop);
+    assert_eq!(boat.server.get("/api/v1/plans"), json!({"plans": []}));
+    let path = format!("/api/v1/plans/{}", shown["id"]);
+    assert_eq!(boat.server.get(&path)["stage"], "stopped");
+    boat.server
+        .plain("GET", &path, &[])
+        .refused(401, "unauthorized");
+    let key = ["Authorization: Bearer skipper"];
+    boat.server
+        .plain("GET", &path, &key)
+        .refused(403, "forbidden");
+    boat.server
+        .ask("GET", "/api/v1/plans/99", None)
+        .refused(404, "not_found");
+}

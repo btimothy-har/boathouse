@@ -2,9 +2,10 @@
 
 #![allow(dead_code)]
 
+use boathouse_domain::plans::{NewStep, StepKind};
 use boathouse_domain::tickets::TicketNumber;
 use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, RefusalKind};
-use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, Ticket, TicketAction};
+use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, Plan, Ticket, TicketAction};
 use boathouse_store::{Store, StoreError};
 use std::fmt::Debug;
 use std::path::PathBuf;
@@ -174,4 +175,24 @@ pub fn refused<T: Debug>(result: Result<T, StoreError>) -> RefusalKind {
         Err(StoreError::Refused(refusal)) => refusal.kind,
         other => panic!("this should be refused: {other:?}"),
     }
+}
+
+/// A plan of boat `n`, filed with the files as they are in the tree `start`.
+pub fn file_plan(
+    store: &Store,
+    n: u64,
+    tickets: &[TicketNumber],
+    kinds: &[StepKind],
+    now: i64,
+) -> Result<Plan, StoreError> {
+    let steps: Vec<NewStep> = kinds
+        .iter()
+        .map(|kind| NewStep {
+            kind: *kind,
+            goal: format!("a {kind}"),
+            criteria: vec!["it holds".into()],
+        })
+        .collect();
+    let wanted = (&["a goal".to_owned()][..], tickets, &steps[..]);
+    store.file_plan(&skipper(n), wanted, "start", now)
 }

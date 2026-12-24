@@ -1,9 +1,9 @@
 //! The life of an agent: opened, run, ended, run again and closed. What it is doing right now is not kept here, since
 //! only the machine it runs on knows.
 
-use crate::people;
 use crate::tickets::{refs, release_held, withdraw_all};
 use crate::{Result, Store, changes, fleet, places, sessions, unreadable};
+use crate::{people, plans};
 use boathouse_domain::fleet::{DOCKMASTER, Post, boat_name, check_dock_may_close, check_runs};
 use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId};
 use boathouse_protocol::{ChangeBody, Person, TicketRef};
@@ -122,7 +122,7 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Agent
     Ok(found)
 }
 
-fn one(db: &Connection, agent: &AgentId) -> Result<AgentRecord> {
+pub(crate) fn one(db: &Connection, agent: &AgentId) -> Result<AgentRecord> {
     select(db, "WHERE a.id = ?1", [agent.as_str()])?
         .pop()
         .ok_or_else(|| Refusal::not_found("there is no such agent").into())
@@ -322,6 +322,7 @@ impl Store {
             match &record.person {
                 Person::Skipper { boat, .. } => {
                     withdraw_all(tx, &boat.id, now)?;
+                    plans::stop_with_boat(tx, &boat.id, now)?;
                     tx.execute(
                         "UPDATE boats SET closed_at = ?2 WHERE id = ?1",
                         params![boat.id.as_str(), now],

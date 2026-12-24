@@ -7,6 +7,7 @@ use crate::answer::ApiError;
 use crate::machine::{Machine, Watching};
 use crate::{now, random, secret};
 use boathouse_domain::fleet::{Standing, waits_for_person};
+use boathouse_domain::plans::Stage;
 use boathouse_domain::{
     AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
 };
@@ -34,10 +35,12 @@ const CHECK_STARTS: Duration = Duration::from_secs(5);
 type Live = Option<HashMap<SessionId, Session>>;
 
 pub(crate) struct Crew {
-    store: Arc<Store>,
-    machine: Arc<dyn Machine>,
+    pub(crate) store: Arc<Store>,
+    pub(crate) machine: Arc<dyn Machine>,
     /// Where the sessions reach this server.
     address: String,
+    /// How long the check of a plan's step may take.
+    pub(crate) check_limit: Duration,
     live: Mutex<Live>,
     busy: Mutex<HashMap<AgentId, Arc<Mutex<()>>>>,
 }
@@ -109,17 +112,25 @@ fn why_it_ended(end: End) -> String {
 }
 
 impl Crew {
-    /// Starts that the last server did not finish are settled here, before anyone can ask for a new one.
-    pub fn new(store: Arc<Store>, machine: Arc<dyn Machine>, address: String) -> Arc<Self> {
+    /// Starts that the last server did not finish are settled here, before anyone can ask for a new one. So are checks.
+    pub fn new(
+        store: Arc<Store>,
+        machine: Arc<dyn Machine>,
+        address: String,
+        check_limit: Duration,
+    ) -> Arc<Self> {
         let crew = Self {
             store,
             machine,
             address,
+            check_limit,
             live: Mutex::new(None),
             busy: Mutex::new(HashMap::new()),
         };
         crew.settle_starts();
-        Arc::new(crew)
+        let crew = Arc::new(crew);
+        crew.resume_checks();
+        crew
     }
 
     fn lock_of(&self, agent: &AgentId) -> Arc<Mutex<()>> {
@@ -192,6 +203,8 @@ impl Crew {
     /// What waits for the person, in every place.
     pub fn waiting(&self) -> Result<WaitingResponse, ApiError> {
         let asks = self.store.open_asks()?;
+        let mut plans = self.store.plans(None, None, false)?;
+        plans.retain(|plan| !matches!(plan.plan.stage, Stage::Working));
         let mut agents = self.agents(None, false)?;
         agents.retain(|agent| {
             let standing = match agent.state {
@@ -202,9 +215,16 @@ impl Crew {
                 | AgentState::Ended { .. } => Standing::Stuck,
             };
             let has_asked = asks.iter().any(|ask| ask.post.author == agent.person);
-            waits_for_person(standing, !agent.holds.is_empty(), has_asked)
+            let plan_waits = plans.iter().any(|plan| plan.skipper == agent.person);
+            waits_for_person(standing, !agent.holds.is_empty(), has_asked || plan_waits)
         });
-        Ok(WaitingResponse { asks, agents })
+        plans.retain(|plan| matches!(plan.plan.stage, Stage::Held { .. }));
+        plans.reverse();
+        Ok(WaitingResponse {
+            asks,
+            plans,
+            agents,
+        })
     }
 
     pub fn agent(&self, agent: &AgentId) -> Result<Agent, ApiError> {
