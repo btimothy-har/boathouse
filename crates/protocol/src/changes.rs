@@ -35,6 +35,23 @@ pub enum ChangeBody {
     ScratchpadChanged {
         entry: i64,
     },
+    PlaceAdded,
+    /// Somebody posted, or a ticket's change was recorded in its conversation.
+    Posted {
+        conversation_id: i64,
+        post_id: i64,
+        /// Present in a ticket's conversation.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ticket: Option<TicketNumber>,
+    },
+    /// A channel was opened, archived or brought back.
+    ChannelChanged {
+        conversation_id: i64,
+    },
+    /// The person read a conversation, perhaps on another screen.
+    Read {
+        conversation_id: i64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

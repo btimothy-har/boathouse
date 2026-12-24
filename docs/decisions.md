@@ -25,7 +25,10 @@ change time, so moving any other ticket in the queue stopped the undo.
 
 ## 5. Notes are not ticket updates
 
-A ticket's history holds what happened to it. Talk about it belongs in the ticket's conversation, which is not built.
+Talking about a ticket is a post in its conversation and never touches the ticket. Only a named action does.
+
+Posts and ticket changes share one timeline and one id sequence, so their order is never a guess. Channels are for the
+person and the Dockmaster. A Skipper talks in its place's tickets.
 
 ## 6. Who someone is travels as fields
 
@@ -41,6 +44,11 @@ count and one set of labels between all repositories.
 
 The server, the command line, the web app, the prompts and the engine adapters ship as one file. Database changes are
 numbered migrations that run at start, and a binary refuses a database newer than itself.
+
+## 9. A write can be sent twice
+
+A client may give a post or a new ticket a key of its own. Sending the same key again answers with what was written the
+first time, so a client that lost the answer, for example because the server was killed, can always send again.
 
 ## Open
 

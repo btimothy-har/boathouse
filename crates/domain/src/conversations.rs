@@ -1,0 +1,130 @@
+//! Conversations: where people and agents talk. Every place has channels, and every ticket has a conversation of its own.
+
+use crate::{Caller, PlaceKey, Refusal, text as length};
+
+pub const MAX_POST: usize = 8000;
+pub const MAX_CHANNEL_NAME: usize = 40;
+pub const MAX_KEY: usize = 64;
+/// How many posts one read answers with, unless it asks for fewer or more.
+pub const DEFAULT_PAGE: usize = 50;
+pub const MAX_PAGE: usize = 200;
+/// The channel every place has from the start. It cannot be archived.
+pub const GENERAL: &str = "general";
+
+/// What a conversation is about, with the facts that decide who takes part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Topic {
+    Channel,
+    Ticket,
+}
+
+pub fn post(raw: &str) -> Result<String, Refusal> {
+    length::filled(raw, MAX_POST, || {
+        format!("a post needs a text of 1 to {MAX_POST} characters")
+    })
+}
+
+/// A channel's name: letters and digits, words joined by single hyphens, lower-cased. A leading `#` is dropped.
+pub fn channel_name(raw: &str) -> Result<String, Refusal> {
+    let name = raw.trim();
+    let name = name.strip_prefix('#').unwrap_or(name);
+    let is_word = |word: &str| !word.is_empty() && word.bytes().all(|b| b.is_ascii_alphanumeric());
+    if name.len() > MAX_CHANNEL_NAME || !name.split('-').all(is_word) {
+        return Err(Refusal::invalid(format!(
+            "a channel name is 1 to {MAX_CHANNEL_NAME} characters: letters and digits, words joined by single hyphens"
+        )));
+    }
+    Ok(name.to_ascii_lowercase())
+}
+
+/// The key a client gives a write so that sending it twice writes it once.
+pub fn key(raw: &str) -> Result<String, Refusal> {
+    let is_key = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_');
+    if raw.is_empty() || raw.len() > MAX_KEY || !raw.bytes().all(is_key) {
+        return Err(Refusal::invalid(format!(
+            "a key is 1 to {MAX_KEY} letters, digits, hyphens or underscores"
+        )));
+    }
+    Ok(raw.to_owned())
+}
+
+/// Channels are for the person and the dockmasters. A skipper talks in its place's tickets.
+pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic) -> Result<(), Refusal> {
+    if !caller.may_act_in(place) {
+        return Err(Refusal::forbidden(
+            "that conversation belongs to another place",
+        ));
+    }
+    if topic == Topic::Channel && !caller.runs_the_board() {
+        return Err(Refusal::forbidden(
+            "a skipper talks in tickets, not in channels",
+        ));
+    }
+    Ok(())
+}
+
+pub fn check_may_archive(name: &str) -> Result<(), Refusal> {
+    if name == GENERAL {
+        return Err(Refusal::conflict(format!(
+            "every place keeps its #{GENERAL} channel"
+        )));
+    }
+    Ok(())
+}
+
+pub fn page(limit: Option<usize>) -> Result<usize, Refusal> {
+    match limit.unwrap_or(DEFAULT_PAGE) {
+        limit @ 1..=MAX_PAGE => Ok(limit),
+        _ => Err(Refusal::invalid(format!("a limit is 1 to {MAX_PAGE}"))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{AgentId, BoatId, DockId};
+
+    #[test]
+    fn channel_names_are_plain_words() {
+        assert_eq!(channel_name(" #Release-Notes "), Ok("release-notes".into()));
+        let long = "a".repeat(41);
+        for bad in ["", "#", "a b", "-a", "a--b", "é", "##a", &long] {
+            assert!(channel_name(bad).is_err(), "name={bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_skipper_talks_only_in_its_own_places_tickets() {
+        let place = PlaceKey::parse("/work/repo").expect("place");
+        let other = PlaceKey::parse("/work/other").expect("place");
+        let (agent, dock) = (AgentId::mint(1), DockId::mint(1));
+        let skipper = Caller::Skipper {
+            agent: agent.clone(),
+            boat: BoatId::mint(1),
+            dock: dock.clone(),
+            place: place.clone(),
+        };
+        assert!(may_take_part(&skipper, &place, Topic::Ticket).is_ok());
+        assert!(may_take_part(&skipper, &place, Topic::Channel).is_err());
+        assert!(may_take_part(&skipper, &other, Topic::Ticket).is_err());
+        for caller in [Caller::Human, Caller::Dockmaster { agent, dock }] {
+            assert!(may_take_part(&caller, &other, Topic::Channel).is_ok());
+        }
+    }
+
+    #[test]
+    fn keys_posts_and_pages_are_bounded() {
+        assert!(key("a-B_9").is_ok());
+        assert!(key("").is_err() && key("a b").is_err() && key(&"a".repeat(65)).is_err());
+        assert_eq!(post(" hi\nthere "), Ok("hi\nthere".into()));
+        assert!(post(" ").is_err() && post(&"a".repeat(8001)).is_err());
+        assert_eq!(page(None), Ok(50));
+        assert!(page(Some(0)).is_err() && page(Some(201)).is_err());
+    }
+
+    #[test]
+    fn general_stays() {
+        assert!(check_may_archive("general").is_err());
+        assert!(check_may_archive("release").is_ok());
+    }
+}
