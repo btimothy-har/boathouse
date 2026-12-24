@@ -202,7 +202,10 @@ export const queries = {
   waiting: (): Query<WaitingResponse> => ({
     path: "/api/v1/waiting",
     touchedBy: (change) =>
-      change.type === "posted" || change.type === "agent_changed" || aboutTickets(change),
+      change.type === "posted" ||
+      change.type === "agent_changed" ||
+      change.type === "plan_changed" ||
+      aboutTickets(change),
   }),
 
   posts: (conversation: number): Query<PostsResponse> => ({

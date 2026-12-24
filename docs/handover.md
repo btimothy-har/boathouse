@@ -39,8 +39,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: held plans under Waiting on you, then phase 5's test in the browser. The routes are served, and
-[engines.md](engines.md) has the scripts for a Checker.
+Lane 2: the Board's filter by agent, the last thing in the plan's table of views that is not there.
 Lane 1: a Checker on a real model, which waits for the same answer as phase 4's test.
 Lane 3: phase 2's Linux run, which waits for a machine.
 
@@ -107,8 +106,9 @@ already, so that lane 2 can build the Agents and Session views against its stand
    `web/tests/real/phase-4.spec.ts`. That takes one ticket from filed to merged in the browser, in a core of its own as
    above. The fake engine has no shell, so the test commits and merges with git in the Skipper's place. Only a run with
    a real model shows that part.
-7. **Taken: the browser side of phase 5.** Done: the Plan view, against the stand-in. An agent's page leads to it. Next:
-   held plans under Waiting on you, then phase 5's test in the browser against the built binary.
+7. The browser side of phase 5: **done**. The Plan view, held plans under Waiting on you, and
+   `web/tests/real/phase-5.spec.ts` with the fake engine, in a core of its own as above. A Skipper's planted bug is held
+   and the person has it fixed, and a Checker that crashes or runs too long never counts as a pass.
 
 To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
 `boathouse link http://localhost:5173`.

@@ -22,7 +22,7 @@ import {
   stepState,
 } from "../words";
 
-type HeldPlan = Extract<Plan, { stage: "held" }>;
+export type HeldPlan = Extract<Plan, { stage: "held" }>;
 
 export function PlanPage({ id }: { id: number }) {
   const answer = useQuery(queries.plan(id));
@@ -42,7 +42,11 @@ export function PlanPage({ id }: { id: number }) {
         {(held) => (
           <div class="plan">
             <About plan={held} />
-            {held.stage === "held" && <Hold plan={held} />}
+            {held.stage === "held" && (
+              <section class="hold" aria-label="Waits for an answer">
+                <Hold plan={held} />
+              </section>
+            )}
             <Steps plan={held} />
             {!isOver(held) && <StopPlan plan={held} />}
           </div>
@@ -84,13 +88,13 @@ function About({ plan }: { plan: Plan }) {
 }
 
 /** Why a plan does not go on, with the answers that fit. */
-function Hold({ plan }: { plan: HeldPlan }) {
+export function Hold({ plan }: { plan: HeldPlan }) {
   const { because, place } = plan;
   const step = plan.steps.find((one) => one.ended === null);
   const declined = step?.items.filter((item) => item.state === "declined" && mustFix(item)) ?? [];
   const unsettled = step?.items.filter((item) => item.state === "open") ?? [];
   return (
-    <section class="hold" aria-label="Waits for an answer">
+    <>
       <p>
         <strong>{holdWords[because.kind]}</strong>
       </p>
@@ -101,7 +105,7 @@ function Hold({ plan }: { plan: HeldPlan }) {
       {because.kind === "declined" && <Findings items={declined} place={place} />}
       {because.kind === "not_settled" && <Findings items={unsettled} place={place} />}
       <PlanButtons plan={plan} hold={plan.hold} offers={holdOffers(because)} />
-    </section>
+    </>
   );
 }
 
