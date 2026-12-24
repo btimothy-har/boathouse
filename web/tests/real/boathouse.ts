@@ -1,5 +1,5 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,6 +13,51 @@ export { expect, type Page } from "@playwright/test";
 const BINARY = resolve(
   process.env.BOATHOUSE_BINARY ?? join(import.meta.dirname, "../../../target/debug/boathouse"),
 );
+
+/** The same program with an engine in it that does what its posts say. */
+const WITH_FAKE_ENGINE = join(import.meta.dirname, "../../../target/debug/examples/fake-boathouse");
+
+/** The program that keeps terminals, for the tests in which agents really run. Without it they skip themselves. */
+export const CORE = process.env.BOATHOUSE_TEST_CORE;
+
+/** A core of the test's own, in folders of its own. The one that the person uses is never touched. */
+export class Core {
+  private constructor(
+    private readonly folder: string,
+    readonly env: NodeJS.ProcessEnv,
+  ) {}
+
+  static async start(): Promise<Core> {
+    // Short, because the path of a socket may have 103 bytes on macOS.
+    const folder = await realpath(await mkdtemp(join(tmpdir(), "bc-")));
+    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, SHELL: "/bin/sh", HC_SESSION: "t" };
+    const folders = {
+      HOME: "h",
+      TMPDIR: "t",
+      XDG_STATE_HOME: "s",
+      XDG_CONFIG_HOME: "c",
+      XDG_DATA_HOME: "d",
+      XDG_CACHE_HOME: "e",
+      XDG_RUNTIME_DIR: "r",
+    };
+    for (const [name, sub] of Object.entries(folders)) {
+      env[name] = join(folder, sub);
+      await mkdir(join(folder, sub));
+    }
+    const core = new Core(folder, env);
+    await core.server("start");
+    return core;
+  }
+
+  async stop(): Promise<void> {
+    await this.server("stop");
+    await rm(this.folder, { recursive: true, force: true });
+  }
+
+  private async server(what: "start" | "stop"): Promise<void> {
+    await promisify(execFile)(CORE ?? "", ["server", what], { env: this.env, cwd: this.folder });
+  }
+}
 
 async function freePort(): Promise<number> {
   const server = createServer();
@@ -29,19 +74,37 @@ export class Boathouse {
   private constructor(
     private readonly home: string,
     readonly url: string,
+    private readonly program: string,
+    private readonly core: Core | null,
   ) {}
 
-  static async make(): Promise<Boathouse> {
-    const home = await mkdtemp(join(tmpdir(), "boathouse-web-"));
+  /** With `agents`, its agents run on the fake engine, in the terminals of `core` if there is one. */
+  static async make(agents = false, core: Core | null = null): Promise<Boathouse> {
+    const home = await realpath(await mkdtemp(join(tmpdir(), "boathouse-web-")));
     // The page has to find the server again at the same address after a restart.
     const port = await freePort();
     await mkdir(join(home, "config"));
+    // The fake engine keeps its conversations here.
+    if (agents) await mkdir(join(home, "talks"));
     await writeFile(join(home, "config/settings.json"), JSON.stringify({ port }));
-    return new Boathouse(home, `http://127.0.0.1:${port}`);
+    const program = agents ? WITH_FAKE_ENGINE : BINARY;
+    return new Boathouse(home, `http://127.0.0.1:${port}`, program, core);
+  }
+
+  /** A repository with one commit. */
+  async repository(): Promise<string> {
+    const folder = join(this.home, "repo");
+    await mkdir(folder);
+    const who = ["-c", "user.name=T", "-c", "user.email=t@example.net"];
+    const git = (...args: string[]) => promisify(execFile)("git", args, { cwd: folder });
+    await git("init", "-q", "-b", "main");
+    await git(...who, "commit", "-q", "--allow-empty", "-m", "first");
+    return folder;
   }
 
   /** Never the terminals of the person who runs the tests. */
   private env(): NodeJS.ProcessEnv {
+    if (this.core) return { ...this.core.env, BOATHOUSE_HOME: this.home };
     return {
       ...process.env,
       BOATHOUSE_HOME: this.home,
@@ -50,7 +113,7 @@ export class Boathouse {
   }
 
   async start(): Promise<void> {
-    const server = spawn(BINARY, ["serve"], {
+    const server = spawn(this.program, ["serve"], {
       env: this.env(),
       stdio: ["ignore", "pipe", "inherit"],
     });
@@ -76,7 +139,7 @@ export class Boathouse {
 
   /** What a command of the program prints. */
   async run(...args: string[]): Promise<string> {
-    return (await promisify(execFile)(BINARY, args, { env: this.env() })).stdout.trim();
+    return (await promisify(execFile)(this.program, args, { env: this.env() })).stdout.trim();
   }
 
   /** Dates every backup a day back, as if a day had passed. The next start then makes a new one. */
@@ -95,15 +158,21 @@ export class Boathouse {
   }
 }
 
-export const test = base.extend<{ boathouse: Boathouse; complaints: string[] }>({
-  // biome-ignore lint/correctness/noEmptyPattern: Playwright reads the names of what a fixture needs from here
-  boathouse: async ({}, use) => {
-    const boathouse = await Boathouse.make();
+export const test = base.extend<{
+  agents: "none" | "without a core" | "in a core";
+  boathouse: Boathouse;
+  complaints: string[];
+}>({
+  agents: ["none", { option: true }],
+  boathouse: async ({ agents }, use) => {
+    const core = agents === "in a core" ? await Core.start() : null;
+    const boathouse = await Boathouse.make(agents !== "none", core);
     try {
       await boathouse.start();
       await use(boathouse);
     } finally {
       await boathouse.remove();
+      await core?.stop();
     }
   },
   baseURL: ({ boathouse }, use) => use(boathouse.url),
