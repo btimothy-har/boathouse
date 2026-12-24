@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./stand";
 
 test("every section opens and says which one it is", async ({ page }) => {
   await page.goto("/");
