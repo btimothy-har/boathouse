@@ -7,7 +7,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 
 | Part | Tests |
 | --- | --- |
-| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries and identities | 48, one of them random work on a board in memory |
+| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries, identities and Float plans | 62, two of them random work: on a board in memory, and on a plan |
 | `crates/host`: finding a place's repository, git working copies, their set-up commands, locks, patches, process runner | 29, on real git repositories |
 | `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
@@ -40,7 +40,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 ## Next step
 
 Lane 2: held plans under Waiting on you, then phase 5's test in the browser, once the server has the routes for plans.
-Lane 1: phase 5's server side. Phase 4's test waits for an answer above.
+Lane 1: phase 5's server side.
 Lane 3: phase 2's Linux run, which waits for a machine.
 
 ## Lanes
@@ -78,9 +78,10 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::from_env` takes the environment of
    the person's login shell and finds omp on its `PATH`.
 10. **Taken: the server side of phase 4.** Done: asks and `GET /api/v1/waiting`, the Dockmaster's tools
-    for Boats, assignments, mentions and its scratchpad, and guards for the folders that agents write in. Next: phase
-    4's test.
-11. **Taken: the server side of phase 5,** the Float plans.
+    for Boats, assignments, mentions and its scratchpad, and guards for the folders that agents write in. Phase 4's
+    test in the browser is lane 2's, with the fake engine. The run on a real model waits for an answer above.
+11. **Taken: the server side of phase 5,** the Float plans. Done: the rules, in `crates/domain/src/plans.rs`, and the
+    shapes and routes on paper. Next: the store, the checks that the server runs, the tools and the routes.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.
