@@ -160,6 +160,51 @@ test("a ticket is assigned to a boat, unless somebody took it meanwhile", async 
   expect(workspace.tickets[0]?.assigned_to?.name).toBe("kestrel");
 });
 
+test("an assignment whose answer got lost is made once", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.addAgent(REPO, SKIPPER);
+  workspace.file({ place: REPO, title: "Fix it", body: "Why." });
+  workspace.act(REPO, 1, { action: "promote" });
+  await page.goto(`/#/tickets/1?place=${encodeURIComponent(REPO)}`);
+  await page.getByRole("button", { name: "Assign" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Boat").selectOption("kestrel");
+  await dialog.getByLabel(/^What to say/).fill("Mind the tests.");
+  server.loseNextAnswer = true;
+  await dialog.getByRole("button", { name: "Assign" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByRole("button", { name: "Assign" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("Mind the tests.")).toHaveCount(1);
+});
+
+test("a Dockmaster's notes are read on its page, and struck ones when asked for", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, DOCKMASTER);
+  workspace.note("ag_2", "Old way.", { struck_at: Date.now(), struck_reason: "replaced" });
+  workspace.note("ag_2", "Ask before merging.", { standing_rule: true, evidence: "It said so." });
+  await page.goto("/#/agents/ag_1");
+  await expect(about(page)).toContainText("Idle");
+  await expect(page.getByRole("button", { name: "Notes" })).toHaveCount(0);
+  await page.goto("/#/agents/ag_2");
+  await page.getByRole("button", { name: "Notes" }).click();
+  const notes = page.getByRole("list", { name: "Notes" }).getByRole("listitem");
+  await expect(notes).toHaveCount(1);
+  await expect(notes).toContainText("S2 Standing rule");
+  await expect.poll(() => server.feeds.size).toBe(1);
+  workspace.note("ag_2", "The newest one.");
+  await expect(notes.first()).toContainText("The newest one.");
+  await page.getByLabel("Show struck notes").check();
+  await expect(notes).toHaveCount(3);
+  await expect(notes.last()).toContainText("replaced");
+});
+
 test("no page of an agent is wider than its screen", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);

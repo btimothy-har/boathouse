@@ -8,6 +8,7 @@ import type {
   ChangeBody,
   Conversation,
   EditTicket,
+  Entry,
   FileTicket,
   LabelsResponse,
   Person,
@@ -39,6 +40,7 @@ export const DOCKMASTER: Person = { kind: "dockmaster", agent_id: "ag_2", dock_i
 interface StoredAgent {
   agent: Omit<Agent, "holds">;
   transcript: TranscriptEntry[];
+  notes: Entry[];
   screen: string;
   /** What was asked of it, such as `stop` or the name of a key. */
   asked: string[];
@@ -98,6 +100,7 @@ export class Workspace {
         state: "idle",
       },
       transcript: [],
+      notes: [],
       screen: "",
       asked: [],
     });
@@ -109,6 +112,23 @@ export class Workspace {
     const found = this.agents.find((one) => idOf(one.agent.person) === id);
     if (!found) throw new Refused("not_found", "there is no such agent");
     return found;
+  }
+
+  note(id: AgentId, text: string, more: Partial<Entry> = {}): Entry {
+    const { notes, agent } = this.agent(id);
+    const note: Entry = {
+      id: notes.length + 1,
+      dock_id: "dk_1",
+      text,
+      standing_rule: false,
+      at: Date.now(),
+      struck_at: null,
+      struck_reason: null,
+      ...more,
+    };
+    notes.push(note);
+    this.tell({ type: "scratchpad_changed", entry: note.id, place: agent.place });
+    return note;
   }
 
   setState(id: AgentId, state: AgentState): void {
@@ -141,6 +161,9 @@ export class Workspace {
         .find((one) => one.id === request.boat_id);
       if (!boat) throw new Refused("not_found", "there is no such boat");
       ticket.assigned_to = boat;
+      if (request.text) {
+        this.enter(this.conversation(ticket.conversation_id), HUMAN, request.text, null);
+      }
       this.tell({ type: "ticket_assigned", number, boat_id: boat.id, place });
     }
     return { assigned: known, sent_back: false, ticket: this.view(ticket) };
@@ -191,6 +214,8 @@ export class Workspace {
         }
         this.setState(id as AgentId, { state: "closed", note: "Everything was committed." });
         return this.seen(this.agent(id));
+      case "GET agents/id/scratchpad":
+        return { entries: this.agent(id).notes, more: 0 };
       case "GET agents/id/screen":
         return { text: this.agent(id).screen };
       case "POST agents/id/keys":
@@ -404,8 +429,11 @@ export class Workspace {
       }
       case "POST tickets/id/act":
         return answer(this.act(place, number, body as ActOnTicket));
-      case "POST tickets/id/assign":
-        return answer(this.assign(place, number, body as AssignTicket));
+      case "POST tickets/id/assign": {
+        const wanted = body as AssignTicket;
+        const key = wanted.text ? wanted.key : null;
+        return answer(this.once(key, () => this.assign(place, number, wanted)));
+      }
       case "GET labels":
         return answer(this.labels(place));
       case "GET conversations": {
