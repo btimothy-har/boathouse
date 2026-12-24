@@ -14,7 +14,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup and restore | 37. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 24 that run the built binary. One kills it three times while eight clients write |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
-| `web`: shell for desktop and phone, safe Markdown, a composer with drafts, sign-in, and a live feed shared across tabs. Every view still says "Not built yet" | 68, and 18 in a real browser at both sizes |
+| `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
 `make check` passes on Linux and on macOS (Apple silicon). Real omp has run under the real core
@@ -22,7 +22,8 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Open
 
-- **The web app has no views,** so phase 1 cannot end yet. The rest of its test passes on the binary, over HTTP.
+- **Phase 1's test has passed on the binary over HTTP,** and not yet in a browser. The web app's own tests use a
+  stand-in written from [api.md](api.md).
 - **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
   dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
   Skills, rules, sign-ins and models stay the person's.
@@ -31,7 +32,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: the views, then the browser half of phase 1's test against the real binary, which `make build` makes.
+Lane 2: the browser half of phase 1's test against the real binary, which `make build` makes.
 Lane 1: the server side of phase 3, once this is merged.
 
 ## Lanes
@@ -65,8 +66,10 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
    `web/tests/browser/pieces.tsx` shows single components to the browser tests and goes once the views use them all.
 2. Sign-in and the live feed: **done**. The browser tests run against `web/tests/browser/stand-in.ts`, a small server
    that answers as [api.md](api.md) says. It is no proof about the real one.
-3. Board, Ticket and Channels: **in progress**.
-4. `pnpm dev` against the real server reads but cannot write: Vite's short form of `proxy` changes the `Host` header, so
+3. Board, Ticket and Channels: **done**. Assigning a ticket is missing: it needs a list of Boats, which
+   comes with phase 2.
+4. Phase 1's test against the built binary: **next**.
+5. `pnpm dev` against the real server reads but cannot write: Vite's short form of `proxy` changes the `Host` header, so
    the page no longer looks like Boathouse's own. Write each entry as `{ target: "…", changeOrigin: false }`. To sign in
    there, follow the link from `boathouse link http://localhost:5173`.
 
@@ -149,4 +152,6 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
   `BOATHOUSE_REQUIRE_CORE=1 cargo test -p boathouse-host --test real_core`, which fails instead of skipping. They start
   a core of their own and leave a running one alone.
 - **The text in a program's state report is base64.** Herdr's core drops the whole report when it is anything else.
+- **A browser may send a write again by itself** when a kept connection turns out dead before the first byte of an
+  answer. Without a key, the second one meets what the first one did, so a refusal can follow a success.
 - **Place names are paths,** so a place goes in the query of a URL and not in its path.

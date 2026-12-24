@@ -17,7 +17,7 @@ binary. It takes the parts of [airport](https://github.com/btimothy-har/airport)
 | `crates/store` | SQLite, numbered migrations, the change feed, backup and restore. | Built for the first phase |
 | `crates/server` | The HTTP API, sign-in and the live feed, with the web app inside. | Built for the first phase |
 | `crates/boathouse` | The one binary: server and command line. | Built for the first phase |
-| `web` | Board, conversations, agents and sessions in the browser. | The shell. No views yet |
+| `web` | Board, conversations, agents and sessions in the browser. | Sign-in, Board, tickets and channels |
 | `agents` | One adapter per engine. | Not built, see [agents](agents/README.md) |
 
 ## Working on it
