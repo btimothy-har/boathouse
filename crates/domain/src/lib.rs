@@ -1,0 +1,19 @@
+//! Boathouse's rules, and nothing else.
+//!
+//! Everything here is a pure function of what it is given. The caller reads the clock, mints the random bits, loads
+//! the facts and writes the result. That is what lets the same rule serve SQLite today and a remote store later, and
+//! what lets every rule be tested without a server.
+
+mod id;
+mod people;
+mod place;
+mod refusal;
+pub mod scratchpad;
+mod text;
+pub mod tickets;
+
+pub use id::{AgentId, BoatId, DockId, SessionId};
+pub use people::{Actor, Caller, Holder};
+pub use place::PlaceKey;
+pub use refusal::{Refusal, RefusalKind};
+pub use text::printable_line;

@@ -1,0 +1,17 @@
+[package]
+name = "boathouse-domain"
+description = "Boathouse's rules: identities, tickets and the scratchpad. No IO, no clock, no randomness."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Wire and storage forms for the shared words. Off by default, so the rules build with no dependency at all.
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { workspace = true, optional = true }
+
+[lints]
+workspace = true
