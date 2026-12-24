@@ -99,6 +99,19 @@ fn act(
             store.write_post(caller, id, &post, now())?;
             Ok("Posted.".to_owned())
         }
+        Call::AskPerson(wanted) => {
+            let id = match &wanted.at {
+                Some(at) => conversation(store, caller, &place, at)?,
+                None => store.own_line(session)?,
+            };
+            let post = WritePost {
+                text: wanted.text,
+                key: Some(key),
+                mentions: Vec::new(),
+            };
+            store.ask(caller, id, &post, now())?;
+            Ok("Asked. The answer starts a turn of yours.".to_owned())
+        }
     }
 }
 

@@ -35,8 +35,8 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: Waiting on you, once its route and shapes are on main.
-Lane 1: guards for a Skipper's folder, then the server side of phase 4.
+Lane 2: Waiting on you, whose route and shapes are in [api.md](api.md).
+Lane 1: the rest of phase 4's server side, as listed under its lane.
 Lane 3: phase 2's test. Its Linux run waits for a machine.
 
 ## Lanes
@@ -74,6 +74,8 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
 9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::from_env` takes the environment of
    the person's login shell and finds omp on its `PATH`.
+10. **Taken: the server side of phase 4.** Done: asks and `GET /api/v1/waiting`. Next: the Dockmaster's tools for Boats,
+    assignments, mentions and its scratchpad, and guards for the folders that agents write in.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.

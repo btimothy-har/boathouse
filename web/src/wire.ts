@@ -274,7 +274,17 @@ export interface Post {
   change: UpdateKind | null;
   /** The agents it is for, and how far it got with each. */
   receipts: Receipt[];
+  /** Set when an agent asks the person something with it. */
+  ask: Ask | null;
 }
+
+export type Ask =
+  /** It waits for the person. */
+  | { state: "open" }
+  /** The person answered with the post `by`. */
+  | { state: "answered"; by: number }
+  /** The agent was closed before there was an answer. */
+  | { state: "withdrawn" };
 
 export type Receipt = { agent: Person } & (
   | { progress: "posted" }
@@ -459,4 +469,17 @@ export interface WriteEntry {
 
 export interface StrikeEntry {
   reason: string;
+}
+
+/** Everything that does not go on without the person, in every place. */
+export interface WaitingResponse {
+  /** Oldest first. */
+  asks: OpenAsk[];
+  /** Those that are blocked, failed or ended, and those that stopped with open work and asked nothing. */
+  agents: Agent[];
+}
+
+export interface OpenAsk {
+  conversation: Conversation;
+  post: Post;
 }

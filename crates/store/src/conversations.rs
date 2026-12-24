@@ -3,15 +3,15 @@
 use crate::people::{self, Named, People};
 use crate::{Result, Store, changes, fleet, places, unreadable};
 use boathouse_domain::conversations::{
-    self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_mark_read,
-    may_take_part, page,
+    self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_ask,
+    may_mark_read, may_take_part, page,
 };
-use boathouse_domain::deliveries::{Origin, Said, recipients};
+use boathouse_domain::deliveries::{Origin, Said, answers_asks, recipients};
 use boathouse_domain::tickets::{TicketNumber, TicketState, UpdateKind};
 use boathouse_domain::{Actor, AgentId, Caller, PlaceKey, Refusal};
 use boathouse_protocol::{
-    ChangeBody, Conversation, ConversationKind, OpenChannel, Person, Post, PostsResponse, Progress,
-    Receipt, WritePost,
+    Ask, ChangeBody, Conversation, ConversationKind, OpenAsk, OpenChannel, Person, Post,
+    PostsResponse, Progress, Receipt, WritePost,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
 use std::collections::HashMap;
@@ -31,6 +31,12 @@ pub(crate) struct Audience<'a> {
     pub addressed: Option<&'a AgentId>,
     pub mentioned: &'a [AgentId],
 }
+
+/// Asks that nobody answered, of agents that were not closed since.
+const OPEN_ASKS: &str = "
+FROM posts s JOIN agents a ON a.id = s.author_agent
+JOIN docks d ON d.id = a.dock_id LEFT JOIN boats b ON b.id = a.boat_id
+WHERE s.asks = 1 AND s.answered_by IS NULL AND COALESCE(b.closed_at, d.ended_at) IS NULL";
 
 /// What a key was used for the first time.
 pub(crate) struct UsedKey {
@@ -159,7 +165,7 @@ pub(crate) fn open_direct_line(
     Ok(())
 }
 
-/// Writes a post, puts it before the agents it is for, and announces it.
+/// Writes a post, puts it before the agents it is for, and announces it. The person's answers the asks that are open.
 pub(crate) fn say(
     tx: &Transaction<'_>,
     conversation: i64,
@@ -168,12 +174,18 @@ pub(crate) fn say(
     now: i64,
 ) -> Result<i64> {
     let post_id = insert_post(tx, conversation, author, post, now)?;
+    let asked_by = if answers_asks(author, post.text) {
+        answer_asks(tx, conversation, post_id)?
+    } else {
+        Vec::new()
+    };
     let said = Said {
         author,
         origin: post.origin,
         holder: post.audience.holder,
         addressed: post.audience.addressed,
         mentioned: post.audience.mentioned,
+        asked_by: &asked_by,
     };
     for agent in recipients(said) {
         tx.prepare_cached("INSERT INTO deliveries (post_id, agent_id) VALUES (?1, ?2)")?
@@ -195,6 +207,23 @@ pub(crate) fn say(
     Ok(post_id)
 }
 
+/// Answers with who asked.
+fn answer_asks(tx: &Transaction<'_>, conversation: i64, answer: i64) -> Result<Vec<AgentId>> {
+    let open: Vec<(i64, String)> = tx
+        .prepare_cached(&format!(
+            "SELECT s.id, s.author_agent {OPEN_ASKS} AND s.conversation_id = ?1 ORDER BY s.id"
+        ))?
+        .query_map([conversation], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    open.into_iter()
+        .map(|(ask, agent)| {
+            tx.prepare_cached("UPDATE posts SET answered_by = ?2 WHERE id = ?1")?
+                .execute([ask, answer])?;
+            AgentId::parse(&agent).map_err(|_| unreadable("an agent"))
+        })
+        .collect()
+}
+
 fn insert_post(
     tx: &Transaction<'_>,
     conversation: i64,
@@ -204,8 +233,8 @@ fn insert_post(
 ) -> Result<i64> {
     let (kind, agent) = people::columns(author);
     tx.prepare_cached(
-        "INSERT INTO posts (conversation_id, author_kind, author_agent, at, text, change, key)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO posts (conversation_id, author_kind, author_agent, at, text, change, key, asks)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     )?
     .execute(params![
         conversation,
@@ -214,7 +243,8 @@ fn insert_post(
         now,
         post.text,
         post.change.map(UpdateKind::as_str),
-        post.key
+        post.key,
+        post.origin == Origin::Asked
     ])?;
     Ok(tx.last_insert_rowid())
 }
@@ -270,8 +300,11 @@ pub(crate) fn update_kind(raw: &str) -> Result<UpdateKind> {
 /// Up to `limit` posts before `before`, oldest first.
 fn posts(db: &Connection, conversation: i64, before: i64, limit: usize) -> Result<Vec<Post>> {
     let mut query = db.prepare_cached(
-        "SELECT id, at, text, change, author_kind, author_agent FROM posts
-         WHERE conversation_id = ?1 AND id < ?2 ORDER BY id DESC LIMIT ?3",
+        "SELECT s.id, s.at, s.text, s.change, s.author_kind, s.author_agent, s.asks, s.answered_by,
+            COALESCE(b.closed_at, d.ended_at) IS NOT NULL
+         FROM posts s LEFT JOIN agents a ON a.id = s.author_agent
+         LEFT JOIN docks d ON d.id = a.dock_id LEFT JOIN boats b ON b.id = a.boat_id
+         WHERE s.conversation_id = ?1 AND s.id < ?2 ORDER BY s.id DESC LIMIT ?3",
     )?;
     let rows = query.query_map(params![conversation, before, limit as i64], |r| {
         Ok((
@@ -280,6 +313,12 @@ fn posts(db: &Connection, conversation: i64, before: i64, limit: usize) -> Resul
             r.get(2)?,
             r.get::<_, Option<String>>(3)?,
             Named::from_row(r, 4)?,
+            match (r.get(6)?, r.get(7)?, r.get(8)?) {
+                (false, ..) => None,
+                (true, Some(by), _) => Some(Ask::Answered { by }),
+                (true, None, false) => Some(Ask::Open),
+                (true, None, true) => Some(Ask::Withdrawn),
+            },
         ))
     })?;
     let mut rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -288,7 +327,7 @@ fn posts(db: &Connection, conversation: i64, before: i64, limit: usize) -> Resul
     let ids: Vec<i64> = rows.iter().map(|row| row.0).collect();
     let mut receipts = receipts(db, &ids)?;
     rows.into_iter()
-        .map(|(id, at, text, change, author)| {
+        .map(|(id, at, text, change, author, ask)| {
             Ok(Post {
                 id,
                 author: people
@@ -298,6 +337,7 @@ fn posts(db: &Connection, conversation: i64, before: i64, limit: usize) -> Resul
                 text,
                 change: change.as_deref().map(update_kind).transpose()?,
                 receipts: receipts.remove(&id).unwrap_or_default(),
+                ask,
             })
         })
         .collect()
@@ -497,6 +537,44 @@ impl Store {
         wanted: &WritePost,
         now: i64,
     ) -> Result<Post> {
+        self.write_as(caller, id, wanted, Origin::Written, now)
+    }
+
+    /// Asks the person something. It waits for them until they say something in that conversation.
+    pub fn ask(&self, caller: &Caller, id: i64, wanted: &WritePost, now: i64) -> Result<Post> {
+        may_ask(caller)?;
+        self.write_as(caller, id, wanted, Origin::Asked, now)
+    }
+
+    /// The asks that wait for the person in every place, oldest first.
+    pub fn open_asks(&self) -> Result<Vec<OpenAsk>> {
+        self.read(|db| {
+            let found: Vec<(i64, i64)> = db
+                .prepare_cached(&format!(
+                    "SELECT s.conversation_id, s.id {OPEN_ASKS} ORDER BY s.id"
+                ))?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            found
+                .into_iter()
+                .map(|(conversation, ask)| {
+                    Ok(OpenAsk {
+                        conversation: by_id(db, conversation)?,
+                        post: post(db, conversation, ask)?,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    fn write_as(
+        &self,
+        caller: &Caller,
+        id: i64,
+        wanted: &WritePost,
+        origin: Origin,
+        now: i64,
+    ) -> Result<Post> {
         let text = rules::post(&wanted.text)?;
         let key = wanted.key.as_deref().map(rules::key).transpose()?;
         let author = caller.as_actor();
@@ -527,7 +605,7 @@ impl Store {
                 text: &text,
                 change: None,
                 key: key.as_deref(),
-                origin: Origin::Written,
+                origin,
                 audience: Audience {
                     holder: holder.as_ref(),
                     addressed,

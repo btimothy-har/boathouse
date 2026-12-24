@@ -126,6 +126,16 @@ conversation.
   only sees it as unread. Naming an agent that cannot read the conversation is refused.
 - When a turn ends and the agent wrote nothing in that conversation meanwhile, its last words are added there as its
   post. They are for nobody, so they have no receipts.
+- A post whose `ask` is set asks the person something, and only agents can write one. It is `open` until the person says
+  anything in that conversation, which answers every ask that is open there and is for whoever asked. Moving a ticket
+  without a word answers nothing. When the agent is closed first, it is `withdrawn`.
+
+## Waiting on you
+
+`GET /api/v1/waiting` answers with `WaitingResponse`: the open asks, and the agents that do not go on without the
+person, in every place. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle` or `done` while
+they hold tickets. One that has asked something and is at rest shows only as its ask. Read it again on every change that
+says `posted`, `agent_changed` or that a ticket moved. Held Float plans join it in phase 5.
 
 ## Agents
 

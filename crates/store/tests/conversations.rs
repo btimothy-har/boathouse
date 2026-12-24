@@ -3,7 +3,7 @@
 mod common;
 
 use boathouse_domain::AgentId;
-use boathouse_domain::Caller::Human;
+use boathouse_domain::Caller::{self, Human};
 use boathouse_domain::RefusalKind::{Conflict, Forbidden, NotFound};
 use boathouse_domain::tickets::CloseReason;
 use boathouse_protocol::*;
@@ -246,4 +246,65 @@ fn a_closed_ticket_stays_listed_while_something_is_unread() {
         .mark_read(&Human, ticket.conversation_id, i64::MAX, 9)
         .expect("mark");
     assert_eq!(names(&store, false), ["general"]);
+}
+
+#[test]
+fn an_ask_is_open_until_the_person_says_something_there() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let line = |number| {
+        let found = store.ticket(&Human, &repo(), number).expect("get");
+        found.ticket.conversation_id
+    };
+    let ticket = ready(&store, "t");
+    let (here, elsewhere) = (line(ticket), line(file(&store, "u")));
+    moved(&store, &skipper(1), ticket, TicketAction::Claim);
+    let ask =
+        |caller: &Caller, id| store.ask(caller, id, &say("Which?", Some(&format!("k{id}"))), 5);
+    assert_eq!(refused(ask(&Human, here)), Forbidden);
+    let first = ask(&dockmaster(1), here).expect("ask");
+    assert_eq!(ask(&dockmaster(1), here).expect("again").id, first.id);
+    let other = ask(&skipper(1), elsewhere).expect("ask");
+    let open = || -> Vec<i64> {
+        let found = store.open_asks().expect("list");
+        found.iter().map(|ask| ask.post.id).collect()
+    };
+    assert_eq!(open(), [first.id, other.id]);
+    assert_eq!(store.open_asks().expect("list")[0].conversation.id, here);
+
+    // Another agent's opinion is no answer, and neither is what the person says elsewhere.
+    let opinion = store.write_post(&skipper(1), here, &say("this one", None), 6);
+    opinion.expect("post");
+    let general = general(&store).id;
+    let aside = store.write_post(&Human, general, &say("hello", None), 6);
+    aside.expect("post");
+    assert_eq!(open(), [first.id, other.id]);
+
+    let answer = store.write_post(&Human, here, &say("The first.", None), 7);
+    let answer = answer.expect("post");
+    let heard: Vec<&Person> = answer.receipts.iter().map(|r| &r.agent).collect();
+    let has = |wanted: AgentId| {
+        heard.iter().any(|person| {
+            matches!(person, Person::Skipper { agent_id, .. } | Person::Dockmaster { agent_id, .. } if *agent_id == wanted)
+        })
+    };
+    assert!(heard.len() == 2 && has(dock_agent(1)) && has(AgentId::mint(1)));
+    assert_eq!(open(), [other.id]);
+    let state = |id, post| {
+        let page = store.posts(&Human, id, None, None).expect("read");
+        page.posts.iter().find(|p| p.id == post).expect("it").ask
+    };
+    assert_eq!(state(here, first.id), Some(Ask::Answered { by: answer.id }));
+    assert_eq!(state(here, answer.id), None);
+    let more = store.write_post(&Human, here, &say("Or not.", None), 8);
+    assert_eq!(more.expect("post").receipts.len(), 1, "only the holder");
+
+    let closed = store.close_agent(&Human, &AgentId::mint(1), None, 9);
+    closed.expect("close");
+    assert_eq!(open(), Vec::<i64>::new());
+    assert_eq!(state(elsewhere, other.id), Some(Ask::Withdrawn));
+    let late = store.write_post(&Human, elsewhere, &say("Yes.", None), 10);
+    assert!(late.expect("post").receipts.is_empty());
+    assert_eq!(state(elsewhere, other.id), Some(Ask::Withdrawn));
 }
