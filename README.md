@@ -17,7 +17,7 @@ binary. It takes the parts of [airport](https://github.com/btimothy-har/airport)
 | `crates/store` | SQLite, numbered migrations and the change feed. | Not built |
 | `crates/server` | The HTTP API, sign-in and the live feed, with the web app inside. | Not built |
 | `crates/boathouse` | The one binary: server and command line. | Not built |
-| `web` | Board, conversations, agents and sessions in the browser. | Not built |
+| `web` | Board, conversations, agents and sessions in the browser. | Only the wire shapes in TypeScript |
 | `agents` | One adapter per engine. | Not built, see [agents](agents/README.md) |
 
 ## Working on it
@@ -27,6 +27,7 @@ You need Rust through `rustup`, which picks up the pinned version by itself, and
 ```sh
 make check   # layout, format, lint and tests: what CI runs
 make layout  # only the boundaries between the folders
+make wire    # after changing crates/protocol: the examples the web app's types are checked against
 ```
 
 [docs/plan.md](docs/plan.md) has the phases and the design, and [docs/handover.md](docs/handover.md) says where the work

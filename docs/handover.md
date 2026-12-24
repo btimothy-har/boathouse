@@ -9,10 +9,11 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | --- | --- |
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations and identities | 44, one of them random work on a board in memory |
 | `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
-| `crates/protocol`: wire shapes for all of the above, places and sign-in | 5 |
+| `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
+| [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
-Run on Linux only. Nothing has been built or run on macOS yet, and nothing has been tried with real omp or Herdr.
+`make check` passes on Linux and on macOS (Apple silicon). Nothing has been tried with real omp or Herdr.
 
 ## Open
 
@@ -25,20 +26,18 @@ Run on Linux only. Nothing has been built or run on macOS yet, and nothing has b
 
 ## Next step
 
-Lane 1's first PR, below. It is small, and lane 2 waits for it.
+Lane 1: finish the store in PR 2, then the server. Lane 2 can start on its views, since the API outline is on main.
 
 ## Lanes
 
 Three sessions can work at once, each in its own worktree and branch. A lane changes only the folders it owns.
 
-**Lane 2 cannot build its views before lane 1's first PR has landed.** The Rust shapes are on main, but the routes are
-not decided and there are no TypeScript types. Until then, lane 2 can do the shell, styles, Markdown and drafts. Lane 3
-can start at once.
+All three can start. The routes are in [api.md](api.md) and their shapes in `web/src/wire.ts`.
 
 | Lane | Owns | Needs first |
 | --- | --- | --- |
 | 1. Storage and server | `crates/domain`, `crates/protocol`, `crates/store`, `crates/server`, `crates/boathouse` | Nothing |
-| 2. Web app | `web` | Lane 1's first PR, for the views |
+| 2. Web app | `web` | Nothing to start. Lane 1's server for a real run |
 | 3. Headless agents | `crates/host`, `crates/engine`, `agents` | Nothing to start. Lane 1's server before agents can be started from the browser |
 
 `crates/engine` is new: the contract as a Rust trait, the shapes an adapter and the server exchange, and the fake
@@ -46,34 +45,19 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 
 ### Lane 1: storage and server
 
-1. **First PR: the API outline.** A `docs/api.md` with the routes, and TypeScript types for the shapes in
-   `crates/protocol`. Write them by hand in `web/src/wire.ts`, let a Rust test write one example of each shape to
-   `web/tests/wire/`, and have the web app's tests read those. That is the one time this lane writes in `web`. The table
-   below is a proposal.
+1. The API outline: **done**, in [api.md](api.md). After changing a shape, run `make wire` and make
+   `web/src/wire.ts` match.
 2. Finish the store in PR 2.
 3. The server: API, sign-in, live feed, allowed host names, request log, daily backup, restore.
 4. The binary with the web app embedded. Until lane 2 has something, embed a page that says so.
 
 **Ends with** phase 1's test against the built binary, together with lane 2.
 
-| Route | Answers with |
-| --- | --- |
-| `POST /api/v1/sign-in-links`, with the person's key | `LinkResponse` |
-| `GET /sign-in?t=…` | Uses the link up, sets the cookie, goes to `/` |
-| `GET /api/v1/me`, `POST /api/v1/sign-out`, `GET /api/v1/server` | `Me`, nothing, `ServerInfo` |
-| `GET` and `POST /api/v1/places` | `PlacesResponse`, `Place` |
-| `GET /api/v1/tickets?place=&state=&label=`, `POST /api/v1/tickets` | `TicketsResponse`, `Ticket` |
-| `GET` and `PATCH /api/v1/tickets/{number}?place=` | `TicketDetail` |
-| `POST /api/v1/tickets/{number}/act?place=` and `/assign?place=` | `Ticket`, `AssignResponse` |
-| `GET /api/v1/labels?place=` | `LabelsResponse` |
-| `GET /api/v1/conversations?place=`, `POST /api/v1/channels`, `PATCH /api/v1/channels/{id}` | `ConversationsResponse`, `Conversation` |
-| `GET` and `POST /api/v1/conversations/{id}/posts`, `POST /api/v1/conversations/{id}/read` | `PostsResponse`, `Post`, nothing |
-| `GET /api/v1/changes`, as server-sent events with `Last-Event-ID` | `Change`, or a `resync` |
-
 ### Lane 2: web app
 
 1. **First PR:** the shell in Preact and Vite with pnpm, and what needs no API: layout for desktop and phone, styles,
-   safe Markdown, drafts that survive a reload. Add its checks to `make check`, so CI's one job covers it.
+   safe Markdown, drafts that survive a reload. Add its checks to `make check`, so CI's one job covers it. The type
+   check has to include `web/tests/wire/examples.ts`, since that is what compares `wire.ts` with the Rust side.
 2. Sign-in, Board, Ticket and Channels against the types from lane 1.
 3. The live feed shared across tabs, with a full reload of data on `resync`.
 
@@ -96,7 +80,7 @@ Linux with only Herdr's core.
 | File | Who changes it |
 | --- | --- |
 | `crates/protocol`, `docs/api.md` | Lane 1 only. The others open an issue or ask |
-| `web/src/wire.ts` | Lane 1, in the same PR as the shape |
+| `web/src/wire.ts`, `web/tests/wire` | Lane 1, in the same PR as the shape |
 | `crates/store/migrations` | Lane 1 only. Until launch, edit `0001` instead of adding numbers |
 | Root `Cargo.toml` | Any lane, for its own crate and dependencies only |
 | `Cargo.lock`, `pnpm-lock.yaml` | Never merge by hand. Take main's copy and run the tool again |
@@ -144,8 +128,7 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
   into a folder being removed. In a container without an init process, dead children linger and the stop takes its full
   grace period. That is why that test sets a short one.
 - **One host test skips part of itself as root,** because root ignores folder permissions. Run it as a normal user too.
-- **macOS has never run this.** Its temporary folder is behind a link, so expect paths that git reports to differ from
-  the ones a test made.
+- **macOS's temporary folder is behind a link,** so paths that git reports can differ from the ones a test made.
 - **Lock files hold the versions airport used.** A plain `cargo update` moves them all. Update one package at a time.
 - **`rustup` downloads the pinned toolchain** the first time a command runs in this folder.
 - **Place names are paths,** so a place goes in the query of a URL and not in its path.

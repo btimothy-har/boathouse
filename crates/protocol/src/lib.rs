@@ -9,7 +9,7 @@ mod scratchpad;
 mod sign_in;
 mod tickets;
 
-pub use changes::{Change, ChangeBody, ChangesResponse};
+pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
     Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
     Post, PostsResponse, WritePost,
@@ -26,11 +26,29 @@ pub use tickets::{
 
 use serde::{Deserialize, Serialize};
 
+/// Why a request was refused or failed. The HTTP status says the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorKind {
+    /// The request is malformed whoever sends it.
+    Invalid,
+    /// No credential, or one that no longer counts. Sign in again.
+    Unauthorized,
+    /// This caller may not do it.
+    Forbidden,
+    /// It names something that does not exist.
+    NotFound,
+    /// It does not fit the current state. Reading again may show why.
+    Conflict,
+    /// Boathouse failed. The reason is in its log.
+    Internal,
+}
+
 /// The body of every refused or failed request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ErrorResponse {
-    /// `invalid`, `forbidden`, `not_found`, `conflict` or `internal`.
-    pub error: String,
+    pub error: ErrorKind,
+    /// Written for whoever asked, and says what to do next.
     pub message: String,
 }
 
