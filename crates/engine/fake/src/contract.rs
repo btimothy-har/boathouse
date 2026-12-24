@@ -40,6 +40,7 @@ macro_rules! contract_tests {
             a_subagent_is_told_apart,
             a_guard_refuses_a_write_outside,
             escape_ends_the_turn_and_the_next_post_still_lands,
+            a_post_that_waited_when_the_turn_was_stopped_gets_its_own,
             a_lost_answer_is_asked_for_again,
             a_server_that_restarts_loses_nothing,
             a_resumed_session_takes_no_post_twice,
@@ -382,6 +383,25 @@ pub fn escape_ends_the_turn_and_the_next_post_still_lands(rig: Rig) {
     assert_eq!(
         (end.how, end.answer.as_deref()),
         (Ending::Finished, Some("Still here."))
+    );
+}
+
+pub fn a_post_that_waited_when_the_turn_was_stopped_gets_its_own(rig: Rig) {
+    let mut run = rig.start();
+    let steps = [read_ticket(), Step::Wait(60_000)];
+    let long = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    run.until_called();
+    let waiting = run.server.post(&Script::say("Two.").words());
+    // Handed over, and waiting for the step to end.
+    std::thread::sleep(Duration::from_millis(700));
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&long).how, Ending::Stopped);
+    let end = run.end_of(&waiting);
+    assert_eq!(
+        (end.how, end.answer.as_deref()),
+        (Ending::Finished, Some("Two."))
     );
 }
 
