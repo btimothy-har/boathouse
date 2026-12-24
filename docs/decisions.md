@@ -292,6 +292,11 @@ Airport had an action each for adding, moving and dropping a step. Here a Skippe
 Other goals, or other criteria for the open step, hold the plan until somebody agrees. An item is answered as fixed or
 declined. Airport's third answer, duplicate, is a fix that names the other item.
 
+## 52. A Float plan has a page of its own, and an agent's page leads to it
+
+A plan is too long for the head of the session page. Its answers open a form that keeps the number of the hold it was
+opened for. When the plan is held for something else meanwhile, the server refuses the answer and the words stay.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

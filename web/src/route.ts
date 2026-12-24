@@ -12,6 +12,7 @@ export type Route =
   | { view: "ticket"; place: PlaceKey; number: TicketNumber }
   | { view: "file"; place: PlaceKey | null }
   | { view: "agents"; agent: AgentId | null }
+  | { view: "plan"; plan: number }
   | { view: "unknown" };
 
 export type KnownRoute = Exclude<Route, { view: "unknown" }>;
@@ -44,6 +45,10 @@ export function parseRoute(hash: string): Route {
     if (!second) return { view: "agents", agent: null };
     return /^ag_\w+$/.test(second) ? { view: "agents", agent: second as AgentId } : UNKNOWN;
   }
+  if (first === "plans") {
+    const plan = count(second);
+    return plan ? { view: "plan", plan } : UNKNOWN;
+  }
   if (first === "tickets") {
     const number = count(second);
     return number && place ? { view: "ticket", place, number } : UNKNOWN;
@@ -73,6 +78,7 @@ export function hrefTo(route: KnownRoute): string {
   let path: string = route.view;
   if (route.view === "channels" && route.conversation) path = `channels/${route.conversation}`;
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
+  if (route.view === "plan") path = `plans/${route.plan}`;
   if (route.view === "ticket") path = `tickets/${route.number}`;
   if (route.view === "board") {
     if (route.label) query.set("label", route.label);
@@ -92,6 +98,8 @@ export function sectionOf(route: Route): Section | null {
     case "ticket":
     case "file":
       return "board";
+    case "plan":
+      return "agents";
     case "unknown":
       return null;
     default:
