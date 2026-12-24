@@ -86,7 +86,19 @@ the page was reloaded in between. Changing the text makes it another post and dr
 
 They run in any Chrome, Chromium, Edge or Brave and download none. `BOATHOUSE_TEST_BROWSER` names another one.
 
-## 17. One tab holds the live feed for all, and a new connection reads everything again
+## 17. A session is found by its own id, in the core, every time
+
+The server never stores an address that Herdr's core gave out. Each terminal carries its owner and session id as labels,
+and every call looks it up by them. An address that was reused after a restart can then never reach the wrong agent, and
+a server that starts again finds its agents without a record of its own.
+
+## 18. Every engine starts through a launcher
+
+The launcher gives the engine a session without a controlling terminal, so a program that asks for a password on
+`/dev/tty` fails at once instead of waiting for ever. It keeps only the environment that Boathouse set, and it ends the
+engine's leftover children when the engine ends.
+
+## 19. One tab holds the live feed for all, and a new connection reads everything again
 
 A browser allows about six connections to one server, so the tabs share one feed. The leading tab numbers what it passes
 on, and a tab that finds a number missing reads everything on its screen again. So does every tab after each new

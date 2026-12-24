@@ -16,6 +16,8 @@ dependencies = [
  "boathouse-domain",
  "getrandom",
  "libc",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

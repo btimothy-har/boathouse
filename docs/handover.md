@@ -9,6 +9,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | --- | --- |
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations and identities | 44, one of them random work on a board in memory |
 | `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
+| `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: shell for desktop and phone, safe Markdown, a composer with drafts, sign-in, and a live feed shared across tabs. Every view still says "Not built yet" | 68, and 18 in a real browser at both sizes |
@@ -62,8 +63,8 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 
 1. The shell: **done**. New checks go under a `check:` name in `web/package.json`, and `make check` runs them.
    `web/tests/browser/pieces.tsx` shows single components to the browser tests and goes once the views use them all.
-2. Sign-in and the live feed: **done**. The browser tests run against `web/tests/browser/stand-in.ts`, a small server that
-   answers as [api.md](api.md) says. It is no proof about the real one.
+2. Sign-in and the live feed: **done**. The browser tests run against `web/tests/browser/stand-in.ts`, a small server
+   that answers as [api.md](api.md) says. It is no proof about the real one.
 3. Board, Ticket and Channels: **in progress**.
 
 **Ends with** phase 1's test in a real browser at phone size: file a ticket, post in it, and still see both after the
@@ -72,8 +73,9 @@ server was killed and started again.
 ### Lane 3: headless agents
 
 1. Done: the proof, in [headless-proof.md](headless-proof.md).
-2. **Being built now:** the Herdr module and the launcher, tested against a stand-in and once against the real core.
-3. Next: `crates/engine` with the fake engine, then the omp adapter on the same contract tests.
+2. Done: the Herdr module and the launcher. Lane 1's binary needs a subcommand that calls `boathouse_host::hold::hold`,
+   and hands `Terminals::new` the command that runs it.
+3. **Being built now:** `crates/engine` with the fake engine, then the omp adapter on the same contract tests.
 4. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
    side of phases 3, 4 and 5.
 
@@ -142,4 +144,8 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
   changed before it was missed.
 - **The app may be open over plain HTTP from another machine.** `crypto.randomUUID` and `navigator.locks` do not exist
   there, although they do on `localhost`.
+- **The tests in a real core skip themselves where `herdr-core` is missing,** and CI is such a place. Run them with
+  `BOATHOUSE_REQUIRE_CORE=1 cargo test -p boathouse-host --test real_core`, which fails instead of skipping. They start
+  a core of their own and leave a running one alone.
+- **The text in a program's state report is base64.** Herdr's core drops the whole report when it is anything else.
 - **Place names are paths,** so a place goes in the query of a URL and not in its path.

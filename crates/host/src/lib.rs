@@ -4,7 +4,9 @@
 //! touches the machine stays behind one small boundary.
 
 pub mod git;
+pub mod hold;
 mod random;
 pub mod run;
+pub mod terminals;
 
 pub use random::{Random, SystemRandom};
