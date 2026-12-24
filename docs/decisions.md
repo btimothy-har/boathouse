@@ -161,6 +161,12 @@ The server mints the mark when it hands the post out, after its words were writt
 turn knows that the post is in it, and one that finds it in an old conversation knows not to deliver it again. The
 conversation is the record, so the adapter keeps none.
 
+## 30. The adapter answers approvals, and the person's refusals stand
+
+A person may have set omp to ask before a tool runs. Nobody is there to answer, so the adapter allows each call once.
+Listing every tool in Boathouse's own settings would miss the next one that omp adds. A tool the person forbade is
+refused by omp before anything is asked.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

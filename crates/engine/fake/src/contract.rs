@@ -63,15 +63,16 @@ macro_rules! contract_tests {
     };
 }
 
-struct Run {
+/// A session that runs, and the server it speaks to.
+pub struct Run {
     // First, so that the engine is gone before its folder is.
-    terminal: Terminal,
-    server: StandIn,
-    rig: Rig,
+    pub terminal: Terminal,
+    pub server: StandIn,
+    pub rig: Rig,
 }
 
 impl Rig {
-    fn run(self, server: StandIn, resume: Option<Reference>) -> Run {
+    pub fn run(self, server: StandIn, resume: Option<Reference>) -> Run {
         let command = self.engine.command(&Launch {
             session: SessionId::mint(1),
             role: Role::Dockmaster,
@@ -90,14 +91,14 @@ impl Rig {
         }
     }
 
-    fn start(self) -> Run {
+    pub fn start(self) -> Run {
         self.run(StandIn::start(), None)
     }
 }
 
 impl Run {
     /// Waits for something to be heard.
-    fn until<T>(&mut self, what: &str, look: impl Fn(&[Heard]) -> Option<T>) -> T {
+    pub fn until<T>(&mut self, what: &str, look: impl Fn(&[Heard]) -> Option<T>) -> T {
         if let Some(found) = self.server.until(self.rig.patience, look) {
             return found;
         }
@@ -116,7 +117,7 @@ impl Run {
         );
     }
 
-    fn conversation(&mut self) -> Reference {
+    pub fn conversation(&mut self) -> Reference {
         self.until("the conversation", |heard| {
             heard.iter().rev().find_map(|heard| match heard {
                 Heard::Opened(opened) => Some(opened.conversation.clone()),
@@ -132,12 +133,20 @@ impl Run {
     }
 
     /// Waits for the end of the turn that a post started.
-    fn end_of(&mut self, mark: &Mark) -> TurnEnded {
+    pub fn end_of(&mut self, mark: &Mark) -> TurnEnded {
         self.until("the end of a turn", |heard| {
             ends(heard)
                 .into_iter()
                 .find(|end| end.started_by.as_ref() == Some(mark))
         })
+    }
+
+    /// Until the turn is in the wait that follows a tool call. The session has read the answer to the call by then, so
+    /// a post that comes now cannot join the turn before the wait.
+    fn until_waiting(&mut self) {
+        self.until_called();
+        self.entries(|kind| matches!(kind, EntryKind::Returned { .. }));
+        std::thread::sleep(Duration::from_millis(300));
     }
 
     fn until_called(&mut self) {
@@ -158,7 +167,7 @@ impl Run {
     }
 
     /// Everything in the conversation, once `look` finds what it wants there.
-    fn entries(&mut self, look: impl Fn(&EntryKind) -> bool) -> Vec<Entry> {
+    pub fn entries(&mut self, look: impl Fn(&EntryKind) -> bool) -> Vec<Entry> {
         let conversation = self.conversation();
         let steps = self.rig.patience.as_millis() / 100;
         let mut entries = Vec::new();
@@ -370,9 +379,7 @@ pub fn escape_ends_the_turn_and_the_next_post_still_lands(rig: Rig) {
     let long = run
         .server
         .post(&Script::then_say(steps, "Never said.").words());
-    run.until_called();
-    // Into the wait, and not into the moment before it.
-    std::thread::sleep(Duration::from_millis(700));
+    run.until_waiting();
     run.terminal.press("\x1b");
     let end = run.end_of(&long);
     assert_eq!(end.how, Ending::Stopped);
@@ -392,7 +399,7 @@ pub fn a_post_that_waited_when_the_turn_was_stopped_gets_its_own(rig: Rig) {
     let long = run
         .server
         .post(&Script::then_say(steps, "Never said.").words());
-    run.until_called();
+    run.until_waiting();
     let waiting = run.server.post(&Script::say("Two.").words());
     // Handed over, and waiting for the step to end.
     std::thread::sleep(Duration::from_millis(700));
@@ -454,9 +461,7 @@ pub fn a_server_that_restarts_loses_nothing(rig: Rig) {
     let mut run = rig.start();
     let steps = [read_ticket(), Step::Wait(1000)];
     let first = run.server.post(&Script::then_say(steps, "One.").words());
-    run.until_called();
-    // The call has its answer, or the turn would still be running when the second post comes.
-    std::thread::sleep(Duration::from_millis(400));
+    run.until_waiting();
     run.server.set_down(true);
     // The turn ends meanwhile, and nobody is there to hear it.
     std::thread::sleep(Duration::from_millis(2500));
@@ -501,7 +506,7 @@ pub fn a_killed_session_takes_the_post_it_never_saw(rig: Rig) {
     let first = run
         .server
         .post(&Script::then_say(steps, "Never said.").words());
-    run.until_called();
+    run.until_waiting();
     // This one is handed over and waits for the running step to end, which it never does.
     let second = run.server.post(&Script::say("Two.").words());
     std::thread::sleep(Duration::from_millis(500));

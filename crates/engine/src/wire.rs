@@ -180,7 +180,7 @@ pub struct TurnEnded {
     /// The post that started it. Absent when something else did, such as a person at the terminal.
     pub started_by: Option<Mark>,
     pub how: Ending,
-    /// The last thing the agent said, if it said anything.
+    /// The last thing the agent said, if the turn finished and it said anything.
     pub answer: Option<String>,
 }
 

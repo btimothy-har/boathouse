@@ -12,7 +12,9 @@ How the server works with an engine, and what a running session says to the serv
 ## What an adapter sends
 
 Every request is a `POST` of JSON with the session's key as `Authorization: Bearer`. The key says which session is
-asking. The address and the key are in `BOATHOUSE_SERVER` and `BOATHOUSE_KEY`.
+asking. The address and the key are in `BOATHOUSE_SERVER` and `BOATHOUSE_KEY`. An adapter hides the key from the
+commands the agent runs, so that `env` does not print it into the conversation. That is tidiness and no protection: the
+agent runs as the same user and could find it, so the server lets a key do only what its agent may.
 
 | Path under `/agent/v1/` | Takes | Answers with |
 | --- | --- | --- |

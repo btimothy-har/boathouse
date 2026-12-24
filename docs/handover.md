@@ -12,6 +12,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
+| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, and 5 on its transcripts. On macOS only, and CI skips those that need omp |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup and restore | 37. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 24 that run the built binary. One kills it three times while eight clients write |
@@ -65,6 +66,9 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
    for the launcher, `boathouse_host::hold`. The calls into Herdr and the engines stay with lane 3.
 7. In `scripts/check-layout.sh`, two lines for lane 3: `boathouse-engine` may depend on `boathouse-domain` and
    `boathouse-protocol`, and nothing that ships may depend on `boathouse-fake-engine`.
+8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
+9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::new` takes the program and the environment of
+   the person's login shell.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes go into [api.md](api.md) and `web/src/wire.ts`
 first, so that lane 2 can build the Agents and Session views.
@@ -96,8 +100,9 @@ server was killed and started again.
    and hands `Terminals::new` the command that runs it.
 3. Done: `crates/engine` with the fake engine. Lane 1 can build the `/agent/v1/` routes in [engines.md](engines.md) and
    test them with the fake.
-4. **Being built now:** `agents/omp`, on the same contract tests.
-5. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
+4. Done: `agents/omp`, on the same contract tests.
+5. **Next:** setup commands for working copies, then phase 2's test as soon as lane 1's routes are there.
+6. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
    side of phases 3, 4 and 5.
 
 **Ends with** phase 2's test. It needs lane 1's server. macOS cannot replace the Linux run, because the phase asks for
@@ -166,6 +171,11 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 - **The tests in a real core skip themselves where `herdr-core` is missing,** and CI is such a place. Run them with
   `BOATHOUSE_REQUIRE_CORE=1 cargo test -p boathouse-host --test real_core`, which fails instead of skipping. They start
   a core of their own and leave a running one alone.
+- **The omp tests skip themselves where omp is missing.** `BOATHOUSE_REQUIRE_OMP=1 cargo test -p boathouse-recipe` fails
+  instead. They use a home of their own and never call a real model.
+- **Escape makes omp write waiting posts into the conversation without a turn to read them in.** The adapter starts one.
+- **Deleting a variable inside omp does not hide it from omp's shell,** which starts from the environment omp was given.
+  Setting it to nothing does.
 - **The text in a program's state report is base64.** Herdr's core drops the whole report when it is anything else.
 - **A browser may send a write again by itself** when a kept connection turns out dead before the first byte of an
   answer. Without a key, the second one meets what the first one did, so a refusal can follow a success.
