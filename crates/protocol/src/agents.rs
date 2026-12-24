@@ -1,4 +1,4 @@
-use crate::{Person, TicketRef};
+use crate::{Conversation, Person, Post, TicketRef};
 use boathouse_domain::PlaceKey;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -172,4 +172,19 @@ pub enum Said {
     Failed {
         text: String,
     },
+}
+
+/// Everything that does not go on without the person, in every place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaitingResponse {
+    /// Oldest first.
+    pub asks: Vec<OpenAsk>,
+    /// Those that are blocked, failed or ended, and those that stopped with open work and asked nothing.
+    pub agents: Vec<Agent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenAsk {
+    pub conversation: Conversation,
+    pub post: Post,
 }

@@ -243,6 +243,12 @@ it was told is still in Boathouse.
 command runs on the person's machine with their environment, so only someone who can write their files may set it, and
 not every signed-in browser.
 
+## 44. The person's next words in a conversation answer its asks
+
+Airport did the same. An answer that has to name its question needs a button for it in every view, and somebody who
+simply replies would leave the question open. The price is that "let me think" closes an ask too: the agent hears it and
+can ask again. Airport let only its lead agent ask. Here a Skipper may too, since it knows best what it is stuck on.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

@@ -15,6 +15,7 @@ const post = (id: number, more: Partial<Post> = {}): Post => ({
   text: `${id}`,
   change: null,
   receipts: [],
+  ask: null,
   ...more,
 });
 const page = (ids: number[], older: boolean): PostsResponse => ({

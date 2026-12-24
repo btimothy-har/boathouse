@@ -6,6 +6,7 @@
 use crate::answer::ApiError;
 use crate::machine::{Machine, Watching};
 use crate::{now, random, secret};
+use boathouse_domain::fleet::{Standing, waits_for_person};
 use boathouse_domain::{
     AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
 };
@@ -13,7 +14,8 @@ use boathouse_engine::wire::{Key as SessionKey, Reference};
 use boathouse_engine::{EngineError, EntryKind, Launch, Position, Role};
 use boathouse_host::terminals::{End, Key, News, Session, Start, State, TerminalError, Wait};
 use boathouse_protocol::{
-    Agent, AgentState, Copy, OpenBoat, Person, Said, TranscriptEntry, TranscriptResponse, WaitsFor,
+    Agent, AgentState, Copy, OpenBoat, Person, Said, TranscriptEntry, TranscriptResponse,
+    WaitingResponse, WaitsFor,
 };
 use boathouse_store::{AgentRecord, NewToken, Run, Store, StoreError};
 use std::collections::{BTreeMap, HashMap};
@@ -185,6 +187,24 @@ impl Crew {
     pub fn agents(&self, place: Option<&PlaceKey>, closed: bool) -> Result<Vec<Agent>, ApiError> {
         let found = self.store.agents(place, closed)?;
         Ok(found.into_iter().map(|record| self.view(record)).collect())
+    }
+
+    /// What waits for the person, in every place.
+    pub fn waiting(&self) -> Result<WaitingResponse, ApiError> {
+        let asks = self.store.open_asks()?;
+        let mut agents = self.agents(None, false)?;
+        agents.retain(|agent| {
+            let standing = match agent.state {
+                AgentState::Starting | AgentState::Working | AgentState::Unknown => Standing::Busy,
+                AgentState::Idle | AgentState::Done | AgentState::Closed { .. } => Standing::AtRest,
+                AgentState::Blocked { .. }
+                | AgentState::Failed { .. }
+                | AgentState::Ended { .. } => Standing::Stuck,
+            };
+            let has_asked = asks.iter().any(|ask| ask.post.author == agent.person);
+            waits_for_person(standing, !agent.holds.is_empty(), has_asked)
+        });
+        Ok(WaitingResponse { asks, agents })
     }
 
     pub fn agent(&self, agent: &AgentId) -> Result<Agent, ApiError> {
