@@ -1,0 +1,92 @@
+import type { ComponentChildren, ComponentType } from "preact";
+import { hrefTo, type Section } from "../route";
+import { AgentsIcon, BackIcon, BoardIcon, ChannelsIcon, WaitingIcon } from "./icons";
+
+const SECTIONS: [Section, string, string, ComponentType][] = [
+  ["waiting", "Waiting", hrefTo({ view: "waiting" }), WaitingIcon],
+  ["channels", "Channels", hrefTo({ view: "channels", conversation: null }), ChannelsIcon],
+  ["board", "Board", hrefTo({ view: "board" }), BoardIcon],
+  ["agents", "Agents", hrefTo({ view: "agents" }), AgentsIcon],
+];
+
+/** The four sections, down the side on a wide screen and along the bottom on a phone, around the open one. */
+export function Shell({
+  section,
+  children,
+}: {
+  section: Section | null;
+  children: ComponentChildren;
+}) {
+  return (
+    <div class="shell">
+      <nav class="sections" aria-label="Sections">
+        {SECTIONS.map(([id, name, href, SectionIcon]) => (
+          <a key={id} href={href} aria-current={id === section ? "page" : undefined}>
+            <SectionIcon />
+            <span>{name}</span>
+          </a>
+        ))}
+      </nav>
+      <main class="view">{children}</main>
+    </div>
+  );
+}
+
+/** A list beside what is open in it. A phone shows one of the two: the list, until something is open. */
+export function Split({
+  name,
+  list,
+  children,
+}: {
+  name: string;
+  list: ComponentChildren;
+  /** What is open, or nothing. */
+  children?: ComponentChildren;
+}) {
+  return (
+    <div class={children ? "split open" : "split"}>
+      <section class="split-list" aria-label={name}>
+        {list}
+      </section>
+      <div class="split-detail">{children ?? <Empty title="Nothing is open" />}</div>
+    </div>
+  );
+}
+
+/** One page: a heading that stays in place, what scrolls under it, and a foot such as a composer. */
+export function Page({
+  title,
+  back,
+  foot,
+  children,
+}: {
+  title: string;
+  /** Where the back button of a phone goes. */
+  back?: string;
+  foot?: ComponentChildren;
+  children: ComponentChildren;
+}) {
+  return (
+    <section class="page" aria-label={title}>
+      <header class="page-head">
+        {back && (
+          <a class="page-back" href={back} aria-label="Back">
+            <BackIcon />
+          </a>
+        )}
+        <h1>{title}</h1>
+      </header>
+      <div class="page-body">{children}</div>
+      {foot && <footer class="page-foot">{foot}</footer>}
+    </section>
+  );
+}
+
+export function Empty({ title, children }: { title: string; children?: ComponentChildren }) {
+  return (
+    <div class="empty">
+      <p class="empty-title">{title}</p>
+      {children && <p>{children}</p>}
+    </div>
+  );
+}

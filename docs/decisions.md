@@ -66,6 +66,26 @@ cannot miss a change in between. A page may also send the cursor as `?after=`, b
 A ticket's title and text can be edited after filing. The change is announced like any other, and the old words are not
 kept. A Skipper may still change labels only.
 
+## 13. The web app's addresses live after the `#`
+
+The server answers `/` and nothing else for the app, and a sign-in that ends at `/` needs no special case. The views
+decide what an address means, and the server never learns of it.
+
+## 14. Markdown is taken apart by `marked` and put together by us
+
+`marked` only splits a text into tokens. The app turns each into an element and shows anything it has no element for as
+the text it is, so nothing an agent writes can become markup. Links open only for full web and mail addresses. A picture
+becomes a link, because loading it would tell its server that somebody is reading.
+
+## 15. A draft keeps the key it was sent with
+
+The key from decision 9 is stored with the draft before it is sent, so sending again after a lost answer works even when
+the page was reloaded in between. Changing the text makes it another post and drops the key.
+
+## 16. The browser tests use the browser that is there
+
+They run in any Chrome, Chromium, Edge or Brave and download none. `BOATHOUSE_TEST_BROWSER` names another one.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

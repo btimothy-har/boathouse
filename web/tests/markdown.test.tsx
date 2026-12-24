@@ -1,0 +1,84 @@
+import { renderToString } from "preact-render-to-string";
+import { expect, test } from "vitest";
+import { Markdown, safeHref } from "../src/markdown";
+
+const html = (text: string) =>
+  renderToString(<Markdown text={text} />).replace(/^<div class="markdown">|<\/div>$/g, "");
+
+test.each([
+  "<script>alert(1)</script>",
+  "text <img src=x onerror=alert(1)> text",
+  "<div>\n<iframe src='https://example.com'></iframe>\n</div>",
+  "<!-- <b>hidden</b> -->",
+  "&lt;script&gt;alert(1)&lt;/script&gt;",
+  "&#60;script&#62;",
+  "```\n</code></pre><script>\n```",
+  "`<script>`",
+  "| <script> |\n| --- |\n| <img onerror=x> |",
+])("markup never gets through: %s", (text) => {
+  const rendered = html(text);
+  expect(rendered).not.toMatch(/<(script|img|iframe|b)\b/);
+  expect(rendered).toContain("&lt;");
+});
+
+test.each([
+  ["https://example.com/a", "https://example.com/a"],
+  ["http://localhost:3000/", "http://localhost:3000/"],
+  ["mailto:someone@example.com", "mailto:someone@example.com"],
+  ["javascript:alert(1)", null],
+  [" JaVaScRiPt:alert(1)", null],
+  ["data:text/html,x", null],
+  ["file:///etc/hosts", null],
+  ["//example.com", null],
+  ["docs/plan.md", null],
+])("only full web and mail addresses open: %s", (raw, expected) => {
+  expect(safeHref(raw)).toBe(expected);
+});
+
+test("an unsafe link is shown as it was written", () => {
+  for (const text of [
+    "[x](javascript:alert(1))",
+    "[x](java&#115;cript:alert(1))",
+    "[plan](docs/plan.md)",
+    "![x](data:image/svg+xml,x)",
+  ]) {
+    expect(html(text)).not.toMatch(/<(a|img)\b/);
+  }
+});
+
+test("links open elsewhere and tell that page nothing", () => {
+  const rendered = html("[ok](https://example.com/?a=1&amp;b=2) and https://example.com/b.");
+  expect(rendered.match(/target="_blank" rel="noopener noreferrer"/g)).toHaveLength(2);
+  expect(rendered).toContain('href="https://example.com/?a=1&amp;b=2"');
+  expect(rendered).toContain(">https://example.com/b</a>.");
+});
+
+test("a picture becomes a link and is never loaded", () => {
+  const rendered = html("![chart](https://example.com/c.png)");
+  expect(rendered).toMatch(/<a [^>]*>chart<\/a>/);
+  expect(rendered).not.toContain("<img");
+});
+
+test("the usual formatting", () => {
+  expect(html("# One\n###### Six")).toBe("<h3>One</h3><h6>Six</h6>");
+  expect(html("**a** *b* ~~c~~ `d`\nnext")).toBe(
+    "<p><strong>a</strong> <em>b</em> <del>c</del> <code>d</code><br/>next</p>",
+  );
+  expect(html("- a\n  - b\n- c")).toBe("<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>");
+  expect(html("3. a\n4. b")).toBe('<ol start="3"><li>a</li><li>b</li></ol>');
+  expect(html("> a")).toBe("<blockquote><p>a</p></blockquote>");
+  expect(html("```rust\nlet a = &b;\n```")).toBe("<pre><code>let a = &amp;b;</code></pre>");
+  expect(html("- [x] a\n- [ ] b").match(/type="checkbox"/g)).toHaveLength(2);
+  expect(html("| a |\n| --: |\n| 1 |")).toMatch(/<td style="text-align: ?right;?">1<\/td>/);
+});
+
+test("entities and escapes read as the characters they stand for", () => {
+  expect(html("a &amp; b &quot;c&quot; \\*d\\* &nope;")).toBe(
+    "<p>a &amp; b &quot;c&quot; *d* &amp;nope;</p>",
+  );
+});
+
+test("absurd nesting still shows the words", () => {
+  expect(html(`${">".repeat(3000)} deep`)).toContain("deep");
+  expect(html(`${"[".repeat(3000)}deep`)).toContain("deep");
+});
