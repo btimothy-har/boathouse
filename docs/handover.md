@@ -8,7 +8,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | Part | Tests |
 | --- | --- |
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries and identities | 48, one of them random work on a board in memory |
-| `crates/host`: git working copies, their set-up commands, locks, patches, process runner | 26, on real git repositories |
+| `crates/host`: finding a place's repository, git working copies, their set-up commands, locks, patches, process runner | 29, on real git repositories |
 | `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
@@ -179,9 +179,6 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
   a core of their own and leave a running one alone.
 - **The omp tests skip themselves where omp is missing.** `BOATHOUSE_REQUIRE_OMP=1 cargo test -p boathouse-recipe` fails
   instead. They use a home of their own and never call a real model.
-- **`contract::a_server_that_restarts_loses_nothing` fails now and then on real omp** in a full `make test`, on main too.
-  It gives the first turn 2.5 seconds to end, and in the full suite that took 3.1 to 5.8. For lane 3: wait until the
-  answer is in the conversation. CI skips it.
 - **Cargo builds examples only when all of a crate's tests are asked for,** so the binary's tests build the fake engine
   themselves.
 - **Escape makes omp write waiting posts into the conversation without a turn to read them in.** The adapter starts one.
