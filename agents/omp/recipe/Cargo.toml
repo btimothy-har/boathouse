@@ -1,0 +1,19 @@
+[package]
+name = "boathouse-recipe"
+description = "How Boathouse starts omp, reads what it wrote, and asks it one question."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+boathouse-engine.workspace = true
+boathouse-host.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+boathouse-domain.workspace = true
+boathouse-fake-engine.workspace = true
+
+[lints]
+workspace = true

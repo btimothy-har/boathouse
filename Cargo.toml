@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "agents/*/recipe",
     "crates/boathouse",
     "crates/domain",
     "crates/engine",
@@ -21,6 +22,8 @@ publish = false
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 boathouse-domain = { path = "crates/domain" }
 boathouse-engine = { path = "crates/engine" }
+boathouse-fake-engine = { path = "crates/engine/fake" }
+boathouse-host = { path = "crates/host" }
 boathouse-protocol = { path = "crates/protocol" }
 boathouse-server = { path = "crates/server" }
 boathouse-store = { path = "crates/store" }

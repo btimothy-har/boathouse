@@ -16,7 +16,7 @@ ended, 10 to 14 seconds later.
 | Stop | With settings that cause it | With the first settings | What stops it |
 | --- | --- | --- | --- |
 | Tool approval, in the person's settings or the project's | `blocked` | Ran | `tools.approvalMode: yolo` in the overlay wins over both |
-| Approval for one tool (`tools.approval.bash: prompt`) | `blocked` | **Waited** | The overlay names that tool: `tools.approval.bash: allow`. An empty map changes nothing, since maps are merged |
+| Approval for one tool (`tools.approval.bash: prompt`) | `blocked` | **Waited** | The overlay names that tool: `tools.approval.bash: allow`. An empty map changes nothing, since maps are merged. The adapter now answers for every tool |
 | Restricted folder | `blocked` | Ran, with `[]` | `tools.restrictedFolders: []`. It asks in `yolo` too |
 | `ask` tool | `blocked` | Refused, and the turn went on | `ask.enabled: false` |
 | Plan approval | `blocked` | Refused, and the turn went on | `plan.enabled: false` |

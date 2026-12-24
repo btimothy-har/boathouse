@@ -1,0 +1,30 @@
+# Read by the omp of every agent through --config, which wins over the person's settings and the project's. It holds only
+# what an agent needs to run with nobody at its terminal. Models, sign-ins, skills and rules stay the person's.
+# docs/headless-proof.md has what happens without each of these.
+
+# Nothing asks. A tool that the person's own settings ask about is allowed by the adapter.
+tools: { approvalMode: yolo, restrictedFolders: [] }
+# The timeout bounds the one question that nothing turns off: an agent that changes an omp setting.
+ask: { enabled: false, timeout: 1 }
+plan: { enabled: false, defaultOnStartup: false }
+startup: { setupWizard: false, checkUpdate: false, changelogMode: hidden }
+update: { auto: false }
+marketplace: { autoUpdate: "off" }
+dev: { autoqa: false }
+ratchet: { enabled: false }
+computer: { enabled: false }
+# A form from a server waits for ever, and no setting limits it.
+mcp: { allowedServers: ["none"] }
+
+# Boathouse makes the working copy.
+worktree: { onStart: "off" }
+# How the host learns what the agent is doing.
+terminal: { programStatus: true }
+# Guesses the person's next message after every turn, with a request over the whole conversation.
+composer: { predictions: false }
+
+task:
+  # A subagent may work in a copy of its own, and its changes are put back.
+  isolation: { enabled: true, apply: true }
+  # Agents talk through Boathouse.
+  crossInstance: false
