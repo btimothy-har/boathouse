@@ -29,6 +29,8 @@ async function file(page: Page, title: string, labels = "") {
 }
 
 async function act(page: Page, name: string, words = "") {
+  // A browser draws a tab behind another one about once a second, and each click waits for it to be drawn.
+  await page.bringToFront();
   await page.getByRole("button", { name, exact: true }).click();
   const dialog = page.getByRole("dialog");
   if (words) await dialog.getByLabel(/^What to say/).fill(words);
@@ -104,6 +106,7 @@ test("a ticket's whole life, seen in two tabs", async ({ page, context, boathous
 
   await act(page, "Make ready");
   await expect(cards("Ready")).toHaveText(["#2 Second"]);
+  await board.bringToFront();
   await board.getByRole("button", { name: "Make ready: #1" }).click();
   await expect(cards("Ready")).toHaveText(["#1 First", "#2 Second"]);
   await board.getByRole("button", { name: "Down: #1" }).click();
@@ -122,6 +125,7 @@ test("a ticket's whole life, seen in two tabs", async ({ page, context, boathous
   await act(page, "Close");
   await expect(cards("Ready")).toHaveText(["#1 First"]);
   await expect(posts(page).last()).toContainText("You closed it");
+  await board.bringToFront();
   await board.getByLabel("Closed").check();
   await expect(cards("Closed")).toHaveText(["#2 Second"]);
 
@@ -129,6 +133,7 @@ test("a ticket's whole life, seen in two tabs", async ({ page, context, boathous
   await expect(cards("Closed")).toHaveCount(0);
   await expect(cards("Ready")).toHaveText(["#1 First"]);
 
+  await page.bringToFront();
   await page.goto(ticketAt(1));
   await page.getByRole("button", { name: "Edit" }).click();
   await page.getByLabel("Title").fill("First, renamed");
