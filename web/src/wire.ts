@@ -20,6 +20,8 @@ export type ErrorKind =
   | "forbidden"
   | "not_found"
   | "conflict"
+  /** Something that Boathouse needs on its machine does not answer. The message says what to do. */
+  | "unavailable"
   | "internal";
 
 export interface ErrorResponse {
@@ -311,6 +313,91 @@ export interface MarkRead {
   through: number;
 }
 
+// Agents
+
+export type WaitsFor = "permission" | "question" | "sign_in" | "unsaid";
+
+/** `done` is the end of a turn and not of the work, and no state says that a post was read. */
+export type AgentState =
+  /** Its working copy is being made, or its engine has not called yet. */
+  | { state: "starting" }
+  | { state: "idle" }
+  | { state: "working" }
+  | { state: "done" }
+  /** It waits for a person at its terminal. `line` is the engine's own text for what it wants. */
+  | { state: "blocked"; on: WaitsFor; line: string }
+  /** Its last turn failed, for example because a sign-in ran out. */
+  | { state: "failed"; line: string }
+  /** Nobody can tell right now. */
+  | { state: "unknown" }
+  /** It does not run. Restarting it goes on with the same conversation. */
+  | { state: "ended"; why: string }
+  /** It cannot be restarted. `note` says what became of its working copy. */
+  | { state: "closed"; note: string | null };
+
+export type Agent = AgentState & {
+  person: Person;
+  place: PlaceKey;
+  /** Its direct line. */
+  conversation_id: number;
+  /** When it got into this state, if that is known. */
+  since: Millis | null;
+  /** The tickets it holds. One that is idle or done and still has some stopped with open work. */
+  holds: TicketRef[];
+  /** A skipper's own checkout, once there is one. */
+  copy: { path: string; branch: string } | null;
+  created_at: Millis;
+};
+
+export interface AgentsResponse {
+  agents: Agent[];
+}
+
+export interface OpenDock {
+  place: PlaceKey;
+}
+
+export interface OpenBoat {
+  place: PlaceKey;
+  /** No other open boat in the place has it. */
+  name: string;
+}
+
+export interface Screen {
+  /** Plain text, one line for each row. */
+  text: string;
+}
+
+export type TerminalKey = "enter" | "escape" | "up" | "down" | "left" | "right";
+
+export interface PressKey {
+  key: TerminalKey;
+}
+
+/** What an agent saw, said and did, whatever its engine. */
+export type TranscriptEntry = { at: Millis | null } & (
+  /** What the agent was told, by a post or at its terminal. */
+  | { kind: "told"; text: string }
+  | { kind: "said"; text: string }
+  | { kind: "thought"; text: string }
+  /** The `returned` with the same `call` has the answer, and may come much later. */
+  | { kind: "called"; call: string; tool: string; arguments: unknown }
+  | { kind: "returned"; call: string; text: string; failed: boolean }
+  /** The conversation was shortened, and this stands for what came before. */
+  | { kind: "shortened"; summary: string }
+  /** The engine reported a failure. */
+  | { kind: "failed"; text: string }
+);
+
+export interface TranscriptResponse {
+  /** Oldest first. */
+  entries: TranscriptEntry[];
+  /** Send as `from` for what comes after. Opaque. */
+  next: string;
+  /** These entries replace all that came before, because the agent has another conversation now. */
+  fresh: boolean;
+}
+
 // The live feed
 
 export type ChangeBody =
@@ -327,7 +414,9 @@ export type ChangeBody =
   /** The person read a conversation, perhaps on another screen. */
   | { type: "read"; conversation_id: number }
   /** An agent took a post or answered it. */
-  | { type: "receipt"; conversation_id: number; post_id: number };
+  | { type: "receipt"; conversation_id: number; post_id: number }
+  /** An agent was opened or closed, or is in another state. */
+  | { type: "agent_changed"; agent_id: AgentId };
 
 /** Something that changed. It names what to read again and carries no text that anyone wrote. */
 export type Change = ChangeBody & {

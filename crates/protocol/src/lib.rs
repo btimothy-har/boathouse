@@ -1,6 +1,7 @@
 //! The shapes that cross the wire. No rules live here: a field that holds a checked word uses the domain's own type, so
 //! a malformed id or an unknown state never gets past reading the request.
 
+mod agents;
 mod changes;
 mod conversations;
 mod people;
@@ -9,6 +10,10 @@ mod scratchpad;
 mod sign_in;
 mod tickets;
 
+pub use agents::{
+    Agent, AgentState, AgentsResponse, Copy, OpenBoat, OpenDock, PressKey, Said, Screen,
+    TerminalKey, TranscriptEntry, TranscriptResponse, WaitsFor,
+};
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
     Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
@@ -40,6 +45,9 @@ pub enum ErrorKind {
     NotFound,
     /// It does not fit the current state. Reading again may show why.
     Conflict,
+    /// Something that Boathouse needs on this machine does not answer, such as what runs the agents. The message says
+    /// what to do.
+    Unavailable,
     /// Boathouse failed. The reason is in its log.
     Internal,
 }
