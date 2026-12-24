@@ -4,7 +4,7 @@
 use crate::people;
 use crate::tickets::{refs, release_held, withdraw_all};
 use crate::{Result, Store, changes, fleet, places, sessions, unreadable};
-use boathouse_domain::fleet::{boat_name, check_dock_may_close, check_runs_agents};
+use boathouse_domain::fleet::{DOCKMASTER, Post, boat_name, check_dock_may_close, check_runs};
 use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId};
 use boathouse_protocol::{ChangeBody, Person, TicketRef};
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
@@ -168,7 +168,7 @@ impl Store {
         (dock, dockmaster): (&DockId, &AgentId),
         now: i64,
     ) -> Result<(AgentRecord, bool)> {
-        check_runs_agents(caller)?;
+        check_runs(caller, Post::Dockmaster)?;
         self.write(|tx| {
             places::check_exists(tx, place)?;
             if let Some((_, agent)) = open_dock_of(tx, place)? {
@@ -189,13 +189,13 @@ impl Store {
         (boat, skipper): (&BoatId, &AgentId),
         now: i64,
     ) -> Result<AgentRecord> {
-        check_runs_agents(caller)?;
         let name = boat_name(name)?;
         self.write(|tx| {
             places::check_exists(tx, place)?;
             let Some((dock, _)) = open_dock_of(tx, place)? else {
                 return Err(Refusal::conflict("this place has no open dock: open one first").into());
             };
+            check_runs(caller, Post::Skipper(&dock))?;
             let taken: bool = tx
                 .prepare_cached(
                     "SELECT EXISTS (SELECT 1 FROM boats
@@ -225,6 +225,20 @@ impl Store {
                  ORDER BY p.label COLLATE NOCASE, p.key, d.created_at, d.id, a.kind, b.name COLLATE NOCASE, a.id",
                 params![place.map(PlaceKey::as_str), closed],
             )
+        })
+    }
+
+    /// An open boat's skipper or, by the word that agents use, the dockmaster of a place.
+    pub fn agent_named(&self, place: &PlaceKey, name: &str) -> Result<AgentRecord> {
+        let found = self.agents(Some(place), false)?.into_iter().find(|agent| {
+            let known = match &agent.person {
+                Person::Skipper { boat, .. } => &boat.name,
+                _ => DOCKMASTER,
+            };
+            known.eq_ignore_ascii_case(name.trim())
+        });
+        found.ok_or_else(|| {
+            Refusal::not_found("no open boat here has that name: list_boats shows them").into()
         })
     }
 
@@ -262,9 +276,9 @@ impl Store {
 
     /// Ends whatever run an agent has, so that it can be started again.
     pub fn run_again(&self, caller: &Caller, agent: &AgentId, now: i64) -> Result<AgentRecord> {
-        check_runs_agents(caller)?;
         self.write(|tx| {
             let record = one(tx, agent)?;
+            check_runs(caller, post(&record)?)?;
             if matches!(record.run, Run::Closed { .. }) {
                 return Err(Refusal::conflict("that agent was closed: open a new one").into());
             }
@@ -280,8 +294,11 @@ impl Store {
 
     /// Whether an agent may be closed now. Asked before anything on the machine is taken away.
     pub fn check_may_close(&self, caller: &Caller, agent: &AgentId) -> Result<()> {
-        check_runs_agents(caller)?;
-        self.read(|db| may_close(db, &one(db, agent)?))
+        self.read(|db| {
+            let record = one(db, agent)?;
+            check_runs(caller, post(&record)?)?;
+            may_close(db, &record)
+        })
     }
 
     /// Closes a boat, or a dock whose boats are closed. Its tickets go back to the queue, and nothing stays assigned to
@@ -293,9 +310,9 @@ impl Store {
         note: Option<&str>,
         now: i64,
     ) -> Result<AgentRecord> {
-        check_runs_agents(caller)?;
         self.write(|tx| {
             let record = one(tx, agent)?;
+            check_runs(caller, post(&record)?)?;
             if matches!(record.run, Run::Closed { .. }) {
                 return Ok(record);
             }
@@ -330,6 +347,14 @@ impl Store {
     /// Announces that an agent is in another state. What state that is, the server knows.
     pub fn agent_changed(&self, agent: &AgentId, now: i64) -> Result<()> {
         self.write(|tx| changed(tx, agent, now))
+    }
+}
+
+fn post(record: &AgentRecord) -> Result<Post<'_>> {
+    match &record.person {
+        Person::Dockmaster { .. } => Ok(Post::Dockmaster),
+        Person::Skipper { dock_id, .. } => Ok(Post::Skipper(dock_id)),
+        Person::Human | Person::Program => Err(unreadable("an agent")),
     }
 }
 

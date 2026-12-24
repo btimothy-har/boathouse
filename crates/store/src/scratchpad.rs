@@ -1,6 +1,8 @@
 //! The dockmaster's notes. They belong to a place, so the next dock there reads what the last one wrote.
 
+use crate::conversations::key_taken;
 use crate::{Result, Store, changes, fleet, unreadable};
+use boathouse_domain::conversations;
 use boathouse_domain::scratchpad::{
     NewEntry, check_not_struck, check_room, check_search, entries_to_read, may_read_all, may_use,
     strike_reason,
@@ -87,8 +89,20 @@ impl Store {
             wanted.evidence.as_deref(),
             wanted.standing_rule,
         )?;
+        let key = wanted.key.as_deref().map(conversations::key).transpose()?;
         self.write(|tx| {
             let place = fleet::place_of(tx, dock)?;
+            if let Some(key) = &key {
+                let used: Option<(i64, String)> = tx
+                    .prepare_cached("SELECT id, dock_id FROM scratchpad_entries WHERE key = ?1")?
+                    .query_row([key], |r| Ok((r.get(0)?, r.get(1)?)))
+                    .optional()?;
+                match used {
+                    Some((entry, by)) if by == dock.as_str() => return one(tx, &place, entry),
+                    Some(_) => return Err(key_taken().into()),
+                    None => {}
+                }
+            }
             let standing: usize = tx
                 .prepare_cached(
                     "SELECT COUNT(*) FROM scratchpad_entries WHERE place = ?1 AND struck_at IS NULL",
@@ -96,15 +110,16 @@ impl Store {
                 .query_row([place.as_str()], |r| r.get(0))?;
             check_room(standing)?;
             tx.execute(
-                "INSERT INTO scratchpad_entries (place, dock_id, text, evidence, standing_rule, at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO scratchpad_entries (place, dock_id, text, evidence, standing_rule, at, key)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     place.as_str(),
                     dock.as_str(),
                     new.text,
                     new.evidence,
                     new.standing_rule,
-                    now
+                    now,
+                    key
                 ],
             )?;
             let entry = tx.last_insert_rowid();

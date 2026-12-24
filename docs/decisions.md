@@ -249,6 +249,24 @@ Airport did the same. An answer that has to name its question needs a button for
 simply replies would leave the question open. The price is that "let me think" closes an ask too: the agent hears it and
 can ask again. Airport let only its lead agent ask. Here a Skipper may too, since it knows best what it is stuck on.
 
+## 45. A Dockmaster hears when a Skipper files, blocks, finishes or releases a ticket
+
+Each of those leaves something to decide, and a Dockmaster at rest would never learn of it. A claim or a plain post does
+not wake it. A Skipper that wants a word mentions `dockmaster`, which is why no Boat may have that name.
+
+## 46. Tool calls that start or end programs wait for each other
+
+A session sends a call again when the answer got lost, also while the first one is still at work. Writes to the store
+carry a key made of the call. Opening, restarting and closing a Boat cannot be undone with a transaction, so the
+server keeps their last 200 answers in memory, and a call that comes again waits for the first. After a restart of the
+server the rules have to do: the name is taken, or the Boat is closed.
+
+## 47. A Dockmaster changes no files
+
+It works in the person's own folder, where a change would surprise them. The engine's own tools for changing files are
+refused outside the temporary folders, and a Skipper's outside its working copy. A shell command gets around both, so
+this only catches mistakes.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

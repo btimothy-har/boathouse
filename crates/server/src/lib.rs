@@ -47,6 +47,7 @@ struct App {
     log: Arc<log::Log>,
     hosts: Arc<hosts::Hosts>,
     crew: Arc<crew::Crew>,
+    calls: Arc<agents::Calls>,
     /// Goes up with every change in the store. A feed that sees it move reads the store again.
     changed: watch::Sender<u64>,
     /// Goes up when a sign-in was ended, so that its feeds end too.
@@ -139,6 +140,7 @@ pub async fn serve(
     });
     let app = App {
         crew,
+        calls: Arc::default(),
         store: Arc::clone(&store),
         log: Arc::clone(&log),
         hosts: Arc::new(hosts::Hosts::new(&settings.hosts)),

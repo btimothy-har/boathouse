@@ -557,6 +557,7 @@ fn examples() -> String {
             boat_id: BoatId::mint(1),
             text: None,
             seen_holder: Some(SeenHolder::Human),
+            key: Some("a-key-of-its-own".into()),
         },
     );
     out.one(
@@ -745,6 +746,7 @@ fn examples() -> String {
             text: "Merge only on a green check".into(),
             evidence: None,
             standing_rule: true,
+            key: Some("a-key-of-its-own".into()),
         },
     );
     out.one(

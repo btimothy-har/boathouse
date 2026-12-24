@@ -14,6 +14,7 @@ fn note(text: &str, standing_rule: bool) -> WriteEntry {
         text: text.into(),
         evidence: Some("said so".into()),
         standing_rule,
+        key: None,
     }
 }
 
@@ -118,4 +119,20 @@ fn a_struck_entry_stays_and_makes_room() {
         .search_entries(&dockmaster(1), &dock, &with_struck)
         .expect("search");
     assert_eq!((page.entries.len(), page.more), (50, 1));
+}
+
+#[test]
+fn a_note_that_is_sent_twice_is_written_once() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let keyed = WriteEntry {
+        key: Some("k".into()),
+        ..note("once", false)
+    };
+    let write = |dock| store.write_entry(&dockmaster(dock), &DockId::mint(dock), &keyed, 5);
+    let first = write(1).expect("write");
+    assert_eq!(write(1), Ok(first));
+    assert_eq!(refused(write(2)), Conflict);
+    assert_eq!(found(&store, 1, &EntrySearch::default()).len(), 1);
 }
