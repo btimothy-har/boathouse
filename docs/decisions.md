@@ -297,6 +297,18 @@ declined. Airport's third answer, duplicate, is a fix that names the other item.
 A plan is too long for the head of the session page. Its answers open a form that keeps the number of the hold it was
 opened for. When the plan is held for something else meanwhile, the server refuses the answer and the words stay.
 
+## 53. A checker gets no credential
+
+The plan gave it one of its own. It is one question to the engine whose answer comes back to the server, so it needs
+none, and there is nothing that an agent could use to post a verdict. It works in the Boat's own copy, where the tests
+can run without another set-up. The Skipper is at rest meanwhile. The files are compared before and after, and a result
+about files that changed does not count, whoever changed them.
+
+## 54. A plan's tickets are finished after the plan
+
+Otherwise a Skipper could finish a ticket whose check is still open, or that failed it. Blocking and releasing stay
+possible, since both say that the work is not done. A plan is never needed: the Skipper's rules say when to file one.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

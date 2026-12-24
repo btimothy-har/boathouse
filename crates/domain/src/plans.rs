@@ -312,6 +312,11 @@ pub fn check_judges(caller: &Caller, dock: &DockId) -> Result<Judge, Refusal> {
     }
 }
 
+/// Those who work with a plan may read it.
+pub fn check_reads(caller: &Caller, boat: &BoatId, dock: &DockId) -> Result<(), Refusal> {
+    check_writes(caller, boat).or_else(|_| check_judges(caller, dock).map(drop))
+}
+
 /// Makes a plan for tickets that the skipper holds. `held` are the ones it does.
 pub fn file(
     goals: &[String],
@@ -726,6 +731,99 @@ pub fn stop(plan: &Plan, why: &str) -> Result<Plan, Refusal> {
     let mut plan = plan.clone();
     plan.stage = Stage::Stopped { why };
     Ok(plan)
+}
+
+/// Who made a plan go on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mover {
+    Skipper,
+    Checker,
+    Judge(Judge, Verdict),
+}
+
+/// What Boathouse tells the two agents who could not know. Whoever made the change has its answer already.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Notices {
+    pub skipper: Option<String>,
+    pub dockmaster: Option<String>,
+}
+
+/// `boat` is the name of the plan's boat, and `text` what a judge said.
+pub fn notices(before: &Plan, after: &Plan, by: Mover, boat: &str, text: &str) -> Notices {
+    let number = before.open_step().map_or(0, |open| open + 1);
+    let ended = after.open_step() != before.open_step();
+    let next = match &after.stage {
+        Stage::Finished => "The plan is finished, so finish its tickets.".to_owned(),
+        Stage::Checking { .. } => {
+            "It is being checked. End your turn, and the result starts the next one.".to_owned()
+        }
+        Stage::Working if ended => {
+            format!("Step {} is open: see read_plan.", number + 1)
+        }
+        Stage::Working => {
+            "See read_plan, answer every open item with answer_items, and end the step again."
+                .to_owned()
+        }
+        Stage::Held { .. } | Stage::Stopped { .. } => String::new(),
+    };
+    let skipper = match (by, &after.stage) {
+        (Mover::Skipper, _) | (_, Stage::Held { .. } | Stage::Stopped { .. }) => None,
+        (Mover::Checker, _) if ended => Some(format!("Step {number} passed its check. {next}")),
+        (Mover::Checker, _) if after.steps == before.steps => Some(format!(
+            "Files changed while step {number} was checked, so nothing came of it. End the step again, and change \
+             nothing until you hear the result."
+        )),
+        (Mover::Checker, _) => Some(format!(
+            "The check of step {number} found something. {next}"
+        )),
+        (Mover::Judge(judge, verdict), _) => {
+            let who = match judge {
+                Judge::Person => "The person",
+                Judge::Dockmaster => "The dockmaster",
+            };
+            let did = match verdict {
+                Verdict::Continue => "had the plan go on",
+                Verdict::Approve => "approved",
+                Verdict::Refuse => "refused",
+            };
+            let said = if text.is_empty() {
+                String::new()
+            } else {
+                format!(" They said:\n\n{text}\n\n")
+            };
+            Some(format!("{who} {did} at step {number}.{said} {next}"))
+        }
+    };
+    let dockmaster = match &after.stage {
+        Stage::Held { because, .. } => {
+            let why = match because {
+                Reason::Declined => {
+                    "its skipper will not fix something that the checker says must be"
+                }
+                Reason::NotSettled => "the checker still finds something wrong",
+                Reason::CheckFailed { .. } => "its check gave no result",
+                Reason::ChangeAsked { .. } => "its skipper asks to change what it is measured by",
+            };
+            Some(format!(
+                "The plan of {boat} is held at step {number}: {why}. See read_plan, and answer with answer_hold. The \
+                 person can answer it too."
+            ))
+        }
+        _ => None,
+    };
+    Notices {
+        skipper,
+        dockmaster,
+    }
+}
+
+/// Tells the skipper that its plan was stopped.
+pub fn stop_notice(judge: Judge, why: &str) -> String {
+    let who = match judge {
+        Judge::Person => "The person",
+        Judge::Dockmaster => "The dockmaster",
+    };
+    format!("{who} stopped your plan. Go on without it, unless this says otherwise:\n\n{why}")
 }
 
 fn checked_goals(goals: &[String]) -> Result<Vec<String>, Refusal> {

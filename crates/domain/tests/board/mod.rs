@@ -134,6 +134,8 @@ impl Board {
             withdrawn_from_caller: caller
                 .boat()
                 .is_some_and(|boat| self.withdrawals.contains_key(&(number, boat.clone()))),
+            // The board knows no plans. The store's tests do.
+            planned: false,
         };
         let words = text(raw)?;
         let ticket = &self.rows[&number].ticket;

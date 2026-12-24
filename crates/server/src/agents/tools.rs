@@ -4,12 +4,14 @@
 use super::heading;
 use crate::answer::ApiError;
 use crate::{App, now, random};
+use boathouse_domain::plans::{ItemAnswer, Stage};
 use boathouse_domain::tickets::TicketNumber;
 use boathouse_domain::{Caller, DockId, PlaceKey, SessionId};
-use boathouse_engine::tools::{self as offered, Call, ReadPosts, Where};
+use boathouse_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use boathouse_engine::wire::ToolResult;
 use boathouse_protocol::{
-    Agent, AssignTicket, FileTicket, OpenBoat, Person, StrikeEntry, WriteEntry, WritePost,
+    ActOnPlan, Agent, AssignTicket, FileTicket, OpenBoat, Person, Plan, StrikeEntry, WriteEntry,
+    WritePost,
 };
 use boathouse_store::{AgentRecord, EntrySearch, Store, TicketFilter, call_key};
 use serde::Serialize;
@@ -22,8 +24,8 @@ const KEPT: usize = 200;
 
 type Slot = Arc<Mutex<Option<ToolResult>>>;
 
-/// Calls that start or end programs. What they do cannot be undone with a transaction, so one that comes again waits for
-/// the first and gets its answer. After a restart of the server the rules have to do: a name is taken, a boat is closed.
+/// Calls that start or end programs, or that move a plan on. A key in the store cannot tell that they were made before,
+/// so one that comes again waits for the first and gets its answer. After a restart of the server the rules have to do: a name is taken, a boat is closed.
 #[derive(Default)]
 pub(crate) struct Calls(Mutex<VecDeque<(String, Slot)>>);
 
@@ -63,9 +65,16 @@ pub(super) struct From<'a> {
 }
 
 pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult, ApiError> {
-    let runs_programs = matches!(
+    let is_done_once = matches!(
         wanted,
-        Call::OpenBoat(_) | Call::RestartBoat(_) | Call::CloseBoat(_)
+        Call::OpenBoat(_)
+            | Call::RestartBoat(_)
+            | Call::CloseBoat(_)
+            | Call::FilePlan(_)
+            | Call::EndStep(_)
+            | Call::ChangePlan(_)
+            | Call::AnswerHold(_)
+            | Call::StopPlan(_)
     );
     let work = || match act(app, from, wanted) {
         Ok(text) => Ok(ToolResult {
@@ -78,7 +87,7 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
             failed: true,
         }),
     };
-    if runs_programs {
+    if is_done_once {
         app.calls.once(&call_key(from.session, from.call), work)
     } else {
         work()
@@ -176,7 +185,12 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         }
         Call::ListBoats => {
             let all = crew.agents(Some(&place), false)?;
-            Ok(text(&all.iter().filter_map(boat).collect::<Vec<_>>()))
+            let plans = store.plans(Some(&place), None, false)?;
+            Ok(text(
+                &all.iter()
+                    .filter_map(|agent| boat(agent, &plans))
+                    .collect::<Vec<_>>(),
+            ))
         }
         Call::OpenBoat(name) => {
             crew.open_boat(caller, &OpenBoat { place, name })?;
@@ -253,11 +267,83 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             )?;
             Ok(format!("Note {number} is struck."))
         }
+        Call::ReadPlan(name) => {
+            let plan = match (name, caller) {
+                (Some(name), _) => {
+                    let boat = skipper(store, &place, &name)?;
+                    store.plan_of(caller, &boat.id)?
+                }
+                (None, Caller::Skipper { agent, .. }) => store.plan_of(caller, agent)?,
+                (None, _) => return Err(ApiError::internal("a plan of nobody")),
+            };
+            Ok(text(&plan))
+        }
+        Call::FilePlan(wanted) => {
+            crew.file_plan(caller, (&wanted.goals, &wanted.tickets, &wanted.steps))?;
+            Ok("Filed. Step 1 is open.".to_owned())
+        }
+        Call::AnswerItems(answers) => {
+            let answers: Vec<_> = answers
+                .into_iter()
+                .map(|reply| {
+                    let answer = match reply.answer {
+                        Reply::Fixed => ItemAnswer::Fixed,
+                        Reply::Declined => ItemAnswer::Declined,
+                    };
+                    (reply.item, answer, reply.text)
+                })
+                .collect();
+            crew.answer_items(caller, &answers)?;
+            Ok("Noted. End the step again once every item has an answer.".to_owned())
+        }
+        Call::EndStep(result) => Ok(goes_on(&crew.end_step(caller, &result)?)),
+        Call::ChangePlan(wanted) => Ok(goes_on(&crew.change_plan(caller, &wanted)?)),
+        Call::AnswerHold(wanted) => {
+            let boat = skipper(store, &place, &wanted.boat)?;
+            let plan = store.plan_of(caller, &boat.id)?;
+            let (hold, words) = (wanted.hold, wanted.text);
+            let act = match wanted.answer {
+                HoldReply::Continue => ActOnPlan::Continue { hold, text: words },
+                HoldReply::Approve => ActOnPlan::Approve { hold, text: words },
+                HoldReply::Refuse => ActOnPlan::Refuse { hold, text: words },
+            };
+            crew.act_on_plan(caller, plan.id, &act)?;
+            Ok("Answered. The skipper hears of it.".to_owned())
+        }
+        Call::StopPlan(wanted) => {
+            let boat = skipper(store, &place, &wanted.boat)?;
+            let plan = store.plan_of(caller, &boat.id)?;
+            let stop = ActOnPlan::Stop {
+                text: wanted.reason,
+            };
+            crew.act_on_plan(caller, plan.id, &stop)?;
+            Ok("Stopped. The skipper hears of it.".to_owned())
+        }
+    }
+}
+
+/// What a skipper has to do now that its plan is where it is.
+fn goes_on(plan: &Plan) -> String {
+    match &plan.plan.stage {
+        Stage::Working => {
+            let open = plan.plan.open_step().map_or(0, |open| open + 1);
+            format!("Step {open} is open.")
+        }
+        Stage::Checking { .. } => {
+            "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
+        }
+        Stage::Held { .. } => {
+            "The plan is held until your dockmaster or the person answers. End your turn: the answer starts the next \
+             one."
+                .to_owned()
+        }
+        Stage::Finished => "The plan is finished, so finish its tickets.".to_owned(),
+        Stage::Stopped { .. } => "The plan is over.".to_owned(),
     }
 }
 
 /// What a dockmaster needs to know of a boat.
-fn boat(agent: &Agent) -> Option<serde_json::Value> {
+fn boat(agent: &Agent, plans: &[Plan]) -> Option<serde_json::Value> {
     let Person::Skipper { boat, .. } = &agent.person else {
         return None;
     };
@@ -266,6 +352,7 @@ fn boat(agent: &Agent) -> Option<serde_json::Value> {
         "skipper": agent.state,
         "holds": agent.holds,
         "working_copy": agent.copy,
+        "plan": plans.iter().find(|plan| plan.skipper == agent.person).map(|plan| &plan.plan.stage),
     }))
 }
 

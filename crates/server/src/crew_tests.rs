@@ -10,8 +10,13 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[path = "checks_tests.rs"]
+mod checks;
+
+const LIMIT: Duration = Duration::from_secs(77);
+
 /// Knows one conversation, `talk`, with two entries.
-struct Scripted;
+struct Scripted(Arc<Pretend>);
 
 impl Engine for Scripted {
     fn name(&self) -> &'static str {
@@ -65,10 +70,15 @@ impl Engine for Scripted {
         })
     }
 
-    fn run_once(&self, _: &Once) -> Result<serde_json::Value, EngineError> {
-        Err(EngineError::TimedOut)
+    /// Waits for an answer that a test puts there, and changes the files when the test says so.
+    fn run_once(&self, once: &Once) -> Result<serde_json::Value, EngineError> {
+        lock(&self.0.0).asked.push(once.clone());
+        let play = until("an answer", || lock(&self.0.0).answers.pop_front());
+        play(&mut lock(&self.0.0))
     }
 }
+
+type Play = Box<dyn FnOnce(&mut Memory) -> Result<serde_json::Value, EngineError> + Send>;
 
 #[derive(Default)]
 struct Memory {
@@ -81,6 +91,11 @@ struct Memory {
     /// Why the next copy cannot be made.
     no_copy: Option<String>,
     unreachable: bool,
+    /// What the engine was asked outside a session, and what it does with the next questions.
+    asked: Vec<Once>,
+    answers: VecDeque<Play>,
+    /// How the files are, for every working copy.
+    files: String,
 }
 
 #[derive(Default)]
@@ -101,7 +116,7 @@ struct Shared(Arc<Pretend>);
 impl Machine for Shared {
     fn ready(&self) -> Result<Ready, String> {
         Ok(Ready {
-            engine: Arc::new(Scripted),
+            engine: Arc::new(Scripted(Arc::clone(&self.0))),
             env: vec![
                 ("PATH".into(), "/bin".into()),
                 ("KEY".into(), "theirs".into()),
@@ -132,6 +147,18 @@ impl Machine for Shared {
     fn remove_copy(&self, _: &PlaceKey, _: &CopyRecord) -> String {
         lock(&self.0.0).copies.pop();
         "removed".into()
+    }
+
+    fn tree(&self, _: &CopyRecord) -> Result<String, String> {
+        Ok(lock(&self.0.0).files.clone())
+    }
+
+    fn base(&self, _: &CopyRecord) -> Result<String, String> {
+        Ok("the-base".into())
+    }
+
+    fn changed(&self, _: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String> {
+        Ok(vec![format!("{from}-{to}.rs")])
     }
 
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
@@ -218,7 +245,7 @@ impl World {
 
     fn crew(store: &Arc<Store>, machine: &Arc<Pretend>) -> Arc<Crew> {
         let machine = Arc::new(Shared(Arc::clone(machine)));
-        Crew::new(Arc::clone(store), machine, "http://here".into())
+        Crew::new(Arc::clone(store), machine, "http://here".into(), LIMIT)
     }
 
     /// The server comes back over the same store and the same machine.

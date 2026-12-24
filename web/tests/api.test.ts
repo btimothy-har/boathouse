@@ -76,7 +76,7 @@ test("each change is read again by the answers it can alter", () => {
   const [moved] = changes.filter((one) => one.type === "agent_changed");
   expect(touching(queries.posts(9), asker(moved?.agent_id ?? ""))).toContain(moved?.id);
   expect(touching(queries.posts(9), asker("ag_other"))).not.toContain(moved?.id);
-  const calls = touching(queries.waiting(), { asks: [], agents: [] });
+  const calls = touching(queries.waiting(), { asks: [], plans: [], agents: [] });
   expect(calls).toEqual(expect.arrayContaining([...tickets, ...agents]));
   expect(touching(queries.places(), { places: [] })).toEqual([41, 42, 44, 45, 47, 48, 49, 50, 51]);
 });

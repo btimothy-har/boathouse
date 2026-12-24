@@ -750,6 +750,7 @@ fn examples() -> String {
                 conversation: conversations().remove(1),
                 post: ask(Ask::Open),
             }],
+            plans: held(),
             agents: vec![agents().remove(4)],
         },
     );

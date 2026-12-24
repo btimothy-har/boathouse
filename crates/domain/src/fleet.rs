@@ -38,11 +38,12 @@ pub enum Standing {
 }
 
 /// Whether an agent waits for the person. One that is at rest does while it holds tickets, since a turn's end is not the
-/// work's. When it has asked the person something, that ask says it better.
-pub fn waits_for_person(standing: Standing, holds_tickets: bool, has_open_ask: bool) -> bool {
+/// work's. It does not when it waits for something that is shown by itself or comes by itself: an answer to what it asked,
+/// or to a held plan, or the result of a check.
+pub fn waits_for_person(standing: Standing, holds_tickets: bool, waits_elsewhere: bool) -> bool {
     match standing {
         Standing::Busy => false,
-        Standing::AtRest => holds_tickets && !has_open_ask,
+        Standing::AtRest => holds_tickets && !waits_elsewhere,
         Standing::Stuck => true,
     }
 }

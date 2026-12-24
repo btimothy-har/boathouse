@@ -42,6 +42,8 @@ pub struct Facts {
     pub open_children: Vec<TicketNumber>,
     /// Whether an assignment to the caller's boat was withdrawn and not made again.
     pub withdrawn_from_caller: bool,
+    /// Whether it belongs to a float plan of the caller's that is not over.
+    pub planned: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,6 +122,12 @@ pub fn decide(
         }
         Action::Finish => {
             own_hold(ticket, caller)?;
+            if facts.planned {
+                return Err(Refusal::conflict(format!(
+                    "ticket {number} belongs to your plan, which is not finished: end its steps first, or ask your \
+                     dockmaster to stop it"
+                )));
+            }
             (
                 Change {
                     kind: UpdateKind::Done,

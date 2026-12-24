@@ -1,4 +1,4 @@
-use crate::{Conversation, Person, Post, TicketRef};
+use crate::{Conversation, Person, Plan, Post, TicketRef};
 use boathouse_domain::PlaceKey;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -179,7 +179,9 @@ pub enum Said {
 pub struct WaitingResponse {
     /// Oldest first.
     pub asks: Vec<OpenAsk>,
-    /// Those that are blocked, failed or ended, and those that stopped with open work and asked nothing.
+    /// Float plans that are held, oldest first.
+    pub plans: Vec<Plan>,
+    /// Those that are blocked, failed or ended, and those that stopped with open work and wait for nothing.
     pub agents: Vec<Agent>,
 }
 

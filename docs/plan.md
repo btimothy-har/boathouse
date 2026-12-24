@@ -193,7 +193,8 @@ A file comes with its tests, and its old names go in the same commit.
   one of these, and a ticket's changes are entries in the same timeline.
 - **Change:** what the live feed sends. It names what to read again and carries nobody's words.
 - **Scratchpad:** private to the Dockmaster. The person can read it from that agent's page.
-- **Checker:** has a credential of its own. The server posts verdicts, and no agent's credential ever can.
+- **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
+  can.
 
 ### One way to talk
 
