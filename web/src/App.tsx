@@ -66,7 +66,7 @@ function Workspace() {
     <Shell
       section={sectionOf(route)}
       unread={unread}
-      waiting={waiting ? waiting.asks.length + waiting.agents.length : 0}
+      waiting={waiting ? waiting.asks.length + waiting.plans.length + waiting.agents.length : 0}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
     >
       <View route={route} />
