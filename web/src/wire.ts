@@ -1,0 +1,357 @@
+// The shapes that cross the wire, as `crates/protocol` defines them. `docs/api.md` says which route takes and answers
+// with which. Written by hand: `tests/wire/examples.ts` holds what the Rust side really sends, and the type check
+// compares the two.
+
+/** Milliseconds since the epoch. */
+export type Millis = number;
+/** A normalised absolute path. */
+export type PlaceKey = string;
+/** Counts from 1 in each place. */
+export type TicketNumber = number;
+export type DockId = `dk_${string}`;
+export type BoatId = `bt_${string}`;
+export type AgentId = `ag_${string}`;
+
+// Errors
+
+export type ErrorKind =
+  | "invalid"
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "conflict"
+  | "internal";
+
+export interface ErrorResponse {
+  error: ErrorKind;
+  /** Written for whoever asked, and says what to do next. */
+  message: string;
+}
+
+// People and sign-in
+
+export interface BoatRef {
+  id: BoatId;
+  name: string;
+}
+
+export type Person =
+  | { kind: "human" }
+  /** Boathouse itself. */
+  | { kind: "program" }
+  | { kind: "dockmaster"; agent_id: AgentId; dock_id: DockId }
+  | { kind: "skipper"; agent_id: AgentId; dock_id: DockId; boat: BoatRef };
+
+export interface Me {
+  person: Person;
+}
+
+export interface LinkResponse {
+  /** Starts with `/`. Put the address you reach the server at in front. */
+  path: string;
+  expires_at: Millis;
+}
+
+export interface ServerInfo {
+  version: string;
+  schema: number;
+}
+
+// Places
+
+export interface Place {
+  key: PlaceKey;
+  label: string;
+  added_at: Millis;
+  /** Tickets that are not closed. */
+  open_tickets: number;
+  /** Posts the person has not read, in all its conversations that are not archived. */
+  unread: number;
+}
+
+export interface PlacesResponse {
+  places: Place[];
+}
+
+export interface AddPlace {
+  key: PlaceKey;
+  /** The folder's own name when left out. */
+  label?: string | null;
+}
+
+// Tickets
+
+export type TicketState = "new" | "ready" | "claimed" | "blocked" | "done" | "closed";
+export type CloseReason = "merged" | "completed" | "dropped";
+export type LabelColour = "red" | "green" | "yellow" | "blue" | "magenta" | "cyan";
+export type LinkKind = "branch" | "pull";
+
+/** What an entry in a ticket's conversation did to the ticket. */
+export type UpdateKind =
+  | "filed"
+  | "promote"
+  | "rerank"
+  | "claim"
+  | "takeover"
+  | "block"
+  | "done"
+  | "release"
+  | "release_session_end"
+  | "return"
+  | "close";
+
+export interface ChildCount {
+  all: number;
+  closed: number;
+}
+
+export interface TicketLabel {
+  name: string;
+  colour: LabelColour;
+}
+
+export interface Ticket {
+  place: PlaceKey;
+  number: TicketNumber;
+  /** Where it is talked about, and where its changes are recorded. */
+  conversation_id: number;
+  title: string;
+  body: string;
+  state: TicketState;
+  /** Its place in the queue, from 1. Only a ready ticket has one. */
+  rank: number | null;
+  holder: Person | null;
+  held_since: Millis | null;
+  assigned_to: BoatRef | null;
+  /** Who last reported it done, while it is done. */
+  done_by: Person | null;
+  closed_as: CloseReason | null;
+  filed_by: Person;
+  parent: TicketNumber | null;
+  children: ChildCount;
+  /** The tickets it waits for that are not closed. */
+  open_waits: TicketNumber[];
+  labels: TicketLabel[];
+  /** The newest branch and pull request recorded on it. */
+  branch: string | null;
+  pull: string | null;
+  created_at: Millis;
+  updated_at: Millis;
+}
+
+export interface TicketRef {
+  number: TicketNumber;
+  title: string;
+  state: TicketState;
+  closed_as: CloseReason | null;
+}
+
+export interface Link {
+  kind: LinkKind;
+  value: string;
+  author: Person;
+  at: Millis;
+}
+
+/** A ticket with everything around it. What was said and done on it is in its conversation. */
+export interface TicketDetail extends Ticket {
+  parent_ticket: TicketRef | null;
+  child_tickets: TicketRef[];
+  waits_for: TicketRef[];
+  /** Oldest first. */
+  links: Link[];
+}
+
+export interface TicketsResponse {
+  tickets: Ticket[];
+  /** The limit cut the list short. */
+  more: boolean;
+}
+
+export interface FileTicket {
+  place: PlaceKey;
+  title: string;
+  body: string;
+  parent?: TicketNumber | null;
+  waits_for?: TicketNumber[];
+  labels?: string[];
+  /** Chosen by the sender. Filing again with the same key answers with the ticket filed the first time. */
+  key?: string | null;
+}
+
+/** What to do, named. A request never says what state the sender believes the ticket is in. */
+export type TicketAction =
+  | { action: "promote"; rank?: number | null }
+  | { action: "rerank"; rank: number }
+  | { action: "claim" }
+  | { action: "block" }
+  | { action: "finish" }
+  | { action: "release"; rank?: number | null }
+  | { action: "return"; rank?: number | null }
+  | { action: "close"; reason: CloseReason };
+
+export type ActOnTicket = TicketAction & {
+  /** `block`, `finish` and `release` need one. */
+  text?: string;
+  branch?: string | null;
+  pull?: string | null;
+};
+
+/** A field that is left out stays as it is. `waits_for` and `labels` are the whole new set. */
+export interface EditTicket {
+  title?: string;
+  body?: string;
+  /** `null` takes the ticket out from under its parent. */
+  parent?: TicketNumber | null;
+  waits_for?: TicketNumber[];
+  labels?: string[];
+}
+
+export type SeenHolder =
+  | { kind: "human" }
+  | { kind: "dockmaster"; agent_id: AgentId }
+  | { kind: "skipper"; boat_id: BoatId };
+
+export interface AssignTicket {
+  boat_id: BoatId;
+  /** What to tell the boat. */
+  text?: string | null;
+  /** Who held the ticket when the sender last read it. Needed when someone else does. */
+  seen_holder?: SeenHolder | null;
+}
+
+export interface AssignResponse {
+  /** `false` when somebody other than `seen_holder` holds the ticket. Nothing was changed. */
+  assigned: boolean;
+  /** The boat finished this ticket before. */
+  sent_back: boolean;
+  ticket: Ticket;
+}
+
+export interface LabelInUse {
+  name: string;
+  colour: LabelColour;
+  /** How many tickets with it are not closed. */
+  open: number;
+}
+
+export interface LabelsResponse {
+  labels: LabelInUse[];
+}
+
+// Conversations
+
+export type ConversationKind =
+  | { kind: "channel"; name: string; archived_at: Millis | null }
+  | { kind: "ticket"; number: TicketNumber; title: string; state: TicketState };
+
+export type Conversation = ConversationKind & {
+  id: number;
+  place: PlaceKey;
+  /** Posts by others that the person has not read. */
+  unread: number;
+  /** The newest post the person has read, or 0. */
+  read_through: number;
+  last_post_at: Millis | null;
+};
+
+export interface ConversationsResponse {
+  conversations: Conversation[];
+}
+
+/** One entry in a conversation. A ticket's changes stand between the posts, in the order they happened. */
+export interface Post {
+  id: number;
+  author: Person;
+  at: Millis;
+  /** May be empty when it records a change that needed no words. */
+  text: string;
+  /** What this entry did to the ticket, or `null` when somebody was only talking. */
+  change: UpdateKind | null;
+}
+
+export interface PostsResponse {
+  conversation: Conversation;
+  /** Oldest first. */
+  posts: Post[];
+  /** There are posts before the first one here. Ask again with `before` set to its id. */
+  older: boolean;
+}
+
+export interface OpenChannel {
+  place: PlaceKey;
+  name: string;
+}
+
+export interface EditChannel {
+  archived: boolean;
+}
+
+export interface WritePost {
+  text: string;
+  /** Chosen by the sender. Posting again with the same key answers with the first post and writes nothing. */
+  key?: string | null;
+}
+
+export interface MarkRead {
+  through: number;
+}
+
+// The live feed
+
+export type ChangeBody =
+  | { type: "ticket_filed"; number: TicketNumber }
+  | { type: "ticket_moved"; number: TicketNumber; state: TicketState }
+  | { type: "ticket_edited"; number: TicketNumber }
+  /** `boat_id` is `null` when the assignment was withdrawn. */
+  | { type: "ticket_assigned"; number: TicketNumber; boat_id: BoatId | null }
+  | { type: "scratchpad_changed"; entry: number }
+  | { type: "place_added" }
+  /** `ticket` is there in a ticket's conversation only. */
+  | { type: "posted"; conversation_id: number; post_id: number; ticket?: TicketNumber }
+  | { type: "channel_changed"; conversation_id: number }
+  /** The person read a conversation, perhaps on another screen. */
+  | { type: "read"; conversation_id: number };
+
+/** Something that changed. It names what to read again and carries no text that anyone wrote. */
+export type Change = ChangeBody & {
+  id: number;
+  at: Millis;
+  place: PlaceKey;
+};
+
+/** The data of the feed's `ready` and `resync` events. */
+export interface FeedPosition {
+  cursor: number;
+}
+
+// Scratchpad
+
+export interface Entry {
+  /** Shown as `S12`. */
+  id: number;
+  dock_id: DockId;
+  text: string;
+  /** Left out of a search's answer. */
+  evidence?: string;
+  standing_rule: boolean;
+  at: Millis;
+  struck_at: Millis | null;
+  struck_reason: string | null;
+}
+
+export interface EntriesResponse {
+  entries: Entry[];
+  /** How many more matched than the limit allowed. */
+  more: number;
+}
+
+export interface WriteEntry {
+  text: string;
+  evidence?: string | null;
+  standing_rule?: boolean;
+}
+
+export interface StrikeEntry {
+  reason: string;
+}

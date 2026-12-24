@@ -1,0 +1,134 @@
+# The API
+
+What the server answers, for the web app and the command line. The shapes are in `crates/protocol`, and in TypeScript
+in `web/src/wire.ts`. When this page and the program disagree, the page is wrong: fix it in the same pull request.
+
+Only the person signs in for now. The routes that agents use come with phases 2 to 4.
+
+## Rules for every route
+
+- Bodies are JSON in UTF-8, and a request with a body says `Content-Type: application/json`. At most 256 KiB.
+- An unknown field in a request is refused, except beside an action on a ticket, where it is ignored.
+- Times are milliseconds since the epoch. Ids are opaque.
+- A place is a path, so it goes in the query, percent-encoded: `?place=%2Fwork%2Frepo`.
+- A request that worked answers `200` with a body or `204` without one. A redirect is `303`.
+- Everything under `/api/` is sent with `Cache-Control: no-store`.
+
+A refused or failed request changed nothing and answers with an `ErrorResponse`. Show its `message` as it is.
+
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| 400, 405, 413, 415 | `invalid` | The request is malformed |
+| 401 | `unauthorized` | Not signed in, or not any more. Show how to sign in |
+| 403 | `forbidden` | This caller may not, or the host name or origin is not allowed |
+| 404 | `not_found` | No such route or thing |
+| 409 | `conflict` | It does not fit the current state. Read again, then decide |
+| 500 | `internal` | Boathouse failed. Its log says why |
+
+**Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket
+and writing a post take a `key` that the client makes up, 1 to 64 letters, digits, hyphens or underscores. Send the
+same key again and the answer is what was written the first time. Adding a place, marking as read and archiving are
+safe to repeat without one. For an action on a ticket, read the ticket again first.
+
+## Signing in
+
+The person's own key is in a file that only they can read. The command line sends it as `Authorization: Bearer …` and
+gets a link that works once and for ten minutes. The browser follows the link and gets the cookie `boathouse_session`,
+which scripts cannot read. With that cookie, a write must come from the same origin: the browser says so by itself.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `POST /api/v1/sign-in-links` | Nothing. Only with the person's key | `LinkResponse` |
+| `GET /sign-in?t=…` | | Uses the link up, sets the cookie and redirects to `/`. A bad link redirects to `/?sign-in=failed` |
+| `GET /api/v1/me` | | `Me` |
+| `POST /api/v1/sign-out` | Nothing | `204`. Ends this browser's sign-in and its live feeds |
+| `GET /api/v1/server` | | `ServerInfo` |
+| `GET /api/v1/health` | Needs no sign-in | `204` once the server can answer |
+
+## Places
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/places` | | `PlacesResponse`, by label |
+| `POST /api/v1/places` | `AddPlace` | `Place`. An added place answers as it is |
+
+A place starts with one channel, `general`, which cannot be archived.
+
+## Tickets
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/tickets` | `place`, `state`, `label`, `limit` | `TicketsResponse` |
+| `POST /api/v1/tickets` | `FileTicket` | `Ticket` |
+| `GET /api/v1/tickets/{number}?place=` | | `TicketDetail` |
+| `PATCH /api/v1/tickets/{number}?place=` | `EditTicket` | `TicketDetail` |
+| `POST /api/v1/tickets/{number}/act?place=` | `ActOnTicket` | `Ticket` |
+| `POST /api/v1/tickets/{number}/assign?place=` | `AssignTicket` | `AssignResponse` |
+| `POST /api/v1/tickets/{number}/withdraw?place=` | Nothing | `Ticket`. Takes the assignment back |
+| `GET /api/v1/labels?place=` | | `LabelsResponse`, by name |
+
+For the list, everything is optional. Without `place` it covers every place. `state` is one state or several joined by
+commas, and without it closed tickets are left out. `label` is one label. `limit` is 1 to 1000, and 500 without it.
+The order is by state, as in `TicketState`: ready tickets by rank, closed ones by the newest change, and the rest by
+number.
+
+A new ticket starts as `new`. Everything that moves it is an action:
+
+| Action | From | To | Needs `text` |
+| --- | --- | --- | --- |
+| `promote`, at `rank` or the top | new | ready | |
+| `rerank`, to `rank` | ready | ready | |
+| `claim` | ready, or blocked by you | claimed | |
+| `block` | claimed by you | blocked | Yes |
+| `finish` | held by you | done | Yes |
+| `release`, to `rank` or where it stood | held by you | ready | Yes |
+| `return`, to `rank` or where it stood | done | ready | |
+| `close`, with a `reason` | anything but closed | closed | |
+
+`text`, `branch` and `pull` go with any action. Each action becomes an entry in the ticket's conversation. To talk
+about a ticket without moving it, post in its conversation.
+
+## Conversations
+
+A channel or a ticket's own. A ticket's `conversation_id` names its conversation.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/conversations` | `place`, `archived` | `ConversationsResponse` |
+| `POST /api/v1/channels` | `OpenChannel` | `Conversation` |
+| `PATCH /api/v1/channels/{id}` | `EditChannel` | `Conversation` |
+| `GET /api/v1/conversations/{id}/posts` | `before`, `limit` | `PostsResponse` |
+| `POST /api/v1/conversations/{id}/posts` | `WritePost` | `Post` |
+| `POST /api/v1/conversations/{id}/read` | `MarkRead` | `204` |
+
+- The list has channels by name, then tickets with the newest post first. Without `place` it covers every place.
+  Archived channels are left out unless `archived=true`. A closed ticket is there only while it has something unread.
+- Posts come as the newest page, oldest first within it. `limit` is 1 to 200, and 50 without it. For the page before,
+  send `before` with the first id you have.
+- Reading a page marks nothing as read. The client says so with the newest id that was on the screen. Marking never
+  goes backwards.
+- An archived channel can be read but takes no posts.
+
+## The live feed
+
+`GET /api/v1/changes` answers with server-sent events and stays open. An event says what to read again and never
+carries what anybody wrote.
+
+| Event | Data | What to do |
+| --- | --- | --- |
+| `ready` | `FeedPosition` | Always first, unless `resync` is. Changes follow from here |
+| `change` | `Change` | Read again what it names, if it is on the screen. Ignore a `type` you do not know |
+| `resync` | `FeedPosition` | You missed something that cannot be told any more. Read everything again |
+
+Each event's id is a cursor. A browser that reconnects sends the last one by itself as `Last-Event-ID`. A page that
+starts a new connection sends it as `?after=`, and the header wins when both are there. Without either, the feed
+starts from now.
+
+To miss nothing: open the feed, wait for `ready`, then read the data. A change that arrives meanwhile may name
+something you have just read, which does no harm. The server sends a comment every 15 seconds, so that a dead
+connection shows. The feed ends when the sign-in does. Connecting again then answers `401`.
+
+## Not here yet
+
+Agents, sessions, Docks and the scratchpad, whose shapes are in `crates/protocol` already, and plans. Each comes with
+the phase that builds it.
