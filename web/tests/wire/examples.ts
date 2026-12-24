@@ -628,11 +628,29 @@ export const conversations = [
     "unread": 2,
     "read_through": 0,
     "last_post_at": 1800000000000
+  },
+  {
+    "id": 12,
+    "place": "/work/repo",
+    "kind": "direct",
+    "agent": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "unread": 2,
+    "read_through": 0,
+    "last_post_at": 1800000000000
   }
 ] satisfies Conversation[];
 
 export const conversationsForms = {
   channel: true,
+  direct: true,
   ticket: true,
 } satisfies Record<Conversation["kind"], true>;
 
@@ -655,6 +673,23 @@ export const conversationList = {
       "number": 4,
       "title": "Show the queue",
       "state": "new",
+      "unread": 2,
+      "read_through": 0,
+      "last_post_at": 1800000000000
+    },
+    {
+      "id": 12,
+      "place": "/work/repo",
+      "kind": "direct",
+      "agent": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
       "unread": 2,
       "read_through": 0,
       "last_post_at": 1800000000000
@@ -682,7 +717,8 @@ export const posts = {
       },
       "at": 1800000000000,
       "text": "",
-      "change": "filed"
+      "change": "filed",
+      "receipts": []
     },
     {
       "id": 21,
@@ -697,7 +733,36 @@ export const posts = {
       },
       "at": 1800000010000,
       "text": "Which order?",
-      "change": null
+      "change": null,
+      "receipts": [
+        {
+          "agent": {
+            "kind": "dockmaster",
+            "agent_id": "ag_0000000000000001",
+            "dock_id": "dk_0000000000000001"
+          },
+          "progress": "posted"
+        },
+        {
+          "agent": {
+            "kind": "dockmaster",
+            "agent_id": "ag_0000000000000001",
+            "dock_id": "dk_0000000000000001"
+          },
+          "progress": "taken",
+          "at": 1800000020000
+        },
+        {
+          "agent": {
+            "kind": "dockmaster",
+            "agent_id": "ag_0000000000000001",
+            "dock_id": "dk_0000000000000001"
+          },
+          "progress": "answered",
+          "at": 1800000020000,
+          "by": 22
+        }
+      ]
     }
   ],
   "older": false
@@ -714,7 +779,10 @@ export const editChannel = {
 
 export const writePost = {
   "text": "By rank.",
-  "key": "a-key-of-its-own"
+  "key": "a-key-of-its-own",
+  "mentions": [
+    "ag_0000000000000002"
+  ]
 } satisfies WritePost;
 
 export const markRead = {
@@ -803,6 +871,14 @@ export const changes = [
     "place": "/work/repo",
     "type": "read",
     "conversation_id": 1
+  },
+  {
+    "id": 52,
+    "at": 1800000000000,
+    "place": "/work/repo",
+    "type": "receipt",
+    "conversation_id": 9,
+    "post_id": 21
   }
 ] satisfies Change[];
 
@@ -811,6 +887,7 @@ export const changesForms = {
   place_added: true,
   posted: true,
   read: true,
+  receipt: true,
   scratchpad_changed: true,
   ticket_assigned: true,
   ticket_edited: true,

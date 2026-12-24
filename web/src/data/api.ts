@@ -112,7 +112,10 @@ export const queries = {
   places: (): Query<PlacesResponse> => ({
     path: "/api/v1/places",
     // It carries counts of open tickets and unread posts.
-    touchedBy: (change) => change.type !== "scratchpad_changed" && change.type !== "ticket_edited",
+    touchedBy: (change) =>
+      change.type !== "scratchpad_changed" &&
+      change.type !== "ticket_edited" &&
+      change.type !== "receipt",
   }),
 
   tickets: (filter: {
@@ -141,7 +144,10 @@ export const queries = {
 
   conversations: (archived = false): Query<ConversationsResponse> => ({
     path: withQuery("/api/v1/conversations", { archived: archived || null }),
-    touchedBy: (change) => change.type !== "scratchpad_changed" && change.type !== "place_added",
+    touchedBy: (change) =>
+      change.type !== "scratchpad_changed" &&
+      change.type !== "place_added" &&
+      change.type !== "receipt",
   }),
 
   posts: (conversation: number): Query<PostsResponse> => ({

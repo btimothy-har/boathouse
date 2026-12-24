@@ -243,7 +243,9 @@ export interface LabelsResponse {
 
 export type ConversationKind =
   | { kind: "channel"; name: string; archived_at: Millis | null }
-  | { kind: "ticket"; number: TicketNumber; title: string; state: TicketState };
+  | { kind: "ticket"; number: TicketNumber; title: string; state: TicketState }
+  /** The person and one agent. */
+  | { kind: "direct"; agent: Person };
 
 export type Conversation = ConversationKind & {
   id: number;
@@ -268,7 +270,17 @@ export interface Post {
   text: string;
   /** What this entry did to the ticket, or `null` when somebody was only talking. */
   change: UpdateKind | null;
+  /** The agents it is for, and how far it got with each. */
+  receipts: Receipt[];
 }
+
+export type Receipt = { agent: Person } & (
+  | { progress: "posted" }
+  /** It entered a turn of the agent. */
+  | { progress: "taken"; at: Millis }
+  /** The agent answered with the post `by`. */
+  | { progress: "answered"; at: Millis; by: number }
+);
 
 export interface PostsResponse {
   conversation: Conversation;
@@ -291,6 +303,8 @@ export interface WritePost {
   text: string;
   /** Chosen by the sender. Posting again with the same key answers with the first post and writes nothing. */
   key?: string | null;
+  /** Agents that shall hear of it besides those who do anyway. */
+  mentions?: AgentId[];
 }
 
 export interface MarkRead {
@@ -311,7 +325,9 @@ export type ChangeBody =
   | { type: "posted"; conversation_id: number; post_id: number; ticket?: TicketNumber }
   | { type: "channel_changed"; conversation_id: number }
   /** The person read a conversation, perhaps on another screen. */
-  | { type: "read"; conversation_id: number };
+  | { type: "read"; conversation_id: number }
+  /** An agent took a post or answered it. */
+  | { type: "receipt"; conversation_id: number; post_id: number };
 
 /** Something that changed. It names what to read again and carries no text that anyone wrote. */
 export type Change = ChangeBody & {

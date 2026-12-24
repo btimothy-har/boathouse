@@ -1,0 +1,150 @@
+//! Which agents a post is handed to, and when the end of a turn answers it. A post that is for an agent waits until the
+//! agent's own side says it was taken. Nothing else proves that it landed.
+
+use crate::{Actor, AgentId};
+
+/// An entry in a conversation, with the facts that decide who hears of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Said<'a> {
+    pub author: &'a Actor,
+    pub origin: Origin,
+    /// Who held the ticket before this entry, when an agent did.
+    pub holder: Option<&'a AgentId>,
+    /// Whose direct line it is, or whose boat the ticket is being assigned to.
+    pub addressed: Option<&'a AgentId>,
+    pub mentioned: &'a [AgentId],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    /// Somebody chose to say it.
+    Written,
+    /// The last words of a turn, added by Boathouse.
+    Captured,
+}
+
+/// The agents an entry is for, each once.
+///
+/// Last words are for nobody: two agents would answer each other for ever. What Boathouse itself records wakes nobody
+/// either, and nobody hears of what they wrote themselves.
+pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
+    if said.origin == Origin::Captured || *said.author == Actor::Program {
+        return Vec::new();
+    }
+    let mut found: Vec<AgentId> = Vec::new();
+    let all = said.addressed.into_iter().chain(said.holder);
+    for agent in all.chain(said.mentioned) {
+        let is_author = matches!(said.author, Actor::Agent(author) if author == agent);
+        if !is_author && !found.contains(agent) {
+            found.push(agent.clone());
+        }
+    }
+    found
+}
+
+/// How a turn ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    Finished,
+    /// Somebody stopped it.
+    Stopped,
+    Failed,
+}
+
+/// How a turn answers the post that started it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer<'a> {
+    /// The agent posted there itself, and this is its newest post.
+    Posted(i64),
+    /// Its last words go there.
+    Say(&'a str),
+    /// It said nothing, or was cut off. What it had said by then is no answer.
+    None,
+}
+
+/// `own` is the newest post the agent wrote in that conversation since it took the post.
+pub fn answer(ending: Ending, last_words: Option<&str>, own: Option<i64>) -> Answer<'_> {
+    if let Some(own) = own {
+        return Answer::Posted(own);
+    }
+    match last_words.map(str::trim) {
+        Some(words) if ending == Ending::Finished && !words.is_empty() => Answer::Say(words),
+        _ => Answer::None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said<'a>(author: &'a Actor, mentioned: &'a [AgentId]) -> Said<'a> {
+        Said {
+            author,
+            origin: Origin::Written,
+            holder: None,
+            addressed: None,
+            mentioned,
+        }
+    }
+
+    #[test]
+    fn a_post_is_for_the_holder_and_whoever_is_named() {
+        let [one, two, three] = [1, 2, 3].map(AgentId::mint);
+        let mentioned = [two.clone(), one.clone(), two.clone()];
+        let post = Said {
+            holder: Some(&one),
+            addressed: Some(&three),
+            ..said(&Actor::Human, &mentioned)
+        };
+        assert_eq!(recipients(post), [three, one, two]);
+        assert!(recipients(said(&Actor::Human, &[])).is_empty());
+    }
+
+    #[test]
+    fn nobody_hears_their_own_words() {
+        let [one, two] = [1, 2].map(AgentId::mint);
+        let author = Actor::Agent(one.clone());
+        let mentioned = [one.clone(), two.clone()];
+        let post = Said {
+            holder: Some(&one),
+            addressed: Some(&one),
+            ..said(&author, &mentioned)
+        };
+        assert_eq!(recipients(post), [two]);
+    }
+
+    #[test]
+    fn last_words_and_records_wake_nobody() {
+        let [one, two] = [1, 2].map(AgentId::mint);
+        let (author, mentioned) = (Actor::Agent(one), [two.clone()]);
+        let captured = Said {
+            origin: Origin::Captured,
+            holder: Some(&two),
+            ..said(&author, &mentioned)
+        };
+        assert!(recipients(captured).is_empty());
+        let recorded = Said {
+            holder: Some(&two),
+            ..said(&Actor::Program, &[])
+        };
+        assert!(recipients(recorded).is_empty());
+    }
+
+    #[test]
+    fn only_a_finished_turn_answers_with_its_last_words() {
+        assert_eq!(
+            answer(Ending::Finished, Some(" yes\n"), None),
+            Answer::Say("yes")
+        );
+        for ending in [Ending::Stopped, Ending::Failed] {
+            assert_eq!(answer(ending, Some("I was abou"), None), Answer::None);
+            assert_eq!(answer(ending, Some("x"), Some(7)), Answer::Posted(7));
+        }
+        assert_eq!(answer(Ending::Finished, Some(" "), None), Answer::None);
+        assert_eq!(answer(Ending::Finished, None, None), Answer::None);
+        assert_eq!(
+            answer(Ending::Finished, Some("Posted it."), Some(7)),
+            Answer::Posted(7)
+        );
+    }
+}

@@ -12,7 +12,7 @@ mod tickets;
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
     Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
-    Post, PostsResponse, WritePost,
+    Post, PostsResponse, Progress, Receipt, WritePost,
 };
 pub use people::{BoatRef, Person};
 pub use places::{AddPlace, Place, PlacesResponse};
