@@ -2,7 +2,7 @@ use super::{Row, load, read};
 use crate::{
     Result, Store, changes,
     conversations::{self, Audience, NewPost},
-    people, unreadable,
+    people, plans, unreadable,
 };
 use boathouse_domain::deliveries::Origin;
 use boathouse_domain::tickets::{
@@ -125,9 +125,15 @@ fn facts(db: &Connection, row: &Row, caller: &Caller) -> Result<Facts> {
             )?
             .query_row(params![row.id.0, boat.as_str()], |r| r.get(0))?,
     };
+    let planned = match caller.boat() {
+        None => false,
+        Some(boat) => plans::open_of(db, boat)?
+            .is_some_and(|open| open.plan.plan.tickets.contains(&row.ticket.number)),
+    };
     Ok(Facts {
         open_children,
         withdrawn_from_caller,
+        planned,
     })
 }
 

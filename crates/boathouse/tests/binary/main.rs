@@ -7,3 +7,4 @@ mod crew;
 mod feed;
 mod lifetime;
 mod machine;
+mod plans;

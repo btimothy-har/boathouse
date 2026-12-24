@@ -12,14 +12,14 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, patch, post};
 use axum::{Json, Router};
 use boathouse_domain::tickets::{TicketNumber, TicketState};
-use boathouse_domain::{PlaceKey, Refusal};
+use boathouse_domain::{AgentId, PlaceKey, Refusal};
 use boathouse_host::terminals::Key;
 use boathouse_protocol::{
-    ActOnTicket, AddPlace, Agent, AgentsResponse, AssignResponse, AssignTicket, Conversation,
-    ConversationsResponse, EditChannel, EditTicket, EntriesResponse, FileTicket, LabelsResponse,
-    MarkRead, OpenBoat, OpenChannel, OpenDock, Person, Place, PlacesResponse, Post, PostsResponse,
-    PressKey, Screen, ServerInfo, TerminalKey, Ticket, TicketDetail, TicketsResponse,
-    TranscriptResponse, WaitingResponse, WritePost,
+    ActOnPlan, ActOnTicket, AddPlace, Agent, AgentsResponse, AssignResponse, AssignTicket,
+    Conversation, ConversationsResponse, EditChannel, EditTicket, EntriesResponse, FileTicket,
+    LabelsResponse, MarkRead, OpenBoat, OpenChannel, OpenDock, Person, Place, PlacesResponse, Plan,
+    PlansResponse, Post, PostsResponse, PressKey, Screen, ServerInfo, TerminalKey, Ticket,
+    TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse, WritePost,
 };
 use boathouse_store::{SCHEMA, TicketFilter};
 use serde::Deserialize;
@@ -53,6 +53,9 @@ pub(crate) fn router(app: App) -> Router {
         ("/agents", get(agents_in)),
         ("/agents/{id}", get(agent)),
         ("/waiting", get(waiting)),
+        ("/plans", get(plans)),
+        ("/plans/{id}", get(plan)),
+        ("/plans/{id}/act", post(act_on_plan)),
         ("/docks", post(open_dock)),
         ("/boats", post(open_boat)),
         ("/agents/{id}/stop", post(stop_turn)),
@@ -392,6 +395,43 @@ async fn agents_in(
 
 async fn waiting(State(app): State<App>, Human(_): Human) -> Answer<WaitingResponse> {
     crew(app, |crew| crew.waiting()).await.map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WhichPlans {
+    place: Option<PlaceKey>,
+    agent: Option<AgentId>,
+    #[serde(default)]
+    over: bool,
+}
+
+async fn plans(
+    State(app): State<App>,
+    Human(_): Human,
+    Asked(asked): Asked<WhichPlans>,
+) -> Answer<PlansResponse> {
+    let plans = app
+        .store(move |store| store.plans(asked.place.as_ref(), asked.agent.as_ref(), asked.over))
+        .await?;
+    Ok(Json(PlansResponse { plans }))
+}
+
+async fn plan(State(app): State<App>, Human(who): Human, Number(id): Number<i64>) -> Answer<Plan> {
+    app.store(move |store| store.plan(&who.caller, id))
+        .await
+        .map(Json)
+}
+
+async fn act_on_plan(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+    Body(wanted): Body<ActOnPlan>,
+) -> Answer<Plan> {
+    crew(app, move |crew| crew.act_on_plan(&who.caller, id, &wanted))
+        .await
+        .map(Json)
 }
 
 async fn agent(State(app): State<App>, Human(_): Human, Which(id): Which) -> Answer<Agent> {

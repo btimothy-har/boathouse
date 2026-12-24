@@ -165,6 +165,12 @@ pub(crate) fn open_direct_line(
     Ok(())
 }
 
+pub(crate) fn direct_line(db: &Connection, agent: &AgentId) -> Result<i64> {
+    Ok(db
+        .prepare_cached("SELECT id FROM conversations WHERE agent_id = ?1")?
+        .query_row([agent.as_str()], |r| r.get(0))?)
+}
+
 /// Writes a post, puts it before the agents it is for, and announces it. The person's answers the asks that are open.
 pub(crate) fn say(
     tx: &Transaction<'_>,

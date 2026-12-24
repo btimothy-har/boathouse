@@ -6,6 +6,7 @@
 mod agents;
 mod answer;
 mod backups;
+mod checks;
 mod clock;
 mod crew;
 mod feed;
@@ -133,6 +134,7 @@ pub async fn serve(
         Arc::clone(&store),
         Arc::new(machine),
         format!("http://{address}"),
+        Duration::from_secs(settings.check_minutes.saturating_mul(60)),
     );
     let following = std::thread::spawn({
         let (crew, stopped) = (Arc::clone(&crew), stopped.clone());

@@ -7,7 +7,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 
 | Part | Tests |
 | --- | --- |
-| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries, identities and Float plans | 62, two of them random work: on a board in memory, and on a plan |
+| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries, identities and Float plans | 68, two of them random work: on a board in memory, and on a plan |
 | `crates/host`: finding a place's repository, git working copies, their set-up commands, locks, patches, process runner | 29, on real git repositories |
 | `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
@@ -16,8 +16,8 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 5 in the built server and a real core, and 6 on the recipe. On macOS only, and CI skips those that need omp |
 | `crates/host/rig`: the built server in a real core with nobody attached, phase 2's test, and what each role may write | 2, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
-| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts and the life of an agent | 47. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
-| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, and the web app inside | 14, six of them on the crew with a machine in memory, and 34 that run the built binary. One kills it three times while eight clients write, and nine are about agents, on the fake engine or on what a session sends |
+| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 56. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
+| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 21, eleven of them on the crew with a machine in memory, and 39 that run the built binary. One kills it three times while eight clients write, nine are about agents and three about Float plans, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
@@ -39,8 +39,8 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: the Plan view. Its shapes are in [api.md](api.md), and its routes come with lane 1's next pull request.
-Lane 1: phase 5's server side.
+Lane 2: the Plan view. Then phase 5's test in the browser. [engines.md](engines.md) has the scripts for a Checker.
+Lane 1: a Checker on a real model, which waits for the same answer as phase 4's test.
 Lane 3: phase 2's Linux run, which waits for a machine.
 
 ## Lanes
@@ -80,8 +80,10 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 10. **Taken: the server side of phase 4.** Done: asks and `GET /api/v1/waiting`, the Dockmaster's tools
     for Boats, assignments, mentions and its scratchpad, and guards for the folders that agents write in. Phase 4's
     test in the browser is lane 2's, with the fake engine. The run on a real model waits for an answer above.
-11. **Taken: the server side of phase 5,** the Float plans. Done: the rules, in `crates/domain/src/plans.rs`, and the
-    shapes and routes on paper. Next: the store, the checks that the server runs, the tools and the routes.
+11. **Taken: the server side of phase 5,** the Float plans. Done: the rules (`crates/domain/src/plans.rs`), the store,
+    the checks (`crates/server/src/checks.rs`), the tools, the routes and held plans in `GET /api/v1/waiting`. Not
+    tried: a Checker on a real model. A server that is killed leaves the Checker's program running until it is done,
+    and the next server starts another.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.
