@@ -34,6 +34,15 @@ impl ApiError {
         }
     }
 
+    /// The words of a refusal or of something that does not answer: whoever asked can do something about both. A
+    /// failure of Boathouse's own comes back as it is.
+    pub fn into_words(self) -> Result<String, Self> {
+        match self.error {
+            ErrorKind::Internal => Err(self),
+            _ => Ok(self.message),
+        }
+    }
+
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, ErrorKind::Invalid, message)
     }

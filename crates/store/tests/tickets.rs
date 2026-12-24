@@ -441,6 +441,7 @@ fn an_assignment_is_told_undone_and_withdrawn() {
         boat_id: BoatId::mint(n),
         text: text.map(str::to_owned),
         seen_holder: None,
+        key: None,
     };
     let assign = |caller: &boathouse_domain::Caller, n, text| {
         store.assign_ticket(caller, &repo(), number, &to(n, text), 30)
@@ -508,6 +509,7 @@ fn a_boat_that_finished_is_sent_back() {
             boat_id: BoatId::mint(boat),
             text: None,
             seen_holder: None,
+            key: None,
         };
         let done = store
             .assign_ticket(&dockmaster(1), &repo(), number, &to, 30)

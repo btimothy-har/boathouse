@@ -85,6 +85,7 @@ const WRITES: &[Work] = &[
             boat_id: BoatId::mint(1),
             text: Some("please".into()),
             seen_holder: None,
+            key: None,
         };
         s.assign_ticket(&Human, &repo(), number(2), &to, 50)
             .map(drop)
@@ -152,6 +153,7 @@ const WRITES: &[Work] = &[
             text: "x".into(),
             evidence: None,
             standing_rule: false,
+            key: None,
         };
         s.write_entry(&dockmaster(1), &DockId::mint(1), &new, 50)
             .map(drop)
@@ -188,6 +190,7 @@ fn fill(store: &Store) {
         boat_id: BoatId::mint(1),
         text: None,
         seen_holder: None,
+        key: None,
     };
     store
         .assign_ticket(&Human, &repo(), number(3), &to, 40)

@@ -210,6 +210,9 @@ pub struct AssignTicket {
     /// Who held the ticket when the sender last read it. Needed when someone else does.
     #[serde(default)]
     pub seen_holder: Option<SeenHolder>,
+    /// As in `FileTicket`. It counts only together with `text`: without words, doing it twice changes nothing.
+    #[serde(default)]
+    pub key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

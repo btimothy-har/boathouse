@@ -383,7 +383,11 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
     world.crew.restart(&Caller::Human, &boat).expect("restart");
     let session = world.opened(&boat, "talk");
     world.becomes(&session, State::Gone(End::Exited(3)));
-    assert!(world.ended(&boat).contains("exit code 3"));
+    assert!(
+        world
+            .ended(&boat)
+            .ends_with("exit code 3. The last line it showed: > _")
+    );
     // Its terminal stays, to be read.
     assert!(world.crew.screen(&boat).expect("a screen").contains("Pick"));
 

@@ -2,42 +2,99 @@
 //! carries a key made from the session and the call.
 
 use super::heading;
-use crate::{now, random};
+use crate::answer::ApiError;
+use crate::{App, now, random};
 use boathouse_domain::tickets::TicketNumber;
-use boathouse_domain::{Caller, PlaceKey, SessionId};
-use boathouse_engine::tools::{Call, ReadPosts, Where};
+use boathouse_domain::{Caller, DockId, PlaceKey, SessionId};
+use boathouse_engine::tools::{self as offered, Call, ReadPosts, Where};
 use boathouse_engine::wire::ToolResult;
-use boathouse_protocol::{FileTicket, WritePost};
-use boathouse_store::{Store, StoreError, TicketFilter, call_key};
+use boathouse_protocol::{
+    Agent, AssignTicket, FileTicket, OpenBoat, Person, StrikeEntry, WriteEntry, WritePost,
+};
+use boathouse_store::{AgentRecord, EntrySearch, Store, TicketFilter, call_key};
 use serde::Serialize;
 use serde_json::json;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, PoisonError};
 
-pub(super) fn run(
-    store: &Store,
-    session: &SessionId,
-    caller: &Caller,
-    call: &str,
-    wanted: Call,
-) -> Result<ToolResult, StoreError> {
-    let answer = |text, failed| Ok(ToolResult { text, failed });
-    match act(store, session, caller, call, wanted) {
-        Ok(text) => answer(text, false),
-        // For the agent, which can do something about it. Anything else is ours, and the session asks again.
-        Err(StoreError::Refused(refusal)) => answer(refusal.message, true),
-        Err(broken) => Err(broken),
+/// How many answers are kept for calls that come again.
+const KEPT: usize = 200;
+
+type Slot = Arc<Mutex<Option<ToolResult>>>;
+
+/// Calls that start or end programs. What they do cannot be undone with a transaction, so one that comes again waits for
+/// the first and gets its answer. After a restart of the server the rules have to do: a name is taken, a boat is closed.
+#[derive(Default)]
+pub(crate) struct Calls(Mutex<VecDeque<(String, Slot)>>);
+
+impl Calls {
+    fn once(
+        &self,
+        key: &str,
+        work: impl FnOnce() -> Result<ToolResult, ApiError>,
+    ) -> Result<ToolResult, ApiError> {
+        let slot = {
+            let mut known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            match known.iter().find(|(one, _)| one == key) {
+                Some((_, slot)) => Arc::clone(slot),
+                None => {
+                    let slot = Slot::default();
+                    known.push_back((key.to_owned(), Arc::clone(&slot)));
+                    if known.len() > KEPT {
+                        known.pop_front();
+                    }
+                    slot
+                }
+            }
+        };
+        let mut answer = slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(answer) = answer.as_ref() {
+            return Ok(answer.clone());
+        }
+        Ok(answer.insert(work()?).clone())
     }
 }
 
-fn act(
-    store: &Store,
-    session: &SessionId,
-    caller: &Caller,
-    call: &str,
-    wanted: Call,
-) -> Result<String, StoreError> {
+/// Who called.
+pub(super) struct From<'a> {
+    pub session: &'a SessionId,
+    pub caller: &'a Caller,
+    pub call: &'a str,
+}
+
+pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult, ApiError> {
+    let runs_programs = matches!(
+        wanted,
+        Call::OpenBoat(_) | Call::RestartBoat(_) | Call::CloseBoat(_)
+    );
+    let work = || match act(app, from, wanted) {
+        Ok(text) => Ok(ToolResult {
+            text,
+            failed: false,
+        }),
+        // For the agent, which can do something about it. Anything else is ours, and the session asks again.
+        Err(error) => Ok(ToolResult {
+            text: error.into_words()?,
+            failed: true,
+        }),
+    };
+    if runs_programs {
+        app.calls.once(&call_key(from.session, from.call), work)
+    } else {
+        work()
+    }
+}
+
+fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
+    let From {
+        session,
+        caller,
+        call,
+    } = *from;
+    let (store, crew): (&Store, _) = (&app.store, &app.crew);
     let place = store
         .place_of(caller)?
-        .ok_or_else(|| StoreError::Broken("a session without a place".to_owned()))?;
+        .ok_or_else(|| ApiError::internal("a session without a place"))?;
     let key = call_key(session, call);
     match wanted {
         Call::ListTickets(wanted) => {
@@ -47,9 +104,9 @@ fn act(
                 label: wanted.label,
                 limit: None,
             };
-            store.tickets(caller, &filter).map(|found| text(&found))
+            Ok(text(&store.tickets(caller, &filter)?))
         }
-        Call::ReadTicket(number) => store.ticket(caller, &place, number).map(|t| text(&t)),
+        Call::ReadTicket(number) => Ok(text(&store.ticket(caller, &place, number)?)),
         Call::FileTicket(wanted) => {
             let wanted = FileTicket {
                 place,
@@ -63,9 +120,10 @@ fn act(
             let filed = store.file_ticket(caller, &wanted, random(), now())?;
             Ok(format!("Filed as ticket {}.", filed.number))
         }
-        Call::EditTicket(number, wanted) => store
-            .edit_ticket(caller, &place, number, &wanted, random(), now())
-            .map(|ticket| text(&ticket)),
+        Call::EditTicket(number, wanted) => {
+            let ticket = store.edit_ticket(caller, &place, number, &wanted, random(), now())?;
+            Ok(text(&ticket))
+        }
         Call::ActOnTicket(number, wanted) => {
             let ticket =
                 store.act_on_ticket_once(caller, &place, number, &wanted, Some(&key), now())?;
@@ -84,17 +142,21 @@ fn act(
         }
         Call::ReadPosts(ReadPosts::In { at, before }) => {
             let id = conversation(store, caller, &place, &at)?;
-            store.posts(caller, id, before, None).map(|page| {
-                // The conversation around them says nothing the agent did not ask for by name.
-                text(&json!({"posts": page.posts, "older": page.older}))
-            })
+            let page = store.posts(caller, id, before, None)?;
+            // The conversation around them says nothing the agent did not ask for by name.
+            Ok(text(&json!({"posts": page.posts, "older": page.older})))
         }
         Call::Post(wanted) => {
             let id = conversation(store, caller, &place, &wanted.at)?;
+            let named = |name: &String| store.agent_named(&place, name).map(|agent| agent.id);
             let post = WritePost {
                 text: wanted.text,
                 key: Some(key),
-                mentions: Vec::new(),
+                mentions: wanted
+                    .mentions
+                    .iter()
+                    .map(named)
+                    .collect::<Result<_, _>>()?,
             };
             store.write_post(caller, id, &post, now())?;
             Ok("Posted.".to_owned())
@@ -112,7 +174,113 @@ fn act(
             store.ask(caller, id, &post, now())?;
             Ok("Asked. The answer starts a turn of yours.".to_owned())
         }
+        Call::ListBoats => {
+            let all = crew.agents(Some(&place), false)?;
+            Ok(text(&all.iter().filter_map(boat).collect::<Vec<_>>()))
+        }
+        Call::OpenBoat(name) => {
+            crew.open_boat(caller, &OpenBoat { place, name })?;
+            Ok(
+                "It is being opened. Assign it a ticket now: it will find it when it starts."
+                    .to_owned(),
+            )
+        }
+        Call::RestartBoat(name) => {
+            crew.restart(caller, &skipper(store, &place, &name)?.id)?;
+            Ok("It is being started again.".to_owned())
+        }
+        Call::CloseBoat(name) => {
+            let closed = crew.close(caller, &skipper(store, &place, &name)?.id)?;
+            Ok(text(&closed.state))
+        }
+        Call::AssignTicket(wanted) => {
+            let Person::Skipper { boat, .. } = skipper(store, &place, &wanted.boat)?.person else {
+                return Err(ApiError::internal("a skipper without a boat"));
+            };
+            let to = AssignTicket {
+                boat_id: boat.id,
+                text: Some(wanted.text),
+                seen_holder: None,
+                key: Some(key),
+            };
+            let done = store.assign_ticket(caller, &place, wanted.number, &to, now())?;
+            Ok(if done.response.assigned {
+                "Assigned. You hear of it when the skipper blocks, finishes or releases it."
+            } else {
+                "Not assigned: somebody else holds that ticket. Read it to see who."
+            }
+            .to_owned())
+        }
+        Call::WithdrawAssignment(number) => {
+            store.withdraw_assignment(caller, &place, number, now())?;
+            Ok(format!("Ticket {number} is assigned to nobody."))
+        }
+        Call::WriteNote(wanted) => {
+            let note = WriteEntry {
+                text: wanted.text,
+                evidence: wanted.evidence,
+                standing_rule: wanted.standing_rule,
+                key: Some(key),
+            };
+            let written = store.write_entry(caller, dock(caller)?, &note, now())?;
+            Ok(format!("Written as note {}.", written.id))
+        }
+        Call::SearchNotes(wanted) => {
+            let search = EntrySearch {
+                text: wanted.text,
+                standing_rules_only: wanted.standing_rules_only,
+                with_struck: wanted.with_struck,
+                limit: wanted.limit,
+            };
+            Ok(text(&store.search_entries(
+                caller,
+                dock(caller)?,
+                &search,
+            )?))
+        }
+        Call::ReadNotes(numbers) => Ok(text(&store.read_entries(
+            caller,
+            dock(caller)?,
+            &numbers,
+        )?)),
+        Call::StrikeNote(offered::StrikeNote { number, reason }) => {
+            store.strike_entry(
+                caller,
+                dock(caller)?,
+                number,
+                &StrikeEntry { reason },
+                now(),
+            )?;
+            Ok(format!("Note {number} is struck."))
+        }
     }
+}
+
+/// What a dockmaster needs to know of a boat.
+fn boat(agent: &Agent) -> Option<serde_json::Value> {
+    let Person::Skipper { boat, .. } = &agent.person else {
+        return None;
+    };
+    Some(json!({
+        "boat": boat.name,
+        "skipper": agent.state,
+        "holds": agent.holds,
+        "working_copy": agent.copy,
+    }))
+}
+
+fn skipper(store: &Store, place: &PlaceKey, name: &str) -> Result<AgentRecord, ApiError> {
+    let found = store.agent_named(place, name)?;
+    match found.person {
+        Person::Skipper { .. } => Ok(found),
+        _ => Err(ApiError::invalid("the dockmaster has no boat")),
+    }
+}
+
+fn dock(caller: &Caller) -> Result<&DockId, ApiError> {
+    caller
+        .dock()
+        .ok_or_else(|| ApiError::internal("a session without a dock"))
 }
 
 fn conversation(
@@ -120,10 +288,10 @@ fn conversation(
     caller: &Caller,
     place: &PlaceKey,
     at: &Where,
-) -> Result<i64, StoreError> {
+) -> Result<i64, ApiError> {
     match at {
         Where::Ticket(number) => ticket_conversation(store, caller, place, *number),
-        Where::Channel(name) => store.channel(caller, place, name),
+        Where::Channel(name) => Ok(store.channel(caller, place, name)?),
     }
 }
 
@@ -132,11 +300,44 @@ fn ticket_conversation(
     caller: &Caller,
     place: &PlaceKey,
     number: TicketNumber,
-) -> Result<i64, StoreError> {
+) -> Result<i64, ApiError> {
     let found = store.ticket(caller, place, number)?;
     Ok(found.ticket.conversation_id)
 }
 
 fn text(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("the wire shapes write as JSON")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
+
+    #[test]
+    fn a_call_that_comes_again_waits_for_the_first_and_gets_its_answer() {
+        let (calls, runs) = (Calls::default(), AtomicU32::new(0));
+        let call = |key: &str| {
+            calls.once(key, || {
+                std::thread::sleep(Duration::from_millis(30));
+                let n = runs.fetch_add(1, Ordering::Relaxed);
+                Ok(ToolResult {
+                    text: format!("run {n}"),
+                    failed: false,
+                })
+            })
+        };
+        std::thread::scope(|scope| {
+            let both = [(); 2].map(|()| scope.spawn(|| call("one").expect("an answer").text));
+            for answer in both {
+                assert_eq!(answer.join().expect("joins"), "run 0");
+            }
+        });
+        assert_eq!(call("two").expect("an answer").text, "run 1");
+        // A failure of our own is no answer, so the next one tries again.
+        let broken = calls.once("three", || Err(ApiError::internal("no")));
+        assert!(broken.is_err());
+        assert_eq!(call("three").expect("an answer").text, "run 2");
+    }
 }

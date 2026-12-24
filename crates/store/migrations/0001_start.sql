@@ -213,6 +213,7 @@ CREATE TABLE scratchpad_entries (
     at INTEGER NOT NULL,
     struck_at INTEGER,
     struck_reason TEXT,
+    key TEXT UNIQUE,
     CHECK ((struck_at IS NULL) = (struck_reason IS NULL))
 ) STRICT;
 CREATE INDEX scratchpad_entries_by_place ON scratchpad_entries (place, id);
