@@ -37,7 +37,8 @@ fn open() -> (OwnedFd, OwnedFd) {
             &mut theirs,
             std::ptr::null_mut(),
             std::ptr::null_mut(),
-            &mut size,
+            // Linux asks for less than macOS does, and this fits both.
+            std::ptr::from_mut(&mut size),
         );
         assert_eq!(opened, 0, "openpty: {}", std::io::Error::last_os_error());
         // The child must not keep our side open, or it would never see the terminal close.

@@ -30,6 +30,16 @@ and writing a post take a `key` that the client makes up, 1 to 64 letters, digit
 same key again and the answer is what was written the first time. Adding a place, marking as read and archiving are
 safe to repeat without one, and so is opening a channel. For an action on a ticket, read the ticket again first.
 
+## Reaching the server
+
+It listens on this machine alone, at port 7430. To reach it from a phone, put a proxy in front that speaks HTTPS, such
+as Tailscale's `serve`, and add the name it is reached under to `hosts` in `settings.json`. A request under any other
+name answers `403`, pages included.
+
+The web app is served from everywhere outside `/api/` and `/sign-in`, under a content security policy that allows
+scripts, styles and connections from this server alone. An inline `<script>`, an inline `<style>` or a `style`
+attribute in HTML does nothing. Setting a style from a script works.
+
 ## Signing in
 
 The person's own key is in a file that only they can read. The command line sends it as `Authorization: Bearer …` and
@@ -38,7 +48,7 @@ which scripts cannot read. With that cookie, a write must come from the same ori
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `POST /api/v1/sign-in-links` | Nothing. Only with the person's key | `LinkResponse` |
+| `POST /api/v1/sign-in-links` | Nothing. Only with the person's key, never in a browser | `LinkResponse` |
 | `GET /sign-in?t=…` | | Uses the link up, sets the cookie and redirects to `/`. A bad link redirects to `/?sign-in=failed` |
 | `GET /api/v1/me` | | `Me` |
 | `POST /api/v1/sign-out` | Nothing | `204`. Ends this browser's sign-in and its live feeds |

@@ -14,6 +14,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup and restore | 37. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
+| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 24 that run the built binary. One kills it three times while eight clients write |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
@@ -23,7 +24,8 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Open
 
-- **The web app has never met the real server,** only a stand-in written from [api.md](api.md).
+- **Phase 1's test has passed on the binary over HTTP,** and not yet in a browser. The web app's own tests use a
+  stand-in written from [api.md](api.md).
 - **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
   dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
   Skills, rules, sign-ins and models stay the person's.
@@ -32,7 +34,8 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 1: the server. Lane 2 can start on its views, since the API outline is on main.
+Lane 2: the browser half of phase 1's test against the real binary, which `make build` makes.
+Lane 1: the server side of phase 3, once this is merged.
 
 ## Lanes
 
@@ -54,9 +57,11 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 1. The API outline: **done**, in [api.md](api.md). After changing a shape, run `make wire` and make
    `web/src/wire.ts` match.
 2. The store: **done**.
-3. The server: API, sign-in, live feed, allowed host names, request log, daily backup, restore.
-4. The binary with the web app embedded. Until lane 2 has something, embed a page that says so.
-5. In `scripts/check-layout.sh`, two lines for lane 3: `boathouse-engine` may depend on `boathouse-domain` and
+3. The server: **done**.
+4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
+   It also needs a subcommand `hold`, for the launcher in `boathouse_host::hold`.
+5. The `/agent/v1/` routes in [engines.md](engines.md), tested with the fake engine.
+6. In `scripts/check-layout.sh`, two lines for lane 3: `boathouse-engine` may depend on `boathouse-domain` and
    `boathouse-protocol`, and nothing that ships may depend on `boathouse-fake-engine`.
 
 **Ends with** phase 1's test against the built binary, together with lane 2.
@@ -64,12 +69,14 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 ### Lane 2: web app
 
 1. The shell: **done**. New checks go under a `check:` name in `web/package.json`, and `make check` runs them.
-   `web/tests/browser/pieces.tsx` shows single components to the browser tests and goes once the views use them all.
 2. Sign-in and the live feed: **done**. The browser tests run against `web/tests/browser/stand-in.ts`, a small server
    that answers as [api.md](api.md) says. It is no proof about the real one.
 3. Board, Ticket and Channels: **done**. Assigning a ticket is missing: it needs a list of Boats, which
    comes with phase 2.
-4. Phase 1's test against the built binary: **next**, once lane 1's server is on main.
+4. Phase 1's test against the built binary: **next**.
+5. `pnpm dev` against the real server reads but cannot write: Vite's short form of `proxy` changes the `Host` header, so
+   the page no longer looks like Boathouse's own. Write each entry as `{ target: "…", changeOrigin: false }`. To sign in
+   there, follow the link from `boathouse link http://localhost:5173`.
 
 **Ends with** phase 1's test in a real browser at phone size: file a ticket, post in it, and still see both after the
 server was killed and started again.
