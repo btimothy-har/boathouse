@@ -64,8 +64,7 @@ const Fact = ({ name, children }: { name: string; children: ComponentChildren })
 );
 
 function About({ id, agent }: { id: AgentId; agent: Agent }) {
-  const [asking, setAsking] = useState<AgentOffer | null>(null);
-  const stopping = useSending(() => api.stopAgent(id));
+  const [asking, setAsking] = useState<"restart" | "close" | null>(null);
   const line = agentLine(agent);
 
   return (
@@ -80,22 +79,20 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
       </p>
       {line && <p class="session-line">{line}</p>}
       <div class="buttons">
-        {agentOffers(agent).map((offer) => (
-          <button
-            key={offer}
-            type="button"
-            class="button"
-            disabled={offer === "stop" && stopping.sending}
-            onClick={() => (offer === "stop" ? void stopping.send() : setAsking(offer))}
-          >
-            {OFFER_NAMES[offer]}
-          </button>
-        ))}
+        {agentOffers(agent).map((offer) =>
+          offer === "stop" ? (
+            // Another state is another button: what went wrong with a stop does not outlast the turn.
+            <StopButton key={`stop ${agent.state} ${agent.since}`} id={id} />
+          ) : (
+            <button key={offer} type="button" class="button" onClick={() => setAsking(offer)}>
+              {OFFER_NAMES[offer]}
+            </button>
+          ),
+        )}
         <a class="button" href={hrefTo({ view: "channels", conversation: agent.conversation_id })}>
           Direct line
         </a>
       </div>
-      <Failure message={stopping.failure} />
       {(agent.holds.length > 0 || agent.copy) && (
         <details class="ticket-more">
           <summary>Tickets and working copy</summary>
@@ -125,15 +122,31 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
           </dl>
         </details>
       )}
-      {asking && asking !== "stop" && (
+      {asking && (
         <SureDialog id={id} agent={agent} offer={asking} onClose={() => setAsking(null)} />
       )}
     </section>
   );
 }
 
-const OFFER_NAMES: Record<AgentOffer, string> = {
-  stop: "Stop",
+function StopButton({ id }: { id: AgentId }) {
+  const stopping = useSending(() => api.stopAgent(id));
+  return (
+    <>
+      <button
+        type="button"
+        class="button"
+        disabled={stopping.sending}
+        onClick={() => void stopping.send()}
+      >
+        Stop
+      </button>
+      <Failure message={stopping.failure} />
+    </>
+  );
+}
+
+const OFFER_NAMES: Record<Exclude<AgentOffer, "stop">, string> = {
   restart: "Restart",
   close: "Close",
 };
