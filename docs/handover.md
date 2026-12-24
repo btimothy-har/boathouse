@@ -64,7 +64,6 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
 5. **Taken: the server side of phase 3.** Done: sessions, posts with their receipts, answers that come back by
    themselves, direct lines, the `/agent/v1/` routes in [engines.md](engines.md) and the tools. Reading a session too.
-   The brief has no guards yet: they come with a Skipper's folder.
 6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
    and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
    for the launcher, `boathouse_host::hold`: **done**, in `crates/server/src/{crew,machine}.rs`. The calls into Herdr
@@ -75,8 +74,9 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
 9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::from_env` takes the environment of
    the person's login shell and finds omp on its `PATH`.
-10. **Taken: the server side of phase 4.** Done: asks and `GET /api/v1/waiting`. Next: the Dockmaster's tools for Boats,
-    assignments, mentions and its scratchpad, and guards for the folders that agents write in.
+10. **Taken: the server side of phase 4.** Done: asks and `GET /api/v1/waiting`, the Dockmaster's tools
+    for Boats, assignments, mentions and its scratchpad, and guards for the folders that agents write in. Next: phase
+    4's test.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.

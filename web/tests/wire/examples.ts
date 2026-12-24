@@ -553,7 +553,8 @@ export const assignTicket = {
   "text": null,
   "seen_holder": {
     "kind": "human"
-  }
+  },
+  "key": "a-key-of-its-own"
 } satisfies AssignTicket;
 
 export const assigned = {
@@ -1814,7 +1815,8 @@ export const entries = {
 export const writeEntry = {
   "text": "Merge only on a green check",
   "evidence": null,
-  "standing_rule": true
+  "standing_rule": true,
+  "key": "a-key-of-its-own"
 } satisfies WriteEntry;
 
 export const strikeEntry = {

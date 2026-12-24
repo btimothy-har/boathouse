@@ -172,6 +172,7 @@ fn run(seed: u64, worked: &mut [u32; 11]) {
                         boat_id: BoatId::mint(target),
                         text: None,
                         seen_holder: boat.clone().map(|boat_id| SeenHolder::Skipper { boat_id }),
+                        key: None,
                     };
                     let seen = boat.map(Seen::Skipper);
                     (

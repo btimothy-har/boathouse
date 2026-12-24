@@ -5,6 +5,8 @@
 
 mod tools;
 
+pub(crate) use tools::Calls;
+
 use crate::answer::{ApiError, Body};
 use crate::sign_in::SignedIn;
 use crate::{App, now, random};
@@ -15,14 +17,15 @@ use axum::routing::{MethodRouter, post};
 use boathouse_domain::tickets::UpdateKind;
 use boathouse_domain::{Caller, SessionId, TokenId, deliveries};
 use boathouse_engine::wire::{
-    self, Ask, Brief, Delivery, Ending, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder, Taken,
-    ToolCall, ToolResult, TurnEnded,
+    self, Ask, Brief, Delivery, Ending, Guard, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder,
+    Taken, ToolCall, ToolResult, TurnEnded,
 };
 use boathouse_engine::{Role, tools as offered};
 use boathouse_protocol::{ConversationKind, Person};
 use boathouse_store::{Ended, Handed, TokenKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// A turn's last words come whole, and refusing long ones would make the session send them for ever.
@@ -89,13 +92,36 @@ async fn session(
     Body(opened): Body<Opened>,
 ) -> Result<Json<Brief>, ApiError> {
     let role = running.role();
-    app.store(move |store| store.open_session(&running.session, &opened.conversation.0, now()))
+    let copy = app
+        .store(move |store| {
+            store.open_session(&running.session, &opened.conversation.0, now())?;
+            match &running.caller {
+                Caller::Skipper { agent, .. } => Ok(store.agent(agent)?.copy),
+                Caller::Human | Caller::Dockmaster { .. } => Ok(None),
+            }
+        })
         .await?;
     Ok(Json(Brief {
         rules: rules(role).to_owned(),
         tools: offered::of(role),
-        guards: Vec::new(),
+        guards: vec![guard(role, copy.map(|copy| copy.path.into()))],
     }))
+}
+
+/// Everybody may write what they throw away again.
+fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
+    let temporary = [std::env::temp_dir(), PathBuf::from("/tmp")];
+    Guard::WritesOnlyIn {
+        folders: copy.into_iter().chain(temporary).collect(),
+        reason: match role {
+            Role::Skipper => "You change files only in your own working copy, or in the temporary folder.",
+            Role::Dockmaster => {
+                "A dockmaster changes no files, because this folder is the person's own. File a ticket and assign it \
+                 to a boat."
+            }
+        }
+        .to_owned(),
+    }
 }
 
 async fn next(
@@ -257,10 +283,17 @@ async fn tool(
     let result = match read {
         Err(text) => ToolResult { text, failed: true },
         Ok(wanted) => {
-            app.store(move |store| {
-                tools::run(store, &running.session, &running.caller, &call.call, wanted)
+            // Off the threads that serve requests, since some of these wait for the machine.
+            tokio::task::spawn_blocking(move || {
+                let from = tools::From {
+                    session: &running.session,
+                    caller: &running.caller,
+                    call: &call.call,
+                };
+                tools::run(&app, &from, wanted)
             })
-            .await?
+            .await
+            .map_err(|_| ApiError::internal("a request panicked"))??
         }
     };
     Ok(Json(result))

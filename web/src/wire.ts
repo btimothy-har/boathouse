@@ -220,6 +220,8 @@ export interface AssignTicket {
   text?: string | null;
   /** Who held the ticket when the sender last read it. Needed when someone else does. */
   seen_holder?: SeenHolder | null;
+  /** As in `FileTicket`. It counts only together with `text`: without words, doing it twice changes nothing. */
+  key?: string | null;
 }
 
 export interface AssignResponse {
@@ -465,6 +467,8 @@ export interface WriteEntry {
   text: string;
   evidence?: string | null;
   standing_rule?: boolean;
+  /** As in `FileTicket`. */
+  key?: string | null;
 }
 
 export interface StrikeEntry {

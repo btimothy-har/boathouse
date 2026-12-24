@@ -26,9 +26,9 @@ A refused or failed request changed nothing and answers with an `ErrorResponse`.
 | 500 | `internal` | Boathouse failed. Its log says why |
 | 503 | `unavailable` | Something it needs on its machine does not answer. The message says what to do |
 
-**Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket
-and writing a post take a `key` that the client makes up, 1 to 64 letters, digits, hyphens or underscores. Send the
-same key again and the answer is what was written the first time. Adding a place, marking as read and archiving are
+**Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket,
+writing a post and assigning a ticket with a text take a `key` that the client makes up, 1 to 64 letters, digits,
+hyphens or underscores. Send the same key again and the answer is what was written the first time. Adding a place, marking as read and archiving are
 safe to repeat without one, and so is opening a channel. For an action on a ticket, read the ticket again first.
 
 ## Reaching the server
@@ -133,9 +133,9 @@ conversation.
 ## Waiting on you
 
 `GET /api/v1/waiting` answers with `WaitingResponse`: the open asks, and the agents that do not go on without the
-person, in every place. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle` or `done` while
-they hold tickets. One that has asked something and is at rest shows only as its ask. Read it again on every change that
-says `posted`, `agent_changed` or that a ticket moved. Held Float plans join it in phase 5.
+person, in every place. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle` or
+`done` while they hold tickets. One that has asked something and is at rest shows only as its ask. Read it again on
+every change that says `posted`, `agent_changed` or that a ticket moved. Held Float plans join it in phase 5.
 
 ## Agents
 
@@ -151,6 +151,7 @@ says `posted`, `agent_changed` or that a ticket moved. Held Float plans join it 
 | `GET /api/v1/agents/{id}/screen` | | `Screen`: what its terminal shows, also after it ended by itself |
 | `POST /api/v1/agents/{id}/keys` | `PressKey` | `204` |
 | `GET /api/v1/agents/{id}/transcript` | `from` | `TranscriptResponse` |
+| `GET /api/v1/agents/{id}/scratchpad` | | `EntriesResponse`: every note of a Dockmaster's place, struck ones too, oldest first |
 
 - A place has one open Dock at a time. A Boat needs one, and a Dock closes only once its Boats have.
 - Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes

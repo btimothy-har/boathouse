@@ -1,9 +1,10 @@
 use super::{Row, load, read};
 use crate::{
     Result, Store, changes,
-    conversations::{Audience, NewPost},
+    conversations::{Audience, NewPost, find_key, key_taken},
     fleet, unreadable,
 };
+use boathouse_domain::conversations;
 use boathouse_domain::deliveries::Origin;
 use boathouse_domain::tickets::{
     self, AssignOutcome, AssignRequest, Assignment, BoatFacts, Seen, TicketNumber, Undo,
@@ -33,9 +34,28 @@ impl Store {
     ) -> Result<Assigned> {
         check_place(caller, place)?;
         let words = assignment_text(wanted.text.as_deref())?;
+        let key = wanted.key.as_deref().map(conversations::key).transpose()?;
         let seen = wanted.seen_holder.clone().map(Seen::from);
         self.write(|tx| {
             let row = load(tx, place, number)?;
+            if let Some(key) = &key
+                && let Some(used) = find_key(tx, key)?
+            {
+                let same = used.conversation == row.conversation
+                    && used.author == caller.as_actor()
+                    && used.change.is_none();
+                if !same {
+                    return Err(key_taken().into());
+                }
+                return Ok(Assigned {
+                    response: AssignResponse {
+                        assigned: true,
+                        sent_back: false,
+                        ticket: read::one(tx, place, number)?,
+                    },
+                    undo: None,
+                });
+            }
             let boat = boat(tx, &wanted.boat_id, place)?;
             let finished_by = last_finished_by(tx, &row)?;
             let request = AssignRequest {
@@ -61,7 +81,7 @@ impl Store {
                     let entry = NewPost {
                         text: words,
                         change: None,
-                        key: None,
+                        key: key.as_deref(),
                         origin: Origin::Written,
                         audience: Audience {
                             addressed: Some(&skipper),
