@@ -50,8 +50,8 @@ rewriting.
   Node, pnpm or Rust.
 - **Outside:** `herdr-core` and omp. They update on their own. Boathouse checks their versions at start and says what is
   wrong.
-- **Files an engine must read** (adapter, prompts, settings) are unpacked into a folder per version. An upgrade never
-  changes files under a running session, and a session keeps its version until it restarts.
+- **Files an engine must read** (adapter, prompts, settings) are unpacked into a folder per version of them. An upgrade
+  never changes files under a running session, and a session keeps its version until it restarts.
 - **Install:** one command puts the binary in place, makes Boathouse's own folders and starts it at login, through
   launchd on macOS and systemd on Linux.
 - **Upgrade:** back up, swap the binary, upgrade the database, restart, and take the running sessions back. If the
@@ -122,10 +122,9 @@ omp is the first engine, a scripted fake engine is the second, and Claude Code c
 - The adapter keeps no state. A restarted session asks the server for everything.
 - A check that takes minutes answers at once and arrives later as a post.
 
-Build the contract, the tool list and the fake engine first. The omp adapter follows, in TypeScript with pnpm, built to
-one file, and passes the same contract tests. Test one thing before the rest: omp takes tool schemas as Zod or TypeBox,
-so the adapter has to convert the server's JSON Schema. omp itself runs on Bun, so what the adapter imports must work
-there.
+Build the contract, the tool list and the fake engine first. The omp adapter follows, as one
+TypeScript file that omp loads without a build, and passes the same contract tests. omp takes the server's JSON Schema
+as it is. omp itself runs on Bun, so the adapter imports only Node's own modules.
 
 "Engine recipe in the server" and "only `agents/omp/` names omp" have to hold together. The simplest way that does is a
 small Rust crate at `agents/omp/recipe` that the binary links, next to the adapter at `agents/omp/adapter`. The server
@@ -138,7 +137,7 @@ Nothing may wait at a terminal. All but the last three were caused on purpose wi
 
 | Stop | What Boathouse does |
 | --- | --- |
-| Tool approval | `tools.approvalMode` is `yolo` for the role, and no folder is restricted. A tool that the person's own settings ask about is named and allowed |
+| Tool approval | `tools.approvalMode` is `yolo` for the role, and no folder is restricted. The adapter allows, once, what the person's own settings still ask about. What they forbid stays forbidden |
 | A question to the person | The `ask` tool is off. The agent posts an ask, answered in the browser |
 | Plan approval | Built-in plan mode is off. Approval is in the Plan view |
 | A command that wants a password or a yes | omp starts with no controlling terminal, so nothing can ask there. `PI_NO_PTY=1` removes the interactive option, and git and SSH are told never to prompt. The command fails and the agent says why |

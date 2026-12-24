@@ -160,6 +160,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "boathouse-recipe"
+version = "0.1.0"
+dependencies = [
+ "boathouse-domain",
+ "boathouse-engine",
+ "boathouse-fake-engine",
+ "boathouse-host",
+ "serde_json",
+]
+
+[[package]]
 name = "boathouse-server"
 version = "0.1.0"
 dependencies = [

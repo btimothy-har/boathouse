@@ -8,13 +8,15 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | Part | Tests |
 | --- | --- |
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries and identities | 48, one of them random work on a board in memory |
-| `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
+| `crates/host`: git working copies, their set-up commands, locks, patches, process runner | 26, on real git repositories |
+| `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
+| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, and 5 on its transcripts. On macOS only, and CI skips those that need omp |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions and receipts | 44. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
-| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 24 that run the built binary. One kills it three times while eight clients write |
+| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 33 that run the built binary. One kills it three times while eight clients write, and nine are about agents, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
@@ -28,13 +30,14 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 - **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
   dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
   Skills, rules, sign-ins and models stay the person's.
-- **Setup commands for working copies** did not move with the rest. Phase 2 needs them: airport ran one per repository
-  after making a copy.
+- **Question for the owner: where does phase 2's Linux test run?** It needs Herdr's core and omp on Linux. A container
+  would do, but both would have to be installed in it, and omp needs a sign-in for the runs with a real model.
 
 ## Next step
 
 Lane 2: the Agents and Session views, once their routes and shapes are on main.
 Lane 1: the server side of phases 2 and 3, as listed under its lane.
+Lane 3: phase 2's test, which waits for those routes and for a Linux machine.
 
 ## Lanes
 
@@ -58,14 +61,16 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 2. The store: **done**.
 3. The server: **done**.
 4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
-5. **Taken: the server side of phase 3.** Done in the store: sessions, handing posts out with their receipts, answers
-   that come back by themselves, and direct lines. Next: the `/agent/v1/` routes in [engines.md](engines.md) and
-   the tools, then reading a session.
+5. **Taken: the server side of phase 3.** Done: sessions, posts with their receipts, answers that come back by themselves,
+   direct lines, the `/agent/v1/` routes in [engines.md](engines.md) and the tools. Next: reading a session. The brief
+   has no guards yet: they come with a Skipper's folder.
 6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
    and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
    for the launcher, `boathouse_host::hold`. The calls into Herdr and the engines stay with lane 3.
-7. In `scripts/check-layout.sh`, two lines for lane 3: `boathouse-engine` may depend on `boathouse-domain` and
-   `boathouse-protocol`, and nothing that ships may depend on `boathouse-fake-engine`.
+7. In `scripts/check-layout.sh`, the lines for the engines: **done**. The fake engine never ships.
+8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
+9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::new` takes the program and the environment of
+   the person's login shell.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes go into [api.md](api.md) and `web/src/wire.ts`
 first, so that lane 2 can build the Agents and Session views.
@@ -98,8 +103,12 @@ server was killed and started again.
    and hands `Terminals::new` the command that runs it.
 3. Done: `crates/engine` with the fake engine. Lane 1 can build the `/agent/v1/` routes in [engines.md](engines.md) and
    test them with the fake.
-4. **Being built now:** `agents/omp`, on the same contract tests.
-5. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
+4. Done: `agents/omp`, on the same contract tests.
+5. Done: set-up commands for working copies. Lane 1 keeps one per repository and hands it to `make_copy` as `Setup`,
+   with the environment of the person's login shell. `shell::environment` reads that once at the server's start, and
+   `unpack::unpack` puts the engine's files where a session can read them.
+6. **Next:** phase 2's test, as soon as lane 1's routes are there.
+7. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
    side of phases 3, 4 and 5.
 
 **Ends with** phase 2's test. It needs lane 1's server. macOS cannot replace the Linux run, because the phase asks for
@@ -131,7 +140,6 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 | Herdr client and types | `crates/machine/src/herdr`. Leave out `crates/machine/src/herdr_app.rs` |
 | Herdr's state feed | `server/src/machine/{feed,live}.rs`. Stand-ins: `server/tests/{herdr-standin,herdr-shim}.ts` |
 | Launch, stop, close, taking sessions back | `server/src/machine/{new_flight,start_flight,launch,launch_files,close,reconcile}.rs` |
-| Setup command for a working copy | `crates/machine/src/copies/mod.rs`, `setup_rollback_tests.rs` |
 | omp's flags, settings and transcripts | `crates/machine/src/{launch,transcripts,sessions_format}.rs`, `omp-session/flight/flight.yml`, `omp-session/controller/{controller.sh,controller.yml}` |
 | What the omp extension does today | `omp-session/{shared,flight,controller}`. `server-mailbox.ts`, `turns.ts` and `compaction.ts` matter most |
 | Docks, Boats, agents, sessions | `server/src/agents` |
@@ -168,6 +176,17 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 - **The tests in a real core skip themselves where `herdr-core` is missing,** and CI is such a place. Run them with
   `BOATHOUSE_REQUIRE_CORE=1 cargo test -p boathouse-host --test real_core`, which fails instead of skipping. They start
   a core of their own and leave a running one alone.
+- **The omp tests skip themselves where omp is missing.** `BOATHOUSE_REQUIRE_OMP=1 cargo test -p boathouse-recipe` fails
+  instead. They use a home of their own and never call a real model.
+- **`contract::a_server_that_restarts_loses_nothing` fails now and then on real omp** in a full `make test`, with "Two."
+  where "One." belongs, on main too. The first turn was then still open when the second post came, 2.5 seconds after the
+  server went away. For lane 3 to find out whether the test waits too little or the adapter ends the turn too late. CI
+  skips it.
+- **Cargo builds examples only when all of a crate's tests are asked for,** so the binary's tests build the fake engine
+  themselves.
+- **Escape makes omp write waiting posts into the conversation without a turn to read them in.** The adapter starts one.
+- **Deleting a variable inside omp does not hide it from omp's shell,** which starts from the environment omp was given.
+  Setting it to nothing does.
 - **The text in a program's state report is base64.** Herdr's core drops the whole report when it is anything else.
 - **A browser may send a write again by itself** when a kept connection turns out dead before the first byte of an
   answer. Without a key, the second one meets what the first one did, so a refusal can follow a success.

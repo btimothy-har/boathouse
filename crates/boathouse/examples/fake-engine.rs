@@ -1,4 +1,4 @@
-//! The fake engine as a program that this crate's tests can start. Cargo builds examples along with the tests.
+//! The fake engine as a program that this crate's tests build and start. An example never ships.
 
 use std::process::ExitCode;
 

@@ -11,6 +11,7 @@ use std::io::Write;
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 const ACT: &str = "/api/v1/tickets/1/act?place=%2Fwork%2Frepo";
@@ -39,6 +40,35 @@ impl Engineer {
             .and_then(|()| keys.flush())
             .expect("press");
     }
+}
+
+/// Builds the fake engine once. Cargo builds examples only when all of a crate's tests are asked for, so one that is
+/// there could be missing or old.
+fn fake_engine() -> PathBuf {
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    let build = || {
+        let binary = PathBuf::from(env!("CARGO_BIN_EXE_boathouse"));
+        let folder = binary.parent().expect("a folder");
+        let mut cargo = Command::new(env!("CARGO"));
+        cargo.args([
+            "build",
+            "--quiet",
+            "--locked",
+            "-p",
+            "boathouse",
+            "--example",
+            "fake-engine",
+        ]);
+        cargo
+            .arg("--target-dir")
+            .arg(folder.parent().expect("the target folder"));
+        if !cfg!(debug_assertions) {
+            cargo.arg("--release");
+        }
+        assert!(cargo.status().expect("run cargo").success());
+        folder.join("examples/fake-engine")
+    };
+    BUILT.get_or_init(build).clone()
 }
 
 fn dockmaster() -> AgentId {
@@ -108,9 +138,7 @@ impl Crew {
     }
 
     fn engine(&self) -> Fake {
-        let programs = PathBuf::from(env!("CARGO_BIN_EXE_boathouse"));
-        let program = programs.with_file_name("examples").join("fake-engine");
-        Fake::new(program, self.home.path("talks"))
+        Fake::new(fake_engine(), self.home.path("talks"))
     }
 
     /// Starts the engine for the run that was recorded last.
@@ -508,7 +536,7 @@ fn very_long_last_words_are_cut_and_say_so() {
     let next = crew
         .ask(&server, "/agent/v1/next", &json!({"holding": []}))
         .json();
-    let mark = next["post"]["mark"].clone();
+    let mark = next["mark"].clone();
     crew.ask(&server, "/agent/v1/taken", &json!({"mark": mark}));
     let ended =
         json!({"turn": "t", "started_by": mark, "how": "finished", "answer": "x".repeat(40_000)});
@@ -522,9 +550,29 @@ fn very_long_last_words_are_cut_and_say_so() {
     let said = posts(&server, line);
     assert_eq!(said.len(), 2);
     let text = said[1]["text"].as_str().expect("a text");
-    assert_eq!(
-        text.matches('x').count(),
-        32_000 + text[32_000..].matches('x').count()
-    );
-    assert!(text.len() > 32_000 && text.len() < 32_200, "{}", text.len());
+    assert_eq!(text.matches('x').count(), 32_000);
+    assert!(text.ends_with("The session has the rest.]"));
+}
+
+#[test]
+fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
+    let mut crew = Crew::new();
+    crew.enlist(&skipper());
+    let server = crew.home.serve();
+    let line = line(&server);
+    for how in ["stopped", "failed"] {
+        let post = say(&server, line, &Script::say(how));
+        let next = crew
+            .ask(&server, "/agent/v1/next", &json!({"holding": []}))
+            .json();
+        let mark = next["mark"].clone();
+        crew.ask(&server, "/agent/v1/taken", &json!({"mark": mark}));
+        let ended = json!({"turn": how, "started_by": mark, "how": how, "answer": "half a thou"});
+        assert_eq!(
+            crew.ask(&server, "/agent/v1/turn-ended", &ended).status,
+            200
+        );
+        progress(&server, line, post, "taken");
+    }
+    assert_eq!(posts(&server, line).len(), 2);
 }

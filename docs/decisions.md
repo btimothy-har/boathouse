@@ -161,22 +161,50 @@ The server mints the mark when it hands the post out, after its words were writt
 turn knows that the post is in it, and one that finds it in an old conversation knows not to deliver it again. The
 conversation is the record, so the adapter keeps none.
 
-## 30. Last words wake nobody
+## 30. The adapter answers approvals, and the person's refusals stand
+
+A person may have set omp to ask before a tool runs. Nobody is there to answer, so the adapter allows each call once.
+Listing every tool in Boathouse's own settings would miss the next one that omp adds. A tool the person forbade is
+refused by omp before anything is asked.
+
+## 31. A working copy gets its branch last
+
+A copy is checked out on no branch, the repository's set-up command runs in it, and only then does the branch start.
+Boathouse never deletes a branch, so one made earlier would stay behind after every failed set-up. The command runs in
+`/bin/sh` with the environment of the person's login shell, and has ten minutes.
+
+## 32. Last words wake nobody
 
 What an agent says at the end of a turn joins the conversation by itself. If that woke whoever had asked, two agents
 could answer each other for ever. An agent that wants another to act says so in a post. Entries that Boathouse writes
 itself wake nobody either.
 
-## 31. A mark that nobody knows is passed over
+## 33. A mark that nobody knows is passed over
 
 An adapter repeats what it reports until it is answered, whatever the refusal says. After a restore the store may not
 know a mark it once gave out, and refusing it would keep that session busy for ever. So the report is accepted and does
 nothing. The post, if the backup has it, is handed out again under a new mark.
 
-## 32. A mention is an agent's id and never its name
+## 34. A mention is an agent's id and never its name
 
 `mentions` in a post names agents by id, and the text is only text. Two boats may have the same name, and airport's
 worst failures came from guessing who somebody is by one.
+
+## 35. A tool call has the session and its own id as its key
+
+An engine sends a call again when the answer got lost, and the agent must not file two tickets by it. What a call writes
+is kept with a key made of the session and the call's id, and the same key again answers with what was done. Posts that
+`read_posts` hands out are kept with the call too, so a lost answer loses none of them.
+
+## 36. Very long last words are cut
+
+At 32,000 characters, with a line that says so. A post of a megabyte would be in every page of its conversation, and
+refusing it would make the session send it for ever. The session's transcript has the rest.
+
+## 37. The roles' rules are files in the server
+
+`crates/server/prompts` has one for each role, and every engine gets the same words when its session opens. They say
+what the server cannot enforce. What it can, it refuses, with words that say what to do instead.
 
 ## Open
 
