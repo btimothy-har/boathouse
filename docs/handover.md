@@ -88,8 +88,7 @@ already, so that lane 2 can build the Agents and Session views against its stand
 4. Phase 1's test against the built binary: **done**, as `check:real`. It builds a debug binary with the web app inside.
    `BOATHOUSE_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` tries any other one.
 5. **Taken: the browser side of phases 2 and 3.** The Agents and Session views with the terminal screen and its keys,
-   assigning a ticket, receipts, direct lines and mentions. Lane 1's routes and shapes come first.
-   The shapes of receipts, direct lines and mentions are there now, and the views leave them out so far.
+   and assigning a ticket. Lane 1's routes and shapes come first. Receipts, direct lines and mentions: **done**.
 
 To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
 `boathouse link http://localhost:5173`.

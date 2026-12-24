@@ -21,6 +21,13 @@ test("a draft comes back with its key, and an empty one leaves nothing", () => {
   expect(stored.size).toBe(0);
 });
 
+test("the agents to tell are kept, even before a word is written", () => {
+  saveDraft("x", { text: "", mentions: ["ag_1"] });
+  expect(loadDraft("x")).toEqual({ text: "", mentions: ["ag_1"] });
+  saveDraft("x", { text: "", mentions: [] });
+  expect(stored.size).toBe(0);
+});
+
 test.each(["", "null", "7", "{", '{"text":7}'])(
   "what cannot be read counts as empty: %s",
   (value) => {

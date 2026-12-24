@@ -1,5 +1,6 @@
 import type {
   ActOnTicket,
+  AgentId,
   ChangeBody,
   Conversation,
   EditTicket,
@@ -9,11 +10,13 @@ import type {
   Place,
   Post,
   PostsResponse,
+  Receipt,
   Ticket,
   TicketDetail,
   TicketRef,
   TicketState,
   UpdateKind,
+  WritePost,
 } from "../../src/wire";
 import { type Call, Refused } from "./stand-in";
 
@@ -25,10 +28,15 @@ export const SKIPPER: Person = {
   boat: { id: "bt_1", name: "kestrel" },
 };
 
+export const DOCKMASTER: Person = { kind: "dockmaster", agent_id: "ag_2", dock_id: "dk_1" };
+
+const idOf = (person: Person | null) =>
+  person && "agent_id" in person ? person.agent_id : undefined;
+
 interface StoredConversation {
   id: number;
   place: string;
-  about: { channel: string; archived_at: number | null } | { ticket: number };
+  about: { channel: string; archived_at: number | null } | { ticket: number } | { direct: Person };
   posts: Post[];
   read_through: number;
 }
@@ -54,6 +62,30 @@ export class Workspace {
       this.tell({ type: "place_added", place: key });
     }
     return this.place(key);
+  }
+
+  /** Opens the direct line that every agent has from its start. */
+  addAgent(place: string, agent: Person): number {
+    return this.converse(place, { direct: agent }).id;
+  }
+
+  /** The agent takes a post, and answers it when there is a text to answer with. */
+  take(conversation: number, post: number, agent: Person, answer?: string): void {
+    const found = this.conversation(conversation);
+    const receipts = found.posts.find((one) => one.id === post)?.receipts ?? [];
+    const index = receipts.findIndex((one) => idOf(one.agent) === idOf(agent));
+    if (index < 0) throw new Error("that post is not for that agent");
+    const at = Date.now();
+    receipts[index] =
+      answer === undefined
+        ? { agent, progress: "taken", at }
+        : { agent, progress: "answered", at, by: this.enter(found, agent, answer, null).id };
+    this.tell({
+      type: "receipt",
+      conversation_id: conversation,
+      post_id: post,
+      place: found.place,
+    });
   }
 
   file(request: FileTicket, author: Person = HUMAN): Ticket {
@@ -94,7 +126,13 @@ export class Workspace {
     });
   }
 
-  post(conversation: number, text: string, author: Person = HUMAN, key?: string | null): Post {
+  post(
+    conversation: number,
+    text: string,
+    author: Person = HUMAN,
+    key?: string | null,
+    mentions: AgentId[] = [],
+  ): Post {
     const found = this.conversation(conversation);
     if ("channel" in found.about && found.about.archived_at !== null) {
       throw new Refused("conflict", "this channel is archived: open it again first");
@@ -102,7 +140,9 @@ export class Workspace {
     if (!text.trim() || text.length > 8000) {
       throw new Refused("invalid", "a post needs a text of 1 to 8000 characters");
     }
-    return this.once(key, () => this.enter(found, author, text, null));
+    return this.once(key, () =>
+      this.enter(found, author, text, null, this.readers(found, author, mentions)),
+    );
   }
 
   act(place: string, number: number, request: ActOnTicket, author: Person = HUMAN): Ticket {
@@ -236,8 +276,8 @@ export class Workspace {
         return answer(page);
       }
       case "POST conversations/id/posts": {
-        const { text, key } = body as { text: string; key?: string };
-        return answer(this.post(number, text, HUMAN, key));
+        const { text, key, mentions } = body as WritePost;
+        return answer(this.post(number, text, HUMAN, key, mentions));
       }
       case "POST conversations/id/read": {
         const found = this.conversation(number);
@@ -263,14 +303,44 @@ export class Workspace {
     return made;
   }
 
+  /** Who a post is for: the ticket's holder, the agent of a direct line, and everybody mentioned. */
+  private readers(
+    { place, about }: StoredConversation,
+    author: Person,
+    mentions: AgentId[],
+  ): Person[] {
+    const agents = this.conversations.flatMap((one) =>
+      one.place === place && "direct" in one.about ? [one.about.direct] : [],
+    );
+    const mentioned = mentions.map((id) => {
+      const agent = agents.find((one) => idOf(one) === id);
+      if (!agent) throw new Refused("not_found", "there is no such agent");
+      if ("channel" in about && agent.kind === "skipper") {
+        throw new Refused("forbidden", "a skipper talks in tickets, not in channels");
+      }
+      return agent;
+    });
+    const own =
+      "direct" in about
+        ? about.direct
+        : "ticket" in about
+          ? this.ticket(place, about.ticket).holder
+          : null;
+    const ids = new Set([idOf(own), ...mentioned.map(idOf)]);
+    ids.delete(idOf(author));
+    return [own, ...mentioned].filter((one): one is Person => ids.delete(idOf(one)) && !!idOf(one));
+  }
+
   private enter(
     conversation: StoredConversation,
     author: Person,
     text: string,
     change: UpdateKind | null,
+    readers: Person[] = [],
   ): Post {
     this.lastPost += 1;
-    const post: Post = { id: this.lastPost, author, at: Date.now(), text, change, receipts: [] };
+    const receipts = readers.map((agent): Receipt => ({ agent, progress: "posted" }));
+    const post: Post = { id: this.lastPost, author, at: Date.now(), text, change, receipts };
     conversation.posts.push(post);
     const { id, place, about } = conversation;
     this.tell({
@@ -350,6 +420,7 @@ export class Workspace {
     if ("channel" in about) {
       return { ...shared, kind: "channel", name: about.channel, archived_at: about.archived_at };
     }
+    if ("direct" in about) return { ...shared, kind: "direct", agent: about.direct };
     const { number, title, state } = this.ticket(place, about.ticket);
     return { ...shared, kind: "ticket", number, title, state };
   }
