@@ -1,24 +1,33 @@
 import { expect, test } from "vitest";
-import { hrefTo, parseRoute, type Route } from "../src/route";
+import { BOARD, hrefTo, type KnownRoute, parseRoute } from "../src/route";
 
-test.each<Exclude<Route, { view: "unknown" }>>([
+test.each<KnownRoute>([
   { view: "waiting" },
   { view: "channels", conversation: null },
   { view: "channels", conversation: 12 },
-  { view: "board" },
+  BOARD,
+  { view: "board", place: "/work/a b&c", label: "web", closed: true },
+  { view: "ticket", place: "/work/ré#po?", number: 4 },
+  { view: "file", place: null },
+  { view: "file", place: "/work/repo" },
   { view: "agents" },
 ])("an address leads back to its view: %o", (route) => {
   expect(parseRoute(hrefTo(route))).toEqual(route);
 });
 
 test("the bare address opens the board", () => {
-  expect(parseRoute("")).toEqual({ view: "board" });
-  expect(parseRoute("#/")).toEqual({ view: "board" });
+  expect(parseRoute("")).toEqual(BOARD);
+  expect(parseRoute("#/")).toEqual(BOARD);
 });
 
-test.each(["#/nowhere", "#/board/1", "#/channels/0", "#/channels/1e3", "#/channels/1/2"])(
-  "%s is no address",
-  (hash) => {
-    expect(parseRoute(hash)).toEqual({ view: "unknown" });
-  },
-);
+test.each([
+  "#/nowhere",
+  "#/board/1",
+  "#/channels/0",
+  "#/channels/1e3",
+  "#/channels/1/2",
+  "#/tickets/4",
+  "#/tickets?place=%2Fa",
+])("%s is no address", (hash) => {
+  expect(parseRoute(hash)).toEqual({ view: "unknown" });
+});

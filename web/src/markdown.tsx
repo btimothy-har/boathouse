@@ -1,6 +1,8 @@
 import { lexer, type Token, type Tokens } from "marked";
 import type { ComponentChildren, JSX } from "preact";
 import { useMemo } from "preact/hooks";
+import { hrefTo } from "./route";
+import type { PlaceKey } from "./wire";
 
 // What agents write is shown to the person who is signed in, so it must never become markup. `marked` only splits the
 // text into tokens. Each token becomes an element below, and whatever has no element here is shown as the text it is.
@@ -47,28 +49,45 @@ function Anchor({ href, children }: { href: string; children: ComponentChildren 
   );
 }
 
-function renderAll(tokens: Token[] | undefined, depth: number): ComponentChildren[] {
-  return (tokens ?? []).map((token) => renderToken(token, depth + 1));
+/** Where a text stands: how deep in other elements, and in which place, so that `#12` can lead to its ticket. */
+interface At {
+  depth: number;
+  place: PlaceKey | null;
+  inLink?: boolean;
 }
 
-function renderToken(token: Token, depth: number): ComponentChildren {
-  if (depth > MAX_DEPTH) return token.raw;
+function renderAll(tokens: Token[] | undefined, at: At): ComponentChildren[] {
+  return (tokens ?? []).map((token) => renderToken(token, { ...at, depth: at.depth + 1 }));
+}
+
+function renderWords(text: string, { place, inLink }: At): ComponentChildren {
+  const words = decodeEntities(text);
+  if (!place || inLink) return words;
+  // Every second part is the number that the group in the pattern caught.
+  return words.split(/(?<![\w&/#])#([1-9]\d{0,8})\b/).map((part, index) => {
+    if (index % 2 === 0) return part;
+    return <a href={hrefTo({ view: "ticket", place, number: Number(part) })}>#{part}</a>;
+  });
+}
+
+function renderToken(token: Token, at: At): ComponentChildren {
+  if (at.depth > MAX_DEPTH) return token.raw;
   switch (token.type) {
     case "space":
     case "def":
       return null;
     case "paragraph":
-      return <p>{renderAll(token.tokens, depth)}</p>;
+      return <p>{renderAll(token.tokens, at)}</p>;
     case "text":
-      return token.tokens ? renderAll(token.tokens, depth) : decodeEntities(token.text);
+      return token.tokens ? renderAll(token.tokens, at) : renderWords(token.text, at);
     case "escape":
       return token.text;
     case "strong":
-      return <strong>{renderAll(token.tokens, depth)}</strong>;
+      return <strong>{renderAll(token.tokens, at)}</strong>;
     case "em":
-      return <em>{renderAll(token.tokens, depth)}</em>;
+      return <em>{renderAll(token.tokens, at)}</em>;
     case "del":
-      return <del>{renderAll(token.tokens, depth)}</del>;
+      return <del>{renderAll(token.tokens, at)}</del>;
     case "codespan":
       return <code>{token.text}</code>;
     case "br":
@@ -78,7 +97,7 @@ function renderToken(token: Token, depth: number): ComponentChildren {
     case "heading": {
       // The page has its own headings, so the ones in a text start below them.
       const Heading = `h${Math.min(token.depth + 2, 6)}` as "h3";
-      return <Heading>{renderAll(token.tokens, depth)}</Heading>;
+      return <Heading>{renderAll(token.tokens, at)}</Heading>;
     }
     case "code":
       return (
@@ -87,17 +106,17 @@ function renderToken(token: Token, depth: number): ComponentChildren {
         </pre>
       );
     case "blockquote":
-      return <blockquote>{renderAll(token.tokens, depth)}</blockquote>;
+      return <blockquote>{renderAll(token.tokens, at)}</blockquote>;
     case "list":
-      return renderList(token as Tokens.List, depth);
+      return renderList(token as Tokens.List, at);
     case "checkbox":
       return <input type="checkbox" checked={token.checked} disabled />;
     case "table":
-      return renderTable(token as Tokens.Table, depth);
+      return renderTable(token as Tokens.Table, at);
     case "link": {
       const href = safeHref(decodeEntities(token.href));
       if (!href) return token.raw;
-      return <Anchor href={href}>{renderAll(token.tokens, depth)}</Anchor>;
+      return <Anchor href={href}>{renderAll(token.tokens, { ...at, inLink: true })}</Anchor>;
     }
     case "image": {
       // Loading a picture would tell its server that somebody is reading this.
@@ -109,10 +128,10 @@ function renderToken(token: Token, depth: number): ComponentChildren {
   }
 }
 
-function renderList(list: Tokens.List, depth: number): JSX.Element {
+function renderList(list: Tokens.List, at: At): JSX.Element {
   const items = list.items.map((item, index) => (
     <li key={index} class={item.task ? "task" : undefined}>
-      {renderAll(item.tokens, depth)}
+      {renderAll(item.tokens, at)}
     </li>
   ));
   return list.ordered ? (
@@ -122,10 +141,10 @@ function renderList(list: Tokens.List, depth: number): JSX.Element {
   );
 }
 
-function renderTable(table: Tokens.Table, depth: number): JSX.Element {
+function renderTable(table: Tokens.Table, at: At): JSX.Element {
   const cell = (Cell: "th" | "td") => (content: Tokens.TableCell, index: number) => (
     <Cell key={index} style={content.align ? { textAlign: content.align } : undefined}>
-      {renderAll(content.tokens, depth)}
+      {renderAll(content.tokens, at)}
     </Cell>
   );
   return (
@@ -144,16 +163,16 @@ function renderTable(table: Tokens.Table, depth: number): JSX.Element {
   );
 }
 
-function renderText(text: string): ComponentChildren {
+function renderText(text: string, place: PlaceKey | null): ComponentChildren {
   try {
-    return renderAll(lexer(text, { gfm: true, breaks: true }), 0);
+    return renderAll(lexer(text, { gfm: true, breaks: true }), { depth: 0, place });
   } catch {
     // Nested too deeply to take apart. The words still matter more than their look.
     return <p class="plain">{text}</p>;
   }
 }
 
-export function Markdown({ text }: { text: string }) {
-  const content = useMemo(() => renderText(text), [text]);
+export function Markdown({ text, place = null }: { text: string; place?: PlaceKey | null }) {
+  const content = useMemo(() => renderText(text, place), [text, place]);
   return <div class="markdown">{content}</div>;
 }
