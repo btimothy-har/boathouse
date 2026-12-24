@@ -78,6 +78,10 @@ id!(
     /// One run of an agent's process.
     SessionId, "run_", "a session"
 );
+id!(
+    /// Names a credential without being one.
+    TokenId, "tok_", "a token"
+);
 
 #[cfg(test)]
 mod tests {
