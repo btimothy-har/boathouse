@@ -89,9 +89,9 @@ already, so that lane 2 can build the Agents and Session views against its stand
 4. Phase 1's test against the built binary: **done**, as `check:real`. It builds a debug binary with the web app inside.
    `BOATHOUSE_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` tries any other one.
 5. The browser side of phases 2 and 3: **done**. Receipts, direct lines, mentions, assigning a ticket, and the Agents
-   and Session views with the terminal screen and its keys. `web/tests/real/agents.spec.ts` tries them on the built binary
-   with the fake engine. The test in which agents really run skips itself without a core, and CI is such a place. Run it
-   with `BOATHOUSE_TEST_CORE=$(which herdr-core) pnpm check:real` in `web`. It starts a core of its own.
+   and Session views with the terminal screen and its keys. `web/tests/real/agents.spec.ts` tries them on the built
+   binary with the fake engine. The test in which agents really run skips itself without a core, and CI is such a place.
+   Run it with `BOATHOUSE_TEST_CORE=$(which herdr-core) pnpm check:real` in `web`. It starts a core of its own.
 6. **Taken: the browser side of phase 4,** starting with Waiting on you.
 
 To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
