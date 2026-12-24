@@ -51,6 +51,34 @@ test("an open question shows in its conversation until its agent is closed", asy
   await expect(page.getByText("Not needed any more")).toBeVisible();
 });
 
+test("a held plan is answered where it is listed", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.addAgent(REPO, SKIPPER);
+  workspace.file({ place: REPO, title: "Fix it", body: "Why." });
+  workspace.act(REPO, 1, { action: "promote" });
+  workspace.act(REPO, 1, { action: "claim" }, SKIPPER);
+  const plan = workspace.addPlan(REPO, SKIPPER);
+  await page.goto("/#/waiting");
+  await expect(card(page, "kestrel waits")).toBeVisible();
+  await expect.poll(() => server.feeds.size).toBe(1);
+
+  workspace.setPlan(plan.id, {
+    stage: "held",
+    hold: 1,
+    because: { kind: "check_failed", why: "The Checker took too long." },
+  });
+  const held = card(page, "The plan of kestrel waits");
+  await expect(held).toContainText("Step 1 of 1: Show the queue in order");
+  await expect(held).toContainText("The Checker took too long.");
+  // It waits for one thing, not for two.
+  await expect(badge(page)).toContainText("1 waiting for you");
+  await held.getByRole("button", { name: "Let it through unchecked" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Let it through unchecked" }).click();
+  await expect(held).toHaveCount(0);
+  expect(plan.stage).toBe("finished");
+});
+
 test("agents that cannot go on are listed, and lead to their page", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);

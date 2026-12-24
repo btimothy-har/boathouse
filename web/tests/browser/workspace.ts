@@ -317,15 +317,20 @@ export class Workspace {
         .filter((post) => post.ask?.state === "open")
         .map((post) => ({ conversation: this.about(one), post })),
     );
-    const asking = new Set(asks.map(({ post }) => idOf(post.author)));
+    const plans = this.plans.filter((one) => one.stage === "held");
+    const checking = this.plans.filter((one) => one.stage === "checking");
+    const waits = new Set([
+      ...asks.map(({ post }) => idOf(post.author)),
+      ...[...plans, ...checking].map((one) => idOf(one.skipper)),
+    ]);
     const agents = this.agents
       .map((one) => this.seen(one))
       .filter(({ state, holds, person }) => {
         if (["blocked", "failed", "ended"].includes(state)) return true;
         const rests = state === "idle" || state === "done";
-        return rests && holds.length > 0 && !asking.has(idOf(person));
+        return rests && holds.length > 0 && !waits.has(idOf(person));
       });
-    return { asks: asks.sort((a, b) => a.post.id - b.post.id), plans: [], agents };
+    return { asks: asks.sort((a, b) => a.post.id - b.post.id), plans: plans.reverse(), agents };
   }
 
   /** The agent takes a post, and answers it when there is a text to answer with. */

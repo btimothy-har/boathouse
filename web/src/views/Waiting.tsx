@@ -4,9 +4,10 @@ import { hrefTo } from "../route";
 import { AgentBadge, Time } from "../ui/bits";
 import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
-import type { Agent, Conversation, OpenAsk, Post } from "../wire";
+import type { Agent, Conversation, OpenAsk, Plan, Post } from "../wire";
 import { agentId, agentLine, conversationName, fullTime, personName } from "../words";
 import { PostComposer } from "./Conversation";
+import { type HeldPlan, Hold } from "./Plan";
 
 /** Everything that does not go on without the person, in every place. */
 export function WaitingView() {
@@ -18,11 +19,11 @@ export function WaitingView() {
   return (
     <Page title="Waiting on you">
       <Loaded answer={waiting}>
-        {({ asks, agents }) => (
+        {({ asks, plans, agents }) => (
           <div class="waiting">
-            {asks.length + agents.length === 0 && (
+            {asks.length + plans.length + agents.length === 0 && (
               <Empty title="Nothing waits for you">
-                <p>Questions from agents, and agents that cannot go on, show up here.</p>
+                <p>Questions from agents, held plans and agents that cannot go on show up here.</p>
               </Empty>
             )}
             {byConversation(asks).map(({ conversation, posts }) => (
@@ -32,6 +33,9 @@ export function WaitingView() {
                 posts={posts}
                 place={labelOf(conversation.place)}
               />
+            ))}
+            {plans.filter(isHeld).map((plan) => (
+              <PlanCard key={`plan ${plan.id}`} plan={plan} place={labelOf(plan.place)} />
             ))}
             {agents.map((agent) => (
               <AgentCard key={agentId(agent.person)} agent={agent} place={labelOf(agent.place)} />
@@ -85,6 +89,26 @@ function AskCard({
         mentions={kind === "direct" ? undefined : { place: conversation.place, where: kind }}
         onPosted={() => cache.again(queries.waiting().path)}
       />
+    </section>
+  );
+}
+
+const isHeld = (plan: Plan): plan is HeldPlan => plan.stage === "held";
+
+function PlanCard({ plan, place }: { plan: HeldPlan; place: string }) {
+  const name = personName(plan.skipper);
+  const at = plan.steps.findIndex((step) => step.ended === null);
+  return (
+    <section class="waiting-card plan-card" aria-label={`The plan of ${name} waits`}>
+      <p class="quiet">
+        <a href={hrefTo({ view: "plan", plan: plan.id })}>Float plan of {name}</a> in {place}
+      </p>
+      {at >= 0 && (
+        <p>
+          Step {at + 1} of {plan.steps.length}: {plan.steps[at]?.goal}
+        </p>
+      )}
+      <Hold plan={plan} />
     </section>
   );
 }
