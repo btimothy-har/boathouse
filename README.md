@@ -1,0 +1,37 @@
+# Boathouse
+
+Boathouse runs a crew of coding agents on one repository and gives you one place to steer them. You file tickets, a
+Dockmaster hands them out, and each Skipper works alone in its own copy of the repository, called a Boat. Agents run
+headless. You follow and answer them in the browser.
+
+**It does not run yet.** This repository is being built in phases towards one launch version that installs as a single
+binary. It takes the parts of [airport](https://github.com/btimothy-har/airport) that held up and rebuilds the rest.
+
+## What is here
+
+| Folder | What it does | State |
+| --- | --- | --- |
+| `crates/domain` | The rules for tickets, the scratchpad and identities. No IO, no clock, no dependencies. | Built |
+| `crates/host` | Git working copies, locks, patches and processes on the machine where agents run. | Built, except its Herdr module |
+| `crates/protocol` | The shapes that cross the wire. | Tickets, scratchpad and changes |
+| `crates/store` | SQLite, numbered migrations and the change feed. | Not built |
+| `crates/server` | The HTTP API, sign-in and the live feed, with the web app inside. | Not built |
+| `crates/boathouse` | The one binary: server and command line. | Not built |
+| `web` | Board, conversations, agents and sessions in the browser. | Not built |
+| `agents` | One adapter per engine. | Not built, see [agents](agents/README.md) |
+
+## Working on it
+
+You need Rust through `rustup`, which picks up the pinned version by itself, and git.
+
+```sh
+make check   # layout, format, lint and tests: what CI runs
+make layout  # only the boundaries between the folders
+```
+
+[AGENTS.md](AGENTS.md) holds the rules of the layout and the glossary, and [docs/decisions.md](docs/decisions.md) says
+why things are the way they are.
+
+## Licence
+
+MIT

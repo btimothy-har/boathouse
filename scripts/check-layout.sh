@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Fails when something sits on the wrong side of a boundary. AGENTS.md says why each boundary is there.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+failed=0
+
+# refuse <message> <pattern> <pathspec>...
+refuse() {
+  local message=$1 pattern=$2 found
+  shift 2
+  if found=$(git grep --untracked -nIP "$pattern" -- "$@"); then
+    printf '%s\n%s\n\n' "$message" "$found" >&2
+    failed=1
+  fi
+}
+
+# People may write about anything in these. Prompts are Markdown too, and they get no such freedom.
+prose=(':!docs/' ':(exclude,glob)**/README.md' ':!AGENTS.md' ':!scripts/check-layout.sh')
+
+refuse "Only agents/omp/ may name omp, its flags or its files:" \
+  '(?<![A-Za-z])(omp|OMP|Omp)(?![a-z])|(?<=[a-z])Omp(?![a-z])|(?i:oh-my-pi)' \
+  . ':!agents/omp/' "${prose[@]}"
+
+refuse "Only crates/host/ may name Herdr:" '(?i)herdr' . ':!crates/host/' "${prose[@]}"
+
+refuse "Only crates/store/ may use SQLite:" '(?i)rusqlite|libsqlite' \
+  . ':!crates/store/' ':!Cargo.toml' ':!Cargo.lock' "${prose[@]}"
+
+# Comments may say what airport did and why this differs. Names in the code may not come back.
+refuse "These are airport's words, not Boathouse's (see the glossary in AGENTS.md):" \
+  '^(?!\s*(//|#|\*|/\*|--)).*(?i:airport|(?<![a-z])(tower|pilot|flight)s?(?![a-z]))' \
+  crates agents web "${prose[@]}"
+
+# depends <crate> <allowed>: every direct or indirect workspace dependency of a crate, against the allowed list.
+depends() {
+  local crate=$1 allowed=" $2 " name
+  while read -r name; do
+    if [[ $allowed != *" $name "* ]]; then
+      printf '%s may not depend on %s\n\n' "$crate" "$name" >&2
+      failed=1
+    fi
+  done < <(cargo tree --locked -p "$crate" -e normal --prefix none --format '{p}' --all-features |
+    awk '{print $1}' | grep '^boathouse-' | sort -u | grep -vx "$crate" || true)
+}
+
+depends boathouse-domain ""
+depends boathouse-protocol "boathouse-domain"
+depends boathouse-host "boathouse-domain"
+
+extra=$(cargo tree --locked -p boathouse-domain -e normal --prefix none | tail -n +2)
+if [[ -n $extra ]]; then
+  printf 'boathouse-domain must build with no dependency at all:\n%s\n\n' "$extra" >&2
+  failed=1
+fi
+
+if ((failed)); then exit 1; fi
+echo "layout: ok"

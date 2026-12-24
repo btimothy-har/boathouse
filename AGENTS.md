@@ -1,0 +1,50 @@
+# Working in this repository
+
+For people and agents alike. `make check` must pass before you push.
+
+## Where things go
+
+- **A rule** goes in `crates/domain`, as a pure function. Pass in the time, the random bits and the facts.
+- **A query or a table** goes in `crates/store`, and only there. A table change is a new numbered migration.
+- **A request or response** goes in `crates/protocol`. Use the domain's types for ids and states.
+- **Anything that touches the machine** goes in `crates/host`: git, processes and Herdr. It never sees the database.
+- **Anything about one engine** goes in `agents/<engine>/`.
+- **A screen** goes in `web`.
+
+`crates/store` and `crates/host` never depend on each other. The server joins them.
+
+## Boundaries that `make layout` checks
+
+- Only `agents/omp/` names omp, its flags, file paths or session ids. If the server needs to know something about an
+  engine, the seam is missing a word: add the word, not the engine.
+- Only `crates/host` names Herdr, and it speaks to Herdr's core alone. Nothing may need the Herdr app.
+- Only `crates/store` uses SQLite.
+- `crates/domain` builds with no dependency.
+- Airport's names stay out of the code. A comment may say what airport did when that explains a choice.
+
+## How we write code here
+
+- Make a wrong state impossible to write down before you write a check for it.
+- Callers name an action. They never send the state they believe something is in.
+- One write path for each fact, in one transaction, with its change record.
+- Refuse in words that say what to do next, and never repeat back text that someone else wrote.
+- A bug fix starts with a test that fails.
+- No shims for old versions until something has shipped.
+- British spelling in prose. Lines up to 120 characters in prose, 100 in Rust.
+- TypeScript uses pnpm.
+
+## Glossary
+
+| Word | Meaning | In airport |
+| --- | --- | --- |
+| Place | A repository, or a folder in one, that tickets belong to | place |
+| Dock | One working session over a place, led by a Dockmaster | tower |
+| Dockmaster | The agent that files, orders and hands out tickets | controller |
+| Boat | One piece of work with its own copy of the repository | flight |
+| Skipper | The agent in a Boat | pilot |
+| Float plan | A Skipper's plan for its Boat | flight plan |
+| Checker | The agent that checks a Boat's work | validator |
+| Scratchpad | The Dockmaster's notes, kept between Docks | scratchpad |
+| Human | You, on the wire | human |
+
+Branches that Boathouse makes start with `boat/`.
