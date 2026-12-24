@@ -23,7 +23,10 @@ prose=(':!web/pnpm-lock.yaml' ':!docs/' ':(exclude,glob)**/README.md' ':!AGENTS.
 
 refuse "Only agents/omp/ may name omp, its flags or its files:" \
   '(?<![A-Za-z])(omp|OMP|Omp)(?![a-z])|(?<=[a-z])Omp(?![a-z])|(?i:oh-my-pi)' \
-  . ':!agents/omp/' "${prose[@]}"
+  . ':!agents/omp/' ':!Cargo.toml' "${prose[@]}"
+# The workspace has to say where the recipe is, and nothing more.
+refuse "Cargo.toml may name omp only as the path of boathouse-recipe:" \
+  '(?i)(?<![a-z])omp(?![a-z])(?!/recipe" \}$)|(?i:oh-my-pi)' Cargo.toml
 
 refuse "Only crates/host/ may name Herdr:" '(?i)herdr' . ':!crates/host/' "${prose[@]}"
 

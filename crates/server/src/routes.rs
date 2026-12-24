@@ -13,13 +13,13 @@ use axum::routing::{MethodRouter, get, patch, post};
 use axum::{Json, Router};
 use boathouse_domain::PlaceKey;
 use boathouse_domain::tickets::{TicketNumber, TicketState};
-use boathouse_protocol::{
-    ActOnTicket, AddPlace, Agent, AgentsResponse, AssignResponse, AssignTicket, Conversation, ConversationsResponse,
-    EditChannel, EditTicket, FileTicket, LabelsResponse, MarkRead, OpenBoat, OpenChannel, OpenDock, PressKey, Screen, TerminalKey, TranscriptResponse, Place,
-    PlacesResponse, Post, PostsResponse, ServerInfo, Ticket, TicketDetail, TicketsResponse,
-    WritePost,
-};
 use boathouse_host::terminals::Key;
+use boathouse_protocol::{
+    ActOnTicket, AddPlace, Agent, AgentsResponse, AssignResponse, AssignTicket, Conversation,
+    ConversationsResponse, EditChannel, EditTicket, FileTicket, LabelsResponse, MarkRead, OpenBoat,
+    OpenChannel, OpenDock, Place, PlacesResponse, Post, PostsResponse, PressKey, Screen,
+    ServerInfo, TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse, WritePost,
+};
 use boathouse_store::{SCHEMA, TicketFilter};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -380,7 +380,10 @@ async fn agents_in(
     Human(_): Human,
     Asked(asked): Asked<WhichAgents>,
 ) -> Answer<AgentsResponse> {
-    let agents = crew(app, move |crew| crew.agents(asked.place.as_ref(), asked.closed)).await?;
+    let agents = crew(app, move |crew| {
+        crew.agents(asked.place.as_ref(), asked.closed)
+    })
+    .await?;
     Ok(Json(AgentsResponse { agents }))
 }
 
@@ -427,11 +430,7 @@ async fn restart_agent(
         .map(Json)
 }
 
-async fn close_agent(
-    State(app): State<App>,
-    Human(who): Human,
-    Which(id): Which,
-) -> Answer<Agent> {
+async fn close_agent(State(app): State<App>, Human(who): Human, Which(id): Which) -> Answer<Agent> {
     crew(app, move |crew| crew.close(&who.caller, &id))
         .await
         .map(Json)

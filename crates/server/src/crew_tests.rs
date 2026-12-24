@@ -49,6 +49,9 @@ impl Engine for Scripted {
     }
 
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
+        if conversation.0 == "unwritten" {
+            return Err(EngineError::NoConversation);
+        }
         let entries = ["one", "two"].map(|text| Entry {
             at: None,
             kind: EntryKind::Said {
@@ -99,7 +102,10 @@ impl Machine for Shared {
     fn ready(&self) -> Result<Ready, String> {
         Ok(Ready {
             engine: Arc::new(Scripted),
-            env: vec![("PATH".into(), "/bin".into()), ("KEY".into(), "theirs".into())],
+            env: vec![
+                ("PATH".into(), "/bin".into()),
+                ("KEY".into(), "theirs".into()),
+            ],
         })
     }
 
@@ -239,7 +245,10 @@ impl World {
             place: self.place(),
             name: name.into(),
         };
-        id(&self.crew.open_boat(&Caller::Human, &wanted).expect("a boat"))
+        id(&self
+            .crew
+            .open_boat(&Caller::Human, &wanted)
+            .expect("a boat"))
     }
 
     fn memory(&self) -> MutexGuard<'_, Memory> {
@@ -268,7 +277,9 @@ impl World {
     /// Its adapter calls from the conversation `talk`.
     fn opened(&self, agent: &AgentId, talk: &str) -> SessionId {
         let session = self.session(agent);
-        self.store.open_session(&session, talk, now()).expect("open");
+        self.store
+            .open_session(&session, talk, now())
+            .expect("open");
         session
     }
 
@@ -382,7 +393,10 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
     world.crew.restart(&Caller::Human, &boat).expect("restart");
     let last = world.session(&boat);
     let memory = world.memory();
-    let resumed: Vec<&str> = memory.started[1..].iter().map(|s| s.0[1].as_str()).collect();
+    let resumed: Vec<&str> = memory.started[1..]
+        .iter()
+        .map(|s| s.0[1].as_str())
+        .collect();
     assert_eq!(resumed, ["new", "talk", "new"]);
     assert_eq!(memory.copies.len(), 1, "one copy for all its runs");
     let left: Vec<_> = memory.sessions.keys().collect();
@@ -404,7 +418,9 @@ fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     world.memory().news.clear();
     // One that was still being prepared, and a program whose session the store has ended.
     let ids = (&BoatId::mint(1), &AgentId::mint(1));
-    let half = world.store.open_boat(&Caller::Human, &world.place(), "d", ids, 1);
+    let half = world
+        .store
+        .open_boat(&Caller::Human, &world.place(), "d", ids, 1);
     let half = half.expect("a boat").id;
     let stranger = SessionId::mint(5);
     world.becomes(&stranger, State::Idle);
@@ -417,10 +433,15 @@ fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     world.reaches(&kept.0, &AgentState::Idle);
     assert!(world.ended(&crashed.0).contains("exit code 1"));
     assert!(world.ended(&half).contains("Restart it"));
-    until("a new run", || (world.memory().started.len() > started).then_some(()));
+    until("a new run", || {
+        (world.memory().started.len() > started).then_some(())
+    });
     let again = world.session(&lost.0);
     assert_ne!(again, lost.1);
-    assert_eq!(session_of(&world.store.agent(&kept.0).expect("one")), Some(&kept.1));
+    assert_eq!(
+        session_of(&world.store.agent(&kept.0).expect("one")),
+        Some(&kept.1)
+    );
     until("the stranger's end", || {
         (!world.memory().sessions.contains_key(&stranger)).then_some(())
     });
@@ -461,8 +482,12 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
         .act_on_ticket(&Caller::Human, &world.place(), number, &close, 2);
     done.expect("close");
 
-    assert!(world.crew.close(&Caller::Human, &dock).is_err(), "a boat is open");
-    assert!(world.memory().sessions.contains_key(&world.session(&dock)));
+    assert!(
+        world.crew.close(&Caller::Human, &dock).is_err(),
+        "a boat is open"
+    );
+    let docks = world.session(&dock);
+    assert!(world.memory().sessions.contains_key(&docks));
     world.memory().unreachable = true;
     assert!(world.crew.close(&Caller::Human, &boat).is_err());
     assert_eq!(world.memory().copies.len(), 1);
@@ -481,7 +506,14 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
         state: State::Gone(End::Killed),
         since_ms: None,
     }));
-    assert_eq!(world.crew.close(&Caller::Human, &boat).expect("again").state, note);
+    assert_eq!(
+        world
+            .crew
+            .close(&Caller::Human, &boat)
+            .expect("again")
+            .state,
+        note
+    );
     assert!(world.crew.restart(&Caller::Human, &boat).is_err());
     world.crew.close(&Caller::Human, &dock).expect("the dock");
 }
@@ -523,15 +555,22 @@ fn a_transcript_goes_on_where_it_was_until_the_conversation_is_another() {
     let dock = world.dock();
     let read = |from: Option<&str>| world.crew.transcript(&dock, from).expect("read");
     assert!(read(None).entries.is_empty());
-    let session = world.opened(&dock, "talk");
-    let first = read(None);
+    // An engine may write nothing down before the first turn.
+    let session = world.opened(&dock, "unwritten");
+    let nothing = read(None);
+    assert_eq!((nothing.entries.len(), nothing.fresh), (0, true));
+    world.store.open_session(&session, "talk", 8).expect("move");
+    let first = read(Some(&nothing.next));
     assert_eq!((first.entries.len(), first.fresh), (2, true));
     let next = read(Some(&first.next));
     assert_eq!((next.entries.len(), next.fresh), (0, false));
     for bad in ["", "x", "x.1", "-.-"] {
         assert!(read(Some(bad)).fresh);
     }
-    world.store.open_session(&session, "other", 9).expect("move");
+    world
+        .store
+        .open_session(&session, "other", 9)
+        .expect("move");
     let other = read(Some(&next.next));
     assert_eq!((other.entries.len(), other.fresh), (2, true));
 

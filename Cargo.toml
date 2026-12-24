@@ -25,6 +25,7 @@ boathouse-engine = { path = "crates/engine" }
 boathouse-fake-engine = { path = "crates/engine/fake" }
 boathouse-host = { path = "crates/host" }
 boathouse-protocol = { path = "crates/protocol" }
+boathouse-recipe = { path = "agents/omp/recipe" }
 boathouse-server = { path = "crates/server" }
 boathouse-store = { path = "crates/store" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }

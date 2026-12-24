@@ -107,14 +107,17 @@ fn why_it_ended(end: End) -> String {
 }
 
 impl Crew {
+    /// Starts that the last server did not finish are settled here, before anyone can ask for a new one.
     pub fn new(store: Arc<Store>, machine: Arc<dyn Machine>, address: String) -> Arc<Self> {
-        Arc::new(Self {
+        let crew = Self {
             store,
             machine,
             address,
             live: Mutex::new(None),
             busy: Mutex::new(HashMap::new()),
-        })
+        };
+        crew.settle_starts();
+        Arc::new(crew)
     }
 
     fn lock_of(&self, agent: &AgentId) -> Arc<Mutex<()>> {
@@ -153,7 +156,10 @@ impl Crew {
             Run::Preparing => (AgentState::Starting, None),
             // A question at the first start would otherwise look like a slow one.
             Run::Running { opened: false, .. }
-                if !matches!(doing, AgentState::Blocked { .. } | AgentState::Failed { .. }) =>
+                if !matches!(
+                    doing,
+                    AgentState::Blocked { .. } | AgentState::Failed { .. }
+                ) =>
             {
                 (AgentState::Starting, None)
             }
@@ -242,7 +248,10 @@ impl Crew {
                     }
                 };
                 let path = PathBuf::from(copy.path);
-                (Role::Skipper, copy.subfolder.map_or(path.clone(), |sub| path.join(sub)))
+                (
+                    Role::Skipper,
+                    copy.subfolder.map_or(path.clone(), |sub| path.join(sub)),
+                )
             }
             _ => (Role::Dockmaster, PathBuf::from(record.place.as_str())),
         };
@@ -257,7 +266,11 @@ impl Crew {
             role,
             cwd: cwd.clone(),
             files,
-            resume: self.store.last_reference(agent).map_err(store)?.map(Reference),
+            resume: self
+                .store
+                .last_reference(agent)
+                .map_err(store)?
+                .map(Reference),
             server: self.address.clone(),
             key: SessionKey::new(secret.clone()),
         };
@@ -270,7 +283,9 @@ impl Crew {
             other => other,
         }
         .map_err(|e| e.to_string())?;
-        let program: Vec<String> = std::iter::once(command.program).chain(command.args).collect();
+        let program: Vec<String> = std::iter::once(command.program)
+            .chain(command.args)
+            .collect();
         let env: BTreeMap<String, String> = ready.env.into_iter().chain(command.env).collect();
         // Known to the store before it runs, so that no session is ever a stranger.
         let token = NewToken {
@@ -352,13 +367,14 @@ impl Crew {
         agent: &AgentId,
         from: Option<&str>,
     ) -> Result<TranscriptResponse, ApiError> {
+        let empty = TranscriptResponse {
+            entries: Vec::new(),
+            next: String::new(),
+            fresh: true,
+        };
         self.store.agent(agent)?;
         let Some(reference) = self.store.last_reference(agent)? else {
-            return Ok(TranscriptResponse {
-                entries: Vec::new(),
-                next: String::new(),
-                fresh: true,
-            });
+            return Ok(empty);
         };
         let mut hasher = DefaultHasher::new();
         reference.hash(&mut hasher);
@@ -368,13 +384,13 @@ impl Crew {
             .filter(|(which, _)| *which == name)
             .and_then(|(_, at)| at.parse().ok());
         let ready = self.machine.ready().map_err(ApiError::unavailable)?;
-        let page = ready
-            .engine
-            .transcript(&Reference(reference), Position(known.unwrap_or(0)))
-            .map_err(|e| match e {
-                EngineError::NoConversation => ApiError::not_found(e.to_string()),
-                _ => ApiError::unavailable(e.to_string()),
-            })?;
+        let from = Position(known.unwrap_or(0));
+        let page = match ready.engine.transcript(&Reference(reference), from) {
+            Ok(page) => page,
+            // An engine may write nothing down before the first turn.
+            Err(EngineError::NoConversation) => return Ok(empty),
+            Err(e) => return Err(ApiError::unavailable(e.to_string())),
+        };
         Ok(TranscriptResponse {
             entries: page.entries.into_iter().map(entry).collect(),
             next: format!("{name}.{}", page.next.0),
@@ -382,9 +398,8 @@ impl Crew {
         })
     }
 
-    /// Follows the sessions until `stopping`. Nobody is starting anything when this begins.
+    /// Follows the sessions until `stopping`.
     pub fn follow(self: &Arc<Self>, stopping: &watch::Receiver<bool>) {
-        self.settle_starts();
         let mut watching: Watching = self.machine.watch();
         let mut checked = Instant::now();
         while !*stopping.borrow() {
@@ -434,7 +449,9 @@ impl Crew {
                 let records = self.store.agents(None, false)?;
                 for record in &records {
                     if let Some(session) = session_of(record)
-                        && live.get(session).is_none_or(|s| matches!(s.state, State::Gone(_)))
+                        && live
+                            .get(session)
+                            .is_none_or(|s| matches!(s.state, State::Gone(_)))
                     {
                         self.look_after_soon(&record.id, session.clone());
                     }
@@ -488,7 +505,11 @@ impl Crew {
         let Ok(there) = self.machine.list() else {
             return;
         };
-        match there.into_iter().find(|s| s.id == *session).map(|s| s.state) {
+        match there
+            .into_iter()
+            .find(|s| s.id == *session)
+            .map(|s| s.state)
+        {
             Some(State::Gone(end @ (End::Exited(_) | End::Killed))) => {
                 let _ = self.store.agent_ended(agent, &why_it_ended(end), now());
             }
@@ -532,7 +553,8 @@ impl Crew {
                         format!(". The last line it showed: {line}")
                     });
                     let why = format!("Its engine started and never called{last}");
-                    self.store.agent_ended(&record.id, &printable_line(&why), at)?;
+                    self.store
+                        .agent_ended(&record.id, &printable_line(&why), at)?;
                 }
                 Ok(())
             });

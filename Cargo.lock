@@ -104,6 +104,7 @@ dependencies = [
  "boathouse-fake-engine",
  "boathouse-host",
  "boathouse-protocol",
+ "boathouse-recipe",
  "boathouse-server",
  "boathouse-store",
  "libc",

@@ -3,6 +3,7 @@
 mod agents;
 mod api;
 mod browser;
+mod crew;
 mod feed;
 mod lifetime;
 mod machine;
