@@ -1,0 +1,234 @@
+use crate::{BoatRef, Person};
+use boathouse_domain::tickets::{
+    Action, CloseReason, LabelColour, LinkKind, Seen, TicketNumber, TicketState, UpdateKind,
+};
+use boathouse_domain::{AgentId, BoatId, PlaceKey};
+use serde::{Deserialize, Deserializer, Serialize};
+
+/// A ticket as the board shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ticket {
+    pub place: PlaceKey,
+    pub number: TicketNumber,
+    pub title: String,
+    pub body: String,
+    pub state: TicketState,
+    /// Its place in the queue, from 1. Only a ready ticket has one.
+    pub rank: Option<u32>,
+    pub holder: Option<Person>,
+    pub held_since: Option<i64>,
+    pub assigned_to: Option<BoatRef>,
+    /// Who last reported it done, while it is done.
+    pub done_by: Option<Person>,
+    pub closed_as: Option<CloseReason>,
+    pub filed_by: Person,
+    pub parent: Option<TicketNumber>,
+    pub children: ChildCount,
+    /// The tickets it waits for that are not closed.
+    pub open_waits: Vec<TicketNumber>,
+    pub labels: Vec<TicketLabel>,
+    /// The newest branch and pull request recorded on it.
+    pub branch: Option<String>,
+    pub pull: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChildCount {
+    pub all: u32,
+    pub closed: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TicketLabel {
+    pub name: String,
+    pub colour: LabelColour,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TicketRef {
+    pub number: TicketNumber,
+    pub title: String,
+    pub state: TicketState,
+    pub closed_as: Option<CloseReason>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryItem {
+    pub id: i64,
+    pub kind: UpdateKind,
+    pub author: Person,
+    pub text: String,
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Link {
+    pub kind: LinkKind,
+    pub value: String,
+    pub author: Person,
+    pub at: i64,
+}
+
+/// A ticket with everything recorded about it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TicketDetail {
+    #[serde(flatten)]
+    pub ticket: Ticket,
+    pub parent_ticket: Option<TicketRef>,
+    pub child_tickets: Vec<TicketRef>,
+    pub waits_for: Vec<TicketRef>,
+    /// Oldest first.
+    pub history: Vec<HistoryItem>,
+    pub links: Vec<Link>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TicketsResponse {
+    pub tickets: Vec<Ticket>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileTicket {
+    pub place: PlaceKey,
+    pub title: String,
+    pub body: String,
+    #[serde(default)]
+    pub parent: Option<TicketNumber>,
+    #[serde(default)]
+    pub waits_for: Vec<TicketNumber>,
+    #[serde(default)]
+    pub labels: Vec<String>,
+}
+
+/// What to do, named. The request never says what state the sender believes the ticket is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum TicketAction {
+    Promote {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rank: Option<u32>,
+    },
+    Rerank {
+        rank: u32,
+    },
+    Claim,
+    Block,
+    Finish,
+    Release {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rank: Option<u32>,
+    },
+    Return {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rank: Option<u32>,
+    },
+    Close {
+        reason: CloseReason,
+    },
+}
+
+impl From<TicketAction> for Action {
+    fn from(action: TicketAction) -> Self {
+        match action {
+            TicketAction::Promote { rank } => Self::Promote { rank },
+            TicketAction::Rerank { rank } => Self::Rerank { rank },
+            TicketAction::Claim => Self::Claim,
+            TicketAction::Block => Self::Block,
+            TicketAction::Finish => Self::Finish,
+            TicketAction::Release { rank } => Self::Release { rank },
+            TicketAction::Return { rank } => Self::Return { rank },
+            TicketAction::Close { reason } => Self::Close { reason },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActOnTicket {
+    #[serde(flatten)]
+    pub action: TicketAction,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub pull: Option<String>,
+}
+
+/// Changes what stands around a ticket. A field that is left out stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EditTicket {
+    /// `null` takes the ticket out from under its parent.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub parent: Option<Option<TicketNumber>>,
+    /// The whole new set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<Vec<TicketNumber>>,
+    /// The whole new set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Vec<String>>,
+}
+
+/// Tells a field that is `null` from one that is not there.
+fn present<'de, D: Deserializer<'de>>(raw: D) -> Result<Option<Option<TicketNumber>>, D::Error> {
+    Option::deserialize(raw).map(Some)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum SeenHolder {
+    Human,
+    Dockmaster { agent_id: AgentId },
+    Skipper { boat_id: BoatId },
+}
+
+impl From<SeenHolder> for Seen {
+    fn from(seen: SeenHolder) -> Self {
+        match seen {
+            SeenHolder::Human => Self::Human,
+            SeenHolder::Dockmaster { agent_id } => Self::Dockmaster(agent_id),
+            SeenHolder::Skipper { boat_id } => Self::Skipper(boat_id),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssignTicket {
+    pub boat_id: BoatId,
+    /// What to tell the boat.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Who held the ticket when the sender last read it. Needed when someone else does.
+    #[serde(default)]
+    pub seen_holder: Option<SeenHolder>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssignResponse {
+    /// `false` when somebody other than `seen_holder` holds the ticket. Nothing was changed.
+    pub assigned: bool,
+    /// The boat finished this ticket before.
+    pub sent_back: bool,
+    pub ticket: Ticket,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LabelInUse {
+    pub name: String,
+    pub colour: LabelColour,
+    /// How many tickets with it are not closed.
+    pub open: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LabelsResponse {
+    pub labels: Vec<LabelInUse>,
+}

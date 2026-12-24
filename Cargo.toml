@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/domain", "crates/host"]
+members = ["crates/domain", "crates/host", "crates/protocol"]
 resolver = "3"
 
 [workspace.package]
@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 boathouse-domain = { path = "crates/domain" }
+boathouse-protocol = { path = "crates/protocol" }
 getrandom = "0.2"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
