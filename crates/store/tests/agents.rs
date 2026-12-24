@@ -78,7 +78,22 @@ fn a_place_has_one_open_dock_and_its_boats_have_names_of_their_own() {
     assert_eq!(ids, [dock_agent(1), AgentId::mint(2), AgentId::mint(1)]);
     assert_eq!(store.agents(Some(&other()), true), Ok(vec![]));
 
-    for caller in [dockmaster(1), skipper(1)] {
+    // A dockmaster runs the boats of its own dock, and nobody's dock.
+    let own = dockmaster(1);
+    let ids = (&BoatId::mint(3), &AgentId::mint(3));
+    let opened = store.open_boat(&own, &repo(), "heron", ids, 20);
+    let heron = opened.expect("open").id;
+    store.run_again(&own, &heron, 21).expect("restart");
+    store.check_may_close(&own, &heron).expect("may close");
+    store.close_agent(&own, &heron, None, 22).expect("close");
+    let whole = store.run_again(&own, &dock_agent(1), 23);
+    assert_eq!(refused(whole), Forbidden);
+    let named = |name| store.agent_named(&repo(), name);
+    assert_eq!(named("KESTREL").expect("a boat").id, AgentId::mint(1));
+    assert_eq!(named("dockmaster").expect("it").id, dock_agent(1));
+    assert_eq!(refused(named("heron")), NotFound, "it is closed");
+
+    for caller in [dockmaster(2), skipper(1)] {
         let ids = (&BoatId::mint(7), &AgentId::mint(7));
         let opened = store.open_boat(&caller, &repo(), "own", ids, 20);
         assert_eq!(refused(opened), Forbidden);
@@ -158,6 +173,7 @@ fn closing_gives_back_what_a_boat_had_and_a_dock_goes_last() {
         boat_id: BoatId::mint(1),
         text: None,
         seen_holder: None,
+        key: None,
     };
     for number in [held, assigned] {
         store

@@ -32,6 +32,9 @@ pub struct WriteEntry {
     pub evidence: Option<String>,
     #[serde(default)]
     pub standing_rule: bool,
+    /// As in `FileTicket`.
+    #[serde(default)]
+    pub key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

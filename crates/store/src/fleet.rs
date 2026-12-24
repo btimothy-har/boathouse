@@ -1,7 +1,7 @@
 //! Docks, boats and their agents: only the records that tickets and conversations need to say who somebody is.
 
 use crate::{Result, Store, conversations, people, places, unreadable};
-use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal};
+use boathouse_domain::{Actor, AgentId, BoatId, Caller, DockId, PlaceKey, Refusal};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 impl Store {
@@ -123,6 +123,26 @@ pub(crate) fn skipper_of(db: &rusqlite::Connection, boat: &BoatId) -> Result<Age
         .prepare_cached("SELECT id FROM agents WHERE boat_id = ?1")?
         .query_row([boat.as_str()], |r| r.get(0))?;
     AgentId::parse(&agent).map_err(|_| unreadable("an agent"))
+}
+
+/// The dockmaster of an author who is a skipper.
+pub(crate) fn dockmaster_over(
+    db: &rusqlite::Connection,
+    author: &Actor,
+) -> Result<Option<AgentId>> {
+    let Actor::Agent(skipper) = author else {
+        return Ok(None);
+    };
+    let agent: Option<String> = db
+        .prepare_cached(
+            "SELECT m.id FROM agents a JOIN agents m ON m.dock_id = a.dock_id AND m.kind = 'dockmaster'
+             WHERE a.id = ?1 AND a.kind = 'skipper'",
+        )?
+        .query_row([skipper.as_str()], |r| r.get(0))
+        .optional()?;
+    agent
+        .map(|raw| AgentId::parse(&raw).map_err(|_| unreadable("an agent")))
+        .transpose()
 }
 
 /// The place a dock works in.

@@ -268,6 +268,7 @@ fn a_post_is_for_the_holder_the_named_and_the_assigned() {
         boat_id: BoatId::mint(2),
         text: Some("Yours.".into()),
         seen_holder: None,
+        key: None,
     };
     let done = store.assign_ticket(&dockmaster(1), &repo(), number, &to, 50);
     let conversation = done.expect("assign").response.ticket.conversation_id;
@@ -379,4 +380,57 @@ fn an_agent_runs_once_at_a_time_and_its_credential_ends_with_the_run() {
     store.close_boat(&BoatId::mint(1), 150).expect("close");
     assert_eq!(kind("session 2"), None);
     assert_eq!(refused(start(&store, 3, &agent)), Forbidden);
+}
+
+#[test]
+fn a_dockmaster_hears_what_its_skippers_leave_for_it_to_decide() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let heard = |number: TicketNumber| -> Vec<bool> {
+        let line = store.ticket(&Caller::Human, &repo(), number).expect("it");
+        let posts = read(&store, line.ticket.conversation_id);
+        let over = |r: &Receipt| matches!(&r.agent, Person::Dockmaster { agent_id, .. } if *agent_id == dock_agent(1));
+        let is_heard = |post: &Post| post.receipts.iter().any(over);
+        posts.iter().map(is_heard).collect()
+    };
+    let filed = store.file_ticket(&skipper(1), &wanted("found it"), 0, 10);
+    let number = filed.expect("file").number;
+    assert_eq!(heard(number), [true]);
+    let boss = &dockmaster(1);
+    moved(&store, boss, number, TicketAction::Promote { rank: None });
+    let own = &skipper(1);
+    for action in [
+        TicketAction::Claim,
+        TicketAction::Block,
+        TicketAction::Claim,
+        TicketAction::Release { rank: None },
+        TicketAction::Claim,
+        TicketAction::Finish,
+    ] {
+        moved(&store, own, number, action);
+    }
+    let all = [true, false, false, true, false, true, false, true];
+    assert_eq!(heard(number), all);
+}
+
+#[test]
+fn an_assignment_that_is_sent_twice_tells_the_skipper_once() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let number = ready(&store, "t");
+    let to = AssignTicket {
+        boat_id: BoatId::mint(1),
+        text: Some("Yours.".into()),
+        seen_holder: None,
+        key: Some("k".into()),
+    };
+    let assign = |by: &Caller| store.assign_ticket(by, &repo(), number, &to, 50);
+    let first = assign(&dockmaster(1)).expect("assign").response;
+    let again = assign(&dockmaster(1)).expect("again").response;
+    assert_eq!(first, again);
+    let said = read(&store, first.ticket.conversation_id);
+    assert_eq!(said.iter().filter(|p| p.text == "Yours.").count(), 1);
+    assert_eq!(refused(assign(&Caller::Human)), Conflict);
 }

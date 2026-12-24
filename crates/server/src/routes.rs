@@ -11,15 +11,15 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, patch, post};
 use axum::{Json, Router};
-use boathouse_domain::PlaceKey;
 use boathouse_domain::tickets::{TicketNumber, TicketState};
+use boathouse_domain::{PlaceKey, Refusal};
 use boathouse_host::terminals::Key;
 use boathouse_protocol::{
     ActOnTicket, AddPlace, Agent, AgentsResponse, AssignResponse, AssignTicket, Conversation,
-    ConversationsResponse, EditChannel, EditTicket, FileTicket, LabelsResponse, MarkRead, OpenBoat,
-    OpenChannel, OpenDock, Place, PlacesResponse, Post, PostsResponse, PressKey, Screen,
-    ServerInfo, TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse,
-    WaitingResponse, WritePost,
+    ConversationsResponse, EditChannel, EditTicket, EntriesResponse, FileTicket, LabelsResponse,
+    MarkRead, OpenBoat, OpenChannel, OpenDock, Person, Place, PlacesResponse, Post, PostsResponse,
+    PressKey, Screen, ServerInfo, TerminalKey, Ticket, TicketDetail, TicketsResponse,
+    TranscriptResponse, WaitingResponse, WritePost,
 };
 use boathouse_store::{SCHEMA, TicketFilter};
 use serde::Deserialize;
@@ -61,6 +61,7 @@ pub(crate) fn router(app: App) -> Router {
         ("/agents/{id}/screen", get(screen)),
         ("/agents/{id}/keys", post(press_key)),
         ("/agents/{id}/transcript", get(transcript)),
+        ("/agents/{id}/scratchpad", get(scratchpad)),
     ];
     api.iter()
         .fold(Router::new(), |router, (path, methods)| {
@@ -480,4 +481,17 @@ async fn transcript(
     crew(app, move |crew| crew.transcript(&id, asked.from.as_deref()))
         .await
         .map(Json)
+}
+
+async fn scratchpad(
+    State(app): State<App>,
+    Human(who): Human,
+    Which(id): Which,
+) -> Answer<EntriesResponse> {
+    app.store(move |store| match store.agent(&id)?.person {
+        Person::Dockmaster { dock_id, .. } => store.all_entries(&who.caller, &dock_id),
+        _ => Err(Refusal::conflict("only a dockmaster has a scratchpad").into()),
+    })
+    .await
+    .map(Json)
 }

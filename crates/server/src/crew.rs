@@ -531,7 +531,13 @@ impl Crew {
             .map(|s| s.state)
         {
             Some(State::Gone(end @ (End::Exited(_) | End::Killed))) => {
-                let _ = self.store.agent_ended(agent, &why_it_ended(end), now());
+                // An engine that gives up says why there and nowhere else.
+                let last = match end {
+                    End::Exited(0) => String::new(),
+                    _ => self.last_line(session),
+                };
+                let why = printable_line(&format!("{}{last}", why_it_ended(end)));
+                let _ = self.store.agent_ended(agent, &why, now());
             }
             // The machine or what holds the terminals was restarted. The agent did nothing wrong, so it goes on.
             None | Some(State::Gone(End::Lost)) => {
@@ -542,6 +548,16 @@ impl Crew {
             }
             Some(_) => {}
         }
+    }
+
+    /// The end of a sentence about why something ended.
+    fn last_line(&self, session: &SessionId) -> String {
+        let screen = self.machine.screen(session).unwrap_or_default();
+        let last = screen.lines().rev().find(|line| !line.trim().is_empty());
+        last.map_or(String::new(), |line| {
+            let line: String = line.trim().chars().take(200).collect();
+            format!(". The last line it showed: {line}")
+        })
     }
 
     /// Ends starts whose engine never called. One that waits for the person at its terminal gets the time it needs.
@@ -565,13 +581,8 @@ impl Crew {
             let _ = self.alone(&record.id, || {
                 let current = self.store.agent(&record.id)?;
                 if current.run == record.run {
-                    let screen = self.machine.screen(session).unwrap_or_default();
+                    let last = self.last_line(session);
                     self.machine.end(session)?;
-                    let last = screen.lines().rev().find(|line| !line.trim().is_empty());
-                    let last = last.map_or(String::new(), |line| {
-                        let line: String = line.trim().chars().take(200).collect();
-                        format!(". The last line it showed: {line}")
-                    });
                     let why = format!("Its engine started and never called{last}");
                     self.store
                         .agent_ended(&record.id, &printable_line(&why), at)?;

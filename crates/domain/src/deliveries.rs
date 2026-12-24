@@ -1,6 +1,7 @@
 //! Which agents a post is handed to, and when the end of a turn answers it. A post that is for an agent waits until the
 //! agent's own side says it was taken. Nothing else proves that it landed.
 
+use crate::tickets::UpdateKind;
 use crate::{Actor, AgentId};
 
 /// How many characters of a turn's last words join the conversation. The session has them all.
@@ -47,6 +48,21 @@ pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
         }
     }
     found
+}
+
+/// Whether a dockmaster has to hear that one of its skippers did this. Each of these leaves something to decide, and a
+/// dockmaster at rest would otherwise never know.
+pub fn dockmaster_hears(change: UpdateKind) -> bool {
+    match change {
+        UpdateKind::Filed | UpdateKind::Block | UpdateKind::Done | UpdateKind::Release => true,
+        UpdateKind::Promote
+        | UpdateKind::Rerank
+        | UpdateKind::Claim
+        | UpdateKind::Takeover
+        | UpdateKind::ReleaseSessionEnd
+        | UpdateKind::Return
+        | UpdateKind::Close => false,
+    }
 }
 
 /// Whether an entry answers the asks that are open in its conversation: whatever the person says there next does. They
