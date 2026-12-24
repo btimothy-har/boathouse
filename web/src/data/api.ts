@@ -11,6 +11,7 @@ import type {
   ConversationsResponse,
   EditChannel,
   EditTicket,
+  EntriesResponse,
   ErrorKind,
   ErrorResponse,
   FileTicket,
@@ -175,6 +176,11 @@ export const queries = {
       change.type === "agent_changed"
         ? change.agent_id === id
         : aboutTickets(change) && within(held.place, change),
+  }),
+
+  scratchpad: (id: AgentId, place: PlaceKey): Query<EntriesResponse> => ({
+    path: `/api/v1/agents/${id}/scratchpad`,
+    touchedBy: (change) => change.type === "scratchpad_changed" && change.place === place,
   }),
 
   waiting: (): Query<WaitingResponse> => ({

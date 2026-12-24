@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { api, cache, isUnreachable, queries, ticketsMoved, useQuery } from "../data";
-import { useDraft } from "../drafts";
+import { useDraft, useDraftFields } from "../drafts";
 import { Markdown, safeHref } from "../markdown";
 import { hrefTo } from "../route";
 import { Labels, StateBadge, Time } from "../ui/bits";
@@ -10,7 +10,6 @@ import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type {
   ActOnTicket,
-  AssignResponse,
   BoatId,
   CloseReason,
   Link,
@@ -330,34 +329,29 @@ function ActionDialog({
   );
 }
 
+const ASSIGNMENT = { boat: "", text: "" };
+
 function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => void }) {
   const { place, number } = ticket;
   const agents = useQuery(queries.agents({ place }));
-  const [boat, setBoat] = useState("");
-  const [words, setWords] = useDraft(`assign:${place}:${number}`);
+  const form = useDraftFields(`assign:${place}:${number}`, ASSIGNMENT);
+  const { boat, text } = form.fields;
   // Whoever held it when this was opened. If that changed since, the person should hear of it first.
   const [seen] = useState(() => seenHolder(ticket.holder));
 
   async function submit() {
-    let answer: AssignResponse;
-    try {
-      answer = await api.assign(place, number, {
-        boat_id: boat as BoatId,
-        text: words.text || null,
-        seen_holder: seen,
-      });
-    } catch (error) {
-      if (!isUnreachable(error)) throw error;
-      ticketsMoved(place);
-      throw new Error(
-        "The answer got lost, so this may have happened or not. Check the ticket before you try again.",
-      );
-    }
+    // Doing it again is safe: with words the key says that it is the same, and without them nothing changes.
+    const answer = await api.assign(place, number, {
+      boat_id: boat as BoatId,
+      text: text || null,
+      seen_holder: seen,
+      key: form.takeKey(),
+    });
     ticketsMoved(place);
     if (!answer.assigned) {
       throw new Error("Somebody else holds this ticket now. Look at it again, then decide.");
     }
-    setWords({ text: "" });
+    form.clear();
   }
 
   return (
@@ -373,7 +367,7 @@ function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () =
               <select
                 required
                 value={boat}
-                onChange={(event) => setBoat(event.currentTarget.value)}
+                onChange={(event) => form.change({ boat: event.currentTarget.value })}
               >
                 <option value="">Choose one</option>
                 {boats.map(({ id, name }) => (
@@ -389,8 +383,8 @@ function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () =
       <Field label="What to say, if anything">
         <textarea
           rows={3}
-          value={words.text}
-          onInput={(event) => setWords({ text: event.currentTarget.value })}
+          value={text}
+          onInput={(event) => form.change({ text: event.currentTarget.value })}
         />
       </Field>
     </FormDialog>
