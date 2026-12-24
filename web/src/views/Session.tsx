@@ -8,7 +8,7 @@ import { AgentBadge, StateBadge, Time } from "../ui/bits";
 import { Failure, FormDialog, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
-import type { Agent, AgentId, TerminalKey, TranscriptEntry } from "../wire";
+import type { Agent, AgentId, PlaceKey, TerminalKey, TranscriptEntry } from "../wire";
 import { type AgentOffer, agentLine, agentOffers, clock, fullTime, personName } from "../words";
 import { FromTheEnd, PostComposer } from "./Conversation";
 
@@ -20,7 +20,12 @@ export function SessionPage({ id }: { id: AgentId }) {
   const answer = useQuery(queries.agent(id));
   const agent = answer.data;
   const name = agent ? personName(agent.person) : "Agent";
-  const [terminal, setTerminal] = useState(false);
+  const [tab, setTab] = useState<Tab>("Session");
+  // Only a Dockmaster keeps notes.
+  const tabs: Tab[] =
+    agent?.person.kind === "dockmaster"
+      ? ["Session", "Terminal", "Notes"]
+      : ["Session", "Terminal"];
 
   useEffect(() => {
     document.title = `${name} · Boathouse`;
@@ -33,12 +38,11 @@ export function SessionPage({ id }: { id: AgentId }) {
       scrolls={false}
       tools={
         <div class="tabs">
-          <button type="button" aria-pressed={!terminal} onClick={() => setTerminal(false)}>
-            Session
-          </button>
-          <button type="button" aria-pressed={terminal} onClick={() => setTerminal(true)}>
-            Terminal
-          </button>
+          {tabs.map((one) => (
+            <button key={one} type="button" aria-pressed={one === tab} onClick={() => setTab(one)}>
+              {one}
+            </button>
+          ))}
         </div>
       }
       foot={
@@ -50,11 +54,15 @@ export function SessionPage({ id }: { id: AgentId }) {
     >
       <div class="session">
         <Loaded answer={answer}>{(held) => <About id={id} agent={held} />}</Loaded>
-        {agent && (terminal ? <Terminal id={id} /> : <Transcript id={id} agent={agent} />)}
+        {agent && tab === "Session" && <Transcript id={id} agent={agent} />}
+        {agent && tab === "Terminal" && <Terminal id={id} />}
+        {agent && tab === "Notes" && <Scratchpad id={id} place={agent.place} />}
       </div>
     </Page>
   );
 }
+
+type Tab = "Session" | "Terminal" | "Notes";
 
 const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => (
   <div>
@@ -340,6 +348,60 @@ function Entry({ item, agent }: { item: Item; agent: Agent }) {
         </p>
       );
   }
+}
+
+/** What the Dockmasters of a place wrote down, newest first. The person reads it and changes nothing. */
+function Scratchpad({ id, place }: { id: AgentId; place: PlaceKey }) {
+  const answer = useQuery(queries.scratchpad(id, place));
+  const [struck, setStruck] = useState(false);
+  return (
+    <div class="session-body notes">
+      <Loaded answer={answer}>
+        {({ entries }) => {
+          const shown = entries.filter((one) => struck || one.struck_at === null).reverse();
+          return (
+            <>
+              {entries.some((one) => one.struck_at !== null) && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={struck}
+                    onChange={(event) => setStruck(event.currentTarget.checked)}
+                  />{" "}
+                  Show struck notes
+                </label>
+              )}
+              {shown.length === 0 && <p class="quiet">There are no notes here.</p>}
+              <ul class="transcript" aria-label="Notes">
+                {shown.map((note) => (
+                  <li key={note.id} class={note.struck_at === null ? "note" : "note struck"}>
+                    <p class="post-head">
+                      <strong>S{note.id}</strong>{" "}
+                      {note.standing_rule && <span class="state">Standing rule</span>}{" "}
+                      <Time at={note.at}>{fullTime(note.at)}</Time>
+                    </p>
+                    <Markdown text={note.text} place={place} />
+                    {note.evidence && (
+                      <details>
+                        <summary>Evidence</summary>
+                        <Markdown text={note.evidence} place={place} />
+                      </details>
+                    )}
+                    {note.struck_at !== null && (
+                      <p class="quiet">
+                        Struck <Time at={note.struck_at}>{fullTime(note.struck_at)}</Time>
+                        {note.struck_reason && `: ${note.struck_reason}`}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          );
+        }}
+      </Loaded>
+    </div>
+  );
 }
 
 const KEYS: [TerminalKey, string, string][] = [

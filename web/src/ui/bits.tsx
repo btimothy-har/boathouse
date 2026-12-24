@@ -21,12 +21,12 @@ export const Labels = ({ labels }: { labels: readonly TicketLabel[] }) => (
   </>
 );
 
-export function Unread({ count }: { count: number }) {
+export function Unread({ count, what = "unread" }: { count: number; what?: string }) {
   if (count === 0) return null;
   return (
     <span class="unread">
       {count > 99 ? "99+" : count}
-      <span class="hidden"> unread</span>
+      <span class="hidden"> {what}</span>
     </span>
   );
 }

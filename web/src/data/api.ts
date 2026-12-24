@@ -11,6 +11,7 @@ import type {
   ConversationsResponse,
   EditChannel,
   EditTicket,
+  EntriesResponse,
   ErrorKind,
   ErrorResponse,
   FileTicket,
@@ -32,6 +33,7 @@ import type {
   TicketState,
   TicketsResponse,
   TranscriptResponse,
+  WaitingResponse,
   WritePost,
 } from "../wire";
 
@@ -178,10 +180,28 @@ export const queries = {
         : aboutTickets(change) && within(held.place, change),
   }),
 
+  scratchpad: (id: AgentId, place: PlaceKey): Query<EntriesResponse> => ({
+    path: `/api/v1/agents/${id}/scratchpad`,
+    touchedBy: (change) => change.type === "scratchpad_changed" && change.place === place,
+  }),
+
+  waiting: (): Query<WaitingResponse> => ({
+    path: "/api/v1/waiting",
+    touchedBy: (change) =>
+      change.type === "posted" || change.type === "agent_changed" || aboutTickets(change),
+  }),
+
   posts: (conversation: number): Query<PostsResponse> => ({
     path: `/api/v1/conversations/${conversation}/posts`,
     touchedBy: (change, held) => {
       if ("conversation_id" in change) return change.conversation_id === conversation;
+      // Closing an agent withdraws what it asked.
+      if (change.type === "agent_changed") {
+        return held.posts.some(
+          ({ ask, author }) =>
+            ask?.state === "open" && "agent_id" in author && author.agent_id === change.agent_id,
+        );
+      }
       const about = held.conversation;
       return (
         about.kind === "ticket" &&

@@ -8,6 +8,7 @@ import { BoardView } from "./views/Board";
 import { ChannelsView } from "./views/Channels";
 import { FileTicketView } from "./views/FileTicket";
 import { TicketPage } from "./views/Ticket";
+import { WaitingView } from "./views/Waiting";
 
 const TITLES: Partial<Record<Route["view"], string>> = {
   waiting: "Waiting on you",
@@ -51,6 +52,7 @@ function Workspace() {
   const feed = useFeedStatus();
   const route = useRoute();
   const places = useQuery(queries.places());
+  const waiting = useQuery(queries.waiting()).data;
   const unread = places.data?.places.reduce((sum, place) => sum + place.unread, 0) ?? 0;
 
   useEffect(() => {
@@ -63,6 +65,7 @@ function Workspace() {
     <Shell
       section={sectionOf(route)}
       unread={unread}
+      waiting={waiting ? waiting.asks.length + waiting.agents.length : 0}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
     >
       <View route={route} />
@@ -90,13 +93,7 @@ function View({ route }: { route: Route }) {
     case "agents":
       return <AgentsView agent={route.agent} />;
     case "waiting":
-      return (
-        <Page title={"Waiting on you"}>
-          <Empty title="Not built yet">
-            <p>This view comes with a later step of the build.</p>
-          </Empty>
-        </Page>
-      );
+      return <WaitingView />;
     case "unknown":
       return (
         <Page title="Not found">
