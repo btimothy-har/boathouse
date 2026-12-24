@@ -1,0 +1,600 @@
+//! Keeps `web/src/wire.ts` honest. It holds one example of each shape as the Rust side sends it, in a TypeScript file
+//! that names the type each must satisfy. The web app's type check then fails when the two disagree.
+//!
+//! `make wire` writes the file. Without it, this test fails when the file is out of date.
+
+use boathouse_domain::tickets::{
+    CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
+};
+use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey};
+use boathouse_protocol::*;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::fmt::{Debug, Write};
+use std::path::Path;
+
+const FILE: &str = "../../web/tests/wire/examples.ts";
+
+#[derive(Default)]
+struct Examples {
+    types: BTreeSet<&'static str>,
+    text: String,
+}
+
+impl Examples {
+    fn add<T: Serialize>(&mut self, name: &str, kind: &'static str, many: &str, value: &T) {
+        self.types.insert(kind);
+        let json = serde_json::to_string_pretty(value).expect("writes");
+        writeln!(
+            self.text,
+            "\nexport const {name} = {json} satisfies {kind}{many};"
+        )
+        .expect("a string");
+    }
+
+    /// One shape, which must also read back as it was.
+    fn one<T: Serialize + DeserializeOwned + PartialEq + Debug>(
+        &mut self,
+        name: &str,
+        kind: &'static str,
+        value: T,
+    ) -> T {
+        self.add(name, kind, "", &value);
+        reads_back(&value);
+        value
+    }
+
+    /// Every form of a shape that has several. `tag` is the field that tells them apart.
+    fn each<T: Serialize + DeserializeOwned + PartialEq + Debug>(
+        &mut self,
+        name: &str,
+        kind: &'static str,
+        tag: &str,
+        values: &[T],
+    ) {
+        self.add(name, kind, "[]", &values);
+        values.iter().for_each(reads_back);
+        let forms = values.iter().map(|value| {
+            let value = serde_json::to_value(value).expect("writes");
+            value[tag].as_str().expect("a tag").to_owned()
+        });
+        self.words(
+            &format!("{name}Forms"),
+            kind,
+            &format!("[\"{tag}\"]"),
+            forms,
+        );
+    }
+
+    /// A closed set of words. The type check fails for a word too many as well as for one too few.
+    fn words(
+        &mut self,
+        name: &str,
+        kind: &'static str,
+        field: &str,
+        words: impl IntoIterator<Item = String>,
+    ) {
+        self.types.insert(kind);
+        let words: BTreeSet<String> = words.into_iter().collect();
+        writeln!(self.text, "\nexport const {name} = {{").expect("a string");
+        for word in words {
+            writeln!(self.text, "  {word}: true,").expect("a string");
+        }
+        writeln!(self.text, "}} satisfies Record<{kind}{field}, true>;").expect("a string");
+    }
+
+    fn file(&self) -> String {
+        let types: String = self.types.iter().map(|t| format!("  {t},\n")).collect();
+        format!(
+            "// Written by `make wire` from crates/protocol/tests/wire_examples.rs. Do not edit.\n\n\
+             import type {{\n{types}}} from \"../../src/wire\";\n{}",
+            self.text
+        )
+    }
+}
+
+fn reads_back<T: Serialize + DeserializeOwned + PartialEq + Debug>(value: &T) {
+    let json = serde_json::to_string(value).expect("writes");
+    assert_eq!(serde_json::from_str::<T>(&json).expect("reads"), *value);
+}
+
+fn words<T: Serialize>(all: &[T]) -> Vec<String> {
+    all.iter()
+        .map(|word| match serde_json::to_value(word) {
+            Ok(Value::String(word)) => word,
+            other => panic!("not a word: {other:?}"),
+        })
+        .collect()
+}
+
+fn place() -> PlaceKey {
+    PlaceKey::parse("/work/repo").expect("a place")
+}
+
+fn boat() -> BoatRef {
+    BoatRef {
+        id: BoatId::mint(1),
+        name: "kestrel".into(),
+    }
+}
+
+fn dockmaster() -> Person {
+    Person::Dockmaster {
+        agent_id: AgentId::mint(1),
+        dock_id: DockId::mint(1),
+    }
+}
+
+fn skipper() -> Person {
+    Person::Skipper {
+        agent_id: AgentId::mint(2),
+        dock_id: DockId::mint(1),
+        boat: boat(),
+    }
+}
+
+/// A ticket with nothing on it.
+fn new_ticket() -> Ticket {
+    Ticket {
+        place: place(),
+        number: TicketNumber(4),
+        conversation_id: 9,
+        title: "Show the queue".into(),
+        body: "On the board, in order.".into(),
+        state: TicketState::New,
+        rank: None,
+        holder: None,
+        held_since: None,
+        assigned_to: None,
+        done_by: None,
+        closed_as: None,
+        filed_by: Person::Human,
+        parent: None,
+        children: ChildCount::default(),
+        open_waits: vec![],
+        labels: vec![],
+        branch: None,
+        pull: None,
+        created_at: 1_800_000_000_000,
+        updated_at: 1_800_000_000_000,
+    }
+}
+
+fn claimed_ticket() -> Ticket {
+    Ticket {
+        number: TicketNumber(7),
+        conversation_id: 12,
+        state: TicketState::Claimed,
+        holder: Some(skipper()),
+        held_since: Some(1_800_000_050_000),
+        assigned_to: Some(boat()),
+        filed_by: dockmaster(),
+        parent: Some(TicketNumber(4)),
+        children: ChildCount { all: 2, closed: 1 },
+        open_waits: vec![TicketNumber(5)],
+        labels: vec![TicketLabel {
+            name: "web".into(),
+            colour: LabelColour::Cyan,
+        }],
+        branch: Some("boat/show-the-queue".into()),
+        pull: Some("https://example.com/pull/7".into()),
+        ..new_ticket()
+    }
+}
+
+fn other_ticket() -> TicketRef {
+    TicketRef {
+        number: TicketNumber(5),
+        title: "Store the queue".into(),
+        state: TicketState::Closed,
+        closed_as: Some(CloseReason::Merged),
+    }
+}
+
+fn conversations() -> Vec<Conversation> {
+    let about = |id, about| Conversation {
+        id,
+        place: place(),
+        about,
+        unread: 2,
+        read_through: 0,
+        last_post_at: Some(1_800_000_000_000),
+    };
+    vec![
+        about(
+            1,
+            ConversationKind::Channel {
+                name: "general".into(),
+                archived_at: None,
+            },
+        ),
+        about(
+            9,
+            ConversationKind::Ticket {
+                number: TicketNumber(4),
+                title: "Show the queue".into(),
+                state: TicketState::New,
+            },
+        ),
+    ]
+}
+
+fn changes() -> Vec<Change> {
+    let number = TicketNumber(4);
+    [
+        ChangeBody::TicketFiled { number },
+        ChangeBody::TicketMoved {
+            number,
+            state: TicketState::Ready,
+        },
+        ChangeBody::TicketEdited { number },
+        ChangeBody::TicketAssigned {
+            number,
+            boat_id: Some(BoatId::mint(1)),
+        },
+        ChangeBody::TicketAssigned {
+            number,
+            boat_id: None,
+        },
+        ChangeBody::ScratchpadChanged { entry: 3 },
+        ChangeBody::PlaceAdded,
+        ChangeBody::Posted {
+            conversation_id: 1,
+            post_id: 20,
+            ticket: None,
+        },
+        ChangeBody::Posted {
+            conversation_id: 9,
+            post_id: 21,
+            ticket: Some(number),
+        },
+        ChangeBody::ChannelChanged { conversation_id: 1 },
+        ChangeBody::Read { conversation_id: 1 },
+    ]
+    .into_iter()
+    .zip(41..)
+    .map(|(body, id)| Change {
+        id,
+        at: 1_800_000_000_000,
+        place: place(),
+        body,
+    })
+    .collect()
+}
+
+fn examples() -> String {
+    let mut out = Examples::default();
+
+    out.words(
+        "errorKinds",
+        "ErrorKind",
+        "",
+        words(&[
+            ErrorKind::Invalid,
+            ErrorKind::Unauthorized,
+            ErrorKind::Forbidden,
+            ErrorKind::NotFound,
+            ErrorKind::Conflict,
+            ErrorKind::Internal,
+        ]),
+    );
+    out.words("ticketStates", "TicketState", "", words(TicketState::ALL));
+    out.words("closeReasons", "CloseReason", "", words(CloseReason::ALL));
+    out.words("labelColours", "LabelColour", "", words(LabelColour::ALL));
+    out.words("linkKinds", "LinkKind", "", words(LinkKind::ALL));
+    out.words("updateKinds", "UpdateKind", "", words(UpdateKind::ALL));
+
+    out.one(
+        "refused",
+        "ErrorResponse",
+        ErrorResponse {
+            error: ErrorKind::Conflict,
+            message: "ticket #4 is closed".into(),
+        },
+    );
+    out.each(
+        "people",
+        "Person",
+        "kind",
+        &[Person::Human, Person::Program, dockmaster(), skipper()],
+    );
+    out.one(
+        "me",
+        "Me",
+        Me {
+            person: Person::Human,
+        },
+    );
+    out.one(
+        "link",
+        "LinkResponse",
+        LinkResponse {
+            path: "/sign-in?t=0123456789abcdef".into(),
+            expires_at: 1_800_000_600_000,
+        },
+    );
+    out.one(
+        "server",
+        "ServerInfo",
+        ServerInfo {
+            version: "0.1.0".into(),
+            schema: 1,
+        },
+    );
+
+    out.one(
+        "places",
+        "PlacesResponse",
+        PlacesResponse {
+            places: vec![Place {
+                key: place(),
+                label: "repo".into(),
+                added_at: 1_800_000_000_000,
+                open_tickets: 3,
+                unread: 2,
+            }],
+        },
+    );
+    out.one(
+        "addPlace",
+        "AddPlace",
+        AddPlace {
+            key: place(),
+            label: Some("Main".into()),
+        },
+    );
+
+    out.one(
+        "tickets",
+        "TicketsResponse",
+        TicketsResponse {
+            tickets: vec![
+                new_ticket(),
+                Ticket {
+                    state: TicketState::Ready,
+                    rank: Some(1),
+                    ..new_ticket()
+                },
+                claimed_ticket(),
+                Ticket {
+                    state: TicketState::Done,
+                    done_by: Some(skipper()),
+                    ..new_ticket()
+                },
+                Ticket {
+                    state: TicketState::Closed,
+                    closed_as: Some(CloseReason::Completed),
+                    ..new_ticket()
+                },
+            ],
+            more: false,
+        },
+    );
+    out.one(
+        "ticketDetail",
+        "TicketDetail",
+        TicketDetail {
+            ticket: claimed_ticket(),
+            parent_ticket: Some(TicketRef {
+                number: TicketNumber(4),
+                title: "Show the queue".into(),
+                state: TicketState::New,
+                closed_as: None,
+            }),
+            child_tickets: vec![other_ticket()],
+            waits_for: vec![other_ticket()],
+            links: vec![Link {
+                kind: LinkKind::Branch,
+                value: "boat/show-the-queue".into(),
+                author: skipper(),
+                at: 1_800_000_060_000,
+            }],
+        },
+    );
+    out.one(
+        "fileTicket",
+        "FileTicket",
+        FileTicket {
+            place: place(),
+            title: "Show the queue".into(),
+            body: "On the board, in order.".into(),
+            parent: None,
+            waits_for: vec![TicketNumber(5)],
+            labels: vec!["web".into()],
+            key: Some("a-key-of-its-own".into()),
+        },
+    );
+    let act = |action| ActOnTicket {
+        action,
+        text: "why".into(),
+        branch: None,
+        pull: None,
+    };
+    out.each(
+        "actions",
+        "ActOnTicket",
+        "action",
+        &[
+            act(TicketAction::Promote { rank: None }),
+            act(TicketAction::Promote { rank: Some(2) }),
+            act(TicketAction::Rerank { rank: 1 }),
+            act(TicketAction::Claim),
+            act(TicketAction::Block),
+            act(TicketAction::Finish),
+            act(TicketAction::Release { rank: None }),
+            act(TicketAction::Return { rank: Some(1) }),
+            act(TicketAction::Close {
+                reason: CloseReason::Merged,
+            }),
+        ],
+    );
+    out.one(
+        "editTicket",
+        "EditTicket",
+        EditTicket {
+            title: Some("Show the whole queue".into()),
+            body: Some("In order.".into()),
+            parent: Some(None),
+            waits_for: Some(vec![]),
+            labels: Some(vec!["web".into()]),
+        },
+    );
+    out.one("editNothing", "EditTicket", EditTicket::default());
+    out.each(
+        "seenHolders",
+        "SeenHolder",
+        "kind",
+        &[
+            SeenHolder::Human,
+            SeenHolder::Dockmaster {
+                agent_id: AgentId::mint(1),
+            },
+            SeenHolder::Skipper {
+                boat_id: BoatId::mint(1),
+            },
+        ],
+    );
+    out.one(
+        "assignTicket",
+        "AssignTicket",
+        AssignTicket {
+            boat_id: BoatId::mint(1),
+            text: None,
+            seen_holder: Some(SeenHolder::Human),
+        },
+    );
+    out.one(
+        "assigned",
+        "AssignResponse",
+        AssignResponse {
+            assigned: true,
+            sent_back: false,
+            ticket: claimed_ticket(),
+        },
+    );
+    out.one(
+        "labels",
+        "LabelsResponse",
+        LabelsResponse {
+            labels: vec![LabelInUse {
+                name: "web".into(),
+                colour: LabelColour::Cyan,
+                open: 1,
+            }],
+        },
+    );
+
+    out.each("conversations", "Conversation", "kind", &conversations());
+    out.one(
+        "conversationList",
+        "ConversationsResponse",
+        ConversationsResponse {
+            conversations: conversations(),
+        },
+    );
+    out.one(
+        "posts",
+        "PostsResponse",
+        PostsResponse {
+            conversation: conversations().remove(1),
+            posts: vec![
+                Post {
+                    id: 18,
+                    author: Person::Human,
+                    at: 1_800_000_000_000,
+                    text: String::new(),
+                    change: Some(UpdateKind::Filed),
+                },
+                Post {
+                    id: 21,
+                    author: skipper(),
+                    at: 1_800_000_010_000,
+                    text: "Which order?".into(),
+                    change: None,
+                },
+            ],
+            older: false,
+        },
+    );
+    out.one(
+        "openChannel",
+        "OpenChannel",
+        OpenChannel {
+            place: place(),
+            name: "release".into(),
+        },
+    );
+    out.one("editChannel", "EditChannel", EditChannel { archived: true });
+    out.one(
+        "writePost",
+        "WritePost",
+        WritePost {
+            text: "By rank.".into(),
+            key: Some("a-key-of-its-own".into()),
+        },
+    );
+    out.one("markRead", "MarkRead", MarkRead { through: 21 });
+
+    out.each("changes", "Change", "type", &changes());
+    out.one("feedPosition", "FeedPosition", FeedPosition { cursor: 41 });
+
+    let entry = Entry {
+        id: 12,
+        dock_id: DockId::mint(1),
+        text: "Merge only on a green check".into(),
+        evidence: None,
+        standing_rule: true,
+        at: 1_800_000_000_000,
+        struck_at: None,
+        struck_reason: None,
+    };
+    out.one(
+        "entries",
+        "EntriesResponse",
+        EntriesResponse {
+            entries: vec![
+                entry.clone(),
+                Entry {
+                    evidence: Some("\"always wait for green\"".into()),
+                    struck_at: Some(1_800_000_090_000),
+                    struck_reason: Some("CI does it now".into()),
+                    ..entry
+                },
+            ],
+            more: 0,
+        },
+    );
+    out.one(
+        "writeEntry",
+        "WriteEntry",
+        WriteEntry {
+            text: "Merge only on a green check".into(),
+            evidence: None,
+            standing_rule: true,
+        },
+    );
+    out.one(
+        "strikeEntry",
+        "StrikeEntry",
+        StrikeEntry {
+            reason: "CI does it now".into(),
+        },
+    );
+    out.file()
+}
+
+#[test]
+fn the_examples_for_the_web_app_are_up_to_date() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(FILE);
+    let wanted = examples();
+    if std::env::var_os("BOATHOUSE_WRITE_WIRE").is_some() {
+        std::fs::write(&path, &wanted).expect("write the examples");
+    }
+    let found = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        found == wanted,
+        "web/tests/wire/examples.ts is out of date: run `make wire`, then make web/src/wire.ts match"
+    );
+}

@@ -79,6 +79,8 @@ pub struct TicketDetail {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TicketsResponse {
     pub tickets: Vec<Ticket>,
+    /// The limit cut the list short.
+    pub more: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,10 +154,14 @@ pub struct ActOnTicket {
     pub pull: Option<String>,
 }
 
-/// Changes what stands around a ticket. A field that is left out stays as it is.
+/// Changes a ticket's own words, or what stands around it. A field that is left out stays as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EditTicket {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
     /// `null` takes the ticket out from under its parent.
     #[serde(
         default,
