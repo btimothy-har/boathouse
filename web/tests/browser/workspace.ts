@@ -99,6 +99,9 @@ export class Workspace {
     if ("channel" in found.about && found.about.archived_at !== null) {
       throw new Refused("conflict", "this channel is archived: open it again first");
     }
+    if (!text.trim() || text.length > 8000) {
+      throw new Refused("invalid", "a post needs a text of 1 to 8000 characters");
+    }
     return this.once(key, () => this.enter(found, author, text, null));
   }
 
