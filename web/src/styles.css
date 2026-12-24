@@ -942,6 +942,26 @@ a.button {
   font-size: 0.8125rem;
 }
 
+.notes {
+  padding: 0.5rem 1.25rem;
+  overflow-y: auto;
+}
+
+.note {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.note summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.note.struck .markdown {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
 /* Composer */
 
 .composer-box {
@@ -1186,6 +1206,7 @@ a.button {
   .sidebar-foot > *,
   .mentions summary,
   .entry summary,
+  .note summary,
   .tabs button,
   .ticket-more summary {
     min-height: 2.75rem;
