@@ -149,6 +149,18 @@ in the other parts, so they cannot get in. A failure adds its reason, which no c
 There is one for each UTC day, and seven are kept. An old one goes only after today's is written, so a full disk never
 costs a good backup. `boathouse restore` works on a stopped server and keeps the store it replaces.
 
+## 28. An adapter asks, and is never called
+
+A session fetches its posts with a request that the server keeps open. It needs no port, and a server that restarts is
+just an answer that comes late. The server says nothing about how an engine delivers a post, and learns only that it
+entered a turn.
+
+## 29. A post is known by a mark in its text
+
+The server mints the mark when it hands the post out, after its words were written. An adapter that finds the mark in a
+turn knows that the post is in it, and one that finds it in an old conversation knows not to deliver it again. The
+conversation is the record, so the adapter keeps none.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

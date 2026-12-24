@@ -117,6 +117,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "boathouse-engine"
+version = "0.1.0"
+dependencies = [
+ "boathouse-domain",
+ "boathouse-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "boathouse-fake-engine"
+version = "0.1.0"
+dependencies = [
+ "boathouse-domain",
+ "boathouse-engine",
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "boathouse-host"
 version = "0.1.0"
 dependencies = [
