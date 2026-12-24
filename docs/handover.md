@@ -8,14 +8,14 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | Part | Tests |
 | --- | --- |
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries and identities | 48, one of them random work on a board in memory |
-| `crates/host`: git working copies, their set-up commands, locks, patches, process runner | 26, on real git repositories |
+| `crates/host`: finding a place's repository, git working copies, their set-up commands, locks, patches, process runner | 29, on real git repositories |
 | `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
 | `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, and 5 on its transcripts. On macOS only, and CI skips those that need omp |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
-| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions and receipts | 44. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
+| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts and the life of an agent | 47. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 33 that run the built binary. One kills it three times while eight clients write, and nine are about agents, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
@@ -67,6 +67,7 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
    and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
    for the launcher, `boathouse_host::hold`. The calls into Herdr and the engines stay with lane 3.
+   Done in the store: Docks and Boats that are opened and closed, and why an agent ended.
 7. In `scripts/check-layout.sh`, the lines for the engines: **done**. The fake engine never ships.
 8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
 9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::new` takes the program and the environment of
@@ -87,8 +88,7 @@ already, so that lane 2 can build the Agents and Session views against its stand
 4. Phase 1's test against the built binary: **done**, as `check:real`. It builds a debug binary with the web app inside.
    `BOATHOUSE_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` tries any other one.
 5. **Taken: the browser side of phases 2 and 3.** The Agents and Session views with the terminal screen and its keys,
-   assigning a ticket, receipts, direct lines and mentions. Lane 1's routes and shapes come first.
-   The shapes of receipts, direct lines and mentions are there now, and the views leave them out so far.
+   and assigning a ticket. Lane 1's routes and shapes come first. Receipts, direct lines and mentions: **done**.
 
 To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
 `boathouse link http://localhost:5173`.

@@ -593,6 +593,17 @@ a.button {
   border-color: currentColor;
 }
 
+.receipts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin: 0.125rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
 .posts-end {
   height: 0.5rem;
 }
@@ -820,6 +831,31 @@ a.button {
   cursor: default;
 }
 
+.mentions {
+  margin-bottom: 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.mentions summary {
+  align-content: center;
+  overflow: hidden;
+  color: var(--muted);
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mentions fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  max-height: 30dvh;
+  margin: 0;
+  padding: 0.25rem 0;
+  border: 0;
+  overflow-y: auto;
+}
+
 .composer-failure {
   margin: 0 0 0.5rem;
   color: var(--danger);
@@ -988,11 +1024,13 @@ a.button {
 
   .row,
   .sidebar-foot > *,
+  .mentions summary,
   .ticket-more summary {
     min-height: 2.75rem;
   }
 
   .sidebar-foot > label,
+  .mentions label,
   .filters > label {
     display: flex;
     align-items: center;

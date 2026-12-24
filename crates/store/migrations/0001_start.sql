@@ -26,8 +26,16 @@ CREATE TABLE boats (
     id TEXT PRIMARY KEY,
     dock_id TEXT NOT NULL REFERENCES docks (id),
     name TEXT NOT NULL,
+    -- Its own checkout, once there is one.
+    copy_path TEXT,
+    copy_branch TEXT,
+    copy_base TEXT,
+    copy_subfolder TEXT,
     created_at INTEGER NOT NULL,
-    closed_at INTEGER
+    closed_at INTEGER,
+    CHECK ((copy_path IS NULL) = (copy_branch IS NULL)),
+    CHECK ((copy_path IS NULL) = (copy_base IS NULL)),
+    CHECK (copy_subfolder IS NULL OR copy_path IS NOT NULL)
 ) STRICT;
 CREATE INDEX boats_by_dock ON boats (dock_id);
 
@@ -38,6 +46,12 @@ CREATE TABLE agents (
     dock_id TEXT NOT NULL REFERENCES docks (id),
     boat_id TEXT UNIQUE REFERENCES boats (id),
     created_at INTEGER NOT NULL,
+    -- Why it does not run, in words for the person. Without it and without a session it is being started.
+    ended_why TEXT,
+    ended_at INTEGER,
+    -- What became of its working copy.
+    closed_note TEXT,
+    CHECK ((ended_why IS NULL) = (ended_at IS NULL)),
     CHECK ((kind = 'skipper') = (boat_id IS NOT NULL))
 ) STRICT;
 CREATE UNIQUE INDEX one_dockmaster_per_dock ON agents (dock_id) WHERE kind = 'dockmaster';
