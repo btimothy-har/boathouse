@@ -30,11 +30,14 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 - **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
   dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
   Skills, rules, sign-ins and models stay the person's.
+- **Question for the owner: where does phase 2's Linux test run?** It needs Herdr's core and omp on Linux. A container
+  would do, but both would have to be installed in it, and omp needs a sign-in for the runs with a real model.
 
 ## Next step
 
 Lane 2: the Agents and Session views, once their routes and shapes are on main.
 Lane 1: the server side of phases 2 and 3, as listed under its lane.
+Lane 3: phase 2's test, which waits for those routes and for a Linux machine.
 
 ## Lanes
 
