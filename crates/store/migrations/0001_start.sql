@@ -1,0 +1,185 @@
+-- Everything Boathouse starts with. Times are milliseconds since the epoch.
+
+CREATE TABLE meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+) STRICT;
+
+-- A repository, or a folder in one. `store` says who holds its tickets and is always this file for now.
+CREATE TABLE places (
+    key TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    store TEXT NOT NULL DEFAULT 'local' CHECK (store = 'local'),
+    last_ticket INTEGER NOT NULL DEFAULT 0,
+    added_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE docks (
+    id TEXT PRIMARY KEY,
+    place TEXT NOT NULL REFERENCES places (key),
+    created_at INTEGER NOT NULL,
+    ended_at INTEGER
+) STRICT;
+CREATE INDEX docks_by_place ON docks (place);
+
+CREATE TABLE boats (
+    id TEXT PRIMARY KEY,
+    dock_id TEXT NOT NULL REFERENCES docks (id),
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    closed_at INTEGER
+) STRICT;
+CREATE INDEX boats_by_dock ON boats (dock_id);
+
+-- An agent keeps its row across restarts. A dock has one dockmaster and a boat one skipper.
+CREATE TABLE agents (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('dockmaster', 'skipper')),
+    dock_id TEXT NOT NULL REFERENCES docks (id),
+    boat_id TEXT UNIQUE REFERENCES boats (id),
+    created_at INTEGER NOT NULL,
+    CHECK ((kind = 'skipper') = (boat_id IS NOT NULL))
+) STRICT;
+CREATE UNIQUE INDEX one_dockmaster_per_dock ON agents (dock_id) WHERE kind = 'dockmaster';
+
+CREATE TABLE tickets (
+    id INTEGER PRIMARY KEY,
+    place TEXT NOT NULL REFERENCES places (key),
+    number INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('new', 'ready', 'claimed', 'blocked', 'done', 'closed')),
+    rank INTEGER,
+    -- The rank it had when it last left the queue.
+    last_rank INTEGER,
+    holder_kind TEXT CHECK (holder_kind IN ('human', 'agent')),
+    holder_agent TEXT REFERENCES agents (id),
+    held_since INTEGER,
+    assigned_boat TEXT REFERENCES boats (id),
+    assignment_serial INTEGER,
+    assignments_made INTEGER NOT NULL DEFAULT 0,
+    closed_as TEXT CHECK (closed_as IN ('merged', 'completed', 'dropped')),
+    parent INTEGER REFERENCES tickets (id),
+    author_kind TEXT NOT NULL CHECK (author_kind IN ('human', 'agent')),
+    author_agent TEXT REFERENCES agents (id),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (place, number),
+    CHECK ((state = 'ready') = (rank IS NOT NULL)),
+    CHECK ((state IN ('claimed', 'blocked')) = (holder_kind IS NOT NULL)),
+    CHECK ((holder_kind IS NULL) = (held_since IS NULL)),
+    CHECK ((holder_kind IS 'agent') = (holder_agent IS NOT NULL)),
+    CHECK ((author_kind = 'agent') = (author_agent IS NOT NULL)),
+    CHECK ((assigned_boat IS NULL) = (assignment_serial IS NULL)),
+    CHECK ((state = 'closed') = (closed_as IS NOT NULL)),
+    CHECK (parent IS NOT id)
+) STRICT;
+-- Two tickets in one queue can never have the same rank.
+CREATE UNIQUE INDEX tickets_in_queue ON tickets (place, rank) WHERE rank IS NOT NULL;
+CREATE INDEX tickets_by_parent ON tickets (parent) WHERE parent IS NOT NULL;
+CREATE INDEX tickets_by_holder ON tickets (holder_agent) WHERE holder_agent IS NOT NULL;
+
+CREATE TABLE ticket_waits (
+    ticket_id INTEGER NOT NULL REFERENCES tickets (id),
+    waits_for INTEGER NOT NULL REFERENCES tickets (id),
+    PRIMARY KEY (ticket_id, waits_for),
+    CHECK (ticket_id <> waits_for)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE labels (
+    place TEXT NOT NULL REFERENCES places (key),
+    name TEXT NOT NULL,
+    colour TEXT NOT NULL,
+    PRIMARY KEY (place, name)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE ticket_labels (
+    ticket_id INTEGER NOT NULL REFERENCES tickets (id),
+    name TEXT NOT NULL,
+    PRIMARY KEY (ticket_id, name)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX ticket_labels_by_name ON ticket_labels (name);
+
+-- A boat whose assignment was taken back may not claim the ticket until it is assigned again.
+CREATE TABLE ticket_withdrawals (
+    ticket_id INTEGER NOT NULL REFERENCES tickets (id),
+    boat_id TEXT NOT NULL REFERENCES boats (id),
+    at INTEGER NOT NULL,
+    PRIMARY KEY (ticket_id, boat_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE ticket_links (
+    id INTEGER PRIMARY KEY,
+    ticket_id INTEGER NOT NULL REFERENCES tickets (id),
+    kind TEXT NOT NULL CHECK (kind IN ('branch', 'pull')),
+    value TEXT NOT NULL,
+    author_kind TEXT NOT NULL CHECK (author_kind IN ('human', 'agent')),
+    author_agent TEXT REFERENCES agents (id),
+    at INTEGER NOT NULL,
+    UNIQUE (ticket_id, kind, value)
+) STRICT;
+
+-- Everything anybody says goes into one conversation: a channel, or a ticket's own.
+CREATE TABLE conversations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    place TEXT NOT NULL REFERENCES places (key),
+    channel TEXT,
+    ticket_id INTEGER UNIQUE REFERENCES tickets (id),
+    created_at INTEGER NOT NULL,
+    archived_at INTEGER,
+    -- The newest post the person has read.
+    read_through INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (place, channel),
+    CHECK ((channel IS NULL) <> (ticket_id IS NULL))
+) STRICT;
+
+-- `change` names what the entry did to its ticket. It is empty when somebody was only talking.
+CREATE TABLE posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id INTEGER NOT NULL REFERENCES conversations (id),
+    author_kind TEXT NOT NULL CHECK (author_kind IN ('human', 'program', 'agent')),
+    author_agent TEXT REFERENCES agents (id),
+    at INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    change TEXT,
+    -- Chosen by the client, so that sending the same thing twice writes it once.
+    key TEXT UNIQUE,
+    CHECK ((author_kind = 'agent') = (author_agent IS NOT NULL)),
+    CHECK (change IS NOT NULL OR text <> '')
+) STRICT;
+CREATE INDEX posts_by_conversation ON posts (conversation_id, id);
+
+CREATE TABLE scratchpad_entries (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    place TEXT NOT NULL REFERENCES places (key),
+    dock_id TEXT NOT NULL REFERENCES docks (id),
+    text TEXT NOT NULL,
+    evidence TEXT,
+    standing_rule INTEGER NOT NULL CHECK (standing_rule IN (0, 1)),
+    at INTEGER NOT NULL,
+    struck_at INTEGER,
+    struck_reason TEXT,
+    CHECK ((struck_at IS NULL) = (struck_reason IS NULL))
+) STRICT;
+CREATE INDEX scratchpad_entries_by_place ON scratchpad_entries (place, id);
+
+-- What changed, for the live feed. It names things and holds nobody's words.
+CREATE TABLE changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    place TEXT NOT NULL,
+    body TEXT NOT NULL
+) STRICT;
+
+-- Only a hash of each secret is kept.
+CREATE TABLE tokens (
+    id TEXT PRIMARY KEY,
+    hash TEXT NOT NULL UNIQUE,
+    -- `key`: the person's own, from a file. `link`: signs one browser in, once. `browser`: a signed-in browser.
+    kind TEXT NOT NULL CHECK (kind IN ('key', 'link', 'browser', 'agent')),
+    agent_id TEXT REFERENCES agents (id),
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER,
+    ended_at INTEGER,
+    CHECK ((kind = 'agent') = (agent_id IS NOT NULL))
+) STRICT;

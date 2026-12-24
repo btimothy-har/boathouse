@@ -63,6 +63,23 @@ pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic) -> Result<
     Ok(())
 }
 
+/// Read marks are the person's. Agents have receipts instead.
+pub fn may_mark_read(caller: &Caller) -> Result<(), Refusal> {
+    match caller {
+        Caller::Human => Ok(()),
+        _ => Err(Refusal::forbidden("only the person marks posts as read")),
+    }
+}
+
+pub fn check_takes_posts(archived: bool) -> Result<(), Refusal> {
+    if archived {
+        return Err(Refusal::conflict(
+            "that channel is archived: bring it back before posting in it",
+        ));
+    }
+    Ok(())
+}
+
 pub fn check_may_archive(name: &str) -> Result<(), Refusal> {
     if name == GENERAL {
         return Err(Refusal::conflict(format!(
@@ -110,6 +127,7 @@ mod tests {
         for caller in [Caller::Human, Caller::Dockmaster { agent, dock }] {
             assert!(may_take_part(&caller, &other, Topic::Channel).is_ok());
         }
+        assert!(may_mark_read(&Caller::Human).is_ok() && may_mark_read(&skipper).is_err());
     }
 
     #[test]
@@ -126,5 +144,6 @@ mod tests {
     fn general_stays() {
         assert!(check_may_archive("general").is_err());
         assert!(check_may_archive("release").is_ok());
+        assert!(check_takes_posts(false).is_ok() && check_takes_posts(true).is_err());
     }
 }
