@@ -1,0 +1,175 @@
+use crate::{Person, TicketRef};
+use boathouse_domain::PlaceKey;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// A dockmaster or a skipper, with how it is doing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Agent {
+    pub person: Person,
+    pub place: PlaceKey,
+    /// Its direct line.
+    pub conversation_id: i64,
+    #[serde(flatten)]
+    pub state: AgentState,
+    /// When it got into this state, if that is known.
+    pub since: Option<i64>,
+    /// The tickets it holds. One that is idle or done and still has some stopped with open work.
+    pub holds: Vec<TicketRef>,
+    /// A skipper's own checkout, once there is one.
+    pub copy: Option<Copy>,
+    pub created_at: i64,
+}
+
+/// `Done` is the end of a turn and not of the work, and no state says that a post was read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum AgentState {
+    /// Its working copy is being made, or its engine has not called yet.
+    Starting,
+    Idle,
+    Working,
+    Done,
+    /// It waits for a person at its terminal. `line` is the engine's own text for what it wants.
+    Blocked {
+        on: WaitsFor,
+        line: String,
+    },
+    /// Its last turn failed, for example because a sign-in ran out. `line` is the engine's own text.
+    Failed {
+        line: String,
+    },
+    /// Nobody can tell right now.
+    Unknown,
+    /// It does not run. `why` is for the person. Restarting it goes on with the same conversation.
+    Ended {
+        why: String,
+    },
+    /// Its work was closed, and it cannot be restarted. `note` says what became of its working copy.
+    Closed {
+        note: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitsFor {
+    Permission,
+    Question,
+    SignIn,
+    /// The engine did not say.
+    Unsaid,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Copy {
+    pub path: String,
+    pub branch: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentsResponse {
+    pub agents: Vec<Agent>,
+}
+
+/// Opens a dock over a place, which starts its dockmaster.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenDock {
+    pub place: PlaceKey,
+}
+
+/// Opens a boat in the place's dock, which makes a working copy and starts a skipper in it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenBoat {
+    pub place: PlaceKey,
+    /// No other open boat in the place has it, so sending this again opens no second one.
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Screen {
+    /// Plain text, one line for each row.
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TerminalKey {
+    Enter,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl TerminalKey {
+    pub const ALL: &[Self] = &[
+        Self::Enter,
+        Self::Escape,
+        Self::Up,
+        Self::Down,
+        Self::Left,
+        Self::Right,
+    ];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PressKey {
+    pub key: TerminalKey,
+}
+
+/// What an agent saw, said and did, whatever its engine. It may hold secrets, so only the person can read it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscriptResponse {
+    /// Oldest first.
+    pub entries: Vec<TranscriptEntry>,
+    /// Ask with this as `from` for what comes after. Opaque.
+    pub next: String,
+    /// The agent has another conversation than the one `from` belongs to, so these entries replace all that came before.
+    pub fresh: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscriptEntry {
+    pub at: Option<i64>,
+    #[serde(flatten)]
+    pub said: Said,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Said {
+    /// What the agent was told, by a post or at its terminal.
+    Told {
+        text: String,
+    },
+    Said {
+        text: String,
+    },
+    Thought {
+        text: String,
+    },
+    /// It called a tool. The `returned` with the same `call` has the answer, and may come much later.
+    Called {
+        call: String,
+        tool: String,
+        arguments: Value,
+    },
+    Returned {
+        call: String,
+        text: String,
+        failed: bool,
+    },
+    /// The conversation was shortened, and this stands for what came before.
+    Shortened {
+        summary: String,
+    },
+    /// The engine reported a failure.
+    Failed {
+        text: String,
+    },
+}

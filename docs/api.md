@@ -24,6 +24,7 @@ A refused or failed request changed nothing and answers with an `ErrorResponse`.
 | 404 | `not_found` | No such route or thing |
 | 409 | `conflict` | It does not fit the current state. Read again, then decide |
 | 500 | `internal` | Boathouse failed. Its log says why |
+| 503 | `unavailable` | Something it needs on its machine does not answer. The message says what to do |
 
 **Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket
 and writing a post take a `key` that the client makes up, 1 to 64 letters, digits, hyphens or underscores. Send the
@@ -126,6 +127,36 @@ conversation.
 - When a turn ends and the agent wrote nothing in that conversation meanwhile, its last words are added there as its
   post. They are for nobody, so they have no receipts.
 
+## Agents
+
+**Agreed and not built yet:** until they are, these routes answer `404`.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/agents` | `place`, `closed` | `AgentsResponse`: by place, Dockmaster first, then Skippers by name |
+| `GET /api/v1/agents/{id}` | | `Agent` |
+| `POST /api/v1/docks` | `OpenDock` | `Agent`, the Dockmaster. An open Dock answers as it is |
+| `POST /api/v1/boats` | `OpenBoat` | `Agent`, the Skipper |
+| `POST /api/v1/agents/{id}/stop` | Nothing | `204`. Stops the turn that runs |
+| `POST /api/v1/agents/{id}/restart` | Nothing | `Agent`. Ends its session if it has one, and goes on with the same conversation in a new one |
+| `POST /api/v1/agents/{id}/close` | Nothing | `Agent`, closed |
+| `GET /api/v1/agents/{id}/screen` | | `Screen`: what its terminal shows, also after it ended by itself |
+| `POST /api/v1/agents/{id}/keys` | `PressKey` | `204` |
+| `GET /api/v1/agents/{id}/transcript` | `from` | `TranscriptResponse` |
+
+- A place has one open Dock at a time. A Boat needs one, and a Dock closes only once its Boats have.
+- Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes
+  wrong, the agent is `ended` and says why, and it can be restarted or closed.
+- `stop` presses Escape. The state shows whether the turn ended.
+- Closing a Boat ends the session, releases its tickets to the queue and removes the working copy. What was not
+  committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. The
+  branch always stays. This can take a while.
+- Closed agents are left out of the list unless `closed=true`.
+- When the state of an agent cannot be known, it is `unknown` and never the last one that was seen.
+- The transcript holds whatever the agent saw, secrets included. Without `from` it starts at the beginning. Ask again
+  with `next` until `entries` is empty, and then every second or two while it is on the screen. When `fresh` is true,
+  throw away what you had. The screen has no change of its own either.
+
 ## The live feed
 
 `GET /api/v1/changes` answers with server-sent events and stays open. An event says what to read again and never
@@ -147,5 +178,5 @@ connection shows. The feed ends when the sign-in does. Connecting again then ans
 
 ## Not here yet
 
-Agents, sessions, Docks and the scratchpad, whose shapes are in `crates/protocol` already, and plans. Each comes with
+The scratchpad, whose shapes are in `crates/protocol` already, asks and plans. Each comes with
 the phase that builds it.

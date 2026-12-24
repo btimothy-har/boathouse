@@ -115,7 +115,8 @@ export const queries = {
     touchedBy: (change) =>
       change.type !== "scratchpad_changed" &&
       change.type !== "ticket_edited" &&
-      change.type !== "receipt",
+      change.type !== "receipt" &&
+      change.type !== "agent_changed",
   }),
 
   tickets: (filter: {
