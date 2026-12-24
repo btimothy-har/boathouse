@@ -221,6 +221,7 @@ impl Engine for Recipe {
                 cwd: Some(&once.cwd),
                 timeout: Some(once.limit),
                 stdin_file: Some(&prompt.0),
+                ends_with_us: true,
                 ..RunOptions::default()
             },
         );

@@ -99,6 +99,7 @@ mod tests {
                     env_remove: opts.env_remove,
                     timeout: opts.timeout,
                     stdin_file: opts.stdin_file,
+                    ends_with_us: opts.ends_with_us,
                 },
             );
             active_a.fetch_sub(1, Ordering::SeqCst);
