@@ -120,6 +120,30 @@ for 90 days, and a link works for ten minutes.
 
 It goes into the ticket's conversation like everything else that is said. Undoing the assignment leaves it there.
 
+## 23. The server listens on this machine alone
+
+A proxy in front, such as `tailscale serve`, brings it to a phone and speaks HTTPS. So Boathouse needs no certificate,
+and nobody else on a café's network can even connect. `hosts` in `settings.json` names what it may be reached under.
+A cookie set over HTTPS is marked `Secure`, going by the proxy's `X-Forwarded-Proto`. A client that lies about that
+header only spoils its own cookie.
+
+## 24. Where files are
+
+The key and `settings.json` are in `~/.config/boathouse`. The store, its backups, the logs, the lock and the address of
+the running server are in `~/.local/state/boathouse`. `XDG_CONFIG_HOME` and `XDG_STATE_HOME` move them, and
+`BOATHOUSE_HOME` puts everything in one folder for a throwaway run. A setting nobody knows stops the start, because a
+misspelt one would otherwise be ignored without a word.
+
+## 25. The request log holds no query, header or body
+
+One line for each request has the time, method, path, status, duration and who asked. Secrets and people's words travel
+in the other parts, so they cannot get in. A failure adds its reason, which no client is shown.
+
+## 26. Backups are made at the start and looked at every hour
+
+There is one for each UTC day, and seven are kept. An old one goes only after today's is written, so a full disk never
+costs a good backup. `boathouse restore` works on a stopped server and keeps the store it replaces.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

@@ -1,0 +1,263 @@
+//! Every route, and the shape of its refusals. What the rules allow is tested in the domain and the store.
+
+use crate::machine::{Home, Server, send};
+use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey};
+use boathouse_store::Store;
+use serde_json::{Value, json};
+
+const TICKETS: &str = "/api/v1/tickets";
+
+fn add_place(server: &Server) {
+    server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+}
+
+fn file(server: &Server, title: &str) -> Value {
+    let ticket =
+        json!({"place": "/work/repo", "title": title, "body": "Do it.", "labels": ["one"]});
+    server.post(TICKETS, &ticket)
+}
+
+fn one(number: u32, rest: &str) -> String {
+    format!("{TICKETS}/{number}{rest}?place=%2Fwork%2Frepo")
+}
+
+#[test]
+fn places_tickets_and_labels() {
+    let home = Home::new();
+    let server = home.serve();
+    let info = server.get("/api/v1/server");
+    assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
+    assert!(info["schema"].as_u64().expect("a number") >= 1);
+
+    let added = server.post(
+        "/api/v1/places",
+        &json!({"key": "/work/repo", "label": "Repo"}),
+    );
+    assert_eq!(added["label"], "Repo");
+    assert_eq!(server.get("/api/v1/places")["places"], json!([added]));
+
+    let first = file(&server, "first");
+    assert_eq!(
+        (&first["number"], &first["state"]),
+        (&json!(1), &json!("new"))
+    );
+    file(&server, "second");
+    let act = |number, body: Value| server.post(&one(number, "/act"), &body);
+    assert_eq!(act(2, json!({"action": "promote"}))["rank"], 1);
+    assert_eq!(act(1, json!({"action": "promote", "rank": 1}))["rank"], 1);
+    let titles = |query: &str| -> Vec<String> {
+        let found = server.get(&format!("{TICKETS}{query}"));
+        let tickets = found["tickets"].as_array().expect("a list").clone();
+        let title = |t: &Value| t["title"].as_str().expect("a title").to_owned();
+        tickets.iter().map(title).collect()
+    };
+    assert_eq!(
+        titles("?state=ready&place=%2Fwork%2Frepo"),
+        ["first", "second"]
+    );
+    assert_eq!(titles("?limit=1"), ["first"]);
+    assert_eq!(server.get(&format!("{TICKETS}?limit=1"))["more"], true);
+    act(1, json!({"action": "close", "reason": "dropped"}));
+    assert_eq!(titles(""), ["second"]);
+    assert_eq!(titles("?state=closed,ready&label=one").len(), 2);
+
+    let edit = json!({"title": "better", "labels": []});
+    let edited = server.good("PATCH", &one(2, ""), Some(&edit));
+    assert_eq!(edited, server.get(&one(2, "")));
+    assert_eq!(
+        (&edited["title"], &edited["labels"]),
+        (&json!("better"), &json!([]))
+    );
+    let labels = server.get("/api/v1/labels?place=%2Fwork%2Frepo");
+    assert!(labels["labels"].is_array());
+}
+
+#[test]
+fn conversations_and_posts() {
+    let home = Home::new();
+    let server = home.serve();
+    add_place(&server);
+    let wanted = json!({"place": "/work/repo", "name": "plans"});
+    let channel = server.post("/api/v1/channels", &wanted);
+    let id = channel["id"].as_i64().expect("an id");
+    let posts = format!("/api/v1/conversations/{id}/posts");
+    let said = json!({"text": "héllo", "key": "k-1"});
+    let post = server.post(&posts, &said);
+    assert_eq!(
+        server.post(&posts, &said),
+        post,
+        "sent again, it is the same post"
+    );
+    server.post(&posts, &json!({"text": "more"}));
+
+    let page = server.get(&format!("{posts}?limit=1"));
+    assert_eq!(
+        (&page["posts"][0]["text"], &page["older"]),
+        (&json!("more"), &json!(true))
+    );
+    let before = page["posts"][0]["id"].as_i64().expect("an id");
+    let page = server.get(&format!("{posts}?before={before}"));
+    assert_eq!(page["posts"], json!([post]));
+
+    let read = json!({"through": before});
+    let read = server.ask(
+        "POST",
+        &format!("/api/v1/conversations/{id}/read"),
+        Some(&read),
+    );
+    assert_eq!((read.status, read.body.as_str()), (204, ""));
+
+    let names = |query: &str| {
+        let found = server.get(&format!("/api/v1/conversations{query}"));
+        found["conversations"].as_array().expect("a list").len()
+    };
+    assert_eq!(names("?place=%2Fwork%2Frepo"), 2);
+    let path = format!("/api/v1/channels/{id}");
+    server.good("PATCH", &path, Some(&json!({"archived": true})));
+    assert_eq!((names(""), names("?archived=true")), (1, 2));
+}
+
+#[test]
+fn a_ticket_is_handed_to_a_boat_and_taken_back() {
+    let home = Home::new();
+    let server = home.serve();
+    add_place(&server);
+    file(&server, "work");
+    server.post(&one(1, "/act"), &json!({"action": "promote"}));
+    assert!(server.stop());
+
+    // Nothing starts boats yet, so one is written down by hand.
+    let boat = BoatId::mint(3);
+    let store = Store::open(&home.path("state/boathouse.db")).expect("open");
+    let place = PlaceKey::parse("/work/repo").expect("a place");
+    let dock = DockId::mint(1);
+    store
+        .record_dock(&dock, &place, &AgentId::mint(2), 1)
+        .expect("a dock");
+    store
+        .record_boat(&boat, &dock, "swift", &AgentId::mint(4), 1)
+        .expect("a boat");
+    drop(store);
+
+    let server = home.serve();
+    let wanted = json!({"boat_id": boat.as_str()});
+    let done = server.post(&one(1, "/assign"), &wanted);
+    assert_eq!(done["assigned"], true);
+    assert_eq!(done["ticket"]["assigned_to"]["name"], "swift");
+    let back = server.good("POST", &one(1, "/withdraw"), None);
+    assert_eq!(back["assigned_to"], Value::Null);
+}
+
+#[test]
+fn a_refusal_says_what_kind_it_is() {
+    let home = Home::new();
+    let server = home.serve();
+    add_place(&server);
+    file(&server, "work");
+    let ask = |method: &str, path: &str, body: Value| server.ask(method, path, Some(&body));
+
+    // Not found.
+    let gone = "/api/v1/conversations/99/posts";
+    server.ask("GET", gone, None).refused(404, "not_found");
+    server
+        .ask("GET", &one(9, ""), None)
+        .refused(404, "not_found");
+    server
+        .ask("GET", &format!("{TICKETS}/x?place=%2Fwork%2Frepo"), None)
+        .refused(404, "not_found");
+
+    // Out of step.
+    ask(
+        "POST",
+        &one(1, "/act"),
+        json!({"action": "finish", "text": "done"}),
+    )
+    .refused(409, "conflict");
+
+    // Malformed.
+    for (method, path, body) in [
+        ("POST", "/api/v1/places", json!({"key": "relative"})),
+        (
+            "POST",
+            "/api/v1/places",
+            json!({"key": "/work/x", "colour": 1}),
+        ),
+        ("POST", "/api/v1/places", json!([])),
+        ("POST", &one(1, "/act"), json!({"action": "explode"})),
+        ("PATCH", &one(1, ""), json!({"state": "done"})),
+    ] {
+        ask(method, path, body).refused(400, "invalid");
+    }
+    for path in [
+        format!("{TICKETS}/1"),
+        format!("{TICKETS}?state=asleep"),
+        format!("{TICKETS}?limit=0"),
+        format!("{TICKETS}?limit=1001"),
+        format!("{TICKETS}?colour=red"),
+        "/api/v1/conversations?archived=maybe".to_owned(),
+        "/api/v1/changes?since=3".to_owned(),
+    ] {
+        server.ask("GET", &path, None).refused(400, "invalid");
+    }
+    server
+        .ask("DELETE", "/api/v1/places", None)
+        .refused(405, "invalid");
+
+    // No body where one is needed, and one that is too large.
+    server
+        .ask("POST", "/api/v1/places", None)
+        .refused(415, "invalid");
+    let large = json!({"key": "/work/x", "label": "x".repeat(256 * 1024)});
+    ask("POST", "/api/v1/places", large).refused(413, "invalid");
+
+    assert_eq!(
+        server.get("/api/v1/places")["places"]
+            .as_array()
+            .expect("a list")
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn the_log_has_every_request_and_no_secret_or_words() {
+    let home = Home::new();
+    let server = home.serve();
+    let cookie = server.browser(&home);
+    let secret = cookie.split_once('=').expect("a pair").1.to_owned();
+    let own = format!("Origin: http://{}", server.host);
+    let body = json!({"key": "/work/quiet-place"});
+    let headers = [&format!("Cookie: {cookie}"), own.as_str()];
+    let added = send(
+        &server.host,
+        "POST",
+        "/api/v1/places",
+        &headers,
+        Some(&body),
+    );
+    assert_eq!(added.expect("an answer").status, 200);
+    server.ask("GET", "/api/v1/tickets?label=quiet-label", None);
+    server.plain("GET", "/api/v1/me", &[]);
+    server.plain("GET", "/sign-in?t=quiet-guess", &[]);
+    let key = server.key.clone();
+    assert!(server.stop());
+
+    let log = home.log();
+    for line in [
+        " POST /api/v1/places 200 ",
+        " GET /api/v1/tickets 200 ",
+        " GET /api/v1/me 401 ",
+        " GET /sign-in 303 ",
+    ] {
+        assert_eq!(
+            log.matches(line).count(),
+            if line.contains("sign-in") { 2 } else { 1 },
+            "{line}"
+        );
+    }
+    assert!(log.contains("ms human\n") && log.contains("ms anonymous\n"));
+    assert!(log.contains(" start version=") && log.trim_end().ends_with(" stop"));
+    for hidden in [key.as_str(), &secret, "quiet"] {
+        assert!(!log.contains(hidden), "{log}");
+    }
+}
