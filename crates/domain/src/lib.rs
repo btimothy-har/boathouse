@@ -10,6 +10,7 @@ pub mod fleet;
 mod id;
 mod people;
 mod place;
+pub mod plans;
 mod refusal;
 pub mod scratchpad;
 mod text;

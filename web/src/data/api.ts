@@ -126,7 +126,8 @@ export const queries = {
       change.type !== "scratchpad_changed" &&
       change.type !== "ticket_edited" &&
       change.type !== "receipt" &&
-      change.type !== "agent_changed",
+      change.type !== "agent_changed" &&
+      change.type !== "plan_changed",
   }),
 
   tickets: (filter: {
@@ -158,7 +159,8 @@ export const queries = {
     touchedBy: (change) =>
       change.type !== "scratchpad_changed" &&
       change.type !== "place_added" &&
-      change.type !== "receipt",
+      change.type !== "receipt" &&
+      change.type !== "plan_changed",
   }),
 
   // An agent carries the tickets it holds.

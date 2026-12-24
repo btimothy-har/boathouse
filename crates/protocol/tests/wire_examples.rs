@@ -3,6 +3,9 @@
 //!
 //! `make wire` writes the file. Without it, this test fails when the file is out of date.
 
+use boathouse_domain::plans::{
+    self, Ended, Item, ItemId, ItemState, Judge, NewStep, Reason, Stage, Step, StepKind,
+};
 use boathouse_domain::tickets::{
     CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
@@ -307,6 +310,90 @@ fn transcript() -> Vec<TranscriptEntry> {
     .collect()
 }
 
+fn plan(stage: Stage) -> Plan {
+    let text = || "It breaks on an empty queue.".to_owned();
+    let step = |kind, ended| Step {
+        kind,
+        goal: "Show the queue in order".into(),
+        criteria: vec!["The first ticket is on top".into()],
+        result: None,
+        looks: 0,
+        look_due: true,
+        items: vec![],
+        ended,
+    };
+    let items = [
+        (ItemId::Blocking(1), ItemState::Open),
+        (ItemId::Blocking(2), ItemState::Fixed { answer: text() }),
+        (ItemId::Blocking(3), ItemState::Resolved),
+        (
+            ItemId::Suggestion(1),
+            ItemState::Declined { answer: text() },
+        ),
+        (ItemId::Suggestion(2), ItemState::Accepted),
+    ];
+    let approved = Ended::Approved {
+        by: Judge::Person,
+        text: "Good enough".into(),
+    };
+    Plan {
+        id: 6,
+        place: place(),
+        skipper: skipper(),
+        plan: plans::Plan {
+            goals: vec!["The board shows what comes next".into()],
+            tickets: vec![TicketNumber(4)],
+            steps: vec![
+                step(StepKind::Research, Some(Ended::Unchecked)),
+                step(StepKind::Design, Some(Ended::Passed)),
+                step(StepKind::Spec, Some(approved)),
+                Step {
+                    result: Some("The board reads the ranks".into()),
+                    looks: 2,
+                    look_due: false,
+                    items: items
+                        .map(|(id, state)| Item {
+                            id,
+                            text: text(),
+                            remark: Some("It still does".into()),
+                            state,
+                        })
+                        .into(),
+                    ..step(StepKind::Build, None)
+                },
+                step(StepKind::Build, None),
+            ],
+            stage,
+            count: 3,
+        },
+        created_at: 1_800_000_000_000,
+        updated_at: 1_800_000_060_000,
+    }
+}
+
+fn held() -> Vec<Plan> {
+    let change = plans::Change {
+        reason: "The ticket changed".into(),
+        goals: None,
+        criteria: Some(vec!["The oldest ticket is on top".into()]),
+        later_steps: Some(vec![NewStep {
+            kind: StepKind::Research,
+            goal: "Find out who reads it".into(),
+            criteria: vec![],
+        }]),
+    };
+    [
+        Reason::Declined,
+        Reason::NotSettled,
+        Reason::CheckFailed {
+            why: "The engine did not answer in time".into(),
+        },
+        Reason::ChangeAsked { change },
+    ]
+    .map(|because| plan(Stage::Held { hold: 3, because }))
+    .into()
+}
+
 fn changes() -> Vec<Change> {
     let number = TicketNumber(4);
     [
@@ -345,6 +432,7 @@ fn changes() -> Vec<Change> {
         ChangeBody::AgentChanged {
             agent_id: AgentId::mint(2),
         },
+        ChangeBody::PlanChanged { plan_id: 6 },
     ]
     .into_iter()
     .zip(41..)
@@ -664,6 +752,40 @@ fn examples() -> String {
             }],
             agents: vec![agents().remove(4)],
         },
+    );
+    let stopped = Stage::Stopped {
+        why: "Not needed any more".into(),
+    };
+    let mut plans = held();
+    plans.truncate(1);
+    plans.extend(
+        [
+            Stage::Working,
+            Stage::Checking { check: 3 },
+            Stage::Finished,
+            stopped,
+        ]
+        .map(plan),
+    );
+    out.each("plans", "Plan", "stage", &plans);
+    out.one(
+        "heldPlans",
+        "PlansResponse",
+        PlansResponse { plans: held() },
+    );
+    out.words("stepKinds", "StepKind", "", words(StepKind::ALL));
+    out.words("judges", "Judge", "", words(Judge::ALL));
+    let (hold, text) = (3, || "Leave it".to_owned());
+    out.each(
+        "planActions",
+        "ActOnPlan",
+        "action",
+        &[
+            ActOnPlan::Continue { hold, text: text() },
+            ActOnPlan::Approve { hold, text: text() },
+            ActOnPlan::Refuse { hold, text: text() },
+            ActOnPlan::Stop { text: text() },
+        ],
     );
     out.words(
         "waitsFor",

@@ -410,6 +410,115 @@ export interface TranscriptResponse {
   fresh: boolean;
 }
 
+// Float plans
+
+/** `research` is the only kind that nothing checks. */
+export type StepKind = "research" | "design" | "spec" | "build";
+/** Who answered a hold. */
+export type Judge = "person" | "dockmaster";
+
+/** A Boat's plan. A Boat has one at a time that is not over. */
+export type Plan = PlanStage & {
+  id: number;
+  place: PlaceKey;
+  /** Whose plan it is. */
+  skipper: Person;
+  goals: string[];
+  tickets: TicketNumber[];
+  /** In order. The open one is the first whose `ended` is `null`. */
+  steps: Step[];
+  /** How many checks and holds there were. */
+  count: number;
+  created_at: Millis;
+  /** When anything about it changed last. */
+  updated_at: Millis;
+};
+
+export type PlanStage =
+  /** The Skipper works on the open step, or answers what its Checker found. */
+  | { stage: "working" }
+  | { stage: "checking"; check: number }
+  /** Send `hold` back with the answer. */
+  | { stage: "held"; hold: number; because: HoldReason }
+  | { stage: "finished" }
+  | { stage: "stopped"; why: string };
+
+/** What each can be answered with is in `docs/api.md`. */
+export type HoldReason =
+  /** The Skipper declined something that the Checker says must be fixed. */
+  | { kind: "declined" }
+  /** The Checker still found something wrong after three looks or more. */
+  | { kind: "not_settled" }
+  /** There is no result. `why` is for the person. */
+  | { kind: "check_failed"; why: string }
+  /** The Skipper wants to change what it is measured by. */
+  | { kind: "change_asked"; change: PlanChange };
+
+/** What is `null` stays as it is. */
+export interface PlanChange {
+  reason: string;
+  goals: string[] | null;
+  /** The whole new list for the open step. */
+  criteria: string[] | null;
+  /** All steps after the open one. */
+  later_steps: NewStep[] | null;
+}
+
+export interface NewStep {
+  kind: StepKind;
+  goal: string;
+  criteria: string[];
+}
+
+export interface Step extends NewStep {
+  /** The Skipper's own account of what it did. */
+  result: string | null;
+  /** How often a Checker has looked at it and said something. */
+  looks: number;
+  /** Something was done that no Checker has seen. */
+  look_due: boolean;
+  items: PlanItem[];
+  ended: StepEnded | null;
+}
+
+export type StepEnded =
+  /** Research. */
+  | { how: "unchecked" }
+  | { how: "passed" }
+  /** Let pass as it was, which is not the same as passed. */
+  | { how: "approved"; by: Judge; text: string };
+
+/** Something a Checker found. `B1` must be fixed, `S1` is a suggestion. */
+export type PlanItem = PlanItemState & {
+  id: string;
+  text: string;
+  /** What a later look said about the fix. */
+  remark: string | null;
+};
+
+export type PlanItemState =
+  /** It waits for the Skipper's answer. */
+  | { state: "open" }
+  /** The Skipper says it did something about it. */
+  | { state: "fixed"; answer: string }
+  /** The Skipper says why it did nothing. */
+  | { state: "declined"; answer: string }
+  /** A later look agreed that it is fixed. */
+  | { state: "resolved" }
+  /** It was let pass as it is. */
+  | { state: "accepted" };
+
+export interface PlansResponse {
+  /** Those that are not over first, and the newest first among them. */
+  plans: Plan[];
+}
+
+export type ActOnPlan =
+  | { action: "continue"; hold: number; text?: string }
+  | { action: "approve"; hold: number; text?: string }
+  | { action: "refuse"; hold: number; text: string }
+  | { action: "stop"; text: string };
+
 // The live feed
 
 export type ChangeBody =
@@ -428,7 +537,9 @@ export type ChangeBody =
   /** An agent took a post or answered it. */
   | { type: "receipt"; conversation_id: number; post_id: number }
   /** An agent was opened or closed, or is in another state. */
-  | { type: "agent_changed"; agent_id: AgentId };
+  | { type: "agent_changed"; agent_id: AgentId }
+  /** A Float plan was filed, or anything about it is different. */
+  | { type: "plan_changed"; plan_id: number };
 
 /** Something that changed. It names what to read again and carries no text that anyone wrote. */
 export type Change = ChangeBody & {

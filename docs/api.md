@@ -171,6 +171,34 @@ every change that says `posted`, `agent_changed` or that a ticket moved. Held Fl
   throw away what you had. It is empty until the engine wrote something, and that can be after the first turn. The
   screen has no change of its own either.
 
+## Float plans
+
+A Skipper's plan for its Boat: steps that are worked on one after another. The server has each step checked before the
+next one opens. **These routes are not served yet.** They come with the next pull request of phase 5.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/plans` | `place`, `agent`, `over` | `PlansResponse`. Plans that are over only with `over=true` |
+| `GET /api/v1/plans/{id}` | | `Plan` |
+| `POST /api/v1/plans/{id}/act` | `ActOnPlan` | `Plan` |
+
+- The open step is the first one whose `ended` is `null`. Its `items` are what the Checker found. Those with a `B` must
+  be fixed, and those with an `S` are suggestions.
+- A plan that is `held` goes on only when the person or the Dockmaster answers. `because.kind` says what fits:
+
+| `because.kind` | Why | Answers |
+| --- | --- | --- |
+| `declined` | The Skipper will not fix something that the Checker says must be | `approve` lets it be, `refuse` has it fixed |
+| `not_settled` | The third look, or a later one, still found something | `approve` lets the step pass, `continue` gives a direction |
+| `check_failed` | The Checker failed or took too long | `continue` checks again, `approve` lets the step pass unchecked. Only the person may do that |
+| `change_asked` | The Skipper wants other goals, or other criteria for the open step | `approve`, `refuse` |
+
+- `text` goes to the Skipper. It is needed for `refuse` and `stop`, and for `continue` unless it checks again.
+- `hold` is the number from the plan that is on the screen. When the plan is held for something else by now, the answer
+  is refused with `409`, so nobody approves what they have not seen.
+- `stop` ends a plan that is not over. What was done stays in the working copy.
+- A step that was `approved` did not pass its check. Show the two differently.
+
 ## The live feed
 
 `GET /api/v1/changes` answers with server-sent events and stays open. An event says what to read again and never
@@ -192,5 +220,4 @@ connection shows. The feed ends when the sign-in does. Connecting again then ans
 
 ## Not here yet
 
-The scratchpad, whose shapes are in `crates/protocol` already, asks and plans. Each comes with
-the phase that builds it.
+The routes for Float plans, whose shapes are above already.

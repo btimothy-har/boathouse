@@ -6,6 +6,7 @@ mod changes;
 mod conversations;
 mod people;
 mod places;
+mod plans;
 mod scratchpad;
 mod sign_in;
 mod tickets;
@@ -21,6 +22,7 @@ pub use conversations::{
 };
 pub use people::{BoatRef, Person};
 pub use places::{AddPlace, Place, PlacesResponse};
+pub use plans::{ActOnPlan, Plan, PlansResponse};
 pub use scratchpad::{EntriesResponse, Entry, StrikeEntry, WriteEntry};
 pub use sign_in::{LinkResponse, Me, ServerInfo};
 pub use tickets::{
