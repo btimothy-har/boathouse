@@ -29,6 +29,7 @@ or another browser of its family for the tests.
 make check   # layout, format, lint and tests: what CI runs
 make layout  # only the boundaries between the folders
 make web     # only the web app
+make adapter # only the engines' adapters
 make build   # the binary with the web app inside, in target/release/boathouse
 make wire    # after changing crates/protocol: the examples the web app's types are checked against
 ```
