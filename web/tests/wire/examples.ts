@@ -42,6 +42,7 @@ import type {
   TranscriptEntry,
   TranscriptResponse,
   UpdateKind,
+  WaitingResponse,
   WaitsFor,
   WriteEntry,
   WritePost,
@@ -729,7 +730,8 @@ export const posts = {
       "at": 1800000000000,
       "text": "",
       "change": "filed",
-      "receipts": []
+      "receipts": [],
+      "ask": null
     },
     {
       "id": 21,
@@ -773,7 +775,49 @@ export const posts = {
           "at": 1800000020000,
           "by": 22
         }
-      ]
+      ],
+      "ask": {
+        "state": "answered",
+        "by": 22
+      }
+    },
+    {
+      "id": 23,
+      "author": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "at": 1800000010000,
+      "text": "Which order?",
+      "change": null,
+      "receipts": [],
+      "ask": {
+        "state": "open"
+      }
+    },
+    {
+      "id": 23,
+      "author": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "at": 1800000010000,
+      "text": "Which order?",
+      "change": null,
+      "receipts": [],
+      "ask": {
+        "state": "withdrawn"
+      }
     }
   ],
   "older": false
@@ -1114,6 +1158,75 @@ export const agentsForms = {
   unknown: true,
   working: true,
 } satisfies Record<Agent["state"], true>;
+
+export const waiting = {
+  "asks": [
+    {
+      "conversation": {
+        "id": 9,
+        "place": "/work/repo",
+        "kind": "ticket",
+        "number": 4,
+        "title": "Show the queue",
+        "state": "new",
+        "unread": 2,
+        "read_through": 0,
+        "last_post_at": 1800000000000
+      },
+      "post": {
+        "id": 23,
+        "author": {
+          "kind": "skipper",
+          "agent_id": "ag_0000000000000002",
+          "dock_id": "dk_0000000000000001",
+          "boat": {
+            "id": "bt_0000000000000001",
+            "name": "kestrel"
+          }
+        },
+        "at": 1800000010000,
+        "text": "Which order?",
+        "change": null,
+        "receipts": [],
+        "ask": {
+          "state": "open"
+        }
+      }
+    }
+  ],
+  "agents": [
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "blocked",
+      "on": "sign_in",
+      "line": "Sign in again",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    }
+  ]
+} satisfies WaitingResponse;
 
 export const waitsFor = {
   permission: true,

@@ -392,7 +392,7 @@ fn a_call_that_comes_again_does_nothing_twice() {
         .ask(&server, "/agent/v1/session", &json!({"conversation": "x"}))
         .json();
     assert!(next["rules"].as_str().expect("rules").contains("Skipper"));
-    assert_eq!(next["tools"].as_array().expect("tools").len(), 7);
+    assert_eq!(next["tools"].as_array().expect("tools").len(), 8);
 }
 
 #[test]
@@ -530,4 +530,29 @@ fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
         progress(&server, line, post, "taken");
     }
     assert_eq!(posts(&server, line).len(), 2);
+}
+
+#[test]
+fn an_agent_asks_the_person_and_the_answer_starts_its_next_turn() {
+    let mut crew = Crew::new();
+    let run = crew.enlist(&skipper());
+    let server = crew.home.serve();
+    let _agent = crew.launch(&server, &run);
+    let line = line(&server);
+    let ask = Step::Call {
+        tool: "ask_person".into(),
+        arguments: json!({"text": "Which colour?"}),
+    };
+    let start = say(&server, line, &Script::then_say([ask], "Waiting for you."));
+    progress(&server, line, start, "answered");
+    let asks = || server.get("/api/v1/waiting")["asks"].clone();
+    let open = asks();
+    assert_eq!(open.as_array().expect("a list").len(), 1);
+    assert_eq!(open[0]["conversation"]["id"], line);
+    assert_eq!(open[0]["post"]["text"], "Which colour?");
+    assert_eq!(open[0]["post"]["ask"], json!({"state": "open"}));
+
+    let answer = say(&server, line, &Script::say("Blue it is."));
+    progress(&server, line, answer, "answered");
+    assert_eq!(asks(), json!([]));
 }

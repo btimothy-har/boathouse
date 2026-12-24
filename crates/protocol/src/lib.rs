@@ -11,12 +11,12 @@ mod sign_in;
 mod tickets;
 
 pub use agents::{
-    Agent, AgentState, AgentsResponse, Copy, OpenBoat, OpenDock, PressKey, Said, Screen,
-    TerminalKey, TranscriptEntry, TranscriptResponse, WaitsFor,
+    Agent, AgentState, AgentsResponse, Copy, OpenAsk, OpenBoat, OpenDock, PressKey, Said, Screen,
+    TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
 };
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
-    Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
+    Ask, Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
     Post, PostsResponse, Progress, Receipt, WritePost,
 };
 pub use people::{BoatRef, Person};
