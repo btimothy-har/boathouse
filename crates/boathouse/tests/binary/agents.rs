@@ -556,3 +556,73 @@ fn an_agent_asks_the_person_and_the_answer_starts_its_next_turn() {
     progress(&server, line, answer, "answered");
     assert_eq!(asks(), json!([]));
 }
+
+#[test]
+fn a_dockmaster_sends_a_boat_out_and_keeps_notes() {
+    let mut crew = Crew::new();
+    crew.enlist(&dockmaster());
+    let server = crew.home.serve();
+    let brief = crew.ask(&server, "/agent/v1/session", &json!({"conversation": "d"}));
+    let brief = brief.json();
+    let guard = &brief["guards"][0];
+    assert_eq!(guard["kind"], "writes_only_in");
+    let folders = guard["folders"].as_array().expect("folders");
+    assert!(folders.iter().all(|folder| folder != "/work/repo"));
+
+    let tool = |call: &str, name: &str, arguments: Value| {
+        let done = crew.tool(&server, call, name, arguments.clone());
+        // The answer got lost, and the session sends the call again.
+        assert_eq!(crew.tool(&server, call, name, arguments), done);
+        done
+    };
+    let boats = || -> Vec<String> {
+        let (_, all) = crew.tool(&server, "l", "list_boats", json!({}));
+        let all: Value = serde_json::from_str(&all).expect("JSON");
+        let name = |boat: &Value| boat["boat"].as_str().expect("a name").to_owned();
+        all.as_array().expect("a list").iter().map(name).collect()
+    };
+    let heron = json!({"boat": "heron"});
+    assert!(tool("o", "open_boat", heron.clone()).0);
+    assert!(!tool("o2", "open_boat", heron).0, "the name is taken");
+    assert_eq!(boats(), ["heron", "swift"]);
+
+    let work = json!({"number": 1, "boat": "Swift", "text": "This one first."});
+    assert!(tool("a", "assign_ticket", work).0);
+    let said = posts(&server, ticket_line(&server));
+    let told: Vec<_> = said
+        .iter()
+        .filter(|p| p["text"] == "This one first.")
+        .collect();
+    assert_eq!(told.len(), 1);
+    assert_eq!(
+        told[0]["receipts"][0]["agent"]["agent_id"],
+        skipper().as_str()
+    );
+    let word = json!({"ticket": 1, "text": "Look here.", "mentions": ["swift"]});
+    assert!(tool("p", "post", word).0);
+    let last = posts(&server, ticket_line(&server)).pop().expect("a post");
+    assert_eq!(last["receipts"][0]["agent"]["agent_id"], skipper().as_str());
+    assert!(tool("w", "withdraw_assignment", json!({"number": 1})).0);
+
+    let wish =
+        json!({"text": "Ask before merging.", "standing_rule": true, "evidence": "Always ask me."});
+    let (_, written) = tool("n", "write_note", wish);
+    assert_eq!(written, "Written as note 1.");
+    assert!(
+        tool("s", "search_notes", json!({"text": "merge"}))
+            .1
+            .contains("Ask before merging.")
+    );
+    assert!(
+        tool("r", "read_notes", json!({"numbers": [1]}))
+            .1
+            .contains("Always ask me.")
+    );
+    let done = json!({"number": 1, "reason": "said otherwise"});
+    assert!(crew.tool(&server, "x", "strike_note", done).0);
+    let pad = |agent: &AgentId| format!("/api/v1/agents/{}/scratchpad", agent.as_str());
+    let entry = server.get(&pad(&dockmaster()))["entries"][0].clone();
+    assert_eq!(entry["struck_reason"], "said otherwise");
+    let none = server.ask("GET", &pad(&skipper()), None);
+    none.refused(409, "conflict");
+}
