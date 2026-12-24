@@ -16,7 +16,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, and 5 on its transcripts. On macOS only, and CI skips those that need omp |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts and the life of an agent | 47. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
-| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 33 that run the built binary. One kills it three times while eight clients write, and nine are about agents, on the fake engine or on what a session sends |
+| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, and the web app inside | 14, six of them on the crew with a machine in memory, and 34 that run the built binary. One kills it three times while eight clients write, and nine are about agents, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
@@ -35,9 +35,9 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: try the Agents and Session views against the real server, once it has their routes. Then Waiting on you.
-Lane 1: the server side of phases 2 and 3, as listed under its lane.
-Lane 3: phase 2's test, which waits for those routes and for a Linux machine.
+Lane 2: try the Agents and Session views against the real server, which has their routes now. Then Waiting on you.
+Lane 1: guards for a Skipper's folder, then the server side of phase 4.
+Lane 3: phase 2's test. Its Linux run waits for a machine.
 
 ## Lanes
 
@@ -62,12 +62,14 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 3. The server: **done**.
 4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
 5. **Taken: the server side of phase 3.** Done: sessions, posts with their receipts, answers that come back by
-   themselves, direct lines, the `/agent/v1/` routes in [engines.md](engines.md) and the tools. Next: reading a session.
+   themselves, direct lines, the `/agent/v1/` routes in [engines.md](engines.md) and the tools. Reading a session too.
    The brief has no guards yet: they come with a Skipper's folder.
 6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
    and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
-   for the launcher, `boathouse_host::hold`. The calls into Herdr and the engines stay with lane 3.
-   Done in the store: Docks and Boats that are opened and closed, and why an agent ended.
+   for the launcher, `boathouse_host::hold`: **done**, in `crates/server/src/{crew,machine}.rs`. The calls into Herdr
+   and the engines stay with lane 3. Tried by hand in a real core: with the fake engine through a killed server, lost
+   terminals and no core at all, and with real omp for starting, restarting and closing. For a test of that,
+   `crates/boathouse/examples/fake-boathouse.rs` is the whole binary with the fake engine in it.
 7. In `scripts/check-layout.sh`, the lines for the engines: **done**. The fake engine never ships.
 8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
 9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::from_env` takes the environment of
@@ -107,7 +109,7 @@ server was killed and started again.
 5. Done: set-up commands for working copies. Lane 1 keeps one per repository and hands it to `make_copy` as `Setup`,
    with the environment of the person's login shell. `shell::environment` reads that once at the server's start, and
    `unpack::unpack` puts the engine's files where a session can read them.
-6. **Next:** phase 2's test, as soon as lane 1's routes are there.
+6. **Next:** phase 2's test. Lane 1's routes are there.
 7. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
    side of phases 3, 4 and 5.
 

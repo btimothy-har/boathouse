@@ -40,9 +40,18 @@ export class Boathouse {
     return new Boathouse(home, `http://127.0.0.1:${port}`);
   }
 
+  /** Never the terminals of the person who runs the tests. */
+  private env(): NodeJS.ProcessEnv {
+    return {
+      ...process.env,
+      BOATHOUSE_HOME: this.home,
+      HC_SOCKET: join(this.home, "no-core.sock"),
+    };
+  }
+
   async start(): Promise<void> {
     const server = spawn(BINARY, ["serve"], {
-      env: { ...process.env, BOATHOUSE_HOME: this.home },
+      env: this.env(),
       stdio: ["ignore", "pipe", "inherit"],
     });
     this.server = server;
@@ -67,8 +76,7 @@ export class Boathouse {
 
   /** What a command of the program prints. */
   async run(...args: string[]): Promise<string> {
-    const env = { ...process.env, BOATHOUSE_HOME: this.home };
-    return (await promisify(execFile)(BINARY, args, { env })).stdout.trim();
+    return (await promisify(execFile)(BINARY, args, { env: this.env() })).stdout.trim();
   }
 
   /** Dates every backup a day back, as if a day had passed. The next start then makes a new one. */
