@@ -14,12 +14,15 @@ const SECTIONS: [Section, string, string, ComponentType][] = [
 export function Shell({
   section,
   unread = 0,
+  waiting = 0,
   notice,
   children,
 }: {
   section: Section | null;
   /** Posts in the channels and tickets that the person has not read. */
   unread?: number;
+  /** What does not go on without the person. */
+  waiting?: number;
   /** Something about the whole app that the person has to know. */
   notice?: string | null;
   children: ComponentChildren;
@@ -31,6 +34,7 @@ export function Shell({
           <a key={id} href={href} aria-current={id === section ? "page" : undefined}>
             <SectionIcon />
             <span>{name}</span>
+            {id === "waiting" && <Unread count={waiting} what="waiting for you" />}
             {id === "channels" && <Unread count={unread} />}
           </a>
         ))}
