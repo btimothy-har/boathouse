@@ -10,12 +10,11 @@ mod read;
 pub use assign::Assigned;
 pub use read::TicketFilter;
 
-use crate::{Result, changes, conversations, people, unreadable};
+use crate::{Result, conversations, people, unreadable};
 use boathouse_domain::tickets::{
     Assignment, CloseReason, Hold, Standing, Ticket, TicketNumber, TicketState,
 };
-use boathouse_domain::{Actor, BoatId, PlaceKey, Refusal};
-use boathouse_protocol::ChangeBody;
+use boathouse_domain::{Actor, AgentId, BoatId, Holder, PlaceKey, Refusal};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// A ticket's row id. Never leaves the store: everybody else says a place and a number.
@@ -143,7 +142,19 @@ impl Row {
         Ok(())
     }
 
-    /// Writes an entry in the ticket's conversation and announces it.
+    /// The agent that held the ticket when this row was read.
+    fn holder(&self) -> Option<&AgentId> {
+        match &self.ticket.standing {
+            Standing::Claimed(hold) | Standing::Blocked(hold) => match &hold.holder {
+                Holder::Human => None,
+                Holder::Dockmaster { agent, .. } | Holder::Skipper { agent, .. } => Some(agent),
+            },
+            Standing::New | Standing::Ready | Standing::Done | Standing::Closed(_) => None,
+        }
+    }
+
+    /// Writes an entry in the ticket's conversation and announces it. It is also for the agent that held the ticket
+    /// before the change, which has to hear that somebody else moved it.
     fn say(
         &self,
         tx: &Transaction<'_>,
@@ -151,13 +162,13 @@ impl Row {
         entry: &conversations::NewPost<'_>,
         now: i64,
     ) -> Result<i64> {
-        let post_id = conversations::insert_post(tx, self.conversation, author, entry, now)?;
-        let body = ChangeBody::Posted {
-            conversation_id: self.conversation,
-            post_id,
-            ticket: Some(self.ticket.number),
+        let entry = conversations::NewPost {
+            audience: conversations::Audience {
+                holder: self.holder(),
+                ..entry.audience
+            },
+            ..*entry
         };
-        changes::record(tx, now, &self.place, &body)?;
-        Ok(post_id)
+        conversations::say(tx, self.conversation, author, &entry, now)
     }
 }

@@ -173,6 +173,23 @@ A copy is checked out on no branch, the repository's set-up command runs in it, 
 Boathouse never deletes a branch, so one made earlier would stay behind after every failed set-up. The command runs in
 `/bin/sh` with the environment of the person's login shell, and has ten minutes.
 
+## 32. Last words wake nobody
+
+What an agent says at the end of a turn joins the conversation by itself. If that woke whoever had asked, two agents
+could answer each other for ever. An agent that wants another to act says so in a post. Entries that Boathouse writes
+itself wake nobody either.
+
+## 33. A mark that nobody knows is passed over
+
+An adapter repeats what it reports until it is answered, whatever the refusal says. After a restore the store may not
+know a mark it once gave out, and refusing it would keep that session busy for ever. So the report is accepted and does
+nothing. The post, if the backup has it, is handed out again under a new mark.
+
+## 34. A mention is an agent's id and never its name
+
+`mentions` in a post names agents by id, and the text is only text. Two boats may have the same name, and airport's
+worst failures came from guessing who somebody is by one.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

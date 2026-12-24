@@ -1,5 +1,10 @@
 use super::{Row, load, read};
-use crate::{Result, Store, changes, conversations::NewPost, people, unreadable};
+use crate::{
+    Result, Store, changes,
+    conversations::{Audience, NewPost},
+    people, unreadable,
+};
+use boathouse_domain::deliveries::Origin;
 use boathouse_domain::tickets::{
     Change, Decision, Facts, LinkKind, QueueMove, Standing, TicketNumber, arrange, check_place,
     decide, link, release_at_session_end, text,
@@ -167,6 +172,8 @@ fn apply(
         text: words,
         change: Some(change.kind),
         key: None,
+        origin: Origin::Written,
+        audience: Audience::default(),
     };
     row.say(tx, author, &entry, now)?;
     Ok(())
