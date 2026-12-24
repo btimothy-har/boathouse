@@ -1,0 +1,224 @@
+//! The built server on a machine of its own: a private `herdr-core` that nobody is attached to, a home and a repository,
+//! all in one temporary folder. The core that a person runs is never touched.
+//!
+//! An engine's crate runs [`phase_2`] with a binary that has its engine inside.
+
+mod phase_2;
+mod server;
+
+pub use phase_2::phase_2;
+pub use server::{Agent, Answer, Server};
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+/// For anything that is meant to happen. Generous, since a busy machine is slow and a failure is rare.
+pub const PATIENCE: Duration = Duration::from_secs(60);
+
+/// What to ask cargo for: `--bin boathouse`, or the example with the fake engine.
+#[derive(Debug, Clone, Copy)]
+pub enum Binary {
+    WithItsEngine,
+    WithTheFake,
+}
+
+impl Binary {
+    /// Builds it, since cargo builds no binary of another crate for a test, and answers with its path.
+    fn build(self) -> PathBuf {
+        let own = std::env::current_exe().expect("this test's path");
+        // target/<profile>/deps/<test>
+        let profile = own.ancestors().nth(2).expect("the profile's folder");
+        let (what, path): (&[&str], _) = match self {
+            Self::WithItsEngine => (&["--bin", "boathouse"], "boathouse"),
+            Self::WithTheFake => (&["--examples"], "examples/fake-boathouse"),
+        };
+        let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or("cargo".into()));
+        cargo
+            .args(["build", "--quiet", "--locked", "-p", "boathouse"])
+            .args(what)
+            .arg("--target-dir")
+            .arg(profile.parent().expect("the target folder"));
+        if !cfg!(debug_assertions) {
+            cargo.arg("--release");
+        }
+        assert!(cargo.status().expect("run cargo").success());
+        profile.join(path)
+    }
+}
+
+/// Everything one run needs. Dropping it stops the core and removes the folder.
+pub struct Rig {
+    pub folder: PathBuf,
+    /// The place that the agents work in.
+    pub repository: PathBuf,
+    env: BTreeMap<String, String>,
+    program: PathBuf,
+}
+
+impl Rig {
+    /// `None` where the core is not installed. `BOATHOUSE_REQUIRE_CORE=1` makes that a failure instead.
+    ///
+    /// `env` is laid over a home of the rig's own, for an engine that needs one with its settings in it.
+    pub fn new(binary: Binary, env: &[(String, String)]) -> Option<Self> {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let found = Command::new("herdr-core").arg("--version").output();
+        if !found.is_ok_and(|out| out.status.success()) {
+            assert!(
+                std::env::var_os("BOATHOUSE_REQUIRE_CORE").is_none(),
+                "BOATHOUSE_REQUIRE_CORE is set and there is no herdr-core"
+            );
+            eprintln!("skipped: herdr-core is not installed");
+            return None;
+        }
+        let program = binary.build();
+        // Short, because a socket's path may have 103 bytes on macOS.
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("br{}-{n}", std::process::id()));
+        std::fs::create_dir_all(folder.join("config")).expect("a folder");
+        let folder = folder.canonicalize().expect("a real path");
+        let sub = |name: &str| {
+            let path = folder.join(name);
+            std::fs::create_dir_all(&path).expect("a folder");
+            path.display().to_string()
+        };
+        let mut all = BTreeMap::from([
+            ("PATH".to_owned(), std::env::var("PATH").expect("a PATH")),
+            ("SHELL".to_owned(), "/bin/sh".to_owned()),
+            ("HOME".to_owned(), sub("h")),
+            ("TMPDIR".to_owned(), sub("t")),
+            ("XDG_STATE_HOME".to_owned(), sub("s")),
+            ("XDG_CONFIG_HOME".to_owned(), sub("c")),
+            ("XDG_DATA_HOME".to_owned(), sub("d")),
+            ("XDG_CACHE_HOME".to_owned(), sub("e")),
+        ]);
+        all.extend(env.iter().cloned());
+        all.extend([
+            ("XDG_RUNTIME_DIR".to_owned(), sub("r")),
+            ("HC_SESSION".to_owned(), "t".to_owned()),
+            ("BOATHOUSE_HOME".to_owned(), folder.display().to_string()),
+        ]);
+        // A session keeps the address it was started with, so the server has to come back on the same one.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|free| free.local_addr())
+            .expect("a free port")
+            .port();
+        let settings = format!("{{\"port\": {port}}}");
+        std::fs::write(folder.join("config/settings.json"), settings).expect("settings");
+        let repository = folder.join("repo");
+        std::fs::create_dir(&repository).expect("a folder");
+        let rig = Self {
+            folder,
+            repository,
+            env: all,
+            program,
+        };
+        rig.git(&rig.repository, &["init", "-q", "-b", "main"]);
+        std::fs::write(rig.repository.join("a.txt"), "one\n").expect("a file");
+        rig.git(&rig.repository, &["add", "-A"]);
+        rig.git(&rig.repository, &["commit", "-q", "-m", "first"]);
+        rig.core("start");
+        Some(rig)
+    }
+
+    fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
+        let mut command = Command::new(program);
+        command
+            .env_clear()
+            .envs(&self.env)
+            .current_dir(&self.folder);
+        command
+    }
+
+    fn core(&self, what: &str) {
+        let out = self.command("herdr-core").args(["server", what]).output();
+        let out = out.expect("run the core");
+        assert!(out.status.success(), "server {what}: {out:?}");
+    }
+
+    pub fn git(&self, folder: &Path, args: &[&str]) -> String {
+        let out = self
+            .command("git")
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.net"])
+            .args(args)
+            .current_dir(folder)
+            .output()
+            .expect("run git");
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).expect("text")
+    }
+
+    pub fn serve(&self) -> Server {
+        Server::start(self.command(&self.program), &self.folder)
+    }
+}
+
+impl Drop for Rig {
+    fn drop(&mut self) {
+        let stopped = self
+            .command("herdr-core")
+            .args(["server", "stop"])
+            .output()
+            .is_ok_and(|out| out.status.success());
+        if !std::thread::panicking() {
+            assert!(stopped, "the core did not stop");
+        }
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+/// Looks until there is an answer.
+pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+    let end = Instant::now() + PATIENCE;
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(Instant::now() < end, "{what} never came");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The programs that work in this very folder, by process id.
+pub fn programs_in(folder: &Path) -> Vec<u32> {
+    let mut found = Vec::new();
+    if cfg!(target_os = "linux") {
+        for entry in std::fs::read_dir("/proc").expect("/proc").flatten() {
+            let pid = entry.file_name().to_string_lossy().parse();
+            let cwd = std::fs::read_link(entry.path().join("cwd"));
+            if let (Ok(pid), Ok(cwd)) = (pid, cwd)
+                && cwd == folder
+            {
+                found.push(pid);
+            }
+        }
+    } else {
+        // It exits with 1 whenever it could not look at something.
+        let out = Command::new("lsof")
+            .args(["-w", "-d", "cwd", "-Fpn"])
+            .output();
+        let out = out.expect("run lsof");
+        let mut pid = 0;
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            if let Some(number) = line.strip_prefix('p') {
+                pid = number.parse().expect("a process id");
+            } else if line
+                .strip_prefix('n')
+                .is_some_and(|cwd| Path::new(cwd) == folder)
+            {
+                found.push(pid);
+            }
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
+/// As a crash would, or somebody else's `kill -9`.
+pub fn kill(pids: &[u32]) {
+    let pids = pids.iter().map(u32::to_string);
+    let done = Command::new("kill").arg("-9").args(pids).status();
+    assert!(done.expect("run kill").success());
+}

@@ -107,6 +107,7 @@ fn converse(folder: &Path, resume: Option<String>, server: Server) -> io::Result
         Some(path) => PathBuf::from(path),
         None => folder.join(format!("{started}-{}.jsonl", std::process::id())),
     };
+    std::fs::create_dir_all(folder)?;
     let transcript = OpenOptions::new().create(true).append(true).open(&path)?;
     let conversation = Reference(path.display().to_string());
     let Ok(brief) = server.ask(wire::SESSION, &Opened { conversation }) else {
