@@ -38,6 +38,8 @@ struct State {
     /// Paths whose next request is done but not answered.
     lose: Vec<&'static str>,
     down: bool,
+    /// Paths that were asked for while it was down.
+    missed: Vec<String>,
     ended: bool,
     refused: Vec<String>,
     requests: usize,
@@ -119,6 +121,19 @@ impl StandIn {
         self.shared.changed.notify_all();
     }
 
+    /// Waits until somebody asked for this path in vain, and says whether that happened in time.
+    pub fn until_missed(&self, path: &str, limit: Duration) -> bool {
+        let deadline = Instant::now() + limit;
+        let mut state = self.lock();
+        while !state.missed.iter().any(|missed| missed == path) {
+            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                return false;
+            };
+            state = self.wait(state, left);
+        }
+        true
+    }
+
     /// Ends the session: its key no longer counts.
     pub fn end_session(&self) {
         self.lock().ended = true;
@@ -168,9 +183,14 @@ impl StandIn {
         let Ok(request) = http::receive(stream) else {
             return;
         };
-        self.lock().requests += 1;
-        if self.lock().down {
-            return;
+        {
+            let mut state = self.lock();
+            state.requests += 1;
+            if state.down {
+                state.missed.push(request.path);
+                self.shared.changed.notify_all();
+                return;
+            }
         }
         let (status, body) = if self.lock().ended
             || request.authorization.as_deref() != Some(&format!("Bearer {KEY}"))
