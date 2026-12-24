@@ -86,6 +86,18 @@ the page was reloaded in between. Changing the text makes it another post and dr
 
 They run in any Chrome, Chromium, Edge or Brave and download none. `BOATHOUSE_TEST_BROWSER` names another one.
 
+## 17. A session is found by its own id, in the core, every time
+
+The server never stores an address that Herdr's core gave out. Each terminal carries its owner and session id as labels,
+and every call looks it up by them. An address that was reused after a restart can then never reach the wrong agent, and
+a server that starts again finds its agents without a record of its own.
+
+## 18. Every engine starts through a launcher
+
+The launcher gives the engine a session without a controlling terminal, so a program that asks for a password on
+`/dev/tty` fails at once instead of waiting for ever. It keeps only the environment that Boathouse set, and it ends the
+engine's leftover children when the engine ends.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
