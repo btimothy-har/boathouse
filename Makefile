@@ -1,4 +1,4 @@
-.PHONY: check layout fmt lint test web wire
+.PHONY: check layout fmt lint test web wire build
 
 # What CI runs.
 check: layout fmt lint test web
@@ -18,6 +18,11 @@ test:
 # Its own checks are the `check:` scripts in web/package.json, and they run side by side.
 web:
 	cd web && pnpm install --frozen-lockfile && pnpm check
+
+# The binary with the web app inside, in target/release/boathouse.
+build:
+	cd web && pnpm install --frozen-lockfile && pnpm build
+	cargo build --locked --release -p boathouse
 
 # Writes the examples that the web app checks its types against. Run it after changing crates/protocol.
 wire:

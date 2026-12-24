@@ -1,0 +1,7 @@
+//! Runs the built binary the way a person does and talks to it over HTTP.
+
+mod api;
+mod browser;
+mod feed;
+mod lifetime;
+mod machine;
