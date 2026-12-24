@@ -21,6 +21,7 @@ import type {
   TicketState,
   TranscriptEntry,
   UpdateKind,
+  WaitingResponse,
   WritePost,
 } from "../../src/wire";
 import { type Call, Refused } from "./stand-in";
@@ -183,6 +184,11 @@ export class Workspace {
         this.setState(id as AgentId, { state: "starting" });
         return this.seen(this.agent(id));
       case "POST agents/id/close":
+        for (const post of this.conversations.flatMap((one) => one.posts)) {
+          if (post.ask?.state === "open" && idOf(post.author) === id) {
+            post.ask = { state: "withdrawn" };
+          }
+        }
         this.setState(id as AgentId, { state: "closed", note: "Everything was committed." });
         return this.seen(this.agent(id));
       case "GET agents/id/screen":
@@ -198,6 +204,30 @@ export class Workspace {
       default:
         throw new Refused("not_found", "there is nothing at this address");
     }
+  }
+
+  /** An agent asks the person something. */
+  ask(conversation: number, text: string, agent: Person): Post {
+    const post = this.enter(this.conversation(conversation), agent, text, null);
+    post.ask = { state: "open" };
+    return post;
+  }
+
+  private waiting(): WaitingResponse {
+    const asks = this.conversations.flatMap((one) =>
+      one.posts
+        .filter((post) => post.ask?.state === "open")
+        .map((post) => ({ conversation: this.about(one), post })),
+    );
+    const asking = new Set(asks.map(({ post }) => idOf(post.author)));
+    const agents = this.agents
+      .map((one) => this.seen(one))
+      .filter(({ state, holds, person }) => {
+        if (["blocked", "failed", "ended"].includes(state)) return true;
+        const rests = state === "idle" || state === "done";
+        return rests && holds.length > 0 && !asking.has(idOf(person));
+      });
+    return { asks: asks.sort((a, b) => a.post.id - b.post.id), agents };
   }
 
   /** The agent takes a post, and answers it when there is a text to answer with. */
@@ -336,6 +366,7 @@ export class Workspace {
     const answer = (value: unknown) => ({ answer: value });
 
     const key = `${method} ${noun}${id && "/id"}${verb && `/${verb}`}`;
+    if (key === "GET waiting") return answer(this.waiting());
     if (["agents", "docks", "boats"].includes(noun)) {
       return answer(this.agentRoute(key, id, call));
     }
@@ -442,11 +473,9 @@ export class Workspace {
   }
 
   /** Who a post is for: the ticket's holder, the agent of a direct line, and everybody mentioned. */
-  private readers(
-    { place, about }: StoredConversation,
-    author: Person,
-    mentions: AgentId[],
-  ): Person[] {
+  private readers(conversation: StoredConversation, author: Person, mentions: AgentId[]): Person[] {
+    const { place, about } = conversation;
+    const asked = author.kind === "human" ? this.answerAsks(conversation) : [];
     const agents = this.conversations.flatMap((one) =>
       one.place === place && "direct" in one.about ? [one.about.direct] : [],
     );
@@ -464,9 +493,18 @@ export class Workspace {
         : "ticket" in about
           ? this.ticket(place, about.ticket).holder
           : null;
-    const ids = new Set([idOf(own), ...mentioned.map(idOf)]);
+    const ids = new Set([own, ...mentioned, ...asked].map(idOf));
     ids.delete(idOf(author));
-    return [own, ...mentioned].filter((one): one is Person => ids.delete(idOf(one)) && !!idOf(one));
+    return [own, ...mentioned, ...asked].filter(
+      (one): one is Person => ids.delete(idOf(one)) && !!idOf(one),
+    );
+  }
+
+  /** Answers with whoever asked. The person's post is about to be the next one. */
+  private answerAsks(conversation: StoredConversation): Person[] {
+    const open = conversation.posts.filter((post) => post.ask?.state === "open");
+    for (const post of open) post.ask = { state: "answered", by: this.lastPost + 1 };
+    return open.map((post) => post.author);
   }
 
   private enter(
