@@ -130,6 +130,7 @@ fn set_up(
         cwd: Some(&copy.path),
         env: &env,
         timeout: Some(limit),
+        ends_with_us: true,
         ..Default::default()
     };
     let out = ctx.runner.run("/bin/sh", &["-c", setup.command], options);

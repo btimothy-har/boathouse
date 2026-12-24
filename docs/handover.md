@@ -82,8 +82,7 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
     test in the browser is lane 2's, with the fake engine. The run on a real model waits for an answer above.
 11. **Taken: the server side of phase 5,** the Float plans. Done: the rules (`crates/domain/src/plans.rs`), the store,
     the checks (`crates/server/src/checks.rs`), the tools, the routes and held plans in `GET /api/v1/waiting`. Not
-    tried: a Checker on a real model. A server that is killed leaves the Checker's program running until it is done,
-    and the next server starts another.
+    tried: a Checker on a real model. A Checker and a set-up command end with their server, also when it is killed.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.
