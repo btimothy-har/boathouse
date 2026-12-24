@@ -1,0 +1,22 @@
+[package]
+name = "boathouse-fake-engine"
+description = "An engine that follows a script, and the tests that every engine has to pass. Neither ships."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+boathouse-domain.workspace = true
+boathouse-engine.workspace = true
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[[bin]]
+name = "boathouse-fake-engine"
+path = "src/main.rs"
+test = false
+
+[lints]
+workspace = true

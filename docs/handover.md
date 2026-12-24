@@ -10,6 +10,8 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations and identities | 44, one of them random work on a board in memory |
 | `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
+| `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
+| `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup and restore | 37. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 24 that run the built binary. One kills it three times while eight clients write |
@@ -49,7 +51,7 @@ All three can start. The routes are in [api.md](api.md) and their shapes in `web
 | 2. Web app | `web` | Nothing to start. Lane 1's server for a real run |
 | 3. Headless agents | `crates/host`, `crates/engine`, `agents` | Nothing to start. Lane 1's server before agents can be started from the browser |
 
-`crates/engine` is new: the contract as a Rust trait, the shapes an adapter and the server exchange, and the fake
+`crates/engine` holds the contract as a Rust trait, the shapes an adapter and the server exchange, and the fake
 engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 
 ### Lane 1: storage and server
@@ -59,11 +61,13 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 2. The store: **done**.
 3. The server: **done**.
 4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
-5. **Taken: the server side of phase 3.** The `/agent/v1/` routes, sessions, handing posts out with their receipts,
-   answers that come back by themselves, direct lines, and reading a session.
+5. **Taken: the server side of phase 3.** The `/agent/v1/` routes in [engines.md](engines.md), sessions, handing
+   posts out with their receipts, answers that come back by themselves, direct lines, and reading a session.
 6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
    and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
-   for the launcher. The calls into Herdr and the engines stay with lane 3.
+   for the launcher, `boathouse_host::hold`. The calls into Herdr and the engines stay with lane 3.
+7. In `scripts/check-layout.sh`, two lines for lane 3: `boathouse-engine` may depend on `boathouse-domain` and
+   `boathouse-protocol`, and nothing that ships may depend on `boathouse-fake-engine`.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes go into [api.md](api.md) and `web/src/wire.ts`
 first, so that lane 2 can build the Agents and Session views.
@@ -90,8 +94,10 @@ server was killed and started again.
 1. Done: the proof, in [headless-proof.md](headless-proof.md).
 2. Done: the Herdr module and the launcher. Lane 1's binary needs a subcommand that calls `boathouse_host::hold::hold`,
    and hands `Terminals::new` the command that runs it.
-3. **Being built now:** `crates/engine` with the fake engine, then the omp adapter on the same contract tests.
-4. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
+3. Done: `crates/engine` with the fake engine. Lane 1 can build the `/agent/v1/` routes in [engines.md](engines.md) and
+   test them with the fake.
+4. **Being built now:** `agents/omp`, on the same contract tests.
+5. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
    side of phases 3, 4 and 5.
 
 **Ends with** phase 2's test. It needs lane 1's server. macOS cannot replace the Linux run, because the phase asks for

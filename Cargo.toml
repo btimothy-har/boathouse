@@ -2,6 +2,8 @@
 members = [
     "crates/boathouse",
     "crates/domain",
+    "crates/engine",
+    "crates/engine/fake",
     "crates/host",
     "crates/protocol",
     "crates/server",
@@ -18,6 +20,7 @@ publish = false
 [workspace.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 boathouse-domain = { path = "crates/domain" }
+boathouse-engine = { path = "crates/engine" }
 boathouse-protocol = { path = "crates/protocol" }
 boathouse-server = { path = "crates/server" }
 boathouse-store = { path = "crates/store" }
