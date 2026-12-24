@@ -23,7 +23,7 @@ pub enum ChangeBody {
         number: TicketNumber,
         state: TicketState,
     },
-    /// Its parent, waits or labels changed.
+    /// Its title, text, parent, waits or labels changed.
     TicketEdited {
         number: TicketNumber,
     },
@@ -54,11 +54,8 @@ pub enum ChangeBody {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ChangesResponse {
-    pub changes: Vec<Change>,
-    /// Send this back to read on from here.
+/// Where the live feed stands. Sent first on every connection, and whenever the client has to read everything again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeedPosition {
     pub cursor: i64,
-    /// The cursor was too old or not one of ours. Read everything again, then go on from `cursor`.
-    pub resync: bool,
 }
