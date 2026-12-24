@@ -61,6 +61,10 @@ pub enum ChangeBody {
     AgentChanged {
         agent_id: AgentId,
     },
+    /// A float plan was filed, or anything about it is different.
+    PlanChanged {
+        plan_id: i64,
+    },
 }
 
 /// Where the live feed stands. Sent first on every connection, and whenever the client has to read everything again.
