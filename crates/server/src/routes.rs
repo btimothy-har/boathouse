@@ -18,7 +18,8 @@ use boathouse_protocol::{
     ActOnTicket, AddPlace, Agent, AgentsResponse, AssignResponse, AssignTicket, Conversation,
     ConversationsResponse, EditChannel, EditTicket, FileTicket, LabelsResponse, MarkRead, OpenBoat,
     OpenChannel, OpenDock, Place, PlacesResponse, Post, PostsResponse, PressKey, Screen,
-    ServerInfo, TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse, WritePost,
+    ServerInfo, TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse,
+    WaitingResponse, WritePost,
 };
 use boathouse_store::{SCHEMA, TicketFilter};
 use serde::Deserialize;
@@ -51,6 +52,7 @@ pub(crate) fn router(app: App) -> Router {
         ("/changes", get(feed::changes)),
         ("/agents", get(agents_in)),
         ("/agents/{id}", get(agent)),
+        ("/waiting", get(waiting)),
         ("/docks", post(open_dock)),
         ("/boats", post(open_boat)),
         ("/agents/{id}/stop", post(stop_turn)),
@@ -385,6 +387,10 @@ async fn agents_in(
     })
     .await?;
     Ok(Json(AgentsResponse { agents }))
+}
+
+async fn waiting(State(app): State<App>, Human(_): Human) -> Answer<WaitingResponse> {
+    crew(app, |crew| crew.waiting()).await.map(Json)
 }
 
 async fn agent(State(app): State<App>, Human(_): Human, Which(id): Which) -> Answer<Agent> {

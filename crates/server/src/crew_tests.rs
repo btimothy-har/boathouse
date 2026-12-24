@@ -4,7 +4,7 @@ use super::*;
 use crate::machine::Ready;
 use boathouse_domain::tickets::CloseReason;
 use boathouse_engine::{Can, Command, Engine, Entry, File, Once, Page};
-use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction};
+use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
 use boathouse_store::CopyRecord;
 use std::collections::VecDeque;
 use std::path::Path;
@@ -547,6 +547,76 @@ fn an_engine_that_never_calls_is_given_up_unless_it_waits_for_the_person() {
     world.crew.give_up_late_starts(late).expect("look");
     assert!(world.ended(&dock).ends_with("The last line it showed: > _"));
     assert!(world.memory().sessions.is_empty());
+}
+
+#[test]
+fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
+    let world = World::new();
+    world.follow();
+    world.all();
+    world.dock();
+    let boat = world.boat("kestrel");
+    let session = world.opened(&boat, "talk");
+    let skipper = world.store.caller_for_agent(&boat).expect("a caller");
+    let ticket = FileTicket {
+        place: world.place(),
+        title: "Work".into(),
+        body: "Do it.".into(),
+        parent: None,
+        waits_for: vec![],
+        labels: vec![],
+        key: None,
+    };
+    let filed = world.store.file_ticket(&Caller::Human, &ticket, 0, 1);
+    let ticket = filed.expect("a ticket");
+    let act = |who: &Caller, action| {
+        let act = ActOnTicket {
+            action,
+            text: "x".into(),
+            branch: None,
+            pull: None,
+        };
+        let done = world
+            .store
+            .act_on_ticket(who, &world.place(), ticket.number, &act, 2);
+        done.expect("act");
+    };
+    let waiting = || {
+        let found = world.crew.waiting().expect("read");
+        let agents: Vec<AgentId> = found.agents.iter().map(id).collect();
+        (found.asks.len(), agents)
+    };
+    world.becomes(&session, State::Done);
+    world.reaches(&boat, &AgentState::Done);
+    assert_eq!(waiting(), (0, vec![]), "it holds nothing");
+    act(&Caller::Human, TicketAction::Promote { rank: None });
+    act(&skipper, TicketAction::Claim);
+    assert_eq!(waiting(), (0, vec![boat.clone()]));
+    let line = world.store.agent(&boat).expect("it").conversation_id;
+    let ask = |text: &str| WritePost {
+        text: text.into(),
+        key: None,
+        mentions: vec![],
+    };
+    world
+        .store
+        .ask(&skipper, line, &ask("Which?"), 3)
+        .expect("ask");
+    assert_eq!(waiting(), (1, vec![]));
+    let answer = world
+        .store
+        .write_post(&Caller::Human, line, &ask("This."), 4);
+    answer.expect("answer");
+    world.becomes(&session, State::Working);
+    world.reaches(&boat, &AgentState::Working);
+    assert_eq!(waiting(), (0, vec![]));
+    let failed = State::Error {
+        line: "limit".into(),
+    };
+    world.becomes(&session, failed);
+    until("the failure", || {
+        (waiting().1 == [boat.clone()]).then_some(())
+    });
 }
 
 #[test]
