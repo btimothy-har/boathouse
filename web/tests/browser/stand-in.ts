@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { extname, join, normalize } from "node:path";
 import type { ChangeBody, ErrorKind } from "../../src/wire";
+import { Workspace } from "./workspace";
 
 const FILES = join(import.meta.dirname, "../../.test");
 const TYPES: Record<string, string> = {
@@ -43,6 +44,12 @@ export class StandIn {
   /** Every request to the API, as `GET /api/v1/me`. */
   readonly calls: string[] = [];
   readonly feeds = new Set<ServerResponse>();
+  readonly workspace = new Workspace((change) => this.tell(change));
+  /**
+   * Carries out the next write and then breaks off in the middle of its answer. Without a first byte, a browser may
+   * send the write again by itself.
+   */
+  loseNextAnswer = false;
   private readonly sessions = new Set<string>();
   private server: Server | null = null;
   private port = 0;
@@ -95,13 +102,15 @@ export class StandIn {
     }
   }
 
-  protected route(call: Call): unknown {
+  private route(call: Call): unknown {
     if (call.method === "GET" && call.path === "/api/v1/me") return { person: { kind: "human" } };
     if (call.method === "POST" && call.path === "/api/v1/sign-out") {
       this.endSessions();
       return undefined;
     }
-    throw new Refused("not_found", "there is nothing at this address");
+    const found = this.workspace.route(call);
+    if (!found) throw new Refused("not_found", "there is nothing at this address");
+    return found.answer;
   }
 
   private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -122,6 +131,12 @@ export class StandIn {
     const text = Buffer.concat(chunks).toString();
     const body = text ? JSON.parse(text) : undefined;
     const answer = this.route({ method, path: url.pathname, query: url.searchParams, body });
+    if (this.loseNextAnswer && method !== "GET" && !url.pathname.endsWith("/read")) {
+      this.loseNextAnswer = false;
+      response.writeHead(200, { "Content-Length": 1000 });
+      response.write("{", () => request.socket.destroy());
+      return;
+    }
     if (answer === undefined) response.writeHead(204).end();
     else this.json(response, 200, answer);
   }

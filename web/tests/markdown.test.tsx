@@ -82,3 +82,14 @@ test("absurd nesting still shows the words", () => {
   expect(html(`${">".repeat(3000)} deep`)).toContain("deep");
   expect(html(`${"[".repeat(3000)}deep`)).toContain("deep");
 });
+
+test("a ticket's number leads to it, but only in plain words of a text that has a place", () => {
+  const rendered = renderToString(
+    <Markdown
+      text={"See #12, not a#1, `#2` or [#3](https://example.com/#4)."}
+      place="/work/repo"
+    />,
+  );
+  expect(rendered.match(/#\/tickets\/\d+/g)).toEqual(["#/tickets/12"]);
+  expect(html("See #12.")).toBe("<p>See #12.</p>");
+});

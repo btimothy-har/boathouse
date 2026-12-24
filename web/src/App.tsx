@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
-import { checkSignIn, useFeed, useFeedStatus, useSignIn } from "./data";
-import { hrefTo, type Route, type Section, useRoute } from "./route";
+import { checkSignIn, queries, useFeed, useFeedStatus, useQuery, useSignIn } from "./data";
+import { BOARD, hrefTo, type Route, sectionOf, useRoute } from "./route";
 import { SignInPage } from "./SignIn";
 import { Empty, Page, Shell } from "./ui/Shell";
+import { BoardView } from "./views/Board";
+import { ChannelsView } from "./views/Channels";
+import { FileTicketView } from "./views/FileTicket";
+import { TicketPage } from "./views/Ticket";
 
-const TITLES: Record<Section, string> = {
+const TITLES: Partial<Record<Route["view"], string>> = {
   waiting: "Waiting on you",
   channels: "Channels",
   board: "Board",
+  file: "File a ticket",
   agents: "Agents",
+  unknown: "Not found",
 };
 
 export function App() {
@@ -43,31 +49,59 @@ function Workspace() {
   useFeed();
   const feed = useFeedStatus();
   const route = useRoute();
-  const title = route.view === "unknown" ? "Not found" : TITLES[route.view];
+  const places = useQuery(queries.places());
+  const unread = places.data?.places.reduce((sum, place) => sum + place.unread, 0) ?? 0;
 
   useEffect(() => {
-    document.title = `${title} · Boathouse`;
-  }, [title]);
+    // Conversations and tickets name themselves once they are read.
+    const title = TITLES[route.view];
+    if (title) document.title = `${title} · Boathouse`;
+  }, [route.view]);
 
   return (
     <Shell
-      section={route.view === "unknown" ? null : route.view}
+      section={sectionOf(route)}
+      unread={unread}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
     >
-      <Page title={title}>
-        <View route={route} />
-      </Page>
+      <View route={route} />
     </Shell>
   );
 }
 
 function View({ route }: { route: Route }) {
-  if (route.view === "unknown") {
-    return (
-      <Empty title="There is no page at this address">
-        <a href={hrefTo({ view: "board" })}>Open the board</a>
-      </Empty>
-    );
+  switch (route.view) {
+    case "board":
+      return <BoardView place={route.place} label={route.label} closed={route.closed} />;
+    case "channels":
+      return <ChannelsView conversation={route.conversation} />;
+    case "file":
+      return <FileTicketView place={route.place} />;
+    case "ticket":
+      return (
+        <TicketPage
+          key={`${route.place} ${route.number}`}
+          place={route.place}
+          number={route.number}
+          back={hrefTo({ ...BOARD, place: route.place })}
+        />
+      );
+    case "waiting":
+    case "agents":
+      return (
+        <Page title={TITLES[route.view] ?? ""}>
+          <Empty title="Not built yet">
+            <p>This view comes with a later step of the build.</p>
+          </Empty>
+        </Page>
+      );
+    case "unknown":
+      return (
+        <Page title="Not found">
+          <Empty title="There is no page at this address">
+            <a href={hrefTo(BOARD)}>Open the board</a>
+          </Empty>
+        </Page>
+      );
   }
-  return <Empty title="Not built yet">This view comes with a later step of the build.</Empty>;
 }

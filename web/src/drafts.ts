@@ -82,3 +82,32 @@ export function useDraft(name: string): [Draft, (draft: Draft) => void] {
   );
   return [draft, change];
 }
+
+/** A form that survives a reload: named texts, kept together as one draft. */
+export function useDraftFields<T extends Record<string, string>>(name: string, empty: T) {
+  const [draft, setDraft] = useDraft(name);
+  let kept: Partial<T> = {};
+  try {
+    kept = JSON.parse(draft.text || "{}") as Partial<T>;
+  } catch {
+    // Not a form any more, so start with an empty one.
+  }
+  const fields: T = { ...empty, ...kept };
+
+  return {
+    fields,
+    change: (changed: Partial<T>) => {
+      const next = { ...fields, ...changed };
+      const blank = Object.values(next).every((text) => text === "");
+      setDraft({ text: blank ? "" : JSON.stringify(next) });
+    },
+    /** The key to send this form with. The same until something in it, or in what is `chosen` for it, changes. */
+    takeKey: (chosen: Partial<T> = {}): string => {
+      const text = JSON.stringify({ ...fields, ...chosen });
+      const key = text === draft.text && draft.key ? draft.key : newKey();
+      setDraft({ text, key });
+      return key;
+    },
+    clear: () => setDraft(EMPTY),
+  };
+}

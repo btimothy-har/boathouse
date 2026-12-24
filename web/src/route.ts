@@ -1,4 +1,5 @@
-import { useLayoutEffect, useState } from "preact/hooks";
+import { useLayoutEffect, useMemo, useState } from "preact/hooks";
+import type { PlaceKey, TicketNumber } from "./wire";
 
 // Addresses live after the `#`, so the server only ever has to answer `/`, and a sign-in that ends there works too.
 
@@ -7,45 +8,100 @@ export type Section = "waiting" | "channels" | "board" | "agents";
 export type Route =
   | { view: "waiting" }
   | { view: "channels"; conversation: number | null }
-  | { view: "board" }
+  | { view: "board"; place: PlaceKey | null; label: string | null; closed: boolean }
+  | { view: "ticket"; place: PlaceKey; number: TicketNumber }
+  | { view: "file"; place: PlaceKey | null }
   | { view: "agents" }
   | { view: "unknown" };
 
+export type KnownRoute = Exclude<Route, { view: "unknown" }>;
+
+export const BOARD: Extract<Route, { view: "board" }> = {
+  view: "board",
+  place: null,
+  label: null,
+  closed: false,
+};
+
+const UNKNOWN: Route = { view: "unknown" };
+
+const count = (text: string | undefined) =>
+  text && /^[1-9]\d{0,14}$/.test(text) ? Number(text) : null;
+
 export function parseRoute(hash: string): Route {
-  const [first = "", second, ...rest] = hash.replace(/^#?\/?/, "").split("/");
-  if (rest.length > 0) return { view: "unknown" };
+  const [path = "", search = ""] = hash.replace(/^#?\/?/, "").split(/\?(.*)/s);
+  const [first = "", second, ...rest] = path.split("/");
+  if (rest.length > 0) return UNKNOWN;
+  const query = new URLSearchParams(search);
+  const place = query.get("place") || null;
+
   if (first === "channels") {
     if (!second) return { view: "channels", conversation: null };
-    if (/^[1-9]\d{0,15}$/.test(second)) return { view: "channels", conversation: Number(second) };
-    return { view: "unknown" };
+    const conversation = count(second);
+    return conversation ? { view: "channels", conversation } : UNKNOWN;
   }
-  if (second) return { view: "unknown" };
+  if (first === "tickets") {
+    const number = count(second);
+    return number && place ? { view: "ticket", place, number } : UNKNOWN;
+  }
+  if (second) return UNKNOWN;
   switch (first) {
     case "":
-      return { view: "board" };
-    case "waiting":
     case "board":
+      return {
+        view: "board",
+        place,
+        label: query.get("label") || null,
+        closed: query.get("closed") === "1",
+      };
+    case "file":
+      return { view: "file", place };
+    case "waiting":
     case "agents":
       return { view: first };
     default:
-      return { view: "unknown" };
+      return UNKNOWN;
   }
 }
 
-export function hrefTo(route: Exclude<Route, { view: "unknown" }>): string {
-  if (route.view === "channels" && route.conversation !== null) {
-    return `#/channels/${route.conversation}`;
+export function hrefTo(route: KnownRoute): string {
+  const query = new URLSearchParams();
+  if ("place" in route && route.place) query.set("place", route.place);
+  let path: string = route.view;
+  if (route.view === "channels" && route.conversation) path = `channels/${route.conversation}`;
+  if (route.view === "ticket") path = `tickets/${route.number}`;
+  if (route.view === "board") {
+    if (route.label) query.set("label", route.label);
+    if (route.closed) query.set("closed", "1");
   }
-  return `#/${route.view}`;
+  const search = query.toString();
+  return `#/${path}${search ? `?${search}` : ""}`;
+}
+
+export function go(route: KnownRoute): void {
+  location.hash = hrefTo(route);
+}
+
+/** The section that a view belongs to, for the navigation. */
+export function sectionOf(route: Route): Section | null {
+  switch (route.view) {
+    case "ticket":
+    case "file":
+      return "board";
+    case "unknown":
+      return null;
+    default:
+      return route.view;
+  }
 }
 
 export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseRoute(location.hash));
+  const [hash, setHash] = useState(() => location.hash);
   // Not `useEffect`: that listens only after the first paint and misses an address that changes before it.
   useLayoutEffect(() => {
-    const read = () => setRoute(parseRoute(location.hash));
+    const read = () => setHash(location.hash);
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
-  return route;
+  return useMemo(() => parseRoute(hash), [hash]);
 }

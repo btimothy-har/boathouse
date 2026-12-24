@@ -1,21 +1,25 @@
 import type { ComponentChildren, ComponentType } from "preact";
-import { hrefTo, type Section } from "../route";
+import { BOARD, hrefTo, type Section } from "../route";
+import { Unread } from "./bits";
 import { AgentsIcon, BackIcon, BoardIcon, ChannelsIcon, WaitingIcon } from "./icons";
 
 const SECTIONS: [Section, string, string, ComponentType][] = [
   ["waiting", "Waiting", hrefTo({ view: "waiting" }), WaitingIcon],
   ["channels", "Channels", hrefTo({ view: "channels", conversation: null }), ChannelsIcon],
-  ["board", "Board", hrefTo({ view: "board" }), BoardIcon],
+  ["board", "Board", hrefTo(BOARD), BoardIcon],
   ["agents", "Agents", hrefTo({ view: "agents" }), AgentsIcon],
 ];
 
 /** The four sections, down the side on a wide screen and along the bottom on a phone, around the open one. */
 export function Shell({
   section,
+  unread = 0,
   notice,
   children,
 }: {
   section: Section | null;
+  /** Posts in the channels and tickets that the person has not read. */
+  unread?: number;
   /** Something about the whole app that the person has to know. */
   notice?: string | null;
   children: ComponentChildren;
@@ -27,6 +31,7 @@ export function Shell({
           <a key={id} href={href} aria-current={id === section ? "page" : undefined}>
             <SectionIcon />
             <span>{name}</span>
+            {id === "channels" && <Unread count={unread} />}
           </a>
         ))}
       </nav>
@@ -67,12 +72,18 @@ export function Split({
 export function Page({
   title,
   back,
+  tools,
+  scrolls = true,
   foot,
   children,
 }: {
   title: string;
   /** Where the back button of a phone goes. */
   back?: string;
+  /** Buttons beside the title. */
+  tools?: ComponentChildren;
+  /** Off when something inside scrolls by itself. */
+  scrolls?: boolean;
   foot?: ComponentChildren;
   children: ComponentChildren;
 }) {
@@ -85,8 +96,9 @@ export function Page({
           </a>
         )}
         <h1>{title}</h1>
+        {tools && <div class="page-tools">{tools}</div>}
       </header>
-      <div class="page-body">{children}</div>
+      <div class={scrolls ? "page-body" : "page-body still"}>{children}</div>
       {foot && <footer class="page-foot">{foot}</footer>}
     </section>
   );
@@ -96,7 +108,7 @@ export function Empty({ title, children }: { title: string; children?: Component
   return (
     <div class="empty">
       <p class="empty-title">{title}</p>
-      {children && <p>{children}</p>}
+      {children}
     </div>
   );
 }

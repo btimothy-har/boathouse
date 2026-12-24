@@ -120,6 +120,11 @@ for 90 days, and a link works for ten minutes.
 
 It goes into the ticket's conversation like everything else that is said. Undoing the assignment leaves it there.
 
+## 23. An action whose answer got lost is not sent again by the app
+
+Filing and posting carry a key, so they can be sent again. An action on a ticket cannot: the ticket may have moved. The
+app reads the ticket again, says that nobody knows whether the action happened, and leaves the next step to the person.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
