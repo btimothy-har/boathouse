@@ -37,9 +37,10 @@ fn environment_within(
         ..Default::default()
     };
     let out = runner.run(shell, &["-l", "-i", "-c", &script], options);
-    let mut parts = out.stdout.split(MARK);
-    // The last command of a shell's files decides nothing here, so neither does the exit code.
-    let (Some(_), Some(found), Some(_)) = (parts.next(), parts.next(), parts.next()) else {
+    // Between the first mark and the last, since a variable may hold one too. The exit code says nothing: it can come
+    // from the person's files.
+    let found = out.stdout.split_once(MARK);
+    let Some((found, _)) = found.and_then(|(_, rest)| rest.rsplit_once(MARK)) else {
         let said = out
             .stderr
             .lines()
@@ -113,6 +114,18 @@ mod tests {
         }
     }
 
+    /// dash exports `_`, the last word of the command before, and that is the mark.
+    #[test]
+    fn a_variable_that_holds_the_mark_cuts_nothing_off() {
+        let folder = Folder::new("shell-mark");
+        let files = format!("export AN_EARLY_ONE={MARK} ZZ_LATE=there A_THIRD={MARK}");
+        let env = environment(&SystemRunner, &shell(&folder, &files)).unwrap();
+        assert_eq!(get(&env, "AN_EARLY_ONE"), Some(MARK));
+        assert_eq!(get(&env, "A_THIRD"), Some(MARK));
+        assert_eq!(get(&env, "ZZ_LATE"), Some("there"));
+        assert!(get(&env, "PATH").is_some());
+    }
+
     #[test]
     fn a_shell_that_waits_or_fails_is_named() {
         let folder = Folder::new("shell-bad");
@@ -128,7 +141,13 @@ mod tests {
 
     #[test]
     fn the_shells_on_this_machine_answer() {
-        for shell in ["/bin/sh", "/bin/bash", "/bin/zsh", "/usr/bin/fish"] {
+        for shell in [
+            "/bin/sh",
+            "/bin/dash",
+            "/bin/bash",
+            "/bin/zsh",
+            "/usr/bin/fish",
+        ] {
             if fs::exists(shell).unwrap() {
                 let env = environment(&SystemRunner, shell).unwrap();
                 assert!(get(&env, "PATH").is_some(), "{shell}");
