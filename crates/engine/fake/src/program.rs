@@ -1,0 +1,391 @@
+//! The fake engine's program: a terminal, a script, and an adapter in one.
+
+use crate::http;
+use crate::script::{Script, Step};
+use crate::terminal::make_raw;
+use boathouse_engine::wire::{
+    self, Ask, Brief, Delivery, Ending, Guard, Mark, Next, Opened, Reference, Reminder, Taken,
+    ToolCall, ToolResult, TurnEnded,
+};
+use boathouse_engine::{Entry, EntryKind};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use std::collections::VecDeque;
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::path::{Component, Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const RETRY: Duration = Duration::from_millis(200);
+
+enum Event {
+    Post(Delivery),
+    Escape,
+    Line(String),
+}
+
+/// The server said that this session was ended.
+struct Ended;
+
+#[derive(Clone)]
+struct Server {
+    address: String,
+    key: String,
+}
+
+impl Server {
+    /// Asks until it is answered. A server that is restarting costs time and nothing else.
+    fn ask<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T, Ended> {
+        let body = serde_json::to_string(body).expect("plain JSON");
+        let limit = Duration::from_secs(wire::LONGEST_WAIT_SECONDS + 5);
+        loop {
+            match http::post(&self.address, path, &self.key, &body, limit) {
+                Ok((200, answer)) => {
+                    if let Ok(answer) = serde_json::from_str(&answer) {
+                        return Ok(answer);
+                    }
+                }
+                Ok((401, _)) => return Err(Ended),
+                Ok(_) | Err(_) => {}
+            }
+            thread::sleep(RETRY);
+        }
+    }
+
+    fn tell(&self, path: &str, body: &impl Serialize) -> Result<(), Ended> {
+        self.ask::<Value>(path, body).map(|_| ())
+    }
+}
+
+struct Agent {
+    server: Server,
+    events: Receiver<Event>,
+    /// What came while a step was running.
+    waiting: VecDeque<Delivery>,
+    holding: Arc<Mutex<Vec<Mark>>>,
+    transcript: File,
+    brief: Brief,
+    turns: u32,
+    calls: u32,
+    started: u128,
+}
+
+/// Runs until the terminal closes or the session is ended.
+pub fn run() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    let variable = |name| std::env::var(name).ok();
+    let (Some(folder), Some(address), Some(key)) = (
+        args.next(),
+        variable(wire::SERVER_VARIABLE),
+        variable(wire::KEY_VARIABLE),
+    ) else {
+        eprintln!("usage: boathouse-fake-engine <folder> [conversation]");
+        return ExitCode::from(2);
+    };
+    match converse(Path::new(&folder), args.next(), Server { address, key }) {
+        Ok(Ended) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn converse(folder: &Path, resume: Option<String>, server: Server) -> io::Result<Ended> {
+    make_raw(&io::stdin());
+    report("state=idle");
+    let started = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let path = match resume {
+        Some(path) => PathBuf::from(path),
+        None => folder.join(format!("{started}-{}.jsonl", std::process::id())),
+    };
+    let transcript = OpenOptions::new().create(true).append(true).open(&path)?;
+    let conversation = Reference(path.display().to_string());
+    let Ok(brief) = server.ask(wire::SESSION, &Opened { conversation }) else {
+        return Ok(Ended);
+    };
+
+    let (sender, events) = channel();
+    let holding = Arc::new(Mutex::new(Vec::new()));
+    let ended = {
+        let (server, sender, holding) = (server.clone(), sender.clone(), Arc::clone(&holding));
+        thread::spawn(move || fetch(&server, &path, &holding, &sender))
+    };
+    thread::spawn(move || listen(&sender));
+    let mut agent = Agent {
+        server,
+        events,
+        waiting: VecDeque::new(),
+        holding,
+        transcript,
+        brief,
+        turns: 0,
+        calls: 0,
+        started,
+    };
+    while !ended.is_finished() {
+        let event = agent.waiting.pop_front().map_or_else(
+            || agent.events.recv_timeout(RETRY),
+            |post| Ok(Event::Post(post)),
+        );
+        let done = match event {
+            Ok(Event::Post(post)) => agent.turn(Some(post), ""),
+            Ok(Event::Line(line)) if line == "/compact" => agent.compact(),
+            Ok(Event::Line(line)) => agent.turn(None, &line),
+            Ok(Event::Escape) | Err(RecvTimeoutError::Timeout) => Ok(()),
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        if done.is_err() {
+            break;
+        }
+    }
+    Ok(Ended)
+}
+
+/// Fetches posts for as long as the session lasts.
+fn fetch(server: &Server, transcript: &Path, holding: &Mutex<Vec<Mark>>, sender: &Sender<Event>) {
+    loop {
+        let held = holding
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let Ok(next) = server.ask(wire::NEXT, &Ask { holding: held }) else {
+            return;
+        };
+        let Next::Post(post) = next else {
+            continue;
+        };
+        // It entered a turn before, and the server never heard so. The conversation is the record of that.
+        let known = std::fs::read_to_string(transcript).unwrap_or_default();
+        if known.contains(post.mark.as_str()) {
+            if server
+                .tell(wire::TAKEN, &Taken { mark: post.mark })
+                .is_err()
+            {
+                return;
+            }
+            continue;
+        }
+        holding
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(post.mark.clone());
+        if sender.send(Event::Post(post)).is_err() {
+            return;
+        }
+    }
+}
+
+/// Turns keys into lines and escapes. A line comes whole, and an escape that starts another key is not one.
+fn listen(sender: &Sender<Event>) {
+    let (mut line, mut buffer) = (Vec::new(), [0; 1024]);
+    while let Ok(read @ 1..) = io::stdin().read(&mut buffer) {
+        if buffer[..read] == [0x1b] {
+            line.clear();
+            let _ = sender.send(Event::Escape);
+            continue;
+        }
+        for byte in &buffer[..read] {
+            if !matches!(byte, b'\r' | b'\n') {
+                line.push(*byte);
+                continue;
+            }
+            let typed = String::from_utf8_lossy(&line).trim().to_owned();
+            line.clear();
+            if !typed.is_empty() {
+                let _ = sender.send(Event::Line(typed));
+            }
+        }
+    }
+}
+
+/// Says what it is doing in the way that the host understands.
+fn report(state: &str) {
+    let mut out = io::stdout();
+    let _ = write!(out, "\x1b]7501;{state}:app=fake\x07");
+    let _ = out.flush();
+}
+
+/// Where a path leads, so that `..` cannot make it look as if it were inside a folder.
+fn without_dots(path: &Path) -> PathBuf {
+    let mut plain = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::ParentDir => {
+                plain.pop();
+            }
+            Component::CurDir => {}
+            part => plain.push(part),
+        }
+    }
+    plain
+}
+
+impl Agent {
+    fn turn(&mut self, post: Option<Delivery>, typed: &str) -> Result<(), Ended> {
+        report("state=working");
+        self.turns += 1;
+        let turn = format!("{}-{}", self.started, self.turns);
+        let started_by = post.as_ref().map(|post| post.mark.clone());
+        let mut script = match post {
+            Some(post) => self.take(post)?,
+            None => {
+                self.record(EntryKind::Told {
+                    text: typed.to_owned(),
+                });
+                Script::find(typed).unwrap_or_default()
+            }
+        };
+        let mut steps: VecDeque<Step> = script.steps.drain(..).collect();
+        let how = loop {
+            if self.stopped_within(Duration::ZERO) {
+                break Ending::Stopped;
+            }
+            // Between two steps, a post joins the turn.
+            while let Some(post) = self.waiting.pop_front() {
+                let next = self.take(post)?;
+                steps.extend(next.steps);
+                script.say = next.say;
+            }
+            match steps.pop_front() {
+                None => break Ending::Finished,
+                Some(Step::Wait(ms)) => {
+                    if self.stopped_within(Duration::from_millis(ms)) {
+                        break Ending::Stopped;
+                    }
+                }
+                Some(Step::Call { tool, arguments }) => self.call(tool, arguments, false)?,
+                Some(Step::Delegate { tool, arguments }) => self.call(tool, arguments, true)?,
+                Some(Step::Write(path)) => self.write(&path),
+            }
+        };
+        let answer = script.say.filter(|_| how == Ending::Finished);
+        if let Some(text) = answer.clone() {
+            println!("{text}\r");
+            self.record(EntryKind::Said { text });
+        }
+        let ended = TurnEnded {
+            turn,
+            started_by,
+            how,
+            answer,
+        };
+        self.server.tell(wire::TURN_ENDED, &ended)?;
+        report("state=done");
+        Ok(())
+    }
+
+    /// Puts a post into the conversation, and only then says so.
+    fn take(&mut self, post: Delivery) -> Result<Script, Ended> {
+        let script = Script::find(&post.text).unwrap_or_default();
+        self.record(EntryKind::Told { text: post.text });
+        self.server.tell(
+            wire::TAKEN,
+            &Taken {
+                mark: post.mark.clone(),
+            },
+        )?;
+        let mut holding = self.holding.lock().unwrap_or_else(PoisonError::into_inner);
+        holding.retain(|mark| *mark != post.mark);
+        Ok(script)
+    }
+
+    /// Lets time pass, and answers whether somebody pressed Escape meanwhile.
+    fn stopped_within(&mut self, time: Duration) -> bool {
+        let end = Instant::now() + time;
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            match self.events.recv_timeout(left) {
+                Ok(Event::Escape) => return true,
+                Ok(Event::Post(post)) => self.waiting.push_back(post),
+                Ok(Event::Line(_)) => {}
+                Err(_) => return false,
+            }
+        }
+    }
+
+    fn call(&mut self, name: String, arguments: Value, by_subagent: bool) -> Result<(), Ended> {
+        let call = self.record_call(&name, arguments.clone());
+        let known = self.brief.tools.iter().find(|tool| tool.name == name);
+        let result = if known.is_some_and(|tool| tool.for_subagents || !by_subagent) {
+            let request = ToolCall {
+                call: call.clone(),
+                name,
+                arguments,
+                by_subagent,
+            };
+            self.server.ask(wire::TOOL, &request)?
+        } else {
+            ToolResult {
+                text: format!("there is no tool {name}"),
+                failed: true,
+            }
+        };
+        self.record(EntryKind::Returned {
+            call,
+            text: result.text,
+            failed: result.failed,
+        });
+        Ok(())
+    }
+
+    fn write(&mut self, path: &Path) {
+        let path = &without_dots(path);
+        let call = self.record_call("write", json!({"path": path}));
+        let refusal = self.brief.guards.iter().find_map(|guard| match guard {
+            Guard::WritesOnlyIn { folders, reason } => {
+                let inside = folders.iter().any(|folder| path.starts_with(folder));
+                (!inside).then(|| reason.clone())
+            }
+        });
+        let result = match refusal {
+            Some(reason) => Err(reason),
+            None => std::fs::write(path, "written\n").map_err(|error| error.to_string()),
+        };
+        let failed = result.is_err();
+        let text = result.err().unwrap_or_else(|| "written".to_owned());
+        self.record(EntryKind::Returned { call, text, failed });
+    }
+
+    fn record_call(&mut self, tool: &str, arguments: Value) -> String {
+        self.calls += 1;
+        let call = format!("call-{}-{}", self.started, self.calls);
+        self.record(EntryKind::Called {
+            call: call.clone(),
+            tool: tool.to_owned(),
+            arguments,
+        });
+        call
+    }
+
+    fn compact(&mut self) -> Result<(), Ended> {
+        self.record(EntryKind::Shortened {
+            summary: "what came before".to_owned(),
+        });
+        let reminder: Reminder = self.server.ask(wire::COMPACTED, &json!({}))?;
+        if let Some(text) = reminder.text {
+            self.record(EntryKind::Told { text });
+        }
+        Ok(())
+    }
+
+    fn record(&mut self, kind: EntryKind) {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default();
+        let entry = Entry {
+            at: i64::try_from(now.as_millis()).ok(),
+            kind,
+        };
+        let line = serde_json::to_string(&entry).expect("plain JSON");
+        writeln!(self.transcript, "{line}").expect("the conversation can be written");
+    }
+}
