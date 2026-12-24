@@ -98,6 +98,12 @@ The launcher gives the engine a session without a controlling terminal, so a pro
 `/dev/tty` fails at once instead of waiting for ever. It keeps only the environment that Boathouse set, and it ends the
 engine's leftover children when the engine ends.
 
+## 19. One tab holds the live feed for all, and a new connection reads everything again
+
+A browser allows about six connections to one server, so the tabs share one feed. The leading tab numbers what it passes
+on, and a tab that finds a number missing reads everything on its screen again. So does every tab after each new
+connection. The app therefore sends no cursor: reading again is right whatever was missed, and it costs a few requests.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

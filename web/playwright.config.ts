@@ -21,11 +21,6 @@ if (!executablePath) {
   );
 }
 
-// Several worktrees may run their checks at once, so each run takes a port of its own. The workers read this file
-// again and have to come to the same answer.
-process.env.BOATHOUSE_TEST_PORT ??= String(20_000 + Math.floor(Math.random() * 20_000));
-const port = process.env.BOATHOUSE_TEST_PORT;
-
 const { defaultBrowserType: _phone, ...phone } = devices["iPhone 15"];
 
 export default defineConfig({
@@ -33,8 +28,8 @@ export default defineConfig({
   outputDir: "node_modules/.cache/playwright",
   forbidOnly: !!process.env.CI,
   reporter: "line",
+  globalSetup: "./tests/browser/build.ts",
   use: {
-    baseURL: `http://127.0.0.1:${port}`,
     launchOptions: { executablePath },
     trace: "off",
   },
@@ -42,8 +37,4 @@ export default defineConfig({
     { name: "desktop", use: { viewport: { width: 1280, height: 800 } } },
     { name: "phone", use: phone },
   ],
-  webServer: {
-    command: `pnpm exec vite build --mode pieces && pnpm exec vite preview --outDir .test --host 127.0.0.1 --port ${port} --strictPort`,
-    url: `http://127.0.0.1:${port}`,
-  },
 });
