@@ -50,8 +50,8 @@ rewriting.
   Node, pnpm or Rust.
 - **Outside:** `herdr-core` and omp. They update on their own. Boathouse checks their versions at start and says what is
   wrong.
-- **Files an engine must read** (adapter, prompts, settings) are unpacked into a folder per version. An upgrade never
-  changes files under a running session, and a session keeps its version until it restarts.
+- **Files an engine must read** (adapter, prompts, settings) are unpacked into a folder per version of them. An upgrade
+  never changes files under a running session, and a session keeps its version until it restarts.
 - **Install:** one command puts the binary in place, makes Boathouse's own folders and starts it at login, through
   launchd on macOS and systemd on Linux.
 - **Upgrade:** back up, swap the binary, upgrade the database, restart, and take the running sessions back. If the
