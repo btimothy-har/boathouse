@@ -6,7 +6,7 @@ test.each<KnownRoute>([
   { view: "channels", conversation: null },
   { view: "channels", conversation: 12 },
   BOARD,
-  { view: "board", place: "/work/a b&c", label: "web", closed: true },
+  { view: "board", place: "/work/a b&c", label: "web", agent: "ag_1", closed: true },
   { view: "ticket", place: "/work/ré#po?", number: 4 },
   { view: "file", place: null },
   { view: "file", place: "/work/repo" },

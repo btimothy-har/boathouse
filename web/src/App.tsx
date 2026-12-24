@@ -77,7 +77,14 @@ function Workspace() {
 function View({ route }: { route: Route }) {
   switch (route.view) {
     case "board":
-      return <BoardView place={route.place} label={route.label} closed={route.closed} />;
+      return (
+        <BoardView
+          place={route.place}
+          label={route.label}
+          agent={route.agent}
+          closed={route.closed}
+        />
+      );
     case "channels":
       return <ChannelsView conversation={route.conversation} />;
     case "file":
