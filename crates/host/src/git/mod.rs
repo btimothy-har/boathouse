@@ -9,7 +9,7 @@ mod remove;
 #[cfg(test)]
 mod test_support;
 
-pub use copy::{WorkingCopy, make_copy, subfolder_of};
+pub use copy::{Setup, WorkingCopy, make_copy, subfolder_of};
 pub use remove::{PATCH_DAYS, Removed, remove_copy, undo_copy};
 
 use crate::Random;

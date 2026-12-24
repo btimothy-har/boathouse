@@ -7,6 +7,10 @@ pub mod git;
 pub mod hold;
 mod random;
 pub mod run;
+pub mod shell;
 pub mod terminals;
+#[cfg(test)]
+mod test_folder;
+pub mod unpack;
 
 pub use random::{Random, SystemRandom};
