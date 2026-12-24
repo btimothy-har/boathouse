@@ -151,6 +151,22 @@ fn withdraw(tx: &Transaction<'_>, row: &Row, boat: &BoatId, at: i64) -> Result<(
     Ok(())
 }
 
+/// Takes back whatever is assigned to a boat, because it closes. A closed ticket keeps what it says.
+pub(crate) fn withdraw_all(tx: &Transaction<'_>, boat: &BoatId, now: i64) -> Result<()> {
+    let assigned: Vec<(String, u32)> = tx
+        .prepare_cached(
+            "SELECT place, number FROM tickets WHERE assigned_boat = ?1 AND state <> 'closed' ORDER BY id",
+        )?
+        .query_map([boat.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (place, number) in assigned {
+        let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+        let row = load(tx, &place, TicketNumber(number))?;
+        set(tx, &row, None, now)?;
+    }
+    Ok(())
+}
+
 fn boat(db: &Connection, id: &BoatId, place: &PlaceKey) -> Result<BoatFacts> {
     let (dock, open, in_place): (String, bool, bool) = db
         .prepare_cached(
