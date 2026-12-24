@@ -222,6 +222,79 @@ fn conversations() -> Vec<Conversation> {
     ]
 }
 
+fn agents() -> Vec<Agent> {
+    let line = "Sign in again".to_owned();
+    let states = [
+        AgentState::Starting,
+        AgentState::Idle,
+        AgentState::Working,
+        AgentState::Done,
+        AgentState::Blocked {
+            on: WaitsFor::SignIn,
+            line: line.clone(),
+        },
+        AgentState::Failed { line },
+        AgentState::Unknown,
+        AgentState::Ended {
+            why: "The program ended by itself".into(),
+        },
+        AgentState::Closed {
+            note: Some("Its working copy was removed".into()),
+        },
+        AgentState::Closed { note: None },
+    ];
+    let agent = |state| Agent {
+        person: skipper(),
+        place: place(),
+        conversation_id: 12,
+        state,
+        since: Some(1_800_000_000_000),
+        holds: vec![other_ticket()],
+        copy: Some(Copy {
+            path: "/work/copies/repo/kestrel".into(),
+            branch: "boat/kestrel".into(),
+        }),
+        created_at: 1_800_000_000_000,
+    };
+    let mut all: Vec<Agent> = states.map(agent).into();
+    all.push(Agent {
+        person: dockmaster(),
+        since: None,
+        holds: vec![],
+        copy: None,
+        ..agent(AgentState::Idle)
+    });
+    all
+}
+
+fn transcript() -> Vec<TranscriptEntry> {
+    let text = || "Ready when you are.".to_owned();
+    let call = || "call-1".to_owned();
+    [
+        Said::Told { text: text() },
+        Said::Said { text: text() },
+        Said::Thought { text: text() },
+        Said::Called {
+            call: call(),
+            tool: "bash".into(),
+            arguments: serde_json::json!({"command": "git status"}),
+        },
+        Said::Returned {
+            call: call(),
+            text: text(),
+            failed: false,
+        },
+        Said::Shortened { summary: text() },
+        Said::Failed { text: text() },
+    ]
+    .into_iter()
+    .map(|said| TranscriptEntry {
+        at: Some(1_800_000_000_000),
+        said,
+    })
+    .collect()
+}
+
 fn changes() -> Vec<Change> {
     let number = TicketNumber(4);
     [
@@ -257,6 +330,9 @@ fn changes() -> Vec<Change> {
             conversation_id: 9,
             post_id: 21,
         },
+        ChangeBody::AgentChanged {
+            agent_id: AgentId::mint(2),
+        },
     ]
     .into_iter()
     .zip(41..)
@@ -282,6 +358,7 @@ fn examples() -> String {
             ErrorKind::Forbidden,
             ErrorKind::NotFound,
             ErrorKind::Conflict,
+            ErrorKind::Unavailable,
             ErrorKind::Internal,
         ]),
     );
@@ -558,6 +635,52 @@ fn examples() -> String {
         },
     );
     out.one("markRead", "MarkRead", MarkRead { through: 21 });
+
+    out.each("agents", "Agent", "state", &agents());
+    out.words(
+        "waitsFor",
+        "WaitsFor",
+        "",
+        words(&[
+            WaitsFor::Permission,
+            WaitsFor::Question,
+            WaitsFor::SignIn,
+            WaitsFor::Unsaid,
+        ]),
+    );
+    out.one(
+        "agentList",
+        "AgentsResponse",
+        AgentsResponse { agents: agents() },
+    );
+    out.one("openDock", "OpenDock", OpenDock { place: place() });
+    out.one(
+        "openBoat",
+        "OpenBoat",
+        OpenBoat {
+            place: place(),
+            name: "kestrel".into(),
+        },
+    );
+    out.one("screen", "Screen", Screen { text: "> _".into() });
+    out.words("terminalKeys", "TerminalKey", "", words(TerminalKey::ALL));
+    out.one(
+        "pressKey",
+        "PressKey",
+        PressKey {
+            key: TerminalKey::Escape,
+        },
+    );
+    out.each("transcript", "TranscriptEntry", "kind", &transcript());
+    out.one(
+        "transcriptPage",
+        "TranscriptResponse",
+        TranscriptResponse {
+            entries: transcript(),
+            next: "1a2b.4096".into(),
+            fresh: true,
+        },
+    );
 
     out.each("changes", "Change", "type", &changes());
     out.one("feedPosition", "FeedPosition", FeedPosition { cursor: 41 });

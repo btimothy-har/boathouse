@@ -3,6 +3,8 @@
 import type {
   ActOnTicket,
   AddPlace,
+  Agent,
+  AgentsResponse,
   AssignResponse,
   AssignTicket,
   Change,
@@ -22,17 +24,25 @@ import type {
   LinkResponse,
   MarkRead,
   Me,
+  OpenBoat,
   OpenChannel,
+  OpenDock,
   Person,
   PlacesResponse,
   PostsResponse,
+  PressKey,
+  Screen,
   SeenHolder,
   ServerInfo,
   StrikeEntry,
+  TerminalKey,
   TicketDetail,
   TicketState,
   TicketsResponse,
+  TranscriptEntry,
+  TranscriptResponse,
   UpdateKind,
+  WaitsFor,
   WriteEntry,
   WritePost,
 } from "../../src/wire";
@@ -44,6 +54,7 @@ export const errorKinds = {
   invalid: true,
   not_found: true,
   unauthorized: true,
+  unavailable: true,
 } satisfies Record<ErrorKind, true>;
 
 export const ticketStates = {
@@ -789,6 +800,761 @@ export const markRead = {
   "through": 21
 } satisfies MarkRead;
 
+export const agents = [
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "starting",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "idle",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "working",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "done",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "blocked",
+    "on": "sign_in",
+    "line": "Sign in again",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "failed",
+    "line": "Sign in again",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "unknown",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "ended",
+    "why": "The program ended by itself",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "closed",
+    "note": "Its working copy was removed",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "closed",
+    "note": null,
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  {
+    "person": {
+      "kind": "dockmaster",
+      "agent_id": "ag_0000000000000001",
+      "dock_id": "dk_0000000000000001"
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "idle",
+    "since": null,
+    "holds": [],
+    "copy": null,
+    "created_at": 1800000000000
+  }
+] satisfies Agent[];
+
+export const agentsForms = {
+  blocked: true,
+  closed: true,
+  done: true,
+  ended: true,
+  failed: true,
+  idle: true,
+  starting: true,
+  unknown: true,
+  working: true,
+} satisfies Record<Agent["state"], true>;
+
+export const waitsFor = {
+  permission: true,
+  question: true,
+  sign_in: true,
+  unsaid: true,
+} satisfies Record<WaitsFor, true>;
+
+export const agentList = {
+  "agents": [
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "starting",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "idle",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "working",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "done",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "blocked",
+      "on": "sign_in",
+      "line": "Sign in again",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "failed",
+      "line": "Sign in again",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "unknown",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "ended",
+      "why": "The program ended by itself",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "closed",
+      "note": "Its working copy was removed",
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "skipper",
+        "agent_id": "ag_0000000000000002",
+        "dock_id": "dk_0000000000000001",
+        "boat": {
+          "id": "bt_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "closed",
+      "note": null,
+      "since": 1800000000000,
+      "holds": [
+        {
+          "number": 5,
+          "title": "Store the queue",
+          "state": "closed",
+          "closed_as": "merged"
+        }
+      ],
+      "copy": {
+        "path": "/work/copies/repo/kestrel",
+        "branch": "boat/kestrel"
+      },
+      "created_at": 1800000000000
+    },
+    {
+      "person": {
+        "kind": "dockmaster",
+        "agent_id": "ag_0000000000000001",
+        "dock_id": "dk_0000000000000001"
+      },
+      "place": "/work/repo",
+      "conversation_id": 12,
+      "state": "idle",
+      "since": null,
+      "holds": [],
+      "copy": null,
+      "created_at": 1800000000000
+    }
+  ]
+} satisfies AgentsResponse;
+
+export const openDock = {
+  "place": "/work/repo"
+} satisfies OpenDock;
+
+export const openBoat = {
+  "place": "/work/repo",
+  "name": "kestrel"
+} satisfies OpenBoat;
+
+export const screen = {
+  "text": "> _"
+} satisfies Screen;
+
+export const terminalKeys = {
+  down: true,
+  enter: true,
+  escape: true,
+  left: true,
+  right: true,
+  up: true,
+} satisfies Record<TerminalKey, true>;
+
+export const pressKey = {
+  "key": "escape"
+} satisfies PressKey;
+
+export const transcript = [
+  {
+    "at": 1800000000000,
+    "kind": "told",
+    "text": "Ready when you are."
+  },
+  {
+    "at": 1800000000000,
+    "kind": "said",
+    "text": "Ready when you are."
+  },
+  {
+    "at": 1800000000000,
+    "kind": "thought",
+    "text": "Ready when you are."
+  },
+  {
+    "at": 1800000000000,
+    "kind": "called",
+    "call": "call-1",
+    "tool": "bash",
+    "arguments": {
+      "command": "git status"
+    }
+  },
+  {
+    "at": 1800000000000,
+    "kind": "returned",
+    "call": "call-1",
+    "text": "Ready when you are.",
+    "failed": false
+  },
+  {
+    "at": 1800000000000,
+    "kind": "shortened",
+    "summary": "Ready when you are."
+  },
+  {
+    "at": 1800000000000,
+    "kind": "failed",
+    "text": "Ready when you are."
+  }
+] satisfies TranscriptEntry[];
+
+export const transcriptForms = {
+  called: true,
+  failed: true,
+  returned: true,
+  said: true,
+  shortened: true,
+  thought: true,
+  told: true,
+} satisfies Record<TranscriptEntry["kind"], true>;
+
+export const transcriptPage = {
+  "entries": [
+    {
+      "at": 1800000000000,
+      "kind": "told",
+      "text": "Ready when you are."
+    },
+    {
+      "at": 1800000000000,
+      "kind": "said",
+      "text": "Ready when you are."
+    },
+    {
+      "at": 1800000000000,
+      "kind": "thought",
+      "text": "Ready when you are."
+    },
+    {
+      "at": 1800000000000,
+      "kind": "called",
+      "call": "call-1",
+      "tool": "bash",
+      "arguments": {
+        "command": "git status"
+      }
+    },
+    {
+      "at": 1800000000000,
+      "kind": "returned",
+      "call": "call-1",
+      "text": "Ready when you are.",
+      "failed": false
+    },
+    {
+      "at": 1800000000000,
+      "kind": "shortened",
+      "summary": "Ready when you are."
+    },
+    {
+      "at": 1800000000000,
+      "kind": "failed",
+      "text": "Ready when you are."
+    }
+  ],
+  "next": "1a2b.4096",
+  "fresh": true
+} satisfies TranscriptResponse;
+
 export const changes = [
   {
     "id": 41,
@@ -879,10 +1645,18 @@ export const changes = [
     "type": "receipt",
     "conversation_id": 9,
     "post_id": 21
+  },
+  {
+    "id": 53,
+    "at": 1800000000000,
+    "place": "/work/repo",
+    "type": "agent_changed",
+    "agent_id": "ag_0000000000000002"
   }
 ] satisfies Change[];
 
 export const changesForms = {
+  agent_changed: true,
   channel_changed: true,
   place_added: true,
   posted: true,
