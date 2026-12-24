@@ -38,6 +38,11 @@ pub struct Recipe {
 }
 
 impl Recipe {
+    /// The program under its usual name, wherever the `PATH` in `env` has it. For callers that may not name it.
+    pub fn from_env(env: &[(String, String)]) -> Self {
+        Self::new("omp", env.to_vec())
+    }
+
     /// `env` is the person's environment as their login shell sets it. omp runs in it when it answers one question. The
     /// host gives the same to a session.
     pub fn new(program: impl Into<String>, env: Vec<(String, String)>) -> Self {
@@ -244,6 +249,23 @@ mod tests {
         assert_eq!(version("omp v19.10.0-canary.1"), Some([19, 10, 0]));
         assert_eq!(version("command not found"), None);
         assert!(version("omp/19.10.0") > Some(OLDEST));
+    }
+
+    /// A server that starts at login has a `PATH` of its own, which has next to nothing on it.
+    #[test]
+    fn the_program_is_found_on_the_path_of_the_persons_shell() {
+        let folder = std::env::temp_dir().join(format!("boathouse-path-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("omp");
+        std::fs::write(&program, "#!/bin/sh\necho omp/99.1.2\n").unwrap();
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&program, mode).unwrap();
+        let env = |path: &Path| [("PATH".to_owned(), path.display().to_string())];
+        let found = Recipe::from_env(&env(&folder)).installed();
+        let missing = Recipe::from_env(&env(&folder.join("none"))).installed();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(found.unwrap().contains("99.1.2"));
+        assert!(matches!(missing, Err(EngineError::NotInstalled(_))));
     }
 
     #[test]
