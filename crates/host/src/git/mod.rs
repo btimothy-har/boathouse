@@ -1,0 +1,192 @@
+//! git working copies: one per boat, cut from the freshly fetched default branch, and never removed before what was
+//! not committed is saved.
+
+mod copy;
+mod fetch;
+mod locks;
+pub mod patch;
+mod remove;
+#[cfg(test)]
+mod test_support;
+
+pub use copy::{WorkingCopy, make_copy, subfolder_of};
+pub use remove::{PATCH_DAYS, Removed, remove_copy, undo_copy};
+
+use crate::Random;
+use crate::run::{CommandOutput, CommandRunner, RunOptions};
+use boathouse_domain::printable_line;
+use std::fs;
+use std::io;
+use std::os::unix::fs::DirBuilderExt;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+/// For a git command that talks to the remote.
+const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
+/// For a git command that reads or writes a whole working tree.
+const TREE_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// Makes a patch that applies anywhere, whatever the person's own git settings say.
+const PATCH_FLAGS: &[&str] = &[
+    "--binary",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--no-relative",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitError {
+    pub message: String,
+}
+
+impl GitError {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for GitError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for GitError {}
+
+/// A repository on this machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repository {
+    /// Its main checkout, where the person works. Boathouse never changes a file in it.
+    pub main: PathBuf,
+    /// The name its working copies are filed under.
+    pub label: String,
+}
+
+/// What a git operation needs from around it. The caller reads the environment and the clock.
+pub struct Context<'a> {
+    pub runner: &'a dyn CommandRunner,
+    pub random: &'a dyn Random,
+    pub now: SystemTime,
+    /// The folder that holds every working copy and saved patch, one folder per repository label.
+    pub copies: PathBuf,
+    /// The person's own `GIT_SSH_COMMAND`, if they set one.
+    pub ssh_command: Option<String>,
+}
+
+impl Context<'_> {
+    fn folder_for(&self, repository: &Repository) -> PathBuf {
+        self.copies.join(folder_name(&repository.label))
+    }
+}
+
+struct Git<'a> {
+    ctx: &'a Context<'a>,
+    dir: &'a Path,
+}
+
+impl Git<'_> {
+    fn run(&self, args: &[&str]) -> CommandOutput {
+        self.exec(args, None, &[])
+    }
+
+    fn timed(&self, args: &[&str], timeout: Duration) -> CommandOutput {
+        self.exec(args, Some(timeout), &[])
+    }
+
+    fn exec(
+        &self,
+        args: &[&str],
+        timeout: Option<Duration>,
+        extra_env: &[(&str, String)],
+    ) -> CommandOutput {
+        git_exec(self.ctx.runner, self.dir, args, timeout, extra_env, None)
+    }
+}
+
+fn git_exec(
+    runner: &dyn CommandRunner,
+    dir: &Path,
+    args: &[&str],
+    timeout: Option<Duration>,
+    extra_env: &[(&str, String)],
+    stdin_file: Option<&Path>,
+) -> CommandOutput {
+    let dir = dir.to_string_lossy();
+    let mut full = vec!["-C", dir.as_ref()];
+    full.extend_from_slice(args);
+    // The code reads git's messages, so they must be in English.
+    let mut env = vec![("LC_ALL", "C".to_owned())];
+    env.extend_from_slice(extra_env);
+    let options = RunOptions {
+        env: &env,
+        timeout,
+        stdin_file,
+        ..Default::default()
+    };
+    runner.run("git", &full, options)
+}
+
+/// The line of git's output that says what went wrong, short enough for a message.
+fn first_line(text: &str) -> String {
+    let lines: Vec<&str> = text.trim().lines().collect();
+    let chosen = lines
+        .iter()
+        .find(|line| line.starts_with("fatal:") || line.starts_with("error:"))
+        .or(lines.first())
+        .copied()
+        .unwrap_or_default();
+    printable_line(chosen).chars().take(200).collect()
+}
+
+fn real(target: &Path) -> PathBuf {
+    fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf())
+}
+
+/// A label as one safe folder name.
+fn folder_name(label: &str) -> String {
+    let mut name = String::with_capacity(label.len());
+    for c in label.chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+            name.push(c);
+        } else if !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    match name.trim_start_matches(['.', '-']) {
+        "" => "repository".to_owned(),
+        trimmed => trimmed.to_owned(),
+    }
+}
+
+/// Makes a folder that only this user can open, with its parents.
+fn private_dir(dir: &Path) -> io::Result<()> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+}
+
+/// The error's own name. The system's full text varies between machines and can hold a path.
+fn io_error_code(err: &io::Error) -> String {
+    let Some(code) = err.raw_os_error() else {
+        return format!("{:?}", err.kind());
+    };
+    let name = match code {
+        libc::EACCES => "EACCES",
+        libc::EEXIST => "EEXIST",
+        libc::ELOOP => "ELOOP",
+        libc::ENAMETOOLONG => "ENAMETOOLONG",
+        libc::ENOENT => "ENOENT",
+        libc::ENOSPC => "ENOSPC",
+        libc::ENOTDIR => "ENOTDIR",
+        libc::EPERM => "EPERM",
+        libc::EROFS => "EROFS",
+        other => return format!("errno {other}"),
+    };
+    name.to_owned()
+}

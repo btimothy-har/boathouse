@@ -1,0 +1,10 @@
+//! What Boathouse does on the machine where the agents run: git working copies and the processes behind them.
+//!
+//! The server links this crate and calls it. It never opens the database and never depends on the store, so whatever
+//! touches the machine stays behind one small boundary.
+
+pub mod git;
+mod random;
+pub mod run;
+
+pub use random::{Random, SystemRandom};

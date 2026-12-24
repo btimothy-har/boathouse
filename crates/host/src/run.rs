@@ -1,0 +1,360 @@
+use std::fs::File;
+use std::io::Read;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::Path;
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::thread;
+use std::time::{Duration, Instant};
+
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
+pub const KILL_GRACE: Duration = Duration::from_secs(2);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandOutput {
+    pub code: i32,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+#[derive(Debug, Default)]
+pub struct RunOptions<'a> {
+    pub cwd: Option<&'a Path>,
+    pub env: &'a [(&'a str, String)],
+    pub env_remove: &'a [&'a str],
+    pub timeout: Option<Duration>,
+    pub stdin_file: Option<&'a Path>,
+}
+
+/// Runs programs. Tests put their own in place of [`SystemRunner`].
+pub trait CommandRunner: Send + Sync {
+    fn run(&self, program: &str, args: &[&str], options: RunOptions<'_>) -> CommandOutput;
+}
+
+/// Runs a real program in a process group of its own and captures what it prints.
+///
+/// It gets no input unless `options.stdin_file` is given, and git may never prompt. A program that cannot start gives
+/// 127. One that overruns its time gives 124, after its whole group was sent `SIGTERM` and then, `KILL_GRACE` later,
+/// `SIGKILL`. Airport stopped only the program itself, so what that had started could go on writing into a folder that
+/// was being removed (its issue 389).
+pub struct SystemRunner;
+
+fn read_pipe<R: Read + Send + 'static>(mut pipe: R) -> Receiver<Vec<u8>> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = pipe.read_to_end(&mut buf);
+        let _ = tx.send(buf);
+    });
+    rx
+}
+
+pub fn exit_code(status: ExitStatus) -> i32 {
+    if let Some(code) = status.code() {
+        return code;
+    }
+    status.signal().map_or(1, |signal| 128 + signal)
+}
+
+fn timed_out(limit: Duration) -> CommandOutput {
+    CommandOutput {
+        code: 124,
+        stdout: String::new(),
+        stderr: format!("timed out after {} ms", limit.as_millis()),
+    }
+}
+
+/// Sends a signal to every process in the group that `leader` started, and says whether any was there.
+#[allow(unsafe_code)]
+fn signal_group(leader: &Child, signal: libc::c_int) -> bool {
+    let Ok(group) = libc::pid_t::try_from(leader.id()) else {
+        return false;
+    };
+    // SAFETY: `kill` takes two integers and touches no memory. The system keeps a group's number from being used again
+    // while the group has a member, and an empty group gives an error.
+    unsafe { libc::kill(-group, signal) == 0 }
+}
+
+/// Ends the whole group: `SIGTERM` first, so that git can remove its lock files, and `SIGKILL` for what is left.
+fn stop_group(leader: &mut Child, grace: Duration) {
+    signal_group(leader, libc::SIGTERM);
+    let kill_at = Instant::now() + grace;
+    while Instant::now() < kill_at {
+        let _ = leader.try_wait();
+        if !signal_group(leader, 0) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    signal_group(leader, libc::SIGKILL);
+    let _ = leader.wait();
+}
+
+fn run_with_grace(
+    program: &str,
+    args: &[&str],
+    options: RunOptions<'_>,
+    grace: Duration,
+) -> CommandOutput {
+    let stdin = match options.stdin_file {
+        Some(path) => match File::open(path) {
+            Ok(file) => Stdio::from(file),
+            Err(err) => {
+                return CommandOutput {
+                    code: 1,
+                    stdout: String::new(),
+                    stderr: err.to_string(),
+                };
+            }
+        },
+        None => Stdio::null(),
+    };
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .stdin(stdin)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(dir) = options.cwd {
+        cmd.current_dir(dir);
+    }
+    for k in options.env_remove {
+        cmd.env_remove(k);
+    }
+    for (k, v) in options.env {
+        cmd.env(k, v);
+    }
+    cmd.env("GIT_TERMINAL_PROMPT", "0").process_group(0);
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(err) => {
+            return CommandOutput {
+                code: 127,
+                stdout: String::new(),
+                stderr: err.to_string(),
+            };
+        }
+    };
+    let out_rx = read_pipe(child.stdout.take().expect("piped stdout"));
+    let err_rx = read_pipe(child.stderr.take().expect("piped stderr"));
+    let limit = options.timeout.unwrap_or(DEFAULT_TIMEOUT);
+    let deadline = Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                // The same deadline bounds the reads: something the program left behind may still hold its output open.
+                let left = || deadline.saturating_duration_since(Instant::now());
+                let out = out_rx.recv_timeout(left());
+                let err = err_rx.recv_timeout(left());
+                let (Ok(out), Ok(err)) = (out, err) else {
+                    stop_group(&mut child, grace);
+                    return timed_out(limit);
+                };
+                return CommandOutput {
+                    code: exit_code(st),
+                    stdout: String::from_utf8_lossy(&out).into(),
+                    stderr: String::from_utf8_lossy(&err).into(),
+                };
+            }
+            Ok(None) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(10).min(deadline - Instant::now()));
+            }
+            Ok(None) => {
+                stop_group(&mut child, grace);
+                return timed_out(limit);
+            }
+            Err(err) => {
+                return CommandOutput {
+                    code: 1,
+                    stdout: String::new(),
+                    stderr: err.to_string(),
+                };
+            }
+        }
+    }
+}
+
+impl CommandRunner for SystemRunner {
+    fn run(&self, program: &str, args: &[&str], options: RunOptions<'_>) -> CommandOutput {
+        run_with_grace(program, args, options, KILL_GRACE)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "boathouse-run-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::canonicalize(&dir).unwrap()
+    }
+
+    #[test]
+    fn sets_null_stdin_overrides_git_prompt_and_reports_signal_exit() {
+        let env = [("GIT_TERMINAL_PROMPT", "1".into())];
+        let out = SystemRunner.run(
+            "/bin/sh",
+            &[
+                "-c",
+                "stdin_ok=no; [ /dev/fd/0 -ef /dev/null ] && stdin_ok=null; printf '%s|%s' \"$GIT_TERMINAL_PROMPT\" \"$stdin_ok\"",
+            ],
+            RunOptions {
+                env: &env,
+                ..Default::default()
+            },
+        );
+        assert_eq!(out.code, 0);
+        assert_eq!(out.stdout, "0|null");
+        let killed = SystemRunner.run("/bin/sh", &["-c", "kill -KILL $$"], RunOptions::default());
+        assert_eq!(killed.code, 137);
+    }
+
+    #[test]
+    fn timeout_sends_sigterm_before_sigkill_and_does_not_hang_on_grandchild_pipes() {
+        let dir = temp_dir("term");
+        let marker = dir.join("saw-term");
+        let script = format!(
+            "trap 'echo term > \"{}\"; exit 0' TERM; sleep 5 & wait $!",
+            marker.display()
+        );
+        let start = Instant::now();
+        let out = run_with_grace(
+            "/bin/sh",
+            &["-c", &script],
+            RunOptions {
+                timeout: Some(Duration::from_millis(300)),
+                ..Default::default()
+            },
+            Duration::from_millis(500),
+        );
+        assert_eq!(out.code, 124);
+        assert_eq!(out.stderr, "timed out after 300 ms");
+        assert!(start.elapsed() < Duration::from_secs(2));
+        assert_eq!(fs::read_to_string(&marker).unwrap().trim(), "term");
+
+        // Direct child exits immediately while a grandchild keeps stdout/stderr open.
+        let start2 = Instant::now();
+        let hung = run_with_grace(
+            "/bin/sh",
+            &["-c", "sleep 30 & exit 0"],
+            RunOptions {
+                timeout: Some(Duration::from_millis(150)),
+                ..Default::default()
+            },
+            Duration::from_millis(300),
+        );
+        assert_eq!(hung.code, 124);
+        assert_eq!(hung.stderr, "timed out after 150 ms");
+        assert!(start2.elapsed() < Duration::from_secs(2));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn timeout_escalates_to_sigkill_and_terminates_process_ignoring_sigterm() {
+        let dir = temp_dir("kill");
+        let pid_file = dir.join("pid");
+        let script = format!(
+            "trap '' TERM; echo $$ > \"{}\"; while :; do sleep 0.05; done",
+            pid_file.display()
+        );
+        let start = Instant::now();
+        let out = run_with_grace(
+            "/bin/sh",
+            &["-c", &script],
+            RunOptions {
+                timeout: Some(Duration::from_millis(300)),
+                ..Default::default()
+            },
+            Duration::from_millis(80),
+        );
+        assert_eq!(out.code, 124);
+        assert_eq!(out.stderr, "timed out after 300 ms");
+        assert!(start.elapsed() < Duration::from_secs(2));
+        let pid: i32 = fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        assert!(!is_alive(pid), "process {pid} should be dead after SIGKILL");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Whether the process still runs. One that ended and waits to be collected does not.
+    fn is_alive(pid: i32) -> bool {
+        let out = SystemRunner.run(
+            "ps",
+            &["-o", "stat=", "-p", &pid.to_string()],
+            RunOptions::default(),
+        );
+        let stat = out.stdout.trim();
+        !stat.is_empty() && !stat.starts_with('Z')
+    }
+
+    #[test]
+    fn a_timeout_stops_what_the_program_started() {
+        // The shell ends at SIGTERM. Its child ignores SIGTERM and would go on writing.
+        let dir = temp_dir("group");
+        let pid_file = dir.join("pid");
+        let script = format!(
+            "sh -c 'trap \"\" TERM; echo $$ > {}; while :; do sleep 0.05; done' & wait",
+            pid_file.display()
+        );
+        let out = run_with_grace(
+            "/bin/sh",
+            &["-c", &script],
+            RunOptions {
+                timeout: Some(Duration::from_millis(300)),
+                ..Default::default()
+            },
+            Duration::from_millis(80),
+        );
+        assert_eq!(out.code, 124);
+        let pid: i32 = fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        // SIGKILL is sent before the run returns, and the system may take a moment to end the process.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while is_alive(pid) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!is_alive(pid), "the child outlived the timeout");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_executable_returns_127() {
+        let out = SystemRunner.run("no-such-program-boathouse", &[], RunOptions::default());
+        assert_eq!(out.code, 127);
+        assert!(!out.stderr.is_empty());
+    }
+
+    #[test]
+    fn stdin_file_feeds_child_process() {
+        let dir = temp_dir("stdin");
+        let file = dir.join("in.txt");
+        fs::write(&file, "from-file\n").unwrap();
+        let out = SystemRunner.run(
+            "cat",
+            &[],
+            RunOptions {
+                stdin_file: Some(&file),
+                ..Default::default()
+            },
+        );
+        assert_eq!(out.code, 0);
+        assert_eq!(out.stdout, "from-file\n");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
