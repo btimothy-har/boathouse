@@ -1,0 +1,331 @@
+//! Every route. `docs/api.md` describes them.
+
+use crate::answer::{ApiError, Asked, Body, Number, Reason};
+use crate::log::Line;
+use crate::sign_in::{self, Human, Who};
+use crate::{App, feed, now, random, web};
+use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::middleware::{Next, from_fn_with_state};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{MethodRouter, get, patch, post};
+use axum::{Json, Router};
+use boathouse_domain::PlaceKey;
+use boathouse_domain::tickets::{TicketNumber, TicketState};
+use boathouse_protocol::{
+    ActOnTicket, AddPlace, AssignResponse, AssignTicket, Conversation, ConversationsResponse,
+    EditChannel, EditTicket, FileTicket, LabelsResponse, MarkRead, OpenChannel, Place,
+    PlacesResponse, Post, PostsResponse, ServerInfo, Ticket, TicketDetail, TicketsResponse,
+    WritePost,
+};
+use boathouse_store::{SCHEMA, TicketFilter};
+use serde::Deserialize;
+use std::time::Instant;
+
+const MAX_REQUEST: usize = 256 * 1024;
+
+type Answer<T> = Result<Json<T>, ApiError>;
+
+pub(crate) fn router(app: App) -> Router {
+    let api: &[(&str, MethodRouter<App>)] = &[
+        ("/health", get(health)),
+        ("/server", get(server)),
+        ("/me", get(sign_in::me)),
+        ("/sign-in-links", post(sign_in::make_link)),
+        ("/sign-out", post(sign_in::sign_out)),
+        ("/places", get(places).post(add_place)),
+        ("/tickets", get(tickets).post(file_ticket)),
+        ("/tickets/{number}", get(ticket).patch(edit_ticket)),
+        ("/tickets/{number}/act", post(act_on_ticket)),
+        ("/tickets/{number}/assign", post(assign_ticket)),
+        ("/tickets/{number}/withdraw", post(withdraw_assignment)),
+        ("/labels", get(labels)),
+        ("/conversations", get(conversations)),
+        ("/channels", post(open_channel)),
+        ("/channels/{id}", patch(edit_channel)),
+        ("/conversations/{id}/posts", get(posts).post(write_post)),
+        ("/conversations/{id}/read", post(mark_read)),
+        ("/changes", get(feed::changes)),
+    ];
+    api.iter()
+        .fold(Router::new(), |router, (path, methods)| {
+            router.route(&format!("/api/v1{path}"), methods.clone())
+        })
+        // HEAD is answered here, or axum would let it use the link up.
+        .route(
+            "/sign-in",
+            get(sign_in::follow_link).head(|| async { ApiError::wrong_method() }),
+        )
+        .fallback(web::serve)
+        .method_not_allowed_fallback(|| async { ApiError::wrong_method() })
+        .layer(DefaultBodyLimit::max(MAX_REQUEST))
+        .layer(from_fn_with_state(app.clone(), around))
+        .with_state(app)
+}
+
+/// What happens around every request: the host is checked, the answer gets its headers, and the log its line.
+async fn around(State(app): State<App>, mut request: Request, next: Next) -> Response {
+    let started = Instant::now();
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    let who = Who::default();
+    request.extensions_mut().insert(who.clone());
+
+    let mut response = match app.hosts.check(request.headers()) {
+        Ok(()) => next.run(request).await,
+        Err(refused) => refused.into_response(),
+    };
+
+    let headers = response.headers_mut();
+    let fixed = [
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "no-referrer"),
+    ];
+    for (name, value) in fixed {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    // The live feed asks for `no-cache` by itself, and nothing the API says may be kept.
+    if path.starts_with("/api/") || !headers.contains_key(header::CACHE_CONTROL) {
+        headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+
+    app.log.request(&Line {
+        method: method.as_str(),
+        path: &path,
+        status: response.status().as_u16(),
+        started,
+        who: who.0.get().map(String::as_str),
+        reason: response.extensions().get::<Reason>().map(|r| r.0.as_str()),
+    });
+    response
+}
+
+async fn health(State(app): State<App>) -> Result<StatusCode, ApiError> {
+    app.store(|store| store.changes_after(None)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn server(Human(_): Human) -> Json<ServerInfo> {
+    Json(ServerInfo {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        schema: SCHEMA,
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct InPlace {
+    place: PlaceKey,
+}
+
+async fn places(State(app): State<App>, Human(_): Human) -> Answer<PlacesResponse> {
+    let places = app.store(|store| store.places()).await?;
+    Ok(Json(PlacesResponse { places }))
+}
+
+async fn add_place(
+    State(app): State<App>,
+    Human(who): Human,
+    Body(wanted): Body<AddPlace>,
+) -> Answer<Place> {
+    app.store(move |store| store.add_place(&who.caller, &wanted, now()))
+        .await
+        .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WhichTickets {
+    place: Option<PlaceKey>,
+    state: Option<String>,
+    label: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn tickets(
+    State(app): State<App>,
+    Human(who): Human,
+    Asked(asked): Asked<WhichTickets>,
+) -> Answer<TicketsResponse> {
+    let states = match asked.state.as_deref() {
+        None | Some("") => Vec::new(),
+        Some(states) => states
+            .split(',')
+            .map(TicketState::parse)
+            .collect::<Option<_>>()
+            .ok_or_else(|| {
+                let known: Vec<&str> = TicketState::ALL.iter().map(|s| s.as_str()).collect();
+                ApiError::invalid(format!("a state is one of {}", known.join(", ")))
+            })?,
+    };
+    let filter = TicketFilter {
+        place: asked.place,
+        states,
+        label: asked.label,
+        limit: asked.limit,
+    };
+    app.store(move |store| store.tickets(&who.caller, &filter))
+        .await
+        .map(Json)
+}
+
+async fn file_ticket(
+    State(app): State<App>,
+    Human(who): Human,
+    Body(wanted): Body<FileTicket>,
+) -> Answer<Ticket> {
+    app.store(move |store| store.file_ticket(&who.caller, &wanted, random(), now()))
+        .await
+        .map(Json)
+}
+
+async fn ticket(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(number): Number<TicketNumber>,
+    Asked(asked): Asked<InPlace>,
+) -> Answer<TicketDetail> {
+    app.store(move |store| store.ticket(&who.caller, &asked.place, number))
+        .await
+        .map(Json)
+}
+
+async fn edit_ticket(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(number): Number<TicketNumber>,
+    Asked(asked): Asked<InPlace>,
+    Body(wanted): Body<EditTicket>,
+) -> Answer<TicketDetail> {
+    app.store(move |store| {
+        store.edit_ticket(&who.caller, &asked.place, number, &wanted, random(), now())
+    })
+    .await
+    .map(Json)
+}
+
+async fn act_on_ticket(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(number): Number<TicketNumber>,
+    Asked(asked): Asked<InPlace>,
+    Body(wanted): Body<ActOnTicket>,
+) -> Answer<Ticket> {
+    app.store(move |store| store.act_on_ticket(&who.caller, &asked.place, number, &wanted, now()))
+        .await
+        .map(Json)
+}
+
+async fn assign_ticket(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(number): Number<TicketNumber>,
+    Asked(asked): Asked<InPlace>,
+    Body(wanted): Body<AssignTicket>,
+) -> Answer<AssignResponse> {
+    app.store(move |store| store.assign_ticket(&who.caller, &asked.place, number, &wanted, now()))
+        .await
+        .map(|assigned| Json(assigned.response))
+}
+
+async fn withdraw_assignment(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(number): Number<TicketNumber>,
+    Asked(asked): Asked<InPlace>,
+) -> Answer<Ticket> {
+    app.store(move |store| store.withdraw_assignment(&who.caller, &asked.place, number, now()))
+        .await
+        .map(Json)
+}
+
+async fn labels(
+    State(app): State<App>,
+    Human(who): Human,
+    Asked(asked): Asked<InPlace>,
+) -> Answer<LabelsResponse> {
+    let labels = app
+        .store(move |store| store.labels(&who.caller, &asked.place))
+        .await?;
+    Ok(Json(LabelsResponse { labels }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WhichConversations {
+    place: Option<PlaceKey>,
+    #[serde(default)]
+    archived: bool,
+}
+
+async fn conversations(
+    State(app): State<App>,
+    Human(who): Human,
+    Asked(asked): Asked<WhichConversations>,
+) -> Answer<ConversationsResponse> {
+    let conversations = app
+        .store(move |store| store.conversations(&who.caller, asked.place.as_ref(), asked.archived))
+        .await?;
+    Ok(Json(ConversationsResponse { conversations }))
+}
+
+async fn open_channel(
+    State(app): State<App>,
+    Human(who): Human,
+    Body(wanted): Body<OpenChannel>,
+) -> Answer<Conversation> {
+    app.store(move |store| store.open_channel(&who.caller, &wanted, now()))
+        .await
+        .map(Json)
+}
+
+async fn edit_channel(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+    Body(wanted): Body<EditChannel>,
+) -> Answer<Conversation> {
+    app.store(move |store| store.archive_channel(&who.caller, id, wanted.archived, now()))
+        .await
+        .map(Json)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WhichPosts {
+    before: Option<i64>,
+    limit: Option<usize>,
+}
+
+async fn posts(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+    Asked(asked): Asked<WhichPosts>,
+) -> Answer<PostsResponse> {
+    app.store(move |store| store.posts(&who.caller, id, asked.before, asked.limit))
+        .await
+        .map(Json)
+}
+
+async fn write_post(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+    Body(wanted): Body<WritePost>,
+) -> Answer<Post> {
+    app.store(move |store| store.write_post(&who.caller, id, &wanted, now()))
+        .await
+        .map(Json)
+}
+
+async fn mark_read(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+    Body(wanted): Body<MarkRead>,
+) -> Result<StatusCode, ApiError> {
+    app.store(move |store| store.mark_read(&who.caller, id, wanted.through, now()))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
