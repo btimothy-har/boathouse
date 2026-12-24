@@ -1,4 +1,4 @@
-.PHONY: check layout fmt lint test
+.PHONY: check layout fmt lint test wire
 
 # What CI runs.
 check: layout fmt lint test
@@ -14,3 +14,7 @@ lint:
 
 test:
 	cargo test --locked --workspace --all-features
+
+# Writes the examples that the web app checks its types against. Run it after changing crates/protocol.
+wire:
+	BOATHOUSE_WRITE_WIRE=1 cargo test --locked -p boathouse-protocol --test wire_examples

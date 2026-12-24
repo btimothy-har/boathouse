@@ -50,6 +50,22 @@ numbered migrations that run at start, and a binary refuses a database newer tha
 A client may give a post or a new ticket a key of its own. Sending the same key again answers with what was written the
 first time, so a client that lost the answer, for example because the server was killed, can always send again.
 
+## 10. The TypeScript shapes are written by hand and checked by examples
+
+A generator would add a build step and types nobody wants to read. Instead a Rust test writes one example of each shape,
+and every closed set of words, into a TypeScript file that names the type each must satisfy. The web app's type check
+fails when a field, a form or a word differs on either side.
+
+## 11. The live feed always says where it stands first
+
+Every connection starts with `ready` or `resync`, each with a cursor. A client that waits for it before reading its data
+cannot miss a change in between. A page may also send the cursor as `?after=`, because a script cannot set the header.
+
+## 12. The person and a Dockmaster may correct a ticket's words
+
+A ticket's title and text can be edited after filing. The change is announced like any other, and the old words are not
+kept. A Skipper may still change labels only.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
