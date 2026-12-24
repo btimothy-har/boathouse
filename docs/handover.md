@@ -22,8 +22,10 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Open
 
-- **Phase 1's test has passed on the binary over HTTP,** and not yet in a browser. The web app's own tests use a
-  stand-in written from [api.md](api.md).
+- **Phase 1's test has passed on macOS,** by a script that is not in the repository: the built binary with the real web
+  app, in a browser at phone size. The server was killed during six posts, three of which lost their answer, and each
+  was there once. An older backup was put back. Still missing: the same as a test that `make check` runs (lane 2), and
+  a run on Linux.
 - **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
   dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
   Skills, rules, sign-ins and models stay the person's.
@@ -32,8 +34,8 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: the browser half of phase 1's test against the real binary, which `make build` makes.
-Lane 1: the server side of phase 3, once this is merged.
+Lane 2: phase 1's test in a browser against the real binary, which `make build` makes.
+Lane 1: the server side of phases 2 and 3, as listed under its lane.
 
 ## Lanes
 
@@ -57,6 +59,14 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 2. The store: **done**.
 3. The server: **done**.
 4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
+5. **Taken: the server side of phase 3.** The `/agent/v1/` routes, sessions, handing posts out with their receipts,
+   answers that come back by themselves, direct lines, and reading a session.
+6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
+   and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
+   for the launcher. The calls into Herdr and the engines stay with lane 3.
+
+Items 5 and 6 are tested with the fake engine. Their routes and shapes go into [api.md](api.md) and `web/src/wire.ts`
+first, so that lane 2 can build the Agents and Session views.
 
 **Ends with** phase 1's test against the built binary, together with lane 2.
 
