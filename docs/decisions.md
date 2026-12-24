@@ -249,6 +249,11 @@ Airport did the same. An answer that has to name its question needs a button for
 simply replies would leave the question open. The price is that "let me think" closes an ask too: the agent hears it and
 can ask again. Airport let only its lead agent ask. Here a Skipper may too, since it knows best what it is stuck on.
 
+## 45. Questions are answered where they are listed, one card for each conversation
+
+An answer goes to every open ask in its conversation (decision 44), so asks from one conversation stand together over
+one place to write. The draft there is the conversation's own, and shows in both views.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

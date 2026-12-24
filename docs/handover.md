@@ -36,7 +36,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: Waiting on you, whose route and shapes are in [api.md](api.md).
+Lane 2: phase 4's test in a browser, once the Dockmaster can open Boats. Then the Plan view, once its shapes are there.
 Lane 1: the rest of phase 4's server side, as listed under its lane.
 Lane 3: phase 2's test. Its Linux run waits for a machine.
 
@@ -95,7 +95,8 @@ already, so that lane 2 can build the Agents and Session views against its stand
    and Session views with the terminal screen and its keys. `web/tests/real/agents.spec.ts` tries them on the built
    binary with the fake engine. The test in which agents really run skips itself without a core, and CI is such a place.
    Run it with `BOATHOUSE_TEST_CORE=$(which herdr-core) pnpm check:real` in `web`. It starts a core of its own.
-6. **Taken: the browser side of phase 4,** starting with Waiting on you.
+6. **Taken: the browser side of phase 4.** Waiting on you: **done**, with asks, stuck agents and a count in the
+   navigation. What is left is phase 4's test, which waits for the Dockmaster's tools. After it comes the Plan view.
 
 To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
 `boathouse link http://localhost:5173`.
