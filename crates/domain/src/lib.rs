@@ -4,6 +4,7 @@
 //! the facts and writes the result. That is what lets the same rule serve SQLite today and a remote store later, and
 //! what lets every rule be tested without a server.
 
+pub mod conversations;
 mod id;
 mod people;
 mod place;
@@ -12,7 +13,7 @@ pub mod scratchpad;
 mod text;
 pub mod tickets;
 
-pub use id::{AgentId, BoatId, DockId, SessionId};
+pub use id::{AgentId, BoatId, DockId, SessionId, TokenId};
 pub use people::{Actor, Caller, Holder};
 pub use place::PlaceKey;
 pub use refusal::{Refusal, RefusalKind};

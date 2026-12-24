@@ -1,4 +1,7 @@
-use crate::{ActOnTicket, AssignTicket, Change, ChangeBody, EditTicket, Person, TicketAction};
+use crate::{
+    ActOnTicket, AssignTicket, Change, ChangeBody, Conversation, ConversationKind, EditTicket,
+    Person, TicketAction, WritePost,
+};
 use boathouse_domain::tickets::{CloseReason, TicketNumber, TicketState};
 use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey};
 use serde::de::DeserializeOwned;
@@ -75,4 +78,29 @@ fn people_and_changes_read_back_as_written() {
         json!({"id": 9, "at": 1000, "place": "/work/repo", "type": "ticket_moved", "number": 4, "state": "ready"})
     );
     assert_eq!(read(written), Ok(change));
+}
+
+#[test]
+fn a_conversation_says_what_it_is_about() {
+    let conversation = Conversation {
+        id: 3,
+        place: PlaceKey::parse("/work/repo").expect("a place"),
+        about: ConversationKind::Channel {
+            name: "general".into(),
+            archived_at: None,
+        },
+        unread: 2,
+        read_through: 0,
+        last_post_at: Some(1000),
+    };
+    let written = serde_json::to_value(&conversation).expect("writes");
+    assert_eq!(
+        (&written["kind"], &written["name"]),
+        (&json!("channel"), &json!("general"))
+    );
+    assert_eq!(read(written), Ok(conversation));
+
+    let post: WritePost = read(json!({"text": "hi"})).expect("a key is optional");
+    assert_eq!(post.key, None);
+    assert!(read::<WritePost>(json!({"text": "hi", "author": "human"})).is_err());
 }

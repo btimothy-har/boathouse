@@ -2,17 +2,26 @@
 //! a malformed id or an unknown state never gets past reading the request.
 
 mod changes;
+mod conversations;
 mod people;
+mod places;
 mod scratchpad;
+mod sign_in;
 mod tickets;
 
 pub use changes::{Change, ChangeBody, ChangesResponse};
+pub use conversations::{
+    Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
+    Post, PostsResponse, WritePost,
+};
 pub use people::{BoatRef, Person};
+pub use places::{AddPlace, Place, PlacesResponse};
 pub use scratchpad::{EntriesResponse, Entry, StrikeEntry, WriteEntry};
+pub use sign_in::{LinkResponse, Me, ServerInfo};
 pub use tickets::{
-    ActOnTicket, AssignResponse, AssignTicket, ChildCount, EditTicket, FileTicket, HistoryItem,
-    LabelInUse, LabelsResponse, Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel,
-    TicketRef, TicketsResponse,
+    ActOnTicket, AssignResponse, AssignTicket, ChildCount, EditTicket, FileTicket, LabelInUse,
+    LabelsResponse, Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel, TicketRef,
+    TicketsResponse,
 };
 
 use serde::{Deserialize, Serialize};

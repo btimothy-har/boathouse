@@ -1,6 +1,6 @@
 use crate::{BoatRef, Person};
 use boathouse_domain::tickets::{
-    Action, CloseReason, LabelColour, LinkKind, Seen, TicketNumber, TicketState, UpdateKind,
+    Action, CloseReason, LabelColour, LinkKind, Seen, TicketNumber, TicketState,
 };
 use boathouse_domain::{AgentId, BoatId, PlaceKey};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -10,6 +10,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 pub struct Ticket {
     pub place: PlaceKey,
     pub number: TicketNumber,
+    /// Where it is talked about, and where its changes are recorded.
+    pub conversation_id: i64,
     pub title: String,
     pub body: String,
     pub state: TicketState,
@@ -55,15 +57,6 @@ pub struct TicketRef {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct HistoryItem {
-    pub id: i64,
-    pub kind: UpdateKind,
-    pub author: Person,
-    pub text: String,
-    pub at: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Link {
     pub kind: LinkKind,
     pub value: String,
@@ -71,7 +64,7 @@ pub struct Link {
     pub at: i64,
 }
 
-/// A ticket with everything recorded about it.
+/// A ticket with everything around it. What was said and done on it is in its conversation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TicketDetail {
     #[serde(flatten)]
@@ -80,7 +73,6 @@ pub struct TicketDetail {
     pub child_tickets: Vec<TicketRef>,
     pub waits_for: Vec<TicketRef>,
     /// Oldest first.
-    pub history: Vec<HistoryItem>,
     pub links: Vec<Link>,
 }
 
@@ -101,6 +93,9 @@ pub struct FileTicket {
     pub waits_for: Vec<TicketNumber>,
     #[serde(default)]
     pub labels: Vec<String>,
+    /// Chosen by the sender. Filing again with the same key answers with the ticket filed the first time.
+    #[serde(default)]
+    pub key: Option<String>,
 }
 
 /// What to do, named. The request never says what state the sender believes the ticket is in.
