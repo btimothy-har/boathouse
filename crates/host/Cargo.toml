@@ -10,6 +10,14 @@ publish.workspace = true
 boathouse-domain.workspace = true
 getrandom.workspace = true
 libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+# Only for this crate's own tests. The one binary that ships calls `hold::hold` from a subcommand.
+[[bin]]
+name = "boathouse-hold"
+path = "src/bin/hold.rs"
+test = false
 
 [lints]
 workspace = true
