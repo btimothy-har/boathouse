@@ -91,23 +91,32 @@ pub(super) fn detail(
     let id = load(db, place, number)?.id.0;
     let ticket = one(db, place, number)?;
     Ok(TicketDetail {
-        parent_ticket: refs(db, "JOIN tickets c ON c.parent = t.id WHERE c.id = ?1", id)?.pop(),
-        child_tickets: refs(db, "WHERE t.parent = ?1", id)?,
+        parent_ticket: refs(
+            db,
+            "JOIN tickets c ON c.parent = t.id WHERE c.id = ?1",
+            [id],
+        )?
+        .pop(),
+        child_tickets: refs(db, "WHERE t.parent = ?1", [id])?,
         waits_for: refs(
             db,
             "JOIN ticket_waits w ON w.waits_for = t.id WHERE w.ticket_id = ?1",
-            id,
+            [id],
         )?,
         links: links(db, id)?,
         ticket,
     })
 }
 
-fn refs(db: &Connection, which: &str, id: i64) -> Result<Vec<TicketRef>> {
+pub(crate) fn refs(
+    db: &Connection,
+    which: &str,
+    which_params: impl Params,
+) -> Result<Vec<TicketRef>> {
     let mut query = db.prepare_cached(&format!(
         "SELECT t.number, t.title, t.state, t.closed_as FROM tickets t {which} ORDER BY t.number"
     ))?;
-    let rows = query.query_map([id], |r| {
+    let rows = query.query_map(which_params, |r| {
         Ok((
             r.get(0)?,
             r.get(1)?,

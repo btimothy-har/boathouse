@@ -83,25 +83,31 @@ impl Store {
         agent: &AgentId,
         now: i64,
     ) -> Result<Vec<(PlaceKey, TicketNumber)>> {
-        self.write(|tx| {
-            let held: Vec<(String, u32)> = tx
-                .prepare_cached(
-                    "SELECT place, number FROM tickets WHERE holder_agent = ?1 ORDER BY place, number",
-                )?
-                .query_map([agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            let mut released = Vec::with_capacity(held.len());
-            for (place, number) in held {
-                let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
-                let row = load(tx, &place, TicketNumber(number))?;
-                if let Some(change) = release_at_session_end(&row.ticket) {
-                    apply(tx, &row, &change, &Actor::Program, "", None, now)?;
-                    released.push((place, row.ticket.number));
-                }
-            }
-            Ok(released)
-        })
+        self.write(|tx| release_held(tx, agent, now))
     }
+}
+
+pub(crate) fn release_held(
+    tx: &Transaction<'_>,
+    agent: &AgentId,
+    now: i64,
+) -> Result<Vec<(PlaceKey, TicketNumber)>> {
+    let held: Vec<(String, u32)> = tx
+        .prepare_cached(
+            "SELECT place, number FROM tickets WHERE holder_agent = ?1 ORDER BY place, number",
+        )?
+        .query_map([agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut released = Vec::with_capacity(held.len());
+    for (place, number) in held {
+        let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+        let row = load(tx, &place, TicketNumber(number))?;
+        if let Some(change) = release_at_session_end(&row.ticket) {
+            apply(tx, &row, &change, &Actor::Program, "", None, now)?;
+            released.push((place, row.ticket.number));
+        }
+    }
+    Ok(released)
 }
 
 fn facts(db: &Connection, row: &Row, caller: &Caller) -> Result<Facts> {

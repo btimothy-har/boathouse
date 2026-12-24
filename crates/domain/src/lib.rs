@@ -6,6 +6,7 @@
 
 pub mod conversations;
 pub mod deliveries;
+pub mod fleet;
 mod id;
 mod people;
 mod place;
