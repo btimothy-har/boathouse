@@ -21,6 +21,7 @@ publish = false
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 boathouse-domain = { path = "crates/domain" }
 boathouse-engine = { path = "crates/engine" }
+boathouse-fake-engine = { path = "crates/engine/fake" }
 boathouse-protocol = { path = "crates/protocol" }
 boathouse-server = { path = "crates/server" }
 boathouse-store = { path = "crates/store" }

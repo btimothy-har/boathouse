@@ -28,7 +28,7 @@ const POLICY: &str = "default-src 'self'; img-src 'self' data:; object-src 'none
 /// Anything no route claims. The web app has addresses of its own, and they all get its one page.
 pub(crate) async fn serve(method: Method, uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
-    if path == "api" || path.starts_with("api/") {
+    if path == "api" || path.starts_with("api/") || path.starts_with("agent/") {
         return ApiError::not_found("there is no such route").into_response();
     }
     if !matches!(method, Method::GET | Method::HEAD) {
