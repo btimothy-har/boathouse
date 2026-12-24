@@ -3,7 +3,7 @@
 One folder per engine. An engine's folder is the only place that may name it, its flags, its files or its session ids,
 and `make layout` fails when anything else does.
 
-Nothing is built here yet. The contract between the server and an engine is in [docs/plan.md](../docs/plan.md). In short:
+The contract between the server and an engine is in [docs/engines.md](../docs/engines.md). In short:
 
 - An engine is started headless. Nobody has to attach to its terminal, and nothing waits for an answer there.
 - Tool definitions and their handlers live once, in the server. An adapter only exposes them the way its engine likes.
@@ -12,4 +12,14 @@ Nothing is built here yet. The contract between the server and an engine is in [
   exposing tools, and guarding what the agent may touch.
 - A fake engine stands in for a real one in tests, so the seam is tested without any engine installed.
 
-`omp/` comes first. A second engine follows to prove that the seam holds.
+## omp
+
+- `omp/recipe` is the Rust half, linked into the binary: how to start and resume omp, its settings (`session.yml`,
+  `once.yml`), its transcripts, and one question outside a session. The crate is called `boathouse-recipe`, so that the
+  binary that links it does not name the engine either.
+- `omp/adapter/adapter.ts` runs inside omp, which loads TypeScript as it is. It has no build and imports only Node's own
+  modules. Check it with `pnpm install && pnpm check` in its folder.
+- The tests run real omp with a stand-in for its model, and are skipped where omp is missing.
+  `BOATHOUSE_REQUIRE_OMP=1 cargo test -p boathouse-recipe` makes that a failure.
+
+A second engine follows to prove that the seam holds.
