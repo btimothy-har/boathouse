@@ -13,8 +13,8 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
-| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 4 in the built server and a real core, and 6 on the recipe. On macOS only, and CI skips those that need omp |
-| `crates/host/rig`: the built server in a real core with nobody attached, and phase 2's test | 1, with the fake engine. omp runs the same one |
+| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 5 in the built server and a real core, and 6 on the recipe. On macOS only, and CI skips those that need omp |
+| `crates/host/rig`: the built server in a real core with nobody attached, phase 2's test, and what each role may write | 2, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts and the life of an agent | 47. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, and the web app inside | 14, six of them on the crew with a machine in memory, and 34 that run the built binary. One kills it three times while eight clients write, and nine are about agents, on the fake engine or on what a session sends |
@@ -33,12 +33,15 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
   Skills, rules, sign-ins and models stay the person's.
 - **Question for the owner: where does phase 2's Linux test run?** It needs Herdr's core and omp on Linux. A container
   would do, but both would have to be installed in it, and omp needs a sign-in for the runs with a real model.
+- **Question for the owner: may phase 4's test run on your omp sign-in, and with which model?** One ticket goes from filed
+  to merged in a throwaway repository, with a real Dockmaster and a real Skipper, so it costs tokens. With the fake
+  engine the same way through works, except for the merge itself.
 
 ## Next step
 
-Lane 2: phase 4's test in a browser, once the Dockmaster can open Boats. Then the Plan view, once its shapes are there.
-Lane 1: the rest of phase 4's server side, as listed under its lane.
-Lane 3: phase 2's test. Its Linux run waits for a machine.
+Lane 2: phase 4's test in a browser with the scripted engine. Then the Plan view, once its shapes are there.
+Lane 1: phase 5's server side. Phase 4's test waits for an answer above.
+Lane 3: phase 2's Linux run, which waits for a machine.
 
 ## Lanes
 
@@ -71,12 +74,13 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
    terminals and no core at all, and with real omp for starting, restarting and closing. For a test of that,
    `crates/boathouse/examples/fake-boathouse.rs` is the whole binary with the fake engine in it.
 7. In `scripts/check-layout.sh`, the lines for the engines: **done**. The fake engine never ships.
-8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
+8. In `Makefile` and CI, the adapter's own checks: **done**, as `make adapter`.
 9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::from_env` takes the environment of
    the person's login shell and finds omp on its `PATH`.
 10. **Taken: the server side of phase 4.** Done: asks and `GET /api/v1/waiting`, the Dockmaster's tools
     for Boats, assignments, mentions and its scratchpad, and guards for the folders that agents write in. Next: phase
     4's test.
+11. **Taken: the server side of phase 5,** the Float plans.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.
