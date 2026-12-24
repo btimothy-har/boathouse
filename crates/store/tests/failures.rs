@@ -5,6 +5,7 @@ mod common;
 
 use boathouse_domain::Caller::Human;
 use boathouse_domain::deliveries::Ending;
+use boathouse_domain::plans::{Outcome, Stage, StepKind};
 use boathouse_domain::tickets::CloseReason;
 use boathouse_domain::{AgentId, BoatId, DockId, SessionId};
 use boathouse_protocol::*;
@@ -141,6 +142,16 @@ const WRITES: &[Work] = &[
         };
         s.open_channel(&Human, &new, 50).map(drop)
     }),
+    ("file a plan", |s| {
+        file_plan(s, 1, &[number(8)], &[StepKind::Build], 50).map(drop)
+    }),
+    ("end a step", |s| {
+        s.end_plan_step(&skipper(2), "did it", "tree", 50).map(drop)
+    }),
+    ("stop a plan", |s| {
+        let stop = ActOnPlan::Stop { text: "no".into() };
+        s.act_on_plan(&Human, 1, &stop, "", 50).map(drop)
+    }),
     ("add a place", |s| {
         let new = AddPlace {
             key: key("/work/new"),
@@ -158,6 +169,10 @@ const WRITES: &[Work] = &[
         s.write_entry(&dockmaster(1), &DockId::mint(1), &new, 50)
             .map(drop)
     }),
+    ("a check fails", |s| {
+        let failed = Outcome::Failed("x".into());
+        s.plan_checked(2, 1, &failed, "tree", 50).map(drop)
+    }),
     ("use a link", |s| {
         let browser = NewToken {
             id: boathouse_domain::TokenId::mint(8),
@@ -171,7 +186,8 @@ fn number(n: u32) -> boathouse_domain::tickets::TicketNumber {
     boathouse_domain::tickets::TicketNumber(n)
 }
 
-/// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by boat 2. One place has no dock.
+/// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by boat 2, which has a plan for them, 7 by
+/// boat 3, whose plan is being checked, and 8 by boat 1. One place has no dock.
 fn fill(store: &Store) {
     crew(store);
     let empty = AddPlace {
@@ -195,6 +211,17 @@ fn fill(store: &Store) {
     store
         .assign_ticket(&Human, &repo(), number(3), &to, 40)
         .expect("assign");
+    file_plan(store, 2, &[number(5), number(6)], &[StepKind::Build], 40).expect("a plan");
+    for (boat, title) in [(3, "g"), (1, "h")] {
+        let ticket = ready(store, title);
+        moved(store, &skipper(boat), ticket, TicketAction::Claim);
+    }
+    file_plan(store, 3, &[number(7)], &[StepKind::Build], 40).expect("a plan");
+    let checking = store.end_plan_step(&skipper(3), "did it", "tree", 40);
+    assert_eq!(
+        checking.expect("ends").plan.stage,
+        Stage::Checking { check: 1 }
+    );
     let link = NewToken {
         id: boathouse_domain::TokenId::mint(7),
         secret: "link",

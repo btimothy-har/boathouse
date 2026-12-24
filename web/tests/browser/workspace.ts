@@ -325,7 +325,7 @@ export class Workspace {
         const rests = state === "idle" || state === "done";
         return rests && holds.length > 0 && !asking.has(idOf(person));
       });
-    return { asks: asks.sort((a, b) => a.post.id - b.post.id), agents };
+    return { asks: asks.sort((a, b) => a.post.id - b.post.id), plans: [], agents };
   }
 
   /** The agent takes a post, and answers it when there is a text to answer with. */

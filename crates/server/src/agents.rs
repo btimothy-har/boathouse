@@ -253,21 +253,27 @@ async fn compacted(
     running: Running,
     Body(Nothing {}): Body<Nothing>,
 ) -> Result<Json<Reminder>, ApiError> {
-    let held = app
+    let (held, has_plan) = app
         .store(move |store| match &running.caller {
             Caller::Dockmaster { agent, .. } | Caller::Skipper { agent, .. } => {
-                store.held_by(agent)
+                let plans = store.plans(None, Some(agent), false)?;
+                Ok((store.held_by(agent)?, !plans.is_empty()))
             }
-            Caller::Human => Ok(Vec::new()),
+            Caller::Human => Ok((Vec::new(), false)),
         })
         .await?;
+    let plan = if has_plan {
+        " You are in the middle of a plan: read_plan shows where it stands."
+    } else {
+        ""
+    };
     let text = (!held.is_empty()).then(|| {
         let held: Vec<String> = held
             .iter()
             .map(|(place, number)| format!("ticket {number} in {place}"))
             .collect();
         format!(
-            "You hold {}. Read it again with read_ticket and read_posts before you go on.",
+            "You hold {}. Read it again with read_ticket and read_posts before you go on.{plan}",
             held.join(", ")
         )
     });

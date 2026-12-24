@@ -43,8 +43,8 @@ agent runs as the same user and could find it, so the server lets a key do only 
 ## Tools
 
 `boathouse_engine::tools::of(role)` is the list for a role, and `tools::read` turns a call into a typed `Call` or a
-refusal to show the agent. The server does what the `Call` says. The list covers tickets and conversations. Asks, the
-scratchpad, Boats and Float plans join it in the phases that build them.
+refusal to show the agent. The server does what the `Call` says. The list covers tickets, conversations, asks and
+Float plans, and for a Dockmaster Boats and the scratchpad too.
 
 ## Testing an engine
 
@@ -61,3 +61,16 @@ there and omp in its own tests, which also cause every stop that a person's sett
 
 The fake speaks to a real server too. Give the server `Fake::new(program, folder)` as its engine and post
 `Script::then_say(steps, "words").words()`.
+
+It plays the Checker of a Float plan too, and follows the first script it finds in what the server asks. Put it into a
+criterion of the step, or for a second look into the text of the answer that says an item is fixed:
+
+| The Checker | The criterion |
+| --- | --- |
+| finds a bug | `PLAY {"say": "{\"blocking\": [\"2 + 2 is not 5\"], \"suggestions\": [], \"fixes\": []}"}` |
+| finds nothing | The same with an empty `blocking` |
+| agrees that `B1` is fixed | The same with `\"fixes\": [{\"item\": \"B1\", \"holds\": true, \"remark\": \"yes\"}]` |
+| crashes | `PLAY {"say": "I crashed"}`, or no script at all |
+| runs too long | `PLAY {"steps": [{"wait": 3660000}]}`. It answers at once that the hour is over |
+
+`crates/boathouse/tests/binary/plans.rs` does all of these.

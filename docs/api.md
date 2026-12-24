@@ -132,10 +132,11 @@ conversation.
 
 ## Waiting on you
 
-`GET /api/v1/waiting` answers with `WaitingResponse`: the open asks, and the agents that do not go on without the
-person, in every place. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle` or
-`done` while they hold tickets. One that has asked something and is at rest shows only as its ask. Read it again on
-every change that says `posted`, `agent_changed` or that a ticket moved. Held Float plans join it in phase 5.
+`GET /api/v1/waiting` answers with `WaitingResponse`: the open asks, the Float plans that are held, and the agents that
+do not go on without the person, in every place. Those are the agents that are `blocked`, `failed` or `ended`, and those
+that are `idle` or `done` while they hold tickets. One that is at rest and has asked something shows only as its ask.
+One whose plan is held shows only as that plan, and one whose plan is being checked waits for nobody. Read it again on
+every change that says `posted`, `agent_changed` or `plan_changed`, or that a ticket moved.
 
 ## Agents
 
@@ -174,7 +175,7 @@ every change that says `posted`, `agent_changed` or that a ticket moved. Held Fl
 ## Float plans
 
 A Skipper's plan for its Boat: steps that are worked on one after another. The server has each step checked before the
-next one opens. **These routes are not served yet.** They come with the next pull request of phase 5.
+next one opens.
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
@@ -197,6 +198,8 @@ next one opens. **These routes are not served yet.** They come with the next pul
 - `hold` is the number from the plan that is on the screen. When the plan is held for something else by now, the answer
   is refused with `409`, so nobody approves what they have not seen.
 - `stop` ends a plan that is not over. What was done stays in the working copy.
+- A check may take an hour, or `check_minutes` in `settings.json`. A server that starts again runs open checks again.
+- While a plan is not over, its Skipper cannot finish its tickets. Closing the Boat stops the plan.
 - A step that was `approved` did not pass its check. Show the two differently.
 
 ## The live feed
@@ -217,7 +220,3 @@ starts from now.
 To miss nothing: open the feed, wait for `ready`, then read the data. A change that arrives meanwhile may name
 something you have just read, which does no harm. The server sends a comment every 15 seconds, so that a dead
 connection shows. The feed ends when the sign-in does. Connecting again then answers `401`.
-
-## Not here yet
-
-The routes for Float plans, whose shapes are above already.

@@ -590,7 +590,9 @@ export interface StrikeEntry {
 export interface WaitingResponse {
   /** Oldest first. */
   asks: OpenAsk[];
-  /** Those that are blocked, failed or ended, and those that stopped with open work and asked nothing. */
+  /** Float plans that are held, oldest first. */
+  plans: Plan[];
+  /** Those that are blocked, failed or ended, and those that stopped with open work and wait for nothing. */
   agents: Agent[];
 }
 

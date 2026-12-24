@@ -29,14 +29,17 @@ pub enum Origin {
     Asked,
     /// The last words of a turn, added by Boathouse.
     Captured,
+    /// Boathouse tells an agent something that it waits for.
+    Told,
 }
 
 /// The agents an entry is for, each once.
 ///
 /// Last words are for nobody: two agents would answer each other for ever. What Boathouse itself records wakes nobody
-/// either, and nobody hears of what they wrote themselves.
+/// either, unless it was written to tell them, and nobody hears of what they wrote themselves.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
-    if said.origin == Origin::Captured || *said.author == Actor::Program {
+    let records = *said.author == Actor::Program && said.origin != Origin::Told;
+    if said.origin == Origin::Captured || records {
         return Vec::new();
     }
     let mut found: Vec<AgentId> = Vec::new();

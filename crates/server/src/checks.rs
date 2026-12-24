@@ -1,0 +1,292 @@
+//! Runs the checks of Float plans. A checker is one question to the engine, in the boat's own working copy. It gets no
+//! credential: its answer comes back here, and only this hands it to the store.
+
+use crate::answer::ApiError;
+use crate::crew::Crew;
+use crate::now;
+use boathouse_domain::plans::{
+    Change, Fix, Item, ItemAnswer, ItemId, ItemState, NewStep, Outcome, Report, Stage,
+};
+use boathouse_domain::tickets::TicketNumber;
+use boathouse_domain::{AgentId, Caller, Refusal};
+use boathouse_engine::Once;
+use boathouse_protocol::{ActOnPlan, Person, Plan};
+use boathouse_store::{DueCheck, StoreError};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::fmt::Write;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+const RULES: &str = include_str!("../prompts/checker.md");
+/// How many changed files a checker is told by name. It can list them all itself.
+const MOST_NAMED: usize = 200;
+/// How long to wait before the store is asked again to take a result.
+const PAUSE: Duration = Duration::from_secs(5);
+
+impl Crew {
+    /// How the files in a skipper's working copy are now.
+    fn files_of(&self, skipper: &AgentId) -> Result<String, ApiError> {
+        let copy = self.store.agent(skipper)?.copy;
+        let copy = copy.ok_or_else(|| Refusal::conflict("that boat has no working copy yet"))?;
+        let tree = self.machine.tree(&copy);
+        tree.map_err(|why| {
+            Refusal::conflict(format!("the working copy could not be read: {why}")).into()
+        })
+    }
+
+    pub fn file_plan(
+        &self,
+        who: &Caller,
+        wanted: (&[String], &[TicketNumber], &[NewStep]),
+    ) -> Result<Plan, ApiError> {
+        let files = self.files_of(own(who)?)?;
+        Ok(self.store.file_plan(who, wanted, &files, now())?)
+    }
+
+    pub fn answer_items(
+        &self,
+        who: &Caller,
+        answers: &[(ItemId, ItemAnswer, String)],
+    ) -> Result<Plan, ApiError> {
+        Ok(self.store.answer_plan_items(who, answers, now())?)
+    }
+
+    pub fn change_plan(&self, who: &Caller, wanted: &Change) -> Result<Plan, ApiError> {
+        Ok(self.store.change_plan(who, wanted, now())?)
+    }
+
+    pub fn end_step(self: &Arc<Self>, who: &Caller, result: &str) -> Result<Plan, ApiError> {
+        let files = self.files_of(own(who)?)?;
+        let plan = self.store.end_plan_step(who, result, &files, now())?;
+        Ok(self.checking(plan))
+    }
+
+    pub fn act_on_plan(
+        self: &Arc<Self>,
+        who: &Caller,
+        id: i64,
+        wanted: &ActOnPlan,
+    ) -> Result<Plan, ApiError> {
+        let plan = self.store.plan(who, id)?;
+        let files = match (wanted, &plan.skipper) {
+            // A plan can be stopped whatever became of its files.
+            (ActOnPlan::Stop { .. }, _) => String::new(),
+            (_, Person::Skipper { agent_id, .. }) => self.files_of(agent_id)?,
+            _ => return Err(ApiError::internal("a plan without a skipper")),
+        };
+        let plan = self.store.act_on_plan(who, id, wanted, &files, now())?;
+        Ok(self.checking(plan))
+    }
+
+    /// Runs the check that a plan has just begun to wait for.
+    fn checking(self: &Arc<Self>, plan: Plan) -> Plan {
+        if matches!(plan.plan.stage, Stage::Checking { .. }) {
+            self.check_soon(plan.id);
+        }
+        plan
+    }
+
+    /// Checks that the last server did not finish are run again from the start.
+    pub(crate) fn resume_checks(self: &Arc<Self>) {
+        for due in self.store.due_checks().unwrap_or_default() {
+            self.check_soon(due.plan.id);
+        }
+    }
+
+    fn check_soon(self: &Arc<Self>, plan: i64) {
+        let crew = Arc::clone(self);
+        std::thread::spawn(move || {
+            let due = loop {
+                match crew.store.due_check(plan) {
+                    Ok(Some(due)) => break due,
+                    Ok(None) | Err(StoreError::Refused(_)) => return,
+                    Err(StoreError::Broken(_)) => std::thread::sleep(PAUSE),
+                }
+            };
+            // A plan must never wait for a check that nobody runs any more, whatever went wrong with it.
+            let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due)));
+            let (outcome, files) = done
+                .unwrap_or_else(|_| Err("Boathouse itself failed during the check".to_owned()))
+                .unwrap_or_else(|why| (Outcome::Failed(why), due.step_tree.clone()));
+            let take = || {
+                let at = now();
+                crew.store
+                    .plan_checked(plan, due.check, &outcome, &files, at)
+            };
+            while matches!(take(), Err(StoreError::Broken(_))) {
+                std::thread::sleep(PAUSE);
+            }
+        });
+    }
+
+    /// What came of it, with the files that were checked. An error is why there is no result.
+    fn check(&self, due: &DueCheck) -> Result<(Outcome, String), String> {
+        let files = self.machine.tree(&due.copy)?;
+        let from = if due.plan.plan.is_last_build() {
+            self.machine.base(&due.copy)?
+        } else {
+            due.step_tree.clone()
+        };
+        let changed = self.machine.changed(&due.copy, &from, &files)?;
+        let path = Path::new(&due.copy.path);
+        let once = Once {
+            prompt: prompt(&due.plan, (&from, &files), &changed),
+            schema: schema(),
+            cwd: due
+                .copy
+                .subfolder
+                .as_ref()
+                .map_or(path.into(), |sub| path.join(sub)),
+            limit: self.check_limit,
+        };
+        let engine = self.machine.ready()?.engine;
+        let answer = engine.run_once(&once).map_err(|e| e.to_string())?;
+        if self.machine.tree(&due.copy)? != files {
+            return Ok((Outcome::FilesChanged, files));
+        }
+        let said: Said = serde_json::from_value(answer)
+            .map_err(|_| "The checker's answer does not have the form that was asked for")?;
+        let fixes = said.fixes.into_iter().filter_map(|fix| {
+            // One that names nothing leaves its item unmentioned, and the rules see that.
+            let item = ItemId::parse(&fix.item).ok()?;
+            Some(Fix {
+                item,
+                holds: fix.holds,
+                remark: fix.remark,
+            })
+        });
+        let report = Report {
+            blocking: said.blocking,
+            suggestions: said.suggestions,
+            fixes: fixes.collect(),
+        };
+        Ok((Outcome::Reported(report), files))
+    }
+}
+
+fn own(who: &Caller) -> Result<&AgentId, ApiError> {
+    match who {
+        Caller::Skipper { agent, .. } => Ok(agent),
+        Caller::Human | Caller::Dockmaster { .. } => {
+            Err(Refusal::forbidden("only a skipper has a plan").into())
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Said {
+    blocking: Vec<String>,
+    suggestions: Vec<String>,
+    fixes: Vec<SaidOfFix>,
+}
+
+#[derive(Deserialize)]
+struct SaidOfFix {
+    item: String,
+    holds: bool,
+    remark: String,
+}
+
+fn schema() -> Value {
+    let words = json!({"type": "array", "items": {"type": "string"}});
+    json!({
+        "type": "object",
+        "properties": {
+            "blocking": words,
+            "suggestions": words,
+            "fixes": {"type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "item": {"type": "string"},
+                    "holds": {"type": "boolean"},
+                    "remark": {"type": "string"},
+                },
+                "required": ["item", "holds", "remark"],
+                "additionalProperties": false,
+            }},
+        },
+        "required": ["blocking", "suggestions", "fixes"],
+        "additionalProperties": false,
+    })
+}
+
+fn prompt(plan: &Plan, (from, to): (&str, &str), changed: &[String]) -> String {
+    let mut text = RULES.to_owned();
+    let mut part = |title: &str, body: String| {
+        if !body.is_empty() {
+            write!(text, "\n# {title}\n\n{}\n", body.trim_end()).expect("a string");
+        }
+    };
+    let list = |all: &[String]| all.iter().map(|one| format!("- {one}\n")).collect();
+    let whole = plan.plan.is_last_build();
+    let plan = &plan.plan;
+    let Some(open) = plan.open_step() else {
+        return text;
+    };
+    let step = &plan.steps[open];
+    let items = |wanted: fn(&Item) -> Option<String>| -> String {
+        step.items.iter().filter_map(wanted).collect()
+    };
+    part(
+        "Earlier findings that are said to be fixed",
+        items(|item| match (&item.id, &item.state) {
+            (ItemId::Blocking(_), ItemState::Fixed { answer }) => Some(format!(
+                "- {}: {}\n  The worker says: {answer}\n",
+                item.id, item.text
+            )),
+            _ => None,
+        }),
+    );
+    part(
+        "Settled already, so do not raise these again",
+        items(|item| match &item.state {
+            ItemState::Declined { .. } | ItemState::Accepted | ItemState::Resolved => {
+                Some(format!("- {}\n", item.text))
+            }
+            _ => None,
+        }),
+    );
+    part("What the whole plan is to achieve", list(&plan.goals));
+    part(
+        "The step",
+        format!(
+            "Step {} of {}, a {} step: {}",
+            open + 1,
+            plan.steps.len(),
+            step.kind,
+            step.goal
+        ),
+    );
+    part("Its criteria", list(&step.criteria));
+    if whole {
+        part(
+            "What this check covers",
+            "This is the last step that builds something, so check everything the plan has changed, against its goals \
+             too, and run all the tests."
+                .to_owned(),
+        );
+    }
+    let more = changed.len().saturating_sub(MOST_NAMED);
+    let mut files: String = list(&changed[..changed.len() - more]);
+    if more > 0 {
+        writeln!(files, "- and {more} more").expect("a string");
+    }
+    if files.is_empty() {
+        files.push_str("No file is different.\n");
+    }
+    part(
+        "The change",
+        format!(
+            "See it with `git diff {from} {to}`. It holds what is not committed too. The files are as they are in this \
+             folder now.\n\n{files}"
+        ),
+    );
+    part(
+        "What the worker says about the step",
+        step.result.clone().unwrap_or_default(),
+    );
+    text
+}
