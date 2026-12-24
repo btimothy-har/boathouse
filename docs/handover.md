@@ -15,6 +15,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 24 that run the built binary. One kills it three times while eight clients write |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
+| Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
 `make check` passes on Linux and on macOS (Apple silicon). Real omp has run under the real core
@@ -22,10 +23,6 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Open
 
-- **Phase 1's test has passed on macOS,** by a script that is not in the repository: the built binary with the real web
-  app, in a browser at phone size. The server was killed during six posts, three of which lost their answer, and each
-  was there once. An older backup was put back. Still missing: the same as a test that `make check` runs (lane 2), and
-  a run on Linux.
 - **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
   dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
   Skills, rules, sign-ins and models stay the person's.
@@ -34,7 +31,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: phase 1's test in a browser against the real binary, which `make build` makes.
+Lane 2: the Agents and Session views, once their routes and shapes are on main.
 Lane 1: the server side of phases 2 and 3, as listed under its lane.
 
 ## Lanes
@@ -77,10 +74,13 @@ first, so that lane 2 can build the Agents and Session views.
    that answers as [api.md](api.md) says. It is no proof about the real one.
 3. Board, Ticket and Channels: **done**. Assigning a ticket is missing: it needs a list of Boats, which
    comes with phase 2.
-4. Phase 1's test against the built binary: **next**.
-5. `pnpm dev` against the real server reads but cannot write: Vite's short form of `proxy` changes the `Host` header, so
-   the page no longer looks like Boathouse's own. Write each entry as `{ target: "…", changeOrigin: false }`. To sign in
-   there, follow the link from `boathouse link http://localhost:5173`.
+4. Phase 1's test against the built binary: **done**, as `check:real`. It builds a debug binary with the web app inside.
+   `BOATHOUSE_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` tries any other one.
+5. **Taken: the browser side of phases 2 and 3.** The Agents and Session views with the terminal screen and its keys,
+   assigning a ticket, receipts, direct lines and mentions. Lane 1's routes and shapes come first.
+
+To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
+`boathouse link http://localhost:5173`.
 
 **Ends with** phase 1's test in a real browser at phone size: file a ticket, post in it, and still see both after the
 server was killed and started again.
