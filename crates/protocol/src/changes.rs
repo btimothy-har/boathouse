@@ -1,5 +1,5 @@
 use boathouse_domain::tickets::{TicketNumber, TicketState};
-use boathouse_domain::{BoatId, PlaceKey};
+use boathouse_domain::{AgentId, BoatId, PlaceKey};
 use serde::{Deserialize, Serialize};
 
 /// Something that changed. It names what to read again and carries no text that anyone wrote.
@@ -56,6 +56,10 @@ pub enum ChangeBody {
     Receipt {
         conversation_id: i64,
         post_id: i64,
+    },
+    /// An agent was opened or closed, or is in another state.
+    AgentChanged {
+        agent_id: AgentId,
     },
 }
 

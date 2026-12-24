@@ -207,6 +207,17 @@ refusing it would make the session send it for ever. The session's transcript ha
 `crates/server/prompts` has one for each role, and every engine gets the same words when its session opens. They say
 what the server cannot enforce. What it can, it refuses, with words that say what to do instead.
 
+## 38. A place has one open dock
+
+As airport had one for each folder. A second Dockmaster would order the same queue, and nobody could say which of the
+two a post in the place is for. A Dock closes only once its Boats have, so that no Skipper is left without one.
+
+## 39. An agent is there before it runs
+
+Opening a Boat answers at once, and its agent is `starting`. A working copy can take ten minutes when a set-up command
+installs packages, and a phone would have lost the connection by then. What goes wrong is said by the agent, which can
+be restarted or closed, and not by a request that nobody waits for any more.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

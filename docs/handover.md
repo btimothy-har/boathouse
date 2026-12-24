@@ -35,7 +35,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: the Agents and Session views, once their routes and shapes are on main.
+Lane 2: the Agents and Session views. Their routes and shapes are agreed in [api.md](api.md), and the server follows.
 Lane 1: the server side of phases 2 and 3, as listed under its lane.
 Lane 3: phase 2's test, which waits for those routes and for a Linux machine.
 
@@ -72,8 +72,8 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::new` takes the program and the environment of
    the person's login shell.
 
-Items 5 and 6 are tested with the fake engine. Their routes and shapes go into [api.md](api.md) and `web/src/wire.ts`
-first, so that lane 2 can build the Agents and Session views.
+Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
+already, so that lane 2 can build the Agents and Session views against its stand-in.
 
 **Ends with** phase 1's test against the built binary, together with lane 2.
 
