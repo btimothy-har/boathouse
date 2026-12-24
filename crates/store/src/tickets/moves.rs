@@ -1,0 +1,214 @@
+use super::{Row, load, read};
+use crate::{Result, Store, changes, conversations::NewPost, people, unreadable};
+use boathouse_domain::tickets::{
+    Change, Decision, Facts, LinkKind, QueueMove, Standing, TicketNumber, arrange, check_place,
+    decide, link, release_at_session_end, text,
+};
+use boathouse_domain::{Actor, AgentId, Caller, PlaceKey};
+use boathouse_protocol::{ActOnTicket, ChangeBody, Ticket};
+use rusqlite::{Connection, Transaction, params};
+
+impl Store {
+    pub fn act_on_ticket(
+        &self,
+        caller: &Caller,
+        place: &PlaceKey,
+        number: TicketNumber,
+        wanted: &ActOnTicket,
+        now: i64,
+    ) -> Result<Ticket> {
+        check_place(caller, place)?;
+        let words = text(&wanted.text)?;
+        let links = [
+            (LinkKind::Branch, link(wanted.branch.as_deref())?),
+            (LinkKind::Pull, link(wanted.pull.as_deref())?),
+        ];
+        self.write(|tx| {
+            let row = load(tx, place, number)?;
+            let facts = facts(tx, &row, caller)?;
+            let decision = decide(
+                &row.ticket,
+                &facts,
+                caller,
+                wanted.action.into(),
+                &words,
+                now,
+            )?;
+            let author = caller.as_actor();
+            let linked = add_links(tx, &row, &author, &links, now)?;
+            match decision {
+                Decision::Change(change) => apply(tx, &row, &change, &author, &words, now)?,
+                Decision::Unchanged if linked => {
+                    row.touch(tx, now)?;
+                    changes::record(tx, now, place, &ChangeBody::TicketEdited { number })?;
+                }
+                Decision::Unchanged => {}
+            }
+            read::one(tx, place, number)
+        })
+    }
+
+    /// Lets go of everything an agent holds, because its session ended. Answers with what was released.
+    pub fn release_held_by(
+        &self,
+        agent: &AgentId,
+        now: i64,
+    ) -> Result<Vec<(PlaceKey, TicketNumber)>> {
+        self.write(|tx| {
+            let held: Vec<(String, u32)> = tx
+                .prepare_cached(
+                    "SELECT place, number FROM tickets WHERE holder_agent = ?1 ORDER BY place, number",
+                )?
+                .query_map([agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut released = Vec::with_capacity(held.len());
+            for (place, number) in held {
+                let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+                let row = load(tx, &place, TicketNumber(number))?;
+                if let Some(change) = release_at_session_end(&row.ticket) {
+                    apply(tx, &row, &change, &Actor::Program, "", now)?;
+                    released.push((place, row.ticket.number));
+                }
+            }
+            Ok(released)
+        })
+    }
+}
+
+fn facts(db: &Connection, row: &Row, caller: &Caller) -> Result<Facts> {
+    let open_children = db
+        .prepare_cached(
+            "SELECT number FROM tickets WHERE parent = ?1 AND state <> 'closed' ORDER BY number",
+        )?
+        .query_map([row.id.0], |r| r.get(0).map(TicketNumber))?
+        .collect::<rusqlite::Result<_>>()?;
+    let withdrawn_from_caller = match caller.boat() {
+        None => false,
+        Some(boat) => db
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM ticket_withdrawals WHERE ticket_id = ?1 AND boat_id = ?2)",
+            )?
+            .query_row(params![row.id.0, boat.as_str()], |r| r.get(0))?,
+    };
+    Ok(Facts {
+        open_children,
+        withdrawn_from_caller,
+    })
+}
+
+/// Writes what the rules decided, as it is.
+fn apply(
+    tx: &Transaction<'_>,
+    row: &Row,
+    change: &Change,
+    author: &Actor,
+    words: &str,
+    now: i64,
+) -> Result<()> {
+    let queue = queue(tx, &row.place)?;
+    let after = arrange(&queue, row.ticket.number, row.last_rank, change.queue);
+    if after != queue {
+        // Two tickets may not share a rank even for a moment, so those that move step aside first.
+        tx.prepare_cached("UPDATE tickets SET rank = -rank WHERE place = ?1 AND rank > 0")?
+            .execute([row.place.as_str()])?;
+    }
+
+    let last_rank = match change.queue {
+        QueueMove::Leave => queue
+            .iter()
+            .position(|n| *n == row.ticket.number)
+            .map(|p| p as i64 + 1),
+        _ => row.last_rank.map(i64::from),
+    };
+    let hold = change.standing.hold();
+    let holder = hold.map(|hold| match &hold.holder {
+        boathouse_domain::Holder::Human => Actor::Human,
+        boathouse_domain::Holder::Dockmaster { agent, .. }
+        | boathouse_domain::Holder::Skipper { agent, .. } => Actor::Agent(agent.clone()),
+    });
+    let (holder_kind, holder_agent) = holder.as_ref().map(people::columns).unzip();
+    let closed_as = match change.standing {
+        Standing::Closed(reason) => Some(reason.as_str()),
+        _ => None,
+    };
+    // A ticket that has just become ready stands at 0 until the queue is written below.
+    tx.prepare_cached(
+        "UPDATE tickets SET state = ?2, rank = CASE WHEN ?2 = 'ready' THEN COALESCE(rank, 0) END,
+            last_rank = ?3, holder_kind = ?4, holder_agent = ?5, held_since = ?6, closed_as = ?7,
+            assigned_boat = CASE WHEN ?8 THEN assigned_boat END,
+            assignment_serial = CASE WHEN ?8 THEN assignment_serial END, updated_at = ?9
+         WHERE id = ?1",
+    )?
+    .execute(params![
+        row.id.0,
+        change.standing.state().as_str(),
+        last_rank,
+        holder_kind,
+        holder_agent.flatten(),
+        hold.map(|h| h.since),
+        closed_as,
+        change.keeps_assignment,
+        now
+    ])?;
+    if after != queue {
+        let mut write =
+            tx.prepare_cached("UPDATE tickets SET rank = ?3 WHERE place = ?1 AND number = ?2")?;
+        for (number, rank) in after.iter().zip(1_i64..) {
+            write.execute(params![row.place.as_str(), number.0, rank])?;
+        }
+    }
+
+    let moved = ChangeBody::TicketMoved {
+        number: row.ticket.number,
+        state: change.standing.state(),
+    };
+    changes::record(tx, now, &row.place, &moved)?;
+    let entry = NewPost {
+        text: words,
+        change: Some(change.kind),
+        key: None,
+    };
+    row.say(tx, author, &entry, now)?;
+    Ok(())
+}
+
+/// The place's ready tickets, first in the queue first.
+fn queue(db: &Connection, place: &PlaceKey) -> Result<Vec<TicketNumber>> {
+    Ok(db
+        .prepare_cached(
+            "SELECT number FROM tickets WHERE place = ?1 AND rank IS NOT NULL ORDER BY rank",
+        )?
+        .query_map([place.as_str()], |r| r.get(0).map(TicketNumber))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
+/// Records branches and pull requests. One recorded before becomes the newest again.
+fn add_links(
+    tx: &Transaction<'_>,
+    row: &Row,
+    author: &Actor,
+    links: &[(LinkKind, Option<String>)],
+    now: i64,
+) -> Result<bool> {
+    let (kind, agent) = people::columns(author);
+    let mut any = false;
+    for (link, value) in links {
+        let Some(value) = value else { continue };
+        let newest: bool = tx
+            .prepare_cached(
+                "SELECT COALESCE((SELECT value FROM ticket_links WHERE ticket_id = ?1 AND kind = ?2
+                    ORDER BY id DESC LIMIT 1) = ?3, FALSE)",
+            )?
+            .query_row(params![row.id.0, link.as_str(), value], |r| r.get(0))?;
+        if newest {
+            continue;
+        }
+        tx.prepare_cached(
+            "INSERT OR REPLACE INTO ticket_links (ticket_id, kind, value, author_kind, author_agent, at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )?
+        .execute(params![row.id.0, link.as_str(), value, kind, agent, now])?;
+        any = true;
+    }
+    Ok(any)
+}

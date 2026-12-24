@@ -28,7 +28,7 @@ A refused or failed request changed nothing and answers with an `ErrorResponse`.
 **Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket
 and writing a post take a `key` that the client makes up, 1 to 64 letters, digits, hyphens or underscores. Send the
 same key again and the answer is what was written the first time. Adding a place, marking as read and archiving are
-safe to repeat without one. For an action on a ticket, read the ticket again first.
+safe to repeat without one, and so is opening a channel. For an action on a ticket, read the ticket again first.
 
 ## Signing in
 
@@ -95,7 +95,7 @@ A channel or a ticket's own. A ticket's `conversation_id` names its conversation
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `GET /api/v1/conversations` | `place`, `archived` | `ConversationsResponse` |
-| `POST /api/v1/channels` | `OpenChannel` | `Conversation` |
+| `POST /api/v1/channels` | `OpenChannel` | `Conversation`. An open channel answers as it is |
 | `PATCH /api/v1/channels/{id}` | `EditChannel` | `Conversation` |
 | `GET /api/v1/conversations/{id}/posts` | `before`, `limit` | `PostsResponse` |
 | `POST /api/v1/conversations/{id}/posts` | `WritePost` | `Post` |
@@ -117,7 +117,7 @@ carries what anybody wrote.
 | Event | Data | What to do |
 | --- | --- | --- |
 | `ready` | `FeedPosition` | Always first, unless `resync` is. Changes follow from here |
-| `change` | `Change` | Read again what it names, if it is on the screen. Ignore a `type` you do not know |
+| `change` | `Change` | Read again what it names, if it is on the screen. Ignore a `type` you do not know. When a ticket moves, the ranks of others in its place may have moved too |
 | `resync` | `FeedPosition` | You missed something that cannot be told any more. Read everything again |
 
 Each event's id is a cursor. A browser that reconnects sends the last one by itself as `Last-Event-ID`. A page that
