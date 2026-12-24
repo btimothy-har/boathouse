@@ -5,7 +5,7 @@ use crate::script::{Script, Step};
 use crate::stand_in::{Heard, StandIn};
 use crate::terminal::Terminal;
 use boathouse_domain::SessionId;
-use boathouse_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
+use boathouse_engine::wire::{self, Ending, Guard, Mark, Reference, TurnEnded};
 use boathouse_engine::{Engine, EngineError, Entry, EntryKind, Launch, Once, Position, Role};
 use serde_json::{Value, json};
 use std::any::Any;
@@ -464,7 +464,8 @@ pub fn a_server_that_restarts_loses_nothing(rig: Rig) {
     run.until_waiting();
     run.server.set_down(true);
     // The turn ends meanwhile, and nobody is there to hear it.
-    std::thread::sleep(Duration::from_millis(2500));
+    let ended = run.server.until_missed(wire::TURN_ENDED, run.rig.patience);
+    assert!(ended, "the turn never ended");
     let second = run.server.post(&Script::say("Two.").words());
     run.server.set_down(false);
     assert_eq!(run.end_of(&first).answer.as_deref(), Some("One."));
