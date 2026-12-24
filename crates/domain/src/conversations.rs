@@ -79,6 +79,14 @@ pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic<'_>) -> Res
     Ok(())
 }
 
+/// Asks are for the person, so the person has nobody to ask this way.
+pub fn may_ask(caller: &Caller) -> Result<(), Refusal> {
+    match caller {
+        Caller::Human => Err(Refusal::forbidden("only agents ask the person something")),
+        Caller::Dockmaster { .. } | Caller::Skipper { .. } => Ok(()),
+    }
+}
+
 /// Read marks are the person's. Agents have receipts instead.
 pub fn may_mark_read(caller: &Caller) -> Result<(), Refusal> {
     match caller {
@@ -149,6 +157,7 @@ mod tests {
         for caller in [Caller::Human, dockmaster] {
             assert!(may_take_part(&caller, &other, Topic::Channel).is_ok());
         }
+        assert!(may_ask(&Caller::Human).is_err() && may_ask(&skipper).is_ok());
         assert!(may_mark_read(&Caller::Human).is_ok() && may_mark_read(&skipper).is_err());
     }
 

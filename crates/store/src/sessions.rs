@@ -256,6 +256,16 @@ impl Store {
         })
     }
 
+    /// The direct line of the agent that this session runs.
+    pub fn own_line(&self, session: &SessionId) -> Result<i64> {
+        self.read(|db| {
+            let agent = agent_of(db, session)?;
+            Ok(db
+                .prepare_cached("SELECT id FROM conversations WHERE agent_id = ?1")?
+                .query_row([agent.as_str()], |r| r.get(0))?)
+        })
+    }
+
     /// Notes that a turn ended. When a post started it, the turn's answer joins that post's conversation, and answers
     /// every post there that this session has taken. A report that comes again finds those last words as the agent's own
     /// post, and changes nothing.

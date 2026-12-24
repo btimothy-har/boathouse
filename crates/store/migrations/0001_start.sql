@@ -159,10 +159,16 @@ CREATE TABLE posts (
     change TEXT,
     -- Chosen by the client, so that sending the same thing twice writes it once.
     key TEXT UNIQUE,
+    -- An agent asks the person something with it, and what the person said next.
+    asks INTEGER NOT NULL DEFAULT 0 CHECK (asks IN (0, 1)),
+    answered_by INTEGER REFERENCES posts (id),
     CHECK ((author_kind = 'agent') = (author_agent IS NOT NULL)),
-    CHECK (change IS NOT NULL OR text <> '')
+    CHECK (change IS NOT NULL OR text <> ''),
+    CHECK (asks = 0 OR author_kind = 'agent'),
+    CHECK (answered_by IS NULL OR asks = 1)
 ) STRICT;
 CREATE INDEX posts_by_conversation ON posts (conversation_id, id);
+CREATE INDEX open_asks ON posts (conversation_id) WHERE asks = 1 AND answered_by IS NULL;
 
 -- One run of an agent's program. `reference` is the engine's own name for the conversation, and only the engine reads it.
 CREATE TABLE sessions (

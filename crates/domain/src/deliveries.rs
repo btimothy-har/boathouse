@@ -16,12 +16,16 @@ pub struct Said<'a> {
     /// Whose direct line it is, or whose boat the ticket is being assigned to.
     pub addressed: Option<&'a AgentId>,
     pub mentioned: &'a [AgentId],
+    /// Those whose asks it answers.
+    pub asked_by: &'a [AgentId],
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     /// Somebody chose to say it.
     Written,
+    /// An agent asks the person something with it.
+    Asked,
     /// The last words of a turn, added by Boathouse.
     Captured,
 }
@@ -36,13 +40,19 @@ pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
     }
     let mut found: Vec<AgentId> = Vec::new();
     let all = said.addressed.into_iter().chain(said.holder);
-    for agent in all.chain(said.mentioned) {
+    for agent in all.chain(said.mentioned).chain(said.asked_by) {
         let is_author = matches!(said.author, Actor::Agent(author) if author == agent);
         if !is_author && !found.contains(agent) {
             found.push(agent.clone());
         }
     }
     found
+}
+
+/// Whether an entry answers the asks that are open in its conversation: whatever the person says there next does. They
+/// have just read them, and an answer has no other mark.
+pub fn answers_asks(author: &Actor, text: &str) -> bool {
+    *author == Actor::Human && !text.trim().is_empty()
 }
 
 /// How a turn ended.
@@ -93,6 +103,7 @@ mod tests {
             holder: None,
             addressed: None,
             mentioned,
+            asked_by: &[],
         }
     }
 
@@ -107,6 +118,22 @@ mod tests {
         };
         assert_eq!(recipients(post), [three, one, two]);
         assert!(recipients(said(&Actor::Human, &[])).is_empty());
+    }
+
+    #[test]
+    fn an_answer_is_for_whoever_asked() {
+        let [holder, asker] = [1, 2].map(AgentId::mint);
+        let answer = Said {
+            holder: Some(&holder),
+            asked_by: &[asker.clone(), holder.clone(), asker.clone()],
+            ..said(&Actor::Human, &[])
+        };
+        assert_eq!(recipients(answer), [holder.clone(), asker]);
+        assert!(answers_asks(&Actor::Human, "yes"));
+        // Moving a ticket without a word, or another agent's opinion, is no answer.
+        assert!(!answers_asks(&Actor::Human, " "));
+        assert!(!answers_asks(&Actor::Agent(holder), "yes"));
+        assert!(!answers_asks(&Actor::Program, "yes"));
     }
 
     #[test]
