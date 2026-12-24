@@ -7,8 +7,8 @@ import { Time } from "../ui/bits";
 import { Composer } from "../ui/Composer";
 import { Failure, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
-import type { PlaceKey, PostsResponse } from "../wire";
-import { changeWords, clock, dayName, personName } from "../words";
+import type { PlaceKey, PostsResponse, Receipt } from "../wire";
+import { agentsToMention, changeWords, clock, dayName, personName, progressWords } from "../words";
 
 /** Whether an element is on the screen of a page that is being looked at. */
 function useSeen(target: RefObject<Element | null>): boolean {
@@ -111,7 +111,26 @@ function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
         </p>
       )}
       {post.text && <Markdown text={post.text} place={place} />}
+      {post.receipts.length > 0 && <Receipts receipts={post.receipts} />}
     </li>
+  );
+}
+
+function Receipts({ receipts }: { receipts: Receipt[] }) {
+  return (
+    <ul class="receipts" aria-label="Who has seen it">
+      {receipts.map((one) => (
+        <li key={"agent_id" in one.agent ? one.agent.agent_id : one.agent.kind}>
+          {personName(one.agent)} {progressWords[one.progress]}
+          {one.progress !== "posted" && (
+            <>
+              {" · "}
+              <Time at={one.at}>{clock(one.at)}</Time>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -119,18 +138,27 @@ function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
 export function PostComposer({
   id,
   label,
+  mentions,
   onPosted,
 }: {
   id: number;
   label: string;
+  /** Where to look for agents to tell. Left out on a direct line, which has one reader. */
+  mentions?: { place: PlaceKey; where: "channel" | "ticket" };
   onPosted?: () => void;
 }) {
+  const { data } = useQuery(queries.conversations());
+  const agents =
+    data && mentions
+      ? agentsToMention(data.conversations, mentions.place, mentions.where)
+      : undefined;
   return (
     <Composer
       draft={`conversation:${id}`}
       label={label}
-      onSend={async (text, key) => {
-        await api.writePost(id, { text, key });
+      agents={agents}
+      onSend={async (text, key, chosen) => {
+        await api.writePost(id, { text, key, ...(chosen.length > 0 && { mentions: chosen }) });
         // The feed says so too, but it may be down.
         cache.again(queries.posts(id).path);
         onPosted?.();

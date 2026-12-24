@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./stand";
-import { SKIPPER } from "./workspace";
+import { DOCKMASTER, SKIPPER } from "./workspace";
 
 const REPO = "/work/repo";
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
@@ -194,6 +194,62 @@ test("a long channel opens at its end and goes back page by page", async ({ page
   await expect(older).toHaveCount(0);
   workspace.post(1, "and one more", SKIPPER);
   await expect(posts(page)).toHaveCount(121);
+});
+
+test("a direct line shows how far a post got with its agent", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  const line = workspace.addAgent(REPO, SKIPPER);
+  await page.goto("/#/channels");
+  await page.getByRole("link", { name: /kestrel/ }).click();
+  await expect(heading(page).last()).toHaveText("kestrel");
+  await expect(page.getByText("Tell an agent")).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Write to kestrel" }).fill("How far are you?");
+  await page.getByRole("button", { name: "Send" }).click();
+  const seen = page.getByRole("list", { name: "Who has seen it" });
+  await expect(seen).toHaveText("kestrel has not seen it yet");
+  await expect.poll(() => server.feeds.size).toBe(1);
+  const post = workspace.conversations.find((one) => one.id === line)?.posts[0]?.id ?? 0;
+  workspace.take(line, post, SKIPPER);
+  await expect(seen).toContainText("kestrel has seen it");
+  workspace.take(line, post, SKIPPER, "Half way.");
+  await expect(seen).toContainText("kestrel answered");
+  await expect(page.getByText("Half way.")).toBeVisible();
+});
+
+test("a post tells the agents that were chosen, also after a reload", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, DOCKMASTER);
+  workspace.file(ticket("Talk"));
+  const agents = page.getByRole("group", { name: "Agents to tell" }).getByRole("checkbox");
+
+  // A skipper does not read channels.
+  await page.goto("/#/channels/1");
+  await page.getByText("Tell an agent").click();
+  await expect(agents).toHaveCount(1);
+  await expect(page.getByRole("checkbox", { name: "Dockmaster" })).toBeVisible();
+
+  await page.goto(at("tickets/1"));
+  await page.getByText("Tell an agent").click();
+  await expect(agents).toHaveCount(2);
+  await page.getByRole("checkbox", { name: "kestrel" }).check();
+  await page.getByRole("textbox", { name: "Write in #1" }).fill("Please look.");
+  await page.reload();
+  await expect(page.getByText("Telling kestrel")).toBeVisible();
+  server.loseNextAnswer = true;
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("alert").first()).toBeVisible();
+
+  // With somebody else to tell it is another post, so the server must not answer with the first one.
+  await page.getByText("Telling kestrel").click();
+  await page.getByRole("checkbox", { name: "Dockmaster" }).check();
+  await page.getByRole("button", { name: "Send" }).click();
+  const seen = page.getByRole("list", { name: "Who has seen it" }).last();
+  await expect(seen).toContainText("Dockmaster has not seen it yet");
+  await expect(seen).toContainText("kestrel has not seen it yet");
+  await expect(page.getByText("Tell an agent")).toBeVisible();
 });
 
 test("a channel is opened, archived and opened again", async ({ page, server }) => {
