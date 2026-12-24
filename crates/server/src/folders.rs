@@ -1,0 +1,230 @@
+//! Where Boathouse keeps its files, and the lock that lets one server at a time have them.
+
+use crate::secret;
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
+use std::io::{ErrorKind, Write};
+use std::net::SocketAddr;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Folders {
+    /// The person's key and settings.
+    config: PathBuf,
+    /// The store, its backups and the logs.
+    state: PathBuf,
+}
+
+impl Folders {
+    /// `BOATHOUSE_HOME` puts everything into one folder, for a throwaway store. Otherwise the usual places of the
+    /// person's account hold them.
+    pub fn from_env() -> Result<Self, String> {
+        Self::find(|name| std::env::var_os(name).map(PathBuf::from))
+    }
+
+    fn find(var: impl Fn(&str) -> Option<PathBuf>) -> Result<Self, String> {
+        let var = |name: &str| var(name).filter(|path| !path.as_os_str().is_empty());
+        let folders = if let Some(home) = var("BOATHOUSE_HOME") {
+            Self {
+                config: home.join("config"),
+                state: home.join("state"),
+            }
+        } else {
+            let under = |name: &str, usual: &str| {
+                var(name)
+                    .or_else(|| var("HOME").map(|home| home.join(usual)))
+                    .map(|folder| folder.join("boathouse"))
+                    .ok_or_else(|| "set HOME or BOATHOUSE_HOME".to_owned())
+            };
+            Self {
+                config: under("XDG_CONFIG_HOME", ".config")?,
+                state: under("XDG_STATE_HOME", ".local/state")?,
+            }
+        };
+        if !folders.config.is_absolute() || !folders.state.is_absolute() {
+            return Err("the folders for Boathouse have to be absolute paths".to_owned());
+        }
+        Ok(folders)
+    }
+
+    pub fn state(&self) -> &Path {
+        &self.state
+    }
+
+    pub fn settings_file(&self) -> PathBuf {
+        self.config.join("settings.json")
+    }
+
+    fn key_file(&self) -> PathBuf {
+        self.config.join("key")
+    }
+
+    pub fn database(&self) -> PathBuf {
+        self.state.join("boathouse.db")
+    }
+
+    pub fn backups(&self) -> PathBuf {
+        self.state.join("backups")
+    }
+
+    pub(crate) fn logs(&self) -> PathBuf {
+        self.state.join("logs")
+    }
+
+    fn address_file(&self) -> PathBuf {
+        self.state.join("server.url")
+    }
+
+    /// Takes the state folder for this process. Refused while another server or a restore has it.
+    pub fn lock(&self) -> Result<Running, String> {
+        make_folder(&self.state)?;
+        let path = self.state.join("server.lock");
+        let file = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create(true)
+            .mode(0o600)
+            .open(&path)
+            .map_err(|e| format!("open {}: {e}", path.display()))?;
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                return Err(format!(
+                    "Boathouse is already running on {}: stop it first",
+                    self.state.display()
+                ));
+            }
+            Err(TryLockError::Error(e)) => return Err(format!("lock {}: {e}", path.display())),
+        }
+        let address = self.address_file();
+        // Left behind by a server that was killed.
+        let _ = fs::remove_file(&address);
+        Ok(Running {
+            address,
+            _lock: file,
+        })
+    }
+
+    /// The person's key. Made when there is none.
+    pub(crate) fn key(&self) -> Result<String, String> {
+        make_folder(&self.config)?;
+        let path = self.key_file();
+        match self.read_key() {
+            Err(_) if !path.exists() => {
+                let key = secret();
+                write_private(&path, &format!("{key}\n"))?;
+                Ok(key)
+            }
+            other => other,
+        }
+    }
+
+    /// The person's key, for the command line.
+    pub fn read_key(&self) -> Result<String, String> {
+        let path = self.key_file();
+        let raw = fs::read_to_string(&path)
+            .map_err(|e| format!("read the key in {}: {e}", path.display()))?;
+        fs::set_permissions(&path, Permissions::from_mode(0o600))
+            .map_err(|e| format!("protect {}: {e}", path.display()))?;
+        let key = raw.trim();
+        let is_plain = key.bytes().all(|b| b.is_ascii_graphic());
+        if key.len() < 32 || !is_plain {
+            return Err(format!(
+                "the key in {} is not one: delete the file and restart to get a new one",
+                path.display()
+            ));
+        }
+        Ok(key.to_owned())
+    }
+
+    /// Where the running server can be reached from this machine, as `http://127.0.0.1:7430`.
+    pub fn address(&self) -> Result<String, String> {
+        match fs::read_to_string(self.address_file()) {
+            Ok(address) => Ok(address.trim().to_owned()),
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                Err("Boathouse is not running: start it with `boathouse serve`".to_owned())
+            }
+            Err(e) => Err(format!("read {}: {e}", self.address_file().display())),
+        }
+    }
+}
+
+/// Holds the state folder until it is dropped.
+#[derive(Debug)]
+pub struct Running {
+    address: PathBuf,
+    _lock: File,
+}
+
+impl Running {
+    pub(crate) fn announce(&self, address: SocketAddr) -> Result<(), String> {
+        write_private(&self.address, &format!("http://{address}\n"))
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        // Before the lock goes, so that this never removes what the next server wrote.
+        let _ = fs::remove_file(&self.address);
+    }
+}
+
+/// Makes a folder that only its owner can look into. One that is there already keeps its permissions.
+pub(crate) fn make_folder(path: &Path) -> Result<(), String> {
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+        .map_err(|e| format!("make {}: {e}", path.display()))
+}
+
+/// Writes a file that only its owner can read. It appears whole or not at all.
+fn write_private(path: &Path, text: &str) -> Result<(), String> {
+    let staged = path.with_extension("part");
+    let _ = fs::remove_file(&staged);
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&staged)
+        .and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()
+        })
+        .and_then(|()| fs::rename(&staged, path))
+        .map_err(|e| format!("write {}: {e}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn find(vars: &[(&str, &str)]) -> Result<Folders, String> {
+        Folders::find(|name| {
+            let found = vars.iter().find(|(known, _)| *known == name);
+            found.map(|(_, value)| PathBuf::from(value))
+        })
+    }
+
+    #[test]
+    fn everything_has_a_place_of_its_own() {
+        let usual = find(&[("HOME", "/home/me")]).expect("folders");
+        assert_eq!(
+            usual.database(),
+            Path::new("/home/me/.local/state/boathouse/boathouse.db")
+        );
+        assert_eq!(
+            usual.key_file(),
+            Path::new("/home/me/.config/boathouse/key")
+        );
+        let xdg = find(&[("HOME", "/home/me"), ("XDG_STATE_HOME", "/var/me")]).expect("folders");
+        assert_eq!(xdg.state(), Path::new("/var/me/boathouse"));
+        let one = find(&[("HOME", "/home/me"), ("BOATHOUSE_HOME", "/tmp/x")]).expect("folders");
+        assert_eq!(
+            one.settings_file(),
+            Path::new("/tmp/x/config/settings.json")
+        );
+        assert!(find(&[]).is_err());
+        assert!(find(&[("BOATHOUSE_HOME", "here")]).is_err());
+    }
+}
