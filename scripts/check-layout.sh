@@ -18,8 +18,8 @@ refuse() {
   fi
 }
 
-# People may write about anything in these. Prompts are Markdown too, and they get no such freedom.
-prose=(':!docs/' ':(exclude,glob)**/README.md' ':!AGENTS.md' ':!scripts/check-layout.sh')
+# People may write about anything in these. A lock file is full of hashes, which can spell any short word. Prompts are Markdown too, and they get no such freedom.
+prose=(':!web/pnpm-lock.yaml' ':!docs/' ':(exclude,glob)**/README.md' ':!AGENTS.md' ':!scripts/check-layout.sh')
 
 refuse "Only agents/omp/ may name omp, its flags or its files:" \
   '(?<![A-Za-z])(omp|OMP|Omp)(?![a-z])|(?<=[a-z])Omp(?![a-z])|(?i:oh-my-pi)' \
