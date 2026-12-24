@@ -98,13 +98,35 @@ The launcher gives the engine a session without a controlling terminal, so a pro
 `/dev/tty` fails at once instead of waiting for ever. It keeps only the environment that Boathouse set, and it ends the
 engine's leftover children when the engine ends.
 
-## 19. An adapter asks, and is never called
+## 19. One tab holds the live feed for all, and a new connection reads everything again
+
+A browser allows about six connections to one server, so the tabs share one feed. The leading tab numbers what it passes
+on, and a tab that finds a number missing reads everything on its screen again. So does every tab after each new
+connection. The app therefore sends no cursor: reading again is right whatever was missed, and it costs a few requests.
+
+## 20. A restore starts the change feed at the time of day
+
+A client may hold a cursor from after the backup, and it must not look valid again. The newest cursor cannot always be
+read, since a broken store is one reason to restore. So the sequence jumps to the time in milliseconds, which is past any
+id there ever was. Everybody signs in again after a restore, or a sign-in that was ended would come back.
+
+## 21. A new key locks everybody out
+
+The person's key is in a file. When the server finds another key there, it ends every link and browser the old one
+signed in. That is the whole answer to a lost phone: replace the file and restart. A browser otherwise stays signed in
+for 90 days, and a link works for ten minutes.
+
+## 22. What a boat is told with an assignment is a post
+
+It goes into the ticket's conversation like everything else that is said. Undoing the assignment leaves it there.
+
+## 23. An adapter asks, and is never called
 
 A session fetches its posts with a request that the server keeps open. It needs no port, and a server that restarts is
 just an answer that comes late. The server says nothing about how an engine delivers a post, and learns only that it
 entered a turn.
 
-## 20. A post is known by a mark in its text
+## 24. A post is known by a mark in its text
 
 The server mints the mark when it hands the post out, after its words were written. An adapter that finds the mark in a
 turn knows that the post is in it, and one that finds it in an old conversation knows not to deliver it again. The

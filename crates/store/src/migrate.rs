@@ -1,0 +1,126 @@
+use crate::{Result, StoreError};
+use rusqlite::{Connection, TransactionBehavior};
+use std::fs::OpenOptions;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::path::Path;
+use std::time::Duration;
+
+/// Applied in order, each in one transaction with the number it brings the file to. Once a version has shipped, its
+/// entries here never change again.
+const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_start.sql")];
+
+/// The number of the newest change this version knows.
+pub const SCHEMA: u32 = MIGRATIONS.len() as u32;
+
+pub(crate) fn connect(path: &Path) -> Result<Connection> {
+    let broken = |what: &str, e: &dyn std::fmt::Display| {
+        StoreError::Broken(format!("{what} {}: {e}", path.display()))
+    };
+    make_private(path)?;
+    let connection = Connection::open(path).map_err(|e| broken("open", &e))?;
+    connection.busy_timeout(Duration::from_secs(5))?;
+    // FULL: once a write is answered, it is on the disk, also when the machine loses power.
+    connection.execute_batch(
+        "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;",
+    )?;
+    Ok(connection)
+}
+
+/// Makes the file if there is none, and lets only its owner read it. Done here and not by SQLite, so the file is never
+/// readable by others, not even for a moment.
+pub(crate) fn make_private(path: &Path) -> Result<()> {
+    let broken = |what: &str, e: std::io::Error| {
+        StoreError::Broken(format!("{what} {}: {e}", path.display()))
+    };
+    let file = OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|e| broken("open", e))?;
+    file.set_permissions(PermissionsExt::from_mode(0o600))
+        .map_err(|e| broken("protect", e))
+}
+
+pub(crate) fn schema_of(connection: &Connection) -> Result<u32> {
+    Ok(connection.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+}
+
+pub(crate) fn migrate(connection: &mut Connection) -> Result<()> {
+    migrate_with(connection, MIGRATIONS)
+}
+
+fn migrate_with(connection: &mut Connection, migrations: &[&str]) -> Result<()> {
+    let known = u32::try_from(migrations.len()).expect("a short list");
+    let found = schema_of(connection)?;
+    if found > known {
+        return Err(StoreError::Broken(format!(
+            "this store is at version {found} and this Boathouse knows only {known}: install a newer Boathouse"
+        )));
+    }
+    if found == 0 {
+        let tables: i64 =
+            connection.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |r| r.get(0))?;
+        if tables > 0 {
+            return Err(StoreError::Broken(
+                "this file is a database, but not one of Boathouse's".to_owned(),
+            ));
+        }
+    }
+    for number in found + 1..=known {
+        let sql = migrations[number as usize - 1];
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch(sql)
+            .and_then(|()| tx.pragma_update(None, "user_version", number))
+            .map_err(|e| StoreError::Broken(format!("bring the store to version {number}: {e}")))?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ONE: &str = "CREATE TABLE a (x INTEGER) STRICT; INSERT INTO a VALUES (1);";
+    const TWO: &str = "ALTER TABLE a ADD COLUMN y INTEGER; UPDATE a SET y = x + 1;";
+
+    #[test]
+    fn upgrades_run_once_in_order_and_keep_the_data() {
+        let mut db = Connection::open_in_memory().expect("open");
+        migrate_with(&mut db, &[ONE]).expect("one");
+        migrate_with(&mut db, &[ONE, TWO]).expect("two");
+        migrate_with(&mut db, &[ONE, TWO]).expect("again");
+        let row: (i64, i64) = db
+            .query_row("SELECT x, y FROM a", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .expect("one row");
+        assert_eq!(row, (1, 2));
+        assert_eq!(schema_of(&db), Ok(2));
+    }
+
+    #[test]
+    fn a_failed_upgrade_changes_nothing() {
+        let mut db = Connection::open_in_memory().expect("open");
+        migrate_with(&mut db, &[ONE]).expect("one");
+        let bad = "UPDATE a SET x = 9; CREATE TABLE a (x INTEGER);";
+        assert!(migrate_with(&mut db, &[ONE, bad]).is_err());
+        assert_eq!(schema_of(&db), Ok(1));
+        let x: i64 = db
+            .query_row("SELECT x FROM a", [], |r| r.get(0))
+            .expect("x");
+        assert_eq!(x, 1);
+    }
+
+    #[test]
+    fn newer_stores_and_other_databases_are_refused() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "user_version", 9).expect("set");
+        let refused = migrate_with(&mut db, &[ONE]).expect_err("newer");
+        assert!(refused.to_string().contains("install a newer Boathouse"));
+
+        let mut other = Connection::open_in_memory().expect("open");
+        other.execute_batch("CREATE TABLE b (x)").expect("create");
+        assert!(migrate_with(&mut other, &[ONE]).is_err());
+    }
+}
