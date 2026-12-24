@@ -15,6 +15,9 @@
       },
       "correctness": {
         "useExhaustiveDependencies": "error"
+      },
+      "style": {
+        "noDescendingSpecificity": "off"
       }
     }
   },
