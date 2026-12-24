@@ -15,3 +15,4 @@ mod terminal;
 pub use engine::Fake;
 pub use program::run;
 pub use script::{Script, Step};
+pub use terminal::Terminal;

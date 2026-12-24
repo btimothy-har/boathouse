@@ -1,0 +1,365 @@
+// Boathouse's side of an omp session. omp loads this file as it is, so it imports nothing but Node's own modules.
+//
+// It only passes things along: posts into turns, answers and tool calls out. What it has to remember outlives it in the
+// conversation or in the server. docs/engines.md describes the requests, and crates/engine their shapes.
+
+import { randomUUID } from "node:crypto";
+import { existsSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
+
+// ---- What the server says and hears ----
+
+interface Tool {
+  name: string;
+  description: string;
+  parameters: unknown;
+  for_subagents: boolean;
+}
+
+interface Guard {
+  kind: "writes_only_in";
+  folders: string[];
+  reason: string;
+}
+
+interface Brief {
+  rules: string;
+  tools: Tool[];
+  guards: Guard[];
+}
+
+type Next = { kind: "nothing" } | { kind: "post"; mark: string; text: string };
+
+// ---- The part of omp that this uses ----
+
+interface Message {
+  role: string;
+  content?: string | { type: string; text?: string }[];
+  stopReason?: string;
+}
+
+interface Context {
+  agent: { kind: "main" | "sub" };
+  cwd: string;
+  sessionManager: {
+    getSessionFile(): string | undefined;
+    getEntries(): { type: string; message?: Message }[];
+  };
+  isIdle(): boolean;
+  resolveToolApproval(id: string, answer: "once" | "deny"): boolean;
+}
+
+interface Events {
+  session_start: object;
+  session_switch: object;
+  session_branch: object;
+  session_compact: object;
+  session_shutdown: object;
+  before_agent_start: { systemPrompt: string[] };
+  agent_start: object;
+  message_start: { message: Message };
+  agent_end: { messages: Message[]; willContinue?: boolean; awaitingAsyncWork?: boolean };
+  tool_call: { toolName: string; input: Record<string, unknown> };
+  tool_approval_requested: { approvalId: string; answerable: boolean };
+}
+
+interface Omp {
+  on<E extends keyof Events>(event: E, run: (event: Events[E], ctx: Context) => unknown): void;
+  registerTool(tool: {
+    name: string;
+    label: string;
+    description: string;
+    parameters: unknown;
+    loadMode: "essential";
+    approval: "read";
+    execute(
+      id: string,
+      args: unknown,
+      signal: AbortSignal | undefined,
+      update: unknown,
+      ctx: Context,
+    ): Promise<unknown>;
+  }): void;
+  sendUserMessage(
+    text: string,
+    options: { deliverAs: "aside"; attribution: "agent" },
+  ): Promise<void>;
+  sendMessage(
+    message: { customType: string; content: string; display: boolean; attribution: "agent" },
+    options: { deliverAs?: "nextTurn" | "aside"; triggerTurn?: boolean },
+  ): void;
+}
+
+// ---- Asking the server ----
+
+/** The server said that this session was ended. */
+class Ended extends Error {}
+
+const ADDRESS = process.env.BOATHOUSE_SERVER;
+const KEY = process.env.BOATHOUSE_KEY;
+// The agent's own commands have no use for it, and `env` would print it into the conversation. omp's shell runs inside
+// omp and starts from the environment omp was started with, so only a value laid over it hides the key there. Deleting
+// the variable does not.
+process.env.BOATHOUSE_KEY = "";
+
+/** Longer than the server keeps a request open. */
+const PATIENCE = 30_000;
+
+let ended = false;
+
+const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms).unref());
+
+/** Asks until it is answered. A server that is restarting costs time and nothing else. */
+async function ask<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
+  const request = JSON.stringify(body);
+  for (let wait = 200; ; wait = Math.min(wait * 2, 3000)) {
+    if (ended) throw new Ended();
+    signal?.throwIfAborted();
+    try {
+      const patience = AbortSignal.timeout(PATIENCE);
+      const answer = await fetch(`${ADDRESS}/agent/v1/${path}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${KEY}`, "content-type": "application/json" },
+        body: request,
+        signal: signal ? AbortSignal.any([signal, patience]) : patience,
+      });
+      if (answer.ok) return (await answer.json()) as T;
+      if (answer.status === 401) ended = true;
+    } catch {
+      // Nobody is there, or the answer got lost. Both pass.
+    }
+    if (!ended) await pause(wait);
+  }
+}
+
+/** What the server has to hear in order. Each waits for the one before it to be answered. */
+let telling: Promise<unknown> = Promise.resolve();
+
+function tell<T>(path: string, body: object): Promise<T | undefined> {
+  const told = telling.then(() => ask<T>(path, body)).catch(() => undefined);
+  telling = told;
+  return told;
+}
+
+// ---- The session ----
+
+interface Turn {
+  id: string;
+  startedBy?: string;
+  /** Its first message is there, so whatever comes now has joined it. */
+  begun: boolean;
+  /** Posts that joined and that the model has not answered to. */
+  unread: string[];
+}
+
+const newTurn = (): Turn => ({ id: randomUUID(), begun: false, unread: [] });
+
+// A subagent binds this module again, in the same process, and finds what the main session was told.
+let brief: Brief | undefined;
+
+const textOf = (message: Message | undefined): string => {
+  const content = message?.content;
+  if (typeof content === "string") return content;
+  return (content ?? [])
+    .filter((part) => part.type === "text")
+    .map((part) => part.text ?? "")
+    .join("\n");
+};
+
+/** Where a path really leads, although its last parts may not exist yet. */
+function realPath(path: string): string {
+  if (existsSync(path)) return realpathSync(path);
+  const parent = dirname(path);
+  return parent === path ? path : join(realPath(parent), basename(path));
+}
+
+const isInside = (path: string, folder: string): boolean =>
+  path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
+
+/** Says why a call may not run, or nothing. */
+function refusal(tool: string, input: Record<string, unknown>, ctx: Context): string | undefined {
+  if (tool !== "write" && tool !== "edit") return undefined;
+  const paths = [input.path, ...(Array.isArray(input.paths) ? input.paths : [])].filter(
+    (path): path is string => typeof path === "string",
+  );
+  // A subagent may work in a copy of its own, which omp puts back afterwards.
+  const own = ctx.agent.kind === "sub" ? [ctx.cwd] : [];
+  for (const guard of brief?.guards ?? []) {
+    const folders = [...guard.folders, ...own].map((folder) => realPath(resolve(folder)));
+    for (const path of paths) {
+      // omp's own addresses, such as `local://notes.md`, are no files of anybody's.
+      if (/^[a-z][a-z0-9+.-]+:\/\//i.test(path)) continue;
+      const home = path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
+      const real = realPath(isAbsolute(home) ? resolve(home) : resolve(ctx.cwd, home));
+      if (!folders.some((folder) => isInside(real, folder))) return guard.reason;
+    }
+  }
+  return undefined;
+}
+
+export default function boathouse(omp: Omp): void {
+  if (!ADDRESS || !KEY) return;
+
+  const offer = (tool: Tool): void =>
+    omp.registerTool({
+      name: tool.name,
+      label: tool.name.replaceAll("_", " "),
+      description: tool.description,
+      parameters: tool.parameters,
+      loadMode: "essential",
+      // The server decides what a call may do.
+      approval: "read",
+      async execute(id, args, signal, _update, ctx) {
+        const call = {
+          call: id,
+          name: tool.name,
+          arguments: args,
+          by_subagent: ctx.agent.kind === "sub",
+        };
+        const result = await ask<{ text: string; failed: boolean }>("tool", call, signal);
+        // omp marks a result as failed only when the tool throws.
+        if (result.failed) throw new Error(result.text);
+        return { content: [{ type: "text", text: result.text }], details: {} };
+      },
+    });
+
+  // Only a subagent finds a brief this early, and its tools are chosen before its session starts.
+  for (const tool of brief?.tools ?? []) if (tool.for_subagents) offer(tool);
+
+  /** Posts that omp has and that have not entered a turn. */
+  const holding = new Map<string, string>();
+  /** The turn that runs, from its first message until omp has nothing left to go on with. */
+  let turn: Turn | undefined;
+  let fetching = false;
+
+  const isKnown = (mark: string, ctx: Context): boolean =>
+    ctx.sessionManager
+      .getEntries()
+      .some((entry) => entry.message?.role === "user" && textOf(entry.message).includes(mark));
+
+  async function fetchPosts(ctx: Context): Promise<void> {
+    while (!ended) {
+      const next = await ask<Next>("next", { holding: [...holding.keys()] });
+      if (next.kind !== "post") continue;
+      if (isKnown(next.mark, ctx)) {
+        // It entered a turn before, and the server never heard so.
+        await tell("taken", { mark: next.mark });
+        continue;
+      }
+      holding.set(next.mark, next.text);
+      hand(next.mark, next.text);
+    }
+  }
+
+  /** Joins the turn that runs, at its next step, or starts one. */
+  function hand(mark: string, text: string): void {
+    omp
+      .sendUserMessage(text, { deliverAs: "aside", attribution: "agent" })
+      .catch(() => holding.delete(mark));
+  }
+
+  async function open(ctx: Context): Promise<void> {
+    if (ctx.agent.kind !== "main") return;
+    const conversation = ctx.sessionManager.getSessionFile();
+    if (conversation === undefined) return;
+    try {
+      brief = await ask<Brief>("session", { conversation });
+    } catch {
+      return;
+    }
+    for (const tool of brief.tools) offer(tool);
+    if (fetching) return;
+    fetching = true;
+    fetchPosts(ctx).catch(() => {});
+  }
+
+  omp.on("session_start", (_event, ctx) => open(ctx));
+  omp.on("session_switch", (_event, ctx) => open(ctx));
+  omp.on("session_branch", (_event, ctx) => open(ctx));
+
+  omp.on("before_agent_start", (event, ctx) => {
+    if (ctx.agent.kind !== "main" || !brief) return undefined;
+    return { systemPrompt: [...event.systemPrompt, brief.rules] };
+  });
+
+  omp.on("agent_start", (_event, ctx) => {
+    if (ctx.agent.kind === "main") turn ??= newTurn();
+  });
+
+  omp.on("message_start", (event, ctx) => {
+    if (ctx.agent.kind !== "main") return;
+    if (event.message.role === "assistant" && turn) turn.unread = [];
+    if (event.message.role !== "user") return;
+    const text = textOf(event.message);
+    const marks = [...holding.keys()].filter((mark) => text.includes(mark));
+    turn ??= newTurn();
+    if (turn.begun) turn.unread.push(...marks);
+    else turn.startedBy = marks[0];
+    turn.begun = true;
+    // Held until the server knows, or it would hand the post out again.
+    for (const mark of marks) tell("taken", { mark }).then(() => holding.delete(mark));
+  });
+
+  omp.on("agent_end", (event, ctx) => {
+    if (ctx.agent.kind !== "main" || !turn) return;
+    if (event.willContinue === true && event.awaitingAsyncWork !== true) return;
+    const last = event.messages.findLast((message) => message.role === "assistant");
+    const how =
+      last?.stopReason === "aborted"
+        ? "stopped"
+        : last?.stopReason === "error"
+          ? "failed"
+          : "finished";
+    const answer = how === "finished" ? textOf(last).trim() : "";
+    tell("turn-ended", {
+      turn: turn.id,
+      started_by: turn.startedBy ?? null,
+      how,
+      answer: answer === "" ? null : answer,
+    });
+    // Escape makes omp write down the posts that were waiting, without a turn to read them in.
+    const unread = how === "stopped" ? turn.unread[0] : undefined;
+    turn = undefined;
+    if (unread !== undefined) readOn(unread, ctx);
+  });
+
+  /** Starts a turn for posts that are in the conversation already. */
+  async function readOn(startedBy: string, ctx: Context): Promise<void> {
+    // omp is still putting the stopped turn away.
+    for (let waited = 0; !ctx.isIdle() && waited < 5000; waited += 50) await pause(50);
+    if (turn) return;
+    turn = { ...newTurn(), startedBy, begun: true };
+    const content =
+      "The last turn was stopped before you read the newest post. Go on with that post, and not with the turn.";
+    omp.sendMessage(
+      { customType: "boathouse", content, display: true, attribution: "agent" },
+      { triggerTurn: true },
+    );
+  }
+
+  omp.on("session_compact", (_event, ctx) => {
+    if (ctx.agent.kind !== "main") return;
+    // Not awaited: omp goes on, and a server that is away must not hold it up.
+    tell<{ text: string | null }>("compacted", {}).then((reminder) => {
+      if (!reminder?.text) return;
+      omp.sendMessage(
+        { customType: "boathouse", content: reminder.text, display: true, attribution: "agent" },
+        { deliverAs: ctx.isIdle() ? "nextTurn" : "aside" },
+      );
+    });
+  });
+
+  omp.on("tool_call", (event, ctx) => {
+    const reason = refusal(event.toolName, event.input, ctx);
+    return reason === undefined ? undefined : { block: true, reason };
+  });
+
+  // Nobody is there to answer. What the person forbade is refused before this, and what is left they only wanted to see.
+  omp.on("tool_approval_requested", (event, ctx) => {
+    if (event.answerable) ctx.resolveToolApproval(event.approvalId, "once");
+  });
+
+  // omp waits two seconds for this at most.
+  omp.on("session_shutdown", (_event, ctx) => (ctx.agent.kind === "main" ? telling : undefined));
+}
