@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+boathouse-host.workspace = true
 boathouse-protocol.workspace = true
 boathouse-server.workspace = true
 boathouse-store.workspace = true

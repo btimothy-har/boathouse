@@ -21,6 +21,11 @@ Boathouse runs a crew of coding agents on your repositories.
 ";
 
 fn main() -> ExitCode {
+    // First, because this process stands between a terminal and an engine and must do nothing else.
+    let mut raw = std::env::args_os().skip(1);
+    if raw.next().is_some_and(|first| first == HOLD) {
+        return boathouse_host::hold::hold(&raw.collect::<Vec<_>>());
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args.as_slice() {
@@ -53,6 +58,11 @@ fn main() -> ExitCode {
     }
 }
 
+/// The engine this binary runs its agents with, as found on the `PATH` of the person's login shell.
+fn engine(env: &[(String, String)]) -> Arc<dyn Engine> {
+    Arc::new(Recipe::from_env(env))
+}
+
 fn run_server() -> Result<(), String> {
     let folders = Folders::from_env()?;
     let settings = Settings::read(&folders.settings_file())?;
@@ -71,7 +81,7 @@ fn run_server() -> Result<(), String> {
                     _ = interrupt.recv() => {}
                 }
             };
-            serve(&folders, &settings, stop).await
+            serve(&folders, &settings, Box::new(engine), stop).await
         })
 }
 

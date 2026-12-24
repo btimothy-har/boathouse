@@ -52,9 +52,9 @@ depends boathouse-protocol "boathouse-domain"
 depends boathouse-host "boathouse-domain"
 depends boathouse-store "boathouse-domain boathouse-protocol"
 depends boathouse-engine "boathouse-domain boathouse-protocol"
-depends boathouse-server "boathouse-domain boathouse-engine boathouse-protocol boathouse-store"
+depends boathouse-server "boathouse-domain boathouse-engine boathouse-host boathouse-protocol boathouse-store"
 # The fake engine never ships.
-depends boathouse "boathouse-domain boathouse-engine boathouse-protocol boathouse-server boathouse-store"
+depends boathouse "boathouse-domain boathouse-engine boathouse-host boathouse-protocol boathouse-recipe boathouse-server boathouse-store"
 
 extra=$(cargo tree --locked -p boathouse-domain -e normal --prefix none | tail -n +2)
 if [[ -n $extra ]]; then

@@ -1,0 +1,540 @@
+//! The crew on a machine that is only in memory. Real terminals and real git have their tests in the host's crate.
+
+use super::*;
+use crate::machine::Ready;
+use boathouse_domain::tickets::CloseReason;
+use boathouse_engine::{Can, Command, Engine, Entry, File, Once, Page};
+use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction};
+use boathouse_store::CopyRecord;
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Knows one conversation, `talk`, with two entries.
+struct Scripted;
+
+impl Engine for Scripted {
+    fn name(&self) -> &'static str {
+        "Scripted"
+    }
+
+    fn can(&self) -> Can {
+        Can {
+            deliver_while_busy: true,
+            guards: true,
+            tell_subagents_apart: true,
+            apply_subagents_back: true,
+            structured_results: true,
+        }
+    }
+
+    fn installed(&self) -> Result<String, EngineError> {
+        Ok("1".into())
+    }
+
+    fn files(&self) -> Vec<File> {
+        Vec::new()
+    }
+
+    fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
+        let resume = launch.resume.as_ref().map_or("new", |r| r.0.as_str());
+        if resume == "lost" {
+            return Err(EngineError::NoConversation);
+        }
+        Ok(Command {
+            program: "engine".into(),
+            args: vec![resume.to_owned()],
+            env: vec![("KEY".into(), launch.key.reveal().to_owned())],
+        })
+    }
+
+    fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
+        let entries = ["one", "two"].map(|text| Entry {
+            at: None,
+            kind: EntryKind::Said {
+                text: format!("{} {text}", conversation.0),
+            },
+        });
+        let from = usize::try_from(from.0).expect("small").min(2);
+        Ok(Page {
+            entries: entries[from..].to_vec(),
+            next: Position(2),
+        })
+    }
+
+    fn run_once(&self, _: &Once) -> Result<serde_json::Value, EngineError> {
+        Err(EngineError::TimedOut)
+    }
+}
+
+#[derive(Default)]
+struct Memory {
+    sessions: HashMap<SessionId, Session>,
+    /// What each session was started with: its arguments, its folder and its key.
+    started: Vec<(Vec<String>, PathBuf, String)>,
+    pressed: Vec<Key>,
+    copies: Vec<String>,
+    news: VecDeque<News>,
+    /// Why the next copy cannot be made.
+    no_copy: Option<String>,
+    unreachable: bool,
+}
+
+#[derive(Default)]
+struct Pretend(Mutex<Memory>);
+
+impl Pretend {
+    fn reach(&self) -> Result<MutexGuard<'_, Memory>, TerminalError> {
+        let memory = lock(&self.0);
+        if memory.unreachable {
+            return Err(TerminalError::CoreUnreachable("gone".into()));
+        }
+        Ok(memory)
+    }
+}
+
+struct Shared(Arc<Pretend>);
+
+impl Machine for Shared {
+    fn ready(&self) -> Result<Ready, String> {
+        Ok(Ready {
+            engine: Arc::new(Scripted),
+            env: vec![("PATH".into(), "/bin".into()), ("KEY".into(), "theirs".into())],
+        })
+    }
+
+    fn unpack(&self, _: &dyn Engine) -> Result<PathBuf, String> {
+        Ok(PathBuf::from("/files"))
+    }
+
+    fn make_copy(&self, _: &PlaceKey) -> Result<CopyRecord, String> {
+        let mut memory = lock(&self.0.0);
+        if let Some(why) = memory.no_copy.take() {
+            return Err(why);
+        }
+        // Folders that are there: the crew looks before it starts a program in one.
+        let path = std::env::temp_dir().display().to_string();
+        memory.copies.push(path.clone());
+        Ok(CopyRecord {
+            path,
+            branch: "boat/x".into(),
+            base: "refs/heads/main".into(),
+            subfolder: None,
+        })
+    }
+
+    fn remove_copy(&self, _: &PlaceKey, _: &CopyRecord) -> String {
+        lock(&self.0.0).copies.pop();
+        "removed".into()
+    }
+
+    fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
+        let mut memory = self.0.reach()?;
+        let key = start.env["KEY"].clone();
+        memory
+            .started
+            .push((start.program.to_vec(), start.cwd.to_owned(), key));
+        let session = Session {
+            id: start.session.clone(),
+            state: State::Unknown,
+            since_ms: None,
+        };
+        memory.sessions.insert(session.id.clone(), session);
+        Ok(())
+    }
+
+    fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
+        self.0.reach()?.sessions.remove(session);
+        Ok(())
+    }
+
+    fn list(&self) -> Result<Vec<Session>, TerminalError> {
+        Ok(self.0.reach()?.sessions.values().cloned().collect())
+    }
+
+    fn press(&self, _: &SessionId, key: Key) -> Result<(), TerminalError> {
+        self.0.reach()?.pressed.push(key);
+        Ok(())
+    }
+
+    fn screen(&self, session: &SessionId) -> Result<String, TerminalError> {
+        match self.0.reach()?.sessions.get(session) {
+            Some(_) => Ok("Pick a model\n> _\n\n".into()),
+            None => Err(TerminalError::NoSuchSession),
+        }
+    }
+
+    fn watch(&self) -> Watching {
+        let shared = Arc::clone(&self.0);
+        Box::new(move |_| {
+            let news = lock(&shared.0).news.pop_front();
+            if news.is_none() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            news
+        })
+    }
+}
+
+struct World {
+    folder: PathBuf,
+    machine: Arc<Pretend>,
+    store: Arc<Store>,
+    crew: Arc<Crew>,
+    stop: watch::Sender<bool>,
+}
+
+impl World {
+    fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("crew-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let store = Arc::new(Store::open(&folder.join("db")).expect("a store"));
+        let machine = Arc::new(Pretend::default());
+        let (stop, _) = watch::channel(false);
+        let crew = Self::crew(&store, &machine);
+        let world = Self {
+            folder,
+            machine,
+            store,
+            crew,
+            stop,
+        };
+        let place = AddPlace {
+            key: world.place(),
+            label: None,
+        };
+        let added = world.store.add_place(&Caller::Human, &place, 1);
+        added.expect("a place");
+        world
+    }
+
+    fn crew(store: &Arc<Store>, machine: &Arc<Pretend>) -> Arc<Crew> {
+        let machine = Arc::new(Shared(Arc::clone(machine)));
+        Crew::new(Arc::clone(store), machine, "http://here".into())
+    }
+
+    /// The server comes back over the same store and the same machine.
+    fn restart_server(&mut self) {
+        self.crew = Self::crew(&self.store, &self.machine);
+    }
+
+    fn follow(&self) {
+        let (crew, stopped) = (Arc::clone(&self.crew), self.stop.subscribe());
+        std::thread::spawn(move || crew.follow(&stopped));
+    }
+
+    fn place(&self) -> PlaceKey {
+        PlaceKey::parse(&self.folder.display().to_string()).expect("a place")
+    }
+
+    fn dock(&self) -> AgentId {
+        let agent = self.crew.open_dock(&Caller::Human, &self.place());
+        id(&agent.expect("a dock"))
+    }
+
+    fn boat(&self, name: &str) -> AgentId {
+        let wanted = OpenBoat {
+            place: self.place(),
+            name: name.into(),
+        };
+        id(&self.crew.open_boat(&Caller::Human, &wanted).expect("a boat"))
+    }
+
+    fn memory(&self) -> MutexGuard<'_, Memory> {
+        lock(&self.machine.0)
+    }
+
+    fn news(&self, news: News) {
+        self.memory().news.push_back(news);
+    }
+
+    /// Everything the machine has, as a new connection tells it.
+    fn all(&self) {
+        let all = self.memory().sessions.values().cloned().collect();
+        self.news(News::All(all));
+    }
+
+    /// The session of an agent, once it has one.
+    fn session(&self, agent: &AgentId) -> SessionId {
+        until("a session", || {
+            let record = self.store.agent(agent).expect("an agent");
+            let session = session_of(&record).cloned();
+            session.filter(|s| self.memory().sessions.contains_key(s))
+        })
+    }
+
+    /// Its adapter calls from the conversation `talk`.
+    fn opened(&self, agent: &AgentId, talk: &str) -> SessionId {
+        let session = self.session(agent);
+        self.store.open_session(&session, talk, now()).expect("open");
+        session
+    }
+
+    fn becomes(&self, session: &SessionId, state: State) {
+        let session = Session {
+            id: session.clone(),
+            state,
+            since_ms: Some(7),
+        };
+        let mut memory = self.memory();
+        memory.sessions.insert(session.id.clone(), session.clone());
+        memory.news.push_back(News::One(session));
+    }
+
+    fn state(&self, agent: &AgentId) -> AgentState {
+        self.crew.agent(agent).expect("an agent").state
+    }
+
+    fn reaches(&self, agent: &AgentId, wanted: &AgentState) {
+        until(&format!("{wanted:?}"), || {
+            (self.state(agent) == *wanted).then_some(())
+        });
+    }
+
+    fn ended(&self, agent: &AgentId) -> String {
+        until("the end", || match self.state(agent) {
+            AgentState::Ended { why } => Some(why),
+            _ => None,
+        })
+    }
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        self.stop.send_replace(true);
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+fn id(agent: &Agent) -> AgentId {
+    match &agent.person {
+        Person::Dockmaster { agent_id, .. } | Person::Skipper { agent_id, .. } => agent_id.clone(),
+        other => panic!("not an agent: {other:?}"),
+    }
+}
+
+fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+    let end = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(Instant::now() < end, "{what} never came");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn an_agent_starts_in_its_folder_with_a_key_and_shows_what_it_does() {
+    let world = World::new();
+    world.follow();
+    world.all();
+    let dock = world.dock();
+    assert_eq!(world.state(&dock), AgentState::Starting);
+    world.session(&dock);
+    let boat = world.boat("kestrel");
+    let session = world.opened(&boat, "talk");
+    world.becomes(&session, State::Working);
+    world.reaches(&boat, &AgentState::Working);
+    let seen = world.crew.agent(&boat).expect("an agent");
+    assert_eq!(seen.since, Some(7));
+    assert_eq!(seen.copy.map(|copy| copy.branch), Some("boat/x".into()));
+    {
+        let memory = world.memory();
+        assert_eq!(memory.started[0].1, Path::new(world.place().as_str()));
+        let (program, folder, key) = &memory.started[1];
+        assert_eq!(*program, ["engine", "new"]);
+        assert_eq!(*folder, std::env::temp_dir());
+        let credential = world.store.identify(key, now()).expect("look up");
+        let who = credential.expect("the key counts").caller;
+        assert!(matches!(who, Caller::Skipper { agent, .. } if agent == boat));
+    }
+    // The last state that was seen is not shown as if it were still so.
+    world.news(News::Lost);
+    world.reaches(&boat, &AgentState::Unknown);
+    world.all();
+    world.reaches(&boat, &AgentState::Working);
+}
+
+#[test]
+fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
+    let world = World::new();
+    world.follow();
+    world.all();
+    world.dock();
+    world.memory().no_copy = Some("git said no\u{1b}[2J".into());
+    let boat = world.boat("kestrel");
+    let why = world.ended(&boat);
+    assert_eq!(why, "git said no\u{fffd}[2J");
+
+    world.crew.restart(&Caller::Human, &boat).expect("restart");
+    let session = world.opened(&boat, "talk");
+    world.becomes(&session, State::Gone(End::Exited(3)));
+    assert!(world.ended(&boat).contains("exit code 3"));
+    // Its terminal stays, to be read.
+    assert!(world.crew.screen(&boat).expect("a screen").contains("Pick"));
+
+    world.crew.restart(&Caller::Human, &boat).expect("restart");
+    let next = world.opened(&boat, "lost");
+    assert_ne!(next, session);
+    world.crew.restart(&Caller::Human, &boat).expect("restart");
+    let last = world.session(&boat);
+    let memory = world.memory();
+    let resumed: Vec<&str> = memory.started[1..].iter().map(|s| s.0[1].as_str()).collect();
+    assert_eq!(resumed, ["new", "talk", "new"]);
+    assert_eq!(memory.copies.len(), 1, "one copy for all its runs");
+    let left: Vec<_> = memory.sessions.keys().collect();
+    assert!(left.contains(&&last) && !left.contains(&&session) && !left.contains(&&next));
+}
+
+#[test]
+fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
+    let mut world = World::new();
+    world.dock();
+    let [kept, lost, crashed] = ["a", "b", "c"].map(|name| {
+        let boat = world.boat(name);
+        let session = world.opened(&boat, name);
+        (boat, session)
+    });
+    world.memory().sessions.remove(&lost.1);
+    world.becomes(&crashed.1, State::Gone(End::Exited(1)));
+    world.becomes(&kept.1, State::Idle);
+    world.memory().news.clear();
+    // One that was still being prepared, and a program whose session the store has ended.
+    let ids = (&BoatId::mint(1), &AgentId::mint(1));
+    let half = world.store.open_boat(&Caller::Human, &world.place(), "d", ids, 1);
+    let half = half.expect("a boat").id;
+    let stranger = SessionId::mint(5);
+    world.becomes(&stranger, State::Idle);
+    world.memory().news.clear();
+
+    world.restart_server();
+    let started = world.memory().started.len();
+    world.follow();
+    world.all();
+    world.reaches(&kept.0, &AgentState::Idle);
+    assert!(world.ended(&crashed.0).contains("exit code 1"));
+    assert!(world.ended(&half).contains("Restart it"));
+    until("a new run", || (world.memory().started.len() > started).then_some(()));
+    let again = world.session(&lost.0);
+    assert_ne!(again, lost.1);
+    assert_eq!(session_of(&world.store.agent(&kept.0).expect("one")), Some(&kept.1));
+    until("the stranger's end", || {
+        (!world.memory().sessions.contains_key(&stranger)).then_some(())
+    });
+    let memory = world.memory();
+    assert_eq!(memory.started.len(), started + 1);
+    assert_eq!(memory.started[started].0[1], "b", "the same conversation");
+}
+
+#[test]
+fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() {
+    let world = World::new();
+    world.follow();
+    world.all();
+    let dock = world.dock();
+    let boat = world.boat("kestrel");
+    let session = world.opened(&boat, "talk");
+    let ticket = FileTicket {
+        place: world.place(),
+        title: "Work".into(),
+        body: "Do it.".into(),
+        parent: None,
+        waits_for: vec![],
+        labels: vec![],
+        key: None,
+    };
+    let filed = world.store.file_ticket(&Caller::Human, &ticket, 0, 1);
+    let number = filed.expect("a ticket").number;
+    let close = ActOnTicket {
+        action: TicketAction::Close {
+            reason: CloseReason::Dropped,
+        },
+        text: "no".into(),
+        branch: None,
+        pull: None,
+    };
+    let done = world
+        .store
+        .act_on_ticket(&Caller::Human, &world.place(), number, &close, 2);
+    done.expect("close");
+
+    assert!(world.crew.close(&Caller::Human, &dock).is_err(), "a boat is open");
+    assert!(world.memory().sessions.contains_key(&world.session(&dock)));
+    world.memory().unreachable = true;
+    assert!(world.crew.close(&Caller::Human, &boat).is_err());
+    assert_eq!(world.memory().copies.len(), 1);
+    world.memory().unreachable = false;
+
+    let closed = world.crew.close(&Caller::Human, &boat).expect("close");
+    let note = AgentState::Closed {
+        note: Some("removed".into()),
+    };
+    assert_eq!(closed.state, note);
+    assert!(!world.memory().sessions.contains_key(&session));
+    assert_eq!(world.memory().copies.len(), 0);
+    // Late news of it, and closing it again, change nothing.
+    world.news(News::One(Session {
+        id: session,
+        state: State::Gone(End::Killed),
+        since_ms: None,
+    }));
+    assert_eq!(world.crew.close(&Caller::Human, &boat).expect("again").state, note);
+    assert!(world.crew.restart(&Caller::Human, &boat).is_err());
+    world.crew.close(&Caller::Human, &dock).expect("the dock");
+}
+
+#[test]
+fn an_engine_that_never_calls_is_given_up_unless_it_waits_for_the_person() {
+    let world = World::new();
+    let dock = world.dock();
+    let session = world.session(&dock);
+    world.follow();
+    let blocked = State::Blocked {
+        on: Wait::Question,
+        line: "Import?".into(),
+    };
+    world.all();
+    world.becomes(&session, blocked);
+    world.reaches(
+        &dock,
+        &AgentState::Blocked {
+            on: WaitsFor::Question,
+            line: "Import?".into(),
+        },
+    );
+    let late = now() + LONGEST_START + 1000;
+    world.crew.give_up_late_starts(late).expect("look");
+    assert!(matches!(world.state(&dock), AgentState::Blocked { .. }));
+    world.becomes(&session, State::Idle);
+    world.reaches(&dock, &AgentState::Starting);
+    world.crew.give_up_late_starts(now()).expect("look");
+    assert_eq!(world.state(&dock), AgentState::Starting);
+    world.crew.give_up_late_starts(late).expect("look");
+    assert!(world.ended(&dock).ends_with("The last line it showed: > _"));
+    assert!(world.memory().sessions.is_empty());
+}
+
+#[test]
+fn a_transcript_goes_on_where_it_was_until_the_conversation_is_another() {
+    let world = World::new();
+    let dock = world.dock();
+    let read = |from: Option<&str>| world.crew.transcript(&dock, from).expect("read");
+    assert!(read(None).entries.is_empty());
+    let session = world.opened(&dock, "talk");
+    let first = read(None);
+    assert_eq!((first.entries.len(), first.fresh), (2, true));
+    let next = read(Some(&first.next));
+    assert_eq!((next.entries.len(), next.fresh), (0, false));
+    for bad in ["", "x", "x.1", "-.-"] {
+        assert!(read(Some(bad)).fresh);
+    }
+    world.store.open_session(&session, "other", 9).expect("move");
+    let other = read(Some(&next.next));
+    assert_eq!((other.entries.len(), other.fresh), (2, true));
+
+    world.crew.press(&dock, Key::Escape).expect("stop");
+    assert_eq!(world.memory().pressed, [Key::Escape]);
+}

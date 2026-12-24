@@ -7,10 +7,12 @@ mod agents;
 mod answer;
 mod backups;
 mod clock;
+mod crew;
 mod feed;
 mod folders;
 mod hosts;
 mod log;
+mod machine;
 mod routes;
 mod settings;
 mod sign_in;
@@ -19,6 +21,7 @@ mod web;
 pub use backups::{Kept, kept};
 pub use clock::now;
 pub use folders::{Folders, Running};
+pub use machine::MakeEngine;
 pub use settings::Settings;
 
 use answer::ApiError;
@@ -34,12 +37,16 @@ use tokio::sync::watch;
 /// How long requests may take to finish once the server has been told to stop.
 const GRACE: Duration = Duration::from_secs(5);
 
+/// The first argument that makes the binary hold an engine in its terminal, instead of doing anything else.
+pub const HOLD: &str = "hold-engine";
+
 /// What every handler can reach.
 #[derive(Clone)]
 struct App {
     store: Arc<Store>,
     log: Arc<log::Log>,
     hosts: Arc<hosts::Hosts>,
+    crew: Arc<crew::Crew>,
     /// Goes up with every change in the store. A feed that sees it move reads the store again.
     changed: watch::Sender<u64>,
     /// Goes up when a sign-in was ended, so that its feeds end too.
@@ -78,6 +85,7 @@ fn random() -> u64 {
 pub async fn serve(
     folders: &Folders,
     settings: &Settings,
+    make_engine: MakeEngine,
     stop: impl Future<Output = ()>,
 ) -> Result<(), String> {
     let running = folders.lock()?;
@@ -119,7 +127,18 @@ pub async fn serve(
         let changed = changed.clone();
         move || changed.send_modify(|n| *n += 1)
     });
+    let machine = machine::RealMachine::new(folders, settings, make_engine)?;
+    let crew = crew::Crew::new(
+        Arc::clone(&store),
+        Arc::new(machine),
+        format!("http://{address}"),
+    );
+    let following = std::thread::spawn({
+        let (crew, stopped) = (Arc::clone(&crew), stopped.clone());
+        move || crew.follow(&stopped)
+    });
     let app = App {
+        crew,
         store: Arc::clone(&store),
         log: Arc::clone(&log),
         hosts: Arc::new(hosts::Hosts::new(&settings.hosts)),
@@ -153,6 +172,7 @@ pub async fn serve(
     };
     stopping.send_replace(true);
     let _ = upkeep.await;
+    let _ = tokio::task::spawn_blocking(move || following.join()).await;
     log.stop();
     drop(running);
     match result {

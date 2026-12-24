@@ -1,6 +1,7 @@
 //! Every route. `docs/api.md` describes them.
 
-use crate::answer::{ApiError, Asked, Body, Number, Reason};
+use crate::answer::{ApiError, Asked, Body, Number, Reason, Which};
+use crate::crew::Crew;
 use crate::log::Line;
 use crate::sign_in::{self, Human, Who};
 use crate::{App, agents, feed, now, random, web};
@@ -13,13 +14,15 @@ use axum::{Json, Router};
 use boathouse_domain::PlaceKey;
 use boathouse_domain::tickets::{TicketNumber, TicketState};
 use boathouse_protocol::{
-    ActOnTicket, AddPlace, AssignResponse, AssignTicket, Conversation, ConversationsResponse,
-    EditChannel, EditTicket, FileTicket, LabelsResponse, MarkRead, OpenChannel, Place,
+    ActOnTicket, AddPlace, Agent, AgentsResponse, AssignResponse, AssignTicket, Conversation, ConversationsResponse,
+    EditChannel, EditTicket, FileTicket, LabelsResponse, MarkRead, OpenBoat, OpenChannel, OpenDock, PressKey, Screen, TerminalKey, TranscriptResponse, Place,
     PlacesResponse, Post, PostsResponse, ServerInfo, Ticket, TicketDetail, TicketsResponse,
     WritePost,
 };
+use boathouse_host::terminals::Key;
 use boathouse_store::{SCHEMA, TicketFilter};
 use serde::Deserialize;
+use std::sync::Arc;
 use std::time::Instant;
 
 const MAX_REQUEST: usize = 256 * 1024;
@@ -46,6 +49,16 @@ pub(crate) fn router(app: App) -> Router {
         ("/conversations/{id}/posts", get(posts).post(write_post)),
         ("/conversations/{id}/read", post(mark_read)),
         ("/changes", get(feed::changes)),
+        ("/agents", get(agents_in)),
+        ("/agents/{id}", get(agent)),
+        ("/docks", post(open_dock)),
+        ("/boats", post(open_boat)),
+        ("/agents/{id}/stop", post(stop_turn)),
+        ("/agents/{id}/restart", post(restart_agent)),
+        ("/agents/{id}/close", post(close_agent)),
+        ("/agents/{id}/screen", get(screen)),
+        ("/agents/{id}/keys", post(press_key)),
+        ("/agents/{id}/transcript", get(transcript)),
     ];
     api.iter()
         .fold(Router::new(), |router, (path, methods)| {
@@ -342,4 +355,124 @@ async fn mark_read(
     app.store(move |store| store.mark_read(&who.caller, id, wanted.through, now()))
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Runs work on the crew away from the threads that serve requests: it waits for the machine.
+async fn crew<T: Send + 'static>(
+    app: App,
+    work: impl FnOnce(&Arc<Crew>) -> Result<T, ApiError> + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(move || work(&app.crew))
+        .await
+        .map_err(|_| ApiError::internal("a request panicked"))?
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WhichAgents {
+    place: Option<PlaceKey>,
+    #[serde(default)]
+    closed: bool,
+}
+
+async fn agents_in(
+    State(app): State<App>,
+    Human(_): Human,
+    Asked(asked): Asked<WhichAgents>,
+) -> Answer<AgentsResponse> {
+    let agents = crew(app, move |crew| crew.agents(asked.place.as_ref(), asked.closed)).await?;
+    Ok(Json(AgentsResponse { agents }))
+}
+
+async fn agent(State(app): State<App>, Human(_): Human, Which(id): Which) -> Answer<Agent> {
+    crew(app, move |crew| crew.agent(&id)).await.map(Json)
+}
+
+async fn open_dock(
+    State(app): State<App>,
+    Human(who): Human,
+    Body(wanted): Body<OpenDock>,
+) -> Answer<Agent> {
+    crew(app, move |crew| crew.open_dock(&who.caller, &wanted.place))
+        .await
+        .map(Json)
+}
+
+async fn open_boat(
+    State(app): State<App>,
+    Human(who): Human,
+    Body(wanted): Body<OpenBoat>,
+) -> Answer<Agent> {
+    crew(app, move |crew| crew.open_boat(&who.caller, &wanted))
+        .await
+        .map(Json)
+}
+
+async fn stop_turn(
+    State(app): State<App>,
+    Human(_): Human,
+    Which(id): Which,
+) -> Result<StatusCode, ApiError> {
+    crew(app, move |crew| crew.press(&id, Key::Escape)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn restart_agent(
+    State(app): State<App>,
+    Human(who): Human,
+    Which(id): Which,
+) -> Answer<Agent> {
+    crew(app, move |crew| crew.restart(&who.caller, &id))
+        .await
+        .map(Json)
+}
+
+async fn close_agent(
+    State(app): State<App>,
+    Human(who): Human,
+    Which(id): Which,
+) -> Answer<Agent> {
+    crew(app, move |crew| crew.close(&who.caller, &id))
+        .await
+        .map(Json)
+}
+
+async fn screen(State(app): State<App>, Human(_): Human, Which(id): Which) -> Answer<Screen> {
+    let text = crew(app, move |crew| crew.screen(&id)).await?;
+    Ok(Json(Screen { text }))
+}
+
+async fn press_key(
+    State(app): State<App>,
+    Human(_): Human,
+    Which(id): Which,
+    Body(wanted): Body<PressKey>,
+) -> Result<StatusCode, ApiError> {
+    let key = match wanted.key {
+        TerminalKey::Enter => Key::Enter,
+        TerminalKey::Escape => Key::Escape,
+        TerminalKey::Up => Key::Up,
+        TerminalKey::Down => Key::Down,
+        TerminalKey::Left => Key::Left,
+        TerminalKey::Right => Key::Right,
+    };
+    crew(app, move |crew| crew.press(&id, key)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FromWhere {
+    from: Option<String>,
+}
+
+async fn transcript(
+    State(app): State<App>,
+    Human(_): Human,
+    Which(id): Which,
+    Asked(asked): Asked<FromWhere>,
+) -> Answer<TranscriptResponse> {
+    crew(app, move |crew| crew.transcript(&id, asked.from.as_deref()))
+        .await
+        .map(Json)
 }
