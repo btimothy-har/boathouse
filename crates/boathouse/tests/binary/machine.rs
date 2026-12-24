@@ -5,14 +5,57 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(10);
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
+/// The path of one of this crate's examples. They are built here, once: cargo builds them only when all of a crate's tests
+/// are asked for, so one that is there could be missing or old.
+pub fn example(name: &str) -> PathBuf {
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    let build = || {
+        let binary = PathBuf::from(env!("CARGO_BIN_EXE_boathouse"));
+        let folder = binary.parent().expect("a folder");
+        let mut cargo = Command::new(env!("CARGO"));
+        cargo.args([
+            "build",
+            "--quiet",
+            "--locked",
+            "-p",
+            "boathouse",
+            "--examples",
+        ]);
+        cargo
+            .arg("--target-dir")
+            .arg(folder.parent().expect("the target folder"));
+        if !cfg!(debug_assertions) {
+            cargo.arg("--release");
+        }
+        assert!(cargo.status().expect("run cargo").success());
+        folder.join("examples")
+    };
+    BUILT.get_or_init(build).join(name)
+}
+
+pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+    let waiting = Instant::now();
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(waiting.elapsed() < PATIENCE, "{what} never came");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 /// Where one Boathouse keeps its files. Outlives the servers started on it.
-pub struct Home(PathBuf);
+pub struct Home {
+    folder: PathBuf,
+    program: PathBuf,
+}
 
 impl Home {
     pub fn new() -> Self {
@@ -24,16 +67,31 @@ impl Home {
         let path = std::env::temp_dir().join(format!("boathouse-run-{}-{n}", std::process::id()));
         std::fs::create_dir_all(path.join("config")).expect("make a folder");
         std::fs::write(path.join("config/settings.json"), settings).expect("write settings");
-        Self(path)
+        Self {
+            program: env!("CARGO_BIN_EXE_boathouse").into(),
+            folder: path,
+        }
+    }
+
+    /// With the fake engine for its agents.
+    pub fn with_agents() -> Self {
+        let mut home = Self::new();
+        home.program = example("fake-boathouse");
+        home
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.folder.join(name)
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_boathouse"));
-        command.args(args).env("BOATHOUSE_HOME", &self.0);
+        let mut command = Command::new(&self.program);
+        command.args(args).env("BOATHOUSE_HOME", &self.folder);
+        // Never the terminals, the shell or the settings of the person who runs these tests.
+        command
+            .env("HC_SOCKET", self.path("no-core.sock"))
+            .env("SHELL", "/bin/sh")
+            .env("HOME", &self.folder);
         command
     }
 
@@ -93,7 +151,7 @@ impl Home {
 
 impl Drop for Home {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = std::fs::remove_dir_all(&self.folder);
     }
 }
 

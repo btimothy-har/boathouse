@@ -23,7 +23,10 @@ prose=(':!web/pnpm-lock.yaml' ':!docs/' ':(exclude,glob)**/README.md' ':!AGENTS.
 
 refuse "Only agents/omp/ may name omp, its flags or its files:" \
   '(?<![A-Za-z])(omp|OMP|Omp)(?![a-z])|(?<=[a-z])Omp(?![a-z])|(?i:oh-my-pi)' \
-  . ':!agents/omp/' "${prose[@]}"
+  . ':!agents/omp/' ':!Cargo.toml' "${prose[@]}"
+# The workspace has to say where the recipe is, and nothing more.
+refuse "Cargo.toml may name omp only as the path of boathouse-recipe:" \
+  '(?i)(?<![a-z])omp(?![a-z])(?!/recipe" \}$)|(?i:oh-my-pi)' Cargo.toml
 
 refuse "Only crates/host/ may name Herdr:" '(?i)herdr' . ':!crates/host/' "${prose[@]}"
 
@@ -52,9 +55,9 @@ depends boathouse-protocol "boathouse-domain"
 depends boathouse-host "boathouse-domain"
 depends boathouse-store "boathouse-domain boathouse-protocol"
 depends boathouse-engine "boathouse-domain boathouse-protocol"
-depends boathouse-server "boathouse-domain boathouse-engine boathouse-protocol boathouse-store"
+depends boathouse-server "boathouse-domain boathouse-engine boathouse-host boathouse-protocol boathouse-store"
 # The fake engine never ships.
-depends boathouse "boathouse-domain boathouse-engine boathouse-protocol boathouse-server boathouse-store"
+depends boathouse "boathouse-domain boathouse-engine boathouse-host boathouse-protocol boathouse-recipe boathouse-server boathouse-store"
 
 extra=$(cargo tree --locked -p boathouse-domain -e normal --prefix none | tail -n +2)
 if [[ -n $extra ]]; then

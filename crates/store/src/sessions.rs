@@ -91,6 +91,31 @@ impl Store {
         })
     }
 
+    /// The newest run of an agent, ended or not.
+    pub fn last_session(&self, agent: &AgentId) -> Result<Option<SessionId>> {
+        self.read(|db| {
+            let found: Option<String> = db
+                .prepare_cached(
+                    "SELECT id FROM sessions WHERE agent_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT 1",
+                )?
+                .query_row([agent.as_str()], |r| r.get(0))
+                .optional()?;
+            found
+                .map(|id| SessionId::parse(&id).map_err(|_| unreadable("a session")))
+                .transpose()
+        })
+    }
+
+    pub fn is_session_open(&self, session: &SessionId) -> Result<bool> {
+        self.read(|db| {
+            Ok(db
+                .prepare_cached(
+                    "SELECT EXISTS (SELECT 1 FROM sessions WHERE id = ?1 AND ended_at IS NULL)",
+                )?
+                .query_row([session.as_str()], |r| r.get(0))?)
+        })
+    }
+
     /// Notes which of the engine's conversations a session is in.
     pub fn open_session(&self, session: &SessionId, reference: &str, now: i64) -> Result<()> {
         self.write(|tx| {
