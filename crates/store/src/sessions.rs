@@ -24,8 +24,6 @@ pub struct Handed {
 /// The end of a turn, as the session reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ended<'a> {
-    /// The adapter's own name for the turn.
-    pub turn: &'a str,
     /// The mark of the post that started it.
     pub started_by: Option<&'a str>,
     pub how: Ending,
@@ -156,16 +154,11 @@ impl Store {
     }
 
     /// Notes that a turn ended. When a post started it, the turn's answer joins that post's conversation, and answers
-    /// every post there that this session has taken.
+    /// every post there that this session has taken. A report that comes again finds those last words as the agent's own
+    /// post, and changes nothing.
     pub fn end_turn(&self, session: &SessionId, ended: &Ended<'_>, now: i64) -> Result<()> {
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
-            let is_new = tx
-                .prepare_cached("INSERT OR IGNORE INTO turns (session_id, key, at) VALUES (?1, ?2, ?3)")?
-                .execute(params![session.as_str(), ended.turn, now])?;
-            if is_new == 0 {
-                return Ok(());
-            }
             let Some(mark) = ended.started_by else {
                 return Ok(());
             };

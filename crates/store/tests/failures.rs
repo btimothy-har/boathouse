@@ -111,7 +111,6 @@ const WRITES: &[Work] = &[
     ("take a post", |s| s.take(&SessionId::mint(1), "second", 50)),
     ("end a turn", |s| {
         let ended = Ended {
-            turn: "t",
             started_by: Some("first"),
             how: Ending::Finished,
             last_words: Some("done"),

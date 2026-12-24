@@ -7,11 +7,11 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 
 | Part | Tests |
 | --- | --- |
-| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations and identities | 44, one of them random work on a board in memory |
+| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries and identities | 48, one of them random work on a board in memory |
 | `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
-| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup and restore | 37. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
+| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions and receipts | 44. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 24 that run the built binary. One kills it three times while eight clients write |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
@@ -59,8 +59,8 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 2. The store: **done**.
 3. The server: **done**.
 4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
-5. **Taken: the server side of phase 3.** The `/agent/v1/` routes, sessions, handing posts out with their receipts,
-   answers that come back by themselves, direct lines, and reading a session.
+5. **Taken: the server side of phase 3.** Done in the store: sessions, handing posts out with their receipts, answers
+   that come back by themselves, and direct lines. Next: the `/agent/v1/` routes and tools, then reading a session.
 6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
    and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
    for the launcher. The calls into Herdr and the engines stay with lane 3.
@@ -78,9 +78,11 @@ first, so that lane 2 can build the Agents and Session views.
 3. Board, Ticket and Channels: **done**. Assigning a ticket is missing: it needs a list of Boats, which
    comes with phase 2.
 4. Phase 1's test against the built binary: **next**.
+   Posts now have `receipts`, and there is a third kind of conversation, `direct`. The Channels view leaves both out so
+   far. `api.ts`, the stand-in and two unit tests were changed just enough to know the new shapes.
 5. `pnpm dev` against the real server reads but cannot write: Vite's short form of `proxy` changes the `Host` header, so
-   the page no longer looks like Boathouse's own. Write each entry as `{ target: "…", changeOrigin: false }`. To sign in
-   there, follow the link from `boathouse link http://localhost:5173`.
+   the page no longer looks like Boathouse's own. Write each entry as `{ target: "…", changeOrigin: false }`. To sign
+   in there, follow the link from `boathouse link http://localhost:5173`.
 
 **Ends with** phase 1's test in a real browser at phone size: file a ticket, post in it, and still see both after the
 server was killed and started again.

@@ -2,6 +2,7 @@
 
 mod common;
 
+use boathouse_domain::AgentId;
 use boathouse_domain::Caller::Human;
 use boathouse_domain::RefusalKind::{Conflict, Forbidden, NotFound};
 use boathouse_domain::tickets::CloseReason;

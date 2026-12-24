@@ -59,7 +59,7 @@ test("each change is read again by the answers it can alter", () => {
     held: T,
   ) => changes.filter((change) => query.touchedBy(change, held)).map((change) => change.id);
   // The posts in the examples are those of ticket 4, conversation 9.
-  expect(touching(queries.posts(9), posts)).toEqual([41, 42, 43, 44, 45, 49]);
+  expect(touching(queries.posts(9), posts)).toEqual([41, 42, 43, 44, 45, 49, 52]);
   expect(touching(queries.ticket("/work/repo", 7), ticketDetail)).toEqual([41, 42, 43, 44, 45]);
   expect(touching(queries.ticket("/work/other", 7), ticketDetail)).toEqual([]);
   expect(touching(queries.places(), { places: [] })).toEqual([41, 42, 44, 45, 47, 48, 49, 50, 51]);

@@ -181,14 +181,6 @@ CREATE TABLE deliveries (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX deliveries_waiting ON deliveries (agent_id, post_id) WHERE taken_at IS NULL;
 
--- Turns that were reported, so that a report which is sent again answers nothing twice.
-CREATE TABLE turns (
-    session_id TEXT NOT NULL REFERENCES sessions (id),
-    key TEXT NOT NULL,
-    at INTEGER NOT NULL,
-    PRIMARY KEY (session_id, key)
-) STRICT, WITHOUT ROWID;
-
 CREATE TABLE scratchpad_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     place TEXT NOT NULL REFERENCES places (key),

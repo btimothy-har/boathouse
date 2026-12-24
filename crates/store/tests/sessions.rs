@@ -50,20 +50,18 @@ fn pair(mark: &str, text: &str) -> Option<(String, String)> {
     Some((mark.into(), text.into()))
 }
 
-fn end(store: &Store, session: &SessionId, turn: &str, mark: Option<&str>, words: Option<&str>) {
-    ended(store, session, turn, mark, Ending::Finished, words);
+fn end(store: &Store, session: &SessionId, mark: Option<&str>, words: Option<&str>) {
+    ended(store, session, mark, Ending::Finished, words);
 }
 
 fn ended(
     store: &Store,
     session: &SessionId,
-    turn: &str,
     started_by: Option<&str>,
     how: Ending,
     last_words: Option<&str>,
 ) {
     let ended = Ended {
-        turn,
         started_by,
         how,
         last_words,
@@ -153,8 +151,8 @@ fn the_last_words_of_a_turn_answer_the_post_that_started_it() {
         assert!(next(&store, &session, &[], mark).is_some());
         store.take(&session, mark, 300).expect("take");
     }
-    end(&store, &session, "t1", Some("m1"), Some(" Half way. "));
-    end(&store, &session, "t1", Some("m1"), Some(" Half way. "));
+    end(&store, &session, Some("m1"), Some(" Half way. "));
+    end(&store, &session, Some("m1"), Some(" Half way. "));
 
     let posts = read(&store, conversation);
     let answer = posts.last().expect("posts");
@@ -183,7 +181,7 @@ fn an_agent_that_posted_itself_is_not_repeated() {
     next(&store, &session, &[], "m1");
     store.take(&session, "m1", 300).expect("take");
     moved(&store, &skipper(1), number, TicketAction::Finish);
-    end(&store, &session, "t1", Some("m1"), Some("I finished it."));
+    end(&store, &session, Some("m1"), Some("I finished it."));
     let posts = read(&store, conversation);
     let last = posts.last().expect("posts");
     assert_eq!(last.text, "why", "the words it finished with");
@@ -209,14 +207,13 @@ fn a_turn_that_was_cut_off_answers_nothing() {
     ended(
         &store,
         &session,
-        "t1",
         Some("m1"),
         Ending::Stopped,
         Some("I was abou"),
     );
     // Nor does a turn that a person started at the terminal, or one whose mark a restored store does not know.
-    end(&store, &session, "t2", None, Some("At the terminal."));
-    end(&store, &session, "t3", Some("m9"), Some("To nobody."));
+    end(&store, &session, None, Some("At the terminal."));
+    end(&store, &session, Some("m9"), Some("To nobody."));
     store.take(&session, "m9", 300).expect("passed over");
     assert_eq!(
         told(&store, line),
