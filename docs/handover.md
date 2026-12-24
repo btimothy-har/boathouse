@@ -21,6 +21,9 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
   tables, migrations, places, docks, boats and the change feed work and have 6 tests. Its description lists what is
   missing.
 - **Phase 1 has no server and no web app.** Everything after it is untouched.
+- **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
+  dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
+  Skills, rules, sign-ins and models stay the person's.
 - **Setup commands for working copies** did not move with the rest. Phase 2 needs them: airport ran one per repository
   after making a copy.
 
@@ -66,11 +69,11 @@ server was killed and started again.
 
 ### Lane 3: headless agents
 
-1. **First PR: proof, before any design.** Start real omp through real `herdr-core` with nothing attached, with the
-   settings under "Where an agent can stop for a person" in the plan. Cause each stop on purpose and write down what
-   happened. If a question gets through that no setting prevents, that changes the plan, so tell the owner.
-2. The Herdr module, tested against a stand-in and once against the real core.
-3. `crates/engine` with the fake engine, then the omp adapter on the same contract tests.
+1. Done: the proof, in [headless-proof.md](headless-proof.md).
+2. **Being built now:** the Herdr module and the launcher, tested against a stand-in and once against the real core.
+3. Next: `crates/engine` with the fake engine, then the omp adapter on the same contract tests.
+4. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
+   side of phases 3, 4 and 5.
 
 **Ends with** phase 2's test. It needs lane 1's server. macOS cannot replace the Linux run, because the phase asks for
 Linux with only Herdr's core.
