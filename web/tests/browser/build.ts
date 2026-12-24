@@ -1,4 +1,4 @@
 import { build } from "vite";
 
-/** Builds the app and the page with single components once, before any browser test. */
-export default () => build({ mode: "pieces", logLevel: "warn" });
+/** Builds the app once, before any browser test, beside `dist` so that a build there is left alone. */
+export default () => build({ logLevel: "warn", build: { outDir: ".test" } });
