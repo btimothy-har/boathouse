@@ -1,0 +1,383 @@
+//! Keeps agents' sessions alive in terminals, and says how they are doing.
+//!
+//! This is the only module that knows Herdr. It speaks to Herdr's core over its socket and never needs the Herdr app.
+//! Callers name a session by the id that the server minted. A terminal's own address never leaves this module, because
+//! the core numbers terminals from 1 again when it loses its state, and an old address would then reach a stranger.
+
+mod feed;
+#[cfg(test)]
+mod standin;
+#[cfg(test)]
+mod tests;
+mod wire;
+
+pub use feed::{News, Watch};
+
+use crate::hold::KEEP;
+use boathouse_domain::SessionId;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use wire::{Failure, Line, Terminal};
+
+const OWNER: &str = "boathouse";
+const SESSION: &str = "boathouse.session";
+/// A long paste opens a dialog in some engines, and this call is for one short line.
+const LONGEST_LINE: usize = 400;
+/// What a session that has ended still shows. Until then it is the screen alone.
+const LINES_AFTER_THE_END: usize = 200;
+
+/// The terminals of one Boathouse server.
+#[derive(Debug, Clone)]
+pub struct Terminals {
+    socket: PathBuf,
+    owner: String,
+    launcher: Vec<String>,
+    limits: Limits,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    answer: Duration,
+    /// The core lets a person finish what they are typing first, for up to a minute.
+    typing: Duration,
+    /// The core asks a program to stop, then insists, then kills it.
+    ending: Duration,
+    /// The core sends a sign of life every 15 seconds.
+    silence: Duration,
+    retry: Duration,
+    longest_retry: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            answer: Duration::from_secs(10),
+            typing: Duration::from_secs(75),
+            ending: Duration::from_secs(30),
+            silence: Duration::from_secs(45),
+            retry: Duration::from_millis(100),
+            longest_retry: Duration::from_secs(5),
+        }
+    }
+}
+
+/// What to run for one session. `env` is all of its environment, apart from what the terminal says about itself.
+#[derive(Debug, Clone, Copy)]
+pub struct Start<'a> {
+    pub session: &'a SessionId,
+    pub program: &'a [String],
+    pub cwd: &'a Path,
+    pub env: &'a BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Session {
+    pub id: SessionId,
+    pub state: State,
+    /// When it got into this state, in milliseconds since 1970.
+    pub since_ms: Option<u64>,
+}
+
+/// What an engine says it is doing. It never means more than that: `Done` is the end of a turn and not of the work, and
+/// no state shows that a post was read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum State {
+    /// The engine has said nothing yet, or something this version does not know.
+    Unknown,
+    Idle,
+    Working,
+    Done,
+    /// Waits for a person at its terminal. `line` is the engine's own text for what it wants.
+    Blocked {
+        on: Wait,
+        line: String,
+    },
+    Error {
+        line: String,
+    },
+    Gone(End),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wait {
+    Permission,
+    Question,
+    SignIn,
+    Unsaid,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// The program ended by itself, with its exit code.
+    Exited(i32),
+    /// Somebody ended it, or a signal did.
+    Killed,
+    /// The core stopped, or the machine did.
+    Lost,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    Enter,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl Key {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Enter => "enter",
+            Self::Escape => "esc",
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TerminalError {
+    /// Nothing was sent.
+    CoreUnreachable(String),
+    /// The request was sent and no answer came, so it may have been carried out. Look before trying again.
+    NoAnswer,
+    NoSuchSession,
+    AlreadyStarted,
+    HasEnded,
+    /// It waits for an answer at its terminal, so typing now would answer that instead.
+    IsBlocked,
+    BadLine(&'static str),
+    CannotStart(String),
+    /// The core refused for a reason this version has no word for.
+    Refused(String),
+    /// The core speaks in a way this version does not follow.
+    Unintelligible(String),
+}
+
+impl fmt::Display for TerminalError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::CoreUnreachable(why) => write!(
+                f,
+                "Herdr's core cannot be reached ({why}): start it with `herdr-core server start`"
+            ),
+            Self::NoAnswer => f.write_str(
+                "Herdr's core did not answer in time and may still have done it: check before trying again",
+            ),
+            Self::NoSuchSession => f.write_str("that session has no terminal: start a new session"),
+            Self::AlreadyStarted => {
+                f.write_str("that session has been started already: start a new one instead")
+            }
+            Self::HasEnded => f.write_str("that session has ended: start a new session"),
+            Self::IsBlocked => {
+                f.write_str("the agent waits for an answer at its terminal: answer that first")
+            }
+            Self::BadLine(what) => f.write_str(what),
+            Self::CannotStart(why) => write!(f, "the program could not be started: {why}"),
+            Self::Refused(why) => write!(f, "Herdr's core refused: {why}"),
+            Self::Unintelligible(what) => write!(
+                f,
+                "Herdr's core answered in a way this version does not know ({what}): update Boathouse or Herdr"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for TerminalError {}
+
+impl Terminals {
+    /// `owner` tells the terminals of this server from another's, so it has to stay the same for as long as its data
+    /// does. `launcher` is the program, with its first arguments, that calls [`crate::hold::hold`].
+    pub fn new(socket: PathBuf, owner: &str, launcher: Vec<String>) -> Self {
+        Self {
+            socket,
+            owner: owner.to_owned(),
+            launcher,
+            limits: Limits::default(),
+        }
+    }
+
+    /// Starts a session. A session starts once: the core itself refuses a second one, also when two come together.
+    pub fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
+        let mut line = self.connect()?;
+        if self.find(&mut line, start.session)?.is_some() {
+            return Err(TerminalError::AlreadyStarted);
+        }
+        let argv: Vec<&String> = self.launcher.iter().chain(start.program).collect();
+        let names: Vec<&str> = start.env.keys().map(String::as_str).collect();
+        let mut env = start.env.clone();
+        env.insert(KEEP.into(), names.join(","));
+        let asked = json!({
+            "argv": argv,
+            "cwd": start.cwd,
+            "env": env,
+            "labels": self.labels(start.session),
+            // The core allows one live terminal of a name.
+            "name": start.session.as_str(),
+            "no_parent": true,
+            "no_notify": true,
+            "size": { "cols": 120, "rows": 40 },
+        });
+        match line.ask("terminal.run", asked, self.limits.answer) {
+            Ok(_) => Ok(()),
+            Err(Failure::Refused { kind, .. }) if kind == "name_taken" => {
+                Err(TerminalError::AlreadyStarted)
+            }
+            Err(Failure::Refused { kind, message }) if kind == "spawn_failed" => {
+                Err(TerminalError::CannotStart(message))
+            }
+            Err(other) => Err(other.into()),
+        }
+    }
+
+    /// Ends a session and forgets its terminal. Ending one that is not there is fine, so this can be repeated.
+    pub fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
+        let mut line = self.connect()?;
+        let Some(mut terminal) = self.find(&mut line, session)? else {
+            return Ok(());
+        };
+        if !terminal.has_ended() {
+            let asked = json!({ "terminal": terminal.address });
+            match line.ask("terminal.kill", asked, self.limits.ending) {
+                Ok(answer) => terminal = Terminal::read(answer)?,
+                Err(failure) if failure.is("not_found") => return Ok(()),
+                Err(failure) => return Err(failure.into()),
+            }
+            if !terminal.has_ended() {
+                return Err(TerminalError::Refused("the program is still there".into()));
+            }
+        }
+        let asked = json!({ "terminal": terminal.address });
+        match line.ask("terminal.rm", asked, self.limits.answer) {
+            Err(failure) if !failure.is("not_found") => Err(failure.into()),
+            _ => Ok(()),
+        }
+    }
+
+    /// Every session this server started that still has a terminal, ended ones included.
+    pub fn list(&self) -> Result<Vec<Session>, TerminalError> {
+        let mut line = self.connect()?;
+        let found = self.matching(&mut line, json!({ OWNER: self.owner }))?;
+        Ok(found.iter().filter_map(Terminal::session).collect())
+    }
+
+    /// Reports every change from now on, and starts with everything there is. It connects again by itself.
+    pub fn watch(&self) -> Watch {
+        Watch::start(self.clone())
+    }
+
+    /// Types one short line and presses Enter. That says nothing about whether the agent read it.
+    pub fn type_line(&self, session: &SessionId, text: &str) -> Result<(), TerminalError> {
+        if text.trim().is_empty() {
+            return Err(TerminalError::BadLine("write something to type"));
+        }
+        if text.chars().any(char::is_control) {
+            return Err(TerminalError::BadLine(
+                "type one line, with no line breaks or control characters",
+            ));
+        }
+        if text.chars().count() > LONGEST_LINE {
+            return Err(TerminalError::BadLine(
+                "that is too long to type: send it as a post",
+            ));
+        }
+        let mut line = self.connect()?;
+        let address = self.live(&mut line, session)?;
+        let asked = json!({ "terminal": address, "text": text });
+        line.ask("terminal.send", asked, self.limits.typing)?;
+        Ok(())
+    }
+
+    /// Presses a key. Escape stops the turn that is running: the state shows whether it did.
+    pub fn press(&self, session: &SessionId, key: Key) -> Result<(), TerminalError> {
+        let mut line = self.connect()?;
+        let address = self.live(&mut line, session)?;
+        let asked = json!({ "terminal": address, "keys": [key.name()] });
+        line.ask("terminal.keys", asked, self.limits.answer)?;
+        Ok(())
+    }
+
+    /// What the terminal shows, as plain text.
+    pub fn screen(&self, session: &SessionId) -> Result<String, TerminalError> {
+        let mut line = self.connect()?;
+        let terminal = self
+            .find(&mut line, session)?
+            .ok_or(TerminalError::NoSuchSession)?;
+        // Asking a live terminal for more than its screen makes the core turn the mouse wheel in it, and that moves
+        // whatever the engine has open.
+        let asked = json!({ "terminal": terminal.address, "lines": 0 });
+        let answer = line.ask("terminal.read", asked, self.limits.answer)?;
+        let text = answer["text"]
+            .as_str()
+            .ok_or_else(|| TerminalError::Unintelligible("a screen without text".into()))?;
+        if !terminal.has_ended() {
+            return Ok(text.to_owned());
+        }
+        let lines: Vec<&str> = text.lines().collect();
+        Ok(lines[lines.len().saturating_sub(LINES_AFTER_THE_END)..].join("\n"))
+    }
+
+    fn connect(&self) -> Result<Line, TerminalError> {
+        Line::open(&self.socket, self.limits.answer)
+    }
+
+    fn labels(&self, session: &SessionId) -> Value {
+        json!({ OWNER: self.owner, SESSION: session.as_str() })
+    }
+
+    fn matching(&self, line: &mut Line, labels: Value) -> Result<Vec<Terminal>, TerminalError> {
+        let asked = json!({ "all": true, "labels": labels });
+        let mut answer = line.ask("terminal.list", asked, self.limits.answer)?;
+        let Value::Array(found) = answer["terminals"].take() else {
+            return Err(TerminalError::Unintelligible(
+                "a list without terminals".into(),
+            ));
+        };
+        Ok(wire::ours(found, &self.owner))
+    }
+
+    fn find(
+        &self,
+        line: &mut Line,
+        session: &SessionId,
+    ) -> Result<Option<Terminal>, TerminalError> {
+        let found = self.matching(line, self.labels(session))?;
+        Ok(found
+            .into_iter()
+            .find(|t| t.labels.get(SESSION).map(String::as_str) == Some(session.as_str())))
+    }
+
+    fn live(&self, line: &mut Line, session: &SessionId) -> Result<String, TerminalError> {
+        match self.find(line, session)? {
+            None => Err(TerminalError::NoSuchSession),
+            Some(terminal) if terminal.has_ended() => Err(TerminalError::HasEnded),
+            Some(terminal) => Ok(terminal.address),
+        }
+    }
+}
+
+/// Where the core of this user listens, worked out as the core does it. `var` reads an environment variable.
+pub fn core_socket(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let set = |name: &str| var(name).filter(|value| !value.is_empty());
+    if let Some(socket) = set("HC_SOCKET") {
+        return Some(socket.into());
+    }
+    let session = set("HC_SESSION").unwrap_or_else(|| "default".into());
+    let mut file = session.clone();
+    file.push(".sock");
+    if let Some(folder) = set("XDG_RUNTIME_DIR") {
+        return Some(Path::new(&folder).join("herdr-core").join(file));
+    }
+    let state = set("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| set("HOME").map(|home| Path::new(&home).join(".local/state")))?;
+    Some(state.join("herdr-core").join(session).join(file))
+}

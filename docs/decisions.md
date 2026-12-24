@@ -66,19 +66,57 @@ cannot miss a change in between. A page may also send the cursor as `?after=`, b
 A ticket's title and text can be edited after filing. The change is announced like any other, and the old words are not
 kept. A Skipper may still change labels only.
 
-## 13. A restore starts the change feed at the time of day
+## 13. The web app's addresses live after the `#`
+
+The server answers `/` and nothing else for the app, and a sign-in that ends at `/` needs no special case. The views
+decide what an address means, and the server never learns of it.
+
+## 14. Markdown is taken apart by `marked` and put together by us
+
+`marked` only splits a text into tokens. The app turns each into an element and shows anything it has no element for as
+the text it is, so nothing an agent writes can become markup. Links open only for full web and mail addresses. A picture
+becomes a link, because loading it would tell its server that somebody is reading.
+
+## 15. A draft keeps the key it was sent with
+
+The key from decision 9 is stored with the draft before it is sent, so sending again after a lost answer works even when
+the page was reloaded in between. Changing the text makes it another post and drops the key.
+
+## 16. The browser tests use the browser that is there
+
+They run in any Chrome, Chromium, Edge or Brave and download none. `BOATHOUSE_TEST_BROWSER` names another one.
+
+## 17. A session is found by its own id, in the core, every time
+
+The server never stores an address that Herdr's core gave out. Each terminal carries its owner and session id as labels,
+and every call looks it up by them. An address that was reused after a restart can then never reach the wrong agent, and
+a server that starts again finds its agents without a record of its own.
+
+## 18. Every engine starts through a launcher
+
+The launcher gives the engine a session without a controlling terminal, so a program that asks for a password on
+`/dev/tty` fails at once instead of waiting for ever. It keeps only the environment that Boathouse set, and it ends the
+engine's leftover children when the engine ends.
+
+## 19. One tab holds the live feed for all, and a new connection reads everything again
+
+A browser allows about six connections to one server, so the tabs share one feed. The leading tab numbers what it passes
+on, and a tab that finds a number missing reads everything on its screen again. So does every tab after each new
+connection. The app therefore sends no cursor: reading again is right whatever was missed, and it costs a few requests.
+
+## 20. A restore starts the change feed at the time of day
 
 A client may hold a cursor from after the backup, and it must not look valid again. The newest cursor cannot always be
 read, since a broken store is one reason to restore. So the sequence jumps to the time in milliseconds, which is past any
 id there ever was. Everybody signs in again after a restore, or a sign-in that was ended would come back.
 
-## 14. A new key locks everybody out
+## 21. A new key locks everybody out
 
 The person's key is in a file. When the server finds another key there, it ends every link and browser the old one
 signed in. That is the whole answer to a lost phone: replace the file and restart. A browser otherwise stays signed in
 for 90 days, and a link works for ten minutes.
 
-## 15. What a boat is told with an assignment is a post
+## 22. What a boat is told with an assignment is a post
 
 It goes into the ticket's conversation like everything else that is said. Undoing the assignment leaves it there.
 

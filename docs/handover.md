@@ -9,16 +9,22 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | --- | --- |
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations and identities | 44, one of them random work on a board in memory |
 | `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
+| `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup and restore | 37. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
+| `web`: shell for desktop and phone, safe Markdown, a composer with drafts, sign-in, and a live feed shared across tabs. Every view still says "Not built yet" | 68, and 18 in a real browser at both sizes |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
-`make check` passes on Linux and on macOS (Apple silicon). Nothing has been tried with real omp or Herdr.
+`make check` passes on Linux and on macOS (Apple silicon). Real omp has run under the real core
+with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Open
 
-- **Phase 1 has no server and no web app.** Everything after it is untouched.
+- **Phase 1 has no server, and the web app has no views.** Everything after it is untouched.
+- **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
+  dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
+  Skills, rules, sign-ins and models stay the person's.
 - **Setup commands for working copies** did not move with the rest. Phase 2 needs them: airport ran one per repository
   after making a copy.
 
@@ -53,22 +59,23 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 
 ### Lane 2: web app
 
-1. **First PR:** the shell in Preact and Vite with pnpm, and what needs no API: layout for desktop and phone, styles,
-   safe Markdown, drafts that survive a reload. Add its checks to `make check`, so CI's one job covers it. The type
-   check has to include `web/tests/wire/examples.ts`, since that is what compares `wire.ts` with the Rust side.
-2. Sign-in, Board, Ticket and Channels against the types from lane 1.
-3. The live feed shared across tabs, with a full reload of data on `resync`.
+1. The shell: **done**. New checks go under a `check:` name in `web/package.json`, and `make check` runs them.
+   `web/tests/browser/pieces.tsx` shows single components to the browser tests and goes once the views use them all.
+2. Sign-in and the live feed: **done**. The browser tests run against `web/tests/browser/stand-in.ts`, a small server
+   that answers as [api.md](api.md) says. It is no proof about the real one.
+3. Board, Ticket and Channels: **in progress**.
 
 **Ends with** phase 1's test in a real browser at phone size: file a ticket, post in it, and still see both after the
 server was killed and started again.
 
 ### Lane 3: headless agents
 
-1. **First PR: proof, before any design.** Start real omp through real `herdr-core` with nothing attached, with the
-   settings under "Where an agent can stop for a person" in the plan. Cause each stop on purpose and write down what
-   happened. If a question gets through that no setting prevents, that changes the plan, so tell the owner.
-2. The Herdr module, tested against a stand-in and once against the real core.
-3. `crates/engine` with the fake engine, then the omp adapter on the same contract tests.
+1. Done: the proof, in [headless-proof.md](headless-proof.md).
+2. Done: the Herdr module and the launcher. Lane 1's binary needs a subcommand that calls `boathouse_host::hold::hold`,
+   and hands `Terminals::new` the command that runs it.
+3. **Being built now:** `crates/engine` with the fake engine, then the omp adapter on the same contract tests.
+4. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
+   side of phases 3, 4 and 5.
 
 **Ends with** phase 2's test. It needs lane 1's server. macOS cannot replace the Linux run, because the phase asks for
 Linux with only Herdr's core.
@@ -82,7 +89,7 @@ Linux with only Herdr's core.
 | `crates/store/migrations` | Lane 1 only. Until launch, edit `0001` instead of adding numbers |
 | Root `Cargo.toml` | Any lane, for its own crate and dependencies only |
 | `Cargo.lock`, `pnpm-lock.yaml` | Never merge by hand. Take main's copy and run the tool again |
-| `Makefile`, `.github/workflows`, `scripts` | Lane 1. Lane 2 adds the web checks once, in its first PR |
+| `Makefile`, `.github/workflows`, `scripts` | Lane 1 |
 | `README.md`, `AGENTS.md`, `docs` | Any lane, for its own part, in the PR that makes it true |
 
 Merge main into your branch before you ask for a merge. Two green PRs can still break each other.
@@ -124,7 +131,17 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
   into a folder being removed. In a container without an init process, dead children linger and the stop takes its full
   grace period. That is why that test sets a short one.
 - **One host test skips part of itself as root,** because root ignores folder permissions. Run it as a normal user too.
-- **macOS's temporary folder is behind a link,** so paths that git reports can differ from the ones a test made.
+- **macOS's temporary folder is behind a link,** so paths that git reports can differ from the ones a test made. It is
+  also long, and a socket's path may have 103 bytes.
 - **Lock files hold the versions airport used.** A plain `cargo update` moves them all. Update one package at a time.
 - **`rustup` downloads the pinned toolchain** the first time a command runs in this folder.
+- **`make check` needs Node 22.12 or newer, pnpm and a browser** of the Chromium family.
+- **Listen in `useLayoutEffect`, not in `useEffect`.** The second one starts after the first paint, and an address that
+  changed before it was missed.
+- **The app may be open over plain HTTP from another machine.** `crypto.randomUUID` and `navigator.locks` do not exist
+  there, although they do on `localhost`.
+- **The tests in a real core skip themselves where `herdr-core` is missing,** and CI is such a place. Run them with
+  `BOATHOUSE_REQUIRE_CORE=1 cargo test -p boathouse-host --test real_core`, which fails instead of skipping. They start
+  a core of their own and leave a running one alone.
+- **The text in a program's state report is base64.** Herdr's core drops the whole report when it is anything else.
 - **Place names are paths,** so a place goes in the query of a URL and not in its path.

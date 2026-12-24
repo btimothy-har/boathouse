@@ -1,0 +1,189 @@
+import type {
+  ActOnTicket,
+  AddPlace,
+  Change,
+  Conversation,
+  ConversationsResponse,
+  EditChannel,
+  EditTicket,
+  ErrorKind,
+  ErrorResponse,
+  FileTicket,
+  LabelsResponse,
+  Me,
+  OpenChannel,
+  Place,
+  PlaceKey,
+  PlacesResponse,
+  Post,
+  PostsResponse,
+  Ticket,
+  TicketDetail,
+  TicketNumber,
+  TicketState,
+  TicketsResponse,
+  WritePost,
+} from "../wire";
+
+/** Why a request did not work. The message can always be shown as it is. */
+export class ApiError extends Error {
+  readonly kind: ErrorKind | "unreachable";
+
+  constructor(kind: ErrorKind | "unreachable", message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.kind = kind;
+  }
+}
+
+/** Whether the answer got lost, so that nobody knows if the request was carried out. */
+export const isUnreachable = (error: unknown) =>
+  error instanceof ApiError && error.kind === "unreachable";
+
+export type Fetch = (path: string, init?: RequestInit) => Promise<Response>;
+
+async function failure(response: Response): Promise<ApiError> {
+  try {
+    const body = (await response.json()) as Partial<ErrorResponse>;
+    if (typeof body.error === "string" && typeof body.message === "string") {
+      return new ApiError(body.error, body.message);
+    }
+  } catch {
+    // Something in between answered, not Boathouse.
+  }
+  return new ApiError("unreachable", `Boathouse could not be reached (${response.status}).`);
+}
+
+/** One request. `onSignedOut` hears of every answer that says the sign-in is over. */
+export function createRequest(
+  fetch: Fetch,
+  onSignedOut: () => void,
+): <T>(method: string, path: string, body?: unknown) => Promise<T> {
+  return async <T>(method: string, path: string, body?: unknown) => {
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        method,
+        ...(body !== undefined && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      });
+    } catch {
+      throw new ApiError("unreachable", "Boathouse did not answer. Try again.");
+    }
+    if (!response.ok) {
+      const error = await failure(response);
+      if (error.kind === "unauthorized") onSignedOut();
+      throw error;
+    }
+    if (response.status === 204) return undefined as T;
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new ApiError("unreachable", "The answer was cut short. Try again.");
+    }
+  };
+}
+
+type Params = Record<string, string | number | boolean | null | undefined>;
+
+export function withQuery(path: string, params: Params): string {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== null && value !== undefined) query.set(name, String(value));
+  }
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
+}
+
+/** Something to read, and which changes make it worth reading again. */
+export interface Query<T> {
+  path: string;
+  touchedBy: (change: Change, held: T) => boolean;
+}
+
+const aboutTickets = (change: Change) => change.type.startsWith("ticket_");
+const within = (place: PlaceKey | null, change: Change) => place === null || change.place === place;
+
+export const queries = {
+  me: (): Query<Me> => ({ path: "/api/v1/me", touchedBy: () => false }),
+
+  places: (): Query<PlacesResponse> => ({
+    path: "/api/v1/places",
+    // It carries counts of open tickets and unread posts.
+    touchedBy: (change) => change.type !== "scratchpad_changed" && change.type !== "ticket_edited",
+  }),
+
+  tickets: (filter: {
+    place: PlaceKey | null;
+    label?: string | null;
+    states?: readonly TicketState[];
+  }): Query<TicketsResponse> => ({
+    path: withQuery("/api/v1/tickets", {
+      place: filter.place,
+      label: filter.label,
+      state: filter.states?.join(","),
+    }),
+    touchedBy: (change) => aboutTickets(change) && within(filter.place, change),
+  }),
+
+  // Tickets around it are part of the answer, so any ticket in the place counts.
+  ticket: (place: PlaceKey, number: TicketNumber): Query<TicketDetail> => ({
+    path: withQuery(`/api/v1/tickets/${number}`, { place }),
+    touchedBy: (change) => aboutTickets(change) && within(place, change),
+  }),
+
+  labels: (place: PlaceKey): Query<LabelsResponse> => ({
+    path: withQuery("/api/v1/labels", { place }),
+    touchedBy: (change) => aboutTickets(change) && within(place, change),
+  }),
+
+  conversations: (archived = false): Query<ConversationsResponse> => ({
+    path: withQuery("/api/v1/conversations", { archived: archived || null }),
+    touchedBy: (change) => change.type !== "scratchpad_changed" && change.type !== "place_added",
+  }),
+
+  posts: (conversation: number): Query<PostsResponse> => ({
+    path: `/api/v1/conversations/${conversation}/posts`,
+    touchedBy: (change, held) => {
+      if ("conversation_id" in change) return change.conversation_id === conversation;
+      const about = held.conversation;
+      return (
+        about.kind === "ticket" &&
+        "number" in change &&
+        change.number === about.number &&
+        change.place === about.place
+      );
+    },
+  }),
+};
+
+export function createApi(request: ReturnType<typeof createRequest>) {
+  const ticketPath = (place: PlaceKey, number: TicketNumber, rest = "") =>
+    withQuery(`/api/v1/tickets/${number}${rest}`, { place });
+
+  return {
+    signOut: () => request<void>("POST", "/api/v1/sign-out"),
+    addPlace: (body: AddPlace) => request<Place>("POST", "/api/v1/places", body),
+    fileTicket: (body: FileTicket) => request<Ticket>("POST", "/api/v1/tickets", body),
+    editTicket: (place: PlaceKey, number: TicketNumber, body: EditTicket) =>
+      request<TicketDetail>("PATCH", ticketPath(place, number), body),
+    act: (place: PlaceKey, number: TicketNumber, body: ActOnTicket) =>
+      request<Ticket>("POST", ticketPath(place, number, "/act"), body),
+    withdraw: (place: PlaceKey, number: TicketNumber) =>
+      request<Ticket>("POST", ticketPath(place, number, "/withdraw")),
+    openChannel: (body: OpenChannel) => request<Conversation>("POST", "/api/v1/channels", body),
+    editChannel: (id: number, body: EditChannel) =>
+      request<Conversation>("PATCH", `/api/v1/channels/${id}`, body),
+    olderPosts: (conversation: number, before: number) =>
+      request<PostsResponse>(
+        "GET",
+        withQuery(`/api/v1/conversations/${conversation}/posts`, { before }),
+      ),
+    writePost: (conversation: number, body: WritePost) =>
+      request<Post>("POST", `/api/v1/conversations/${conversation}/posts`, body),
+    markRead: (conversation: number, through: number) =>
+      request<void>("POST", `/api/v1/conversations/${conversation}/read`, { through }),
+  };
+}

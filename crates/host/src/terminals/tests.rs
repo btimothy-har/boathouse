@@ -1,0 +1,368 @@
+use super::standin::Standin;
+use super::*;
+use std::time::Instant;
+
+const A: &str = "run_000000000000000a";
+const B: &str = "run_000000000000000b";
+
+fn id(raw: &str) -> SessionId {
+    SessionId::parse(raw).unwrap()
+}
+
+fn start(terminals: &Terminals, session: &str) -> Result<(), TerminalError> {
+    let env = BTreeMap::from([("PATH".into(), "/bin".into()), ("X".into(), "1".into())]);
+    terminals.start(&Start {
+        session: &id(session),
+        program: &["engine".into(), "--fast".into()],
+        cwd: Path::new("/work"),
+        env: &env,
+    })
+}
+
+fn next(watch: &Watch) -> News {
+    watch.next(Duration::from_secs(5)).expect("there is news")
+}
+
+fn no_news(watch: &Watch) {
+    assert_eq!(watch.next(Duration::from_millis(60)), None);
+}
+
+fn is(session: &str, state: State, since_ms: Option<u64>) -> Session {
+    Session {
+        id: id(session),
+        state,
+        since_ms,
+    }
+}
+
+#[test]
+fn a_start_goes_through_the_launcher_and_carries_the_session() {
+    let core = Standin::start();
+    start(&core.terminals(), A).unwrap();
+    let asked = &core.asked("terminal.run")[0];
+    assert_eq!(asked["argv"], json!(["/hold", "engine", "--fast"]));
+    assert_eq!(
+        (&asked["cwd"], &asked["name"]),
+        (&json!("/work"), &json!(A))
+    );
+    assert_eq!(asked["labels"], json!({ OWNER: "me", SESSION: A }));
+    assert_eq!(
+        asked["env"],
+        json!({ "PATH": "/bin", "X": "1", KEEP: "PATH,X" })
+    );
+    assert_eq!(asked["no_parent"], json!(true));
+}
+
+#[test]
+fn a_session_starts_once() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    start(&terminals, A).unwrap();
+    assert_eq!(start(&terminals, A), Err(TerminalError::AlreadyStarted));
+    assert_eq!(core.asked("terminal.run").len(), 1);
+    // Two starts that come together both find nothing. The core then refuses the second for its name.
+    core.core
+        .lock()
+        .unwrap()
+        .refuse
+        .insert("terminal.run", "name_taken");
+    assert_eq!(start(&terminals, B), Err(TerminalError::AlreadyStarted));
+}
+
+#[test]
+fn only_this_servers_terminals_on_this_machine_count() {
+    let core = Standin::start();
+    let theirs = json!({ "labels": { OWNER: "someone else", SESSION: A } });
+    core.has("t1", A, theirs);
+    core.has("far/t2", A, json!({}));
+    core.has("t3", A, json!({ "labels": { OWNER: "me", SESSION: "me" } }));
+    core.has("t4", A, json!({ "address": 4 }));
+    let terminals = core.terminals();
+    assert_eq!(terminals.list(), Ok(vec![]));
+    assert_eq!(
+        terminals.press(&id(A), Key::Enter),
+        Err(TerminalError::NoSuchSession)
+    );
+    assert_eq!(terminals.end(&id(A)), Ok(()));
+    assert_eq!(core.asked("terminal.kill"), Vec::<Value>::new());
+
+    core.has("t5", A, json!({}));
+    assert_eq!(terminals.list(), Ok(vec![is(A, State::Unknown, Some(5))]));
+    terminals.end(&id(A)).unwrap();
+    assert_eq!(
+        core.asked("terminal.kill"),
+        vec![json!({ "terminal": "t5" })]
+    );
+}
+
+#[test]
+fn every_state_the_core_reports_has_a_word() {
+    let blocked = |on| State::Blocked {
+        on,
+        line: "Which?".into(),
+    };
+    for (said, expected) in [
+        (json!({ "status": null }), State::Unknown),
+        (json!({ "status": { "state": "new" } }), State::Unknown),
+        (json!({ "status": { "state": null } }), State::Unknown),
+        (json!({ "status": { "state": "idle" } }), State::Idle),
+        (json!({ "status": { "state": "working" } }), State::Working),
+        (json!({ "status": { "state": "done" } }), State::Done),
+        (
+            json!({ "status": { "state": "error", "msg": "401" } }),
+            State::Error { line: "401".into() },
+        ),
+        (
+            json!({ "status": { "state": "blocked", "kind": "permission", "msg": "Which?" } }),
+            blocked(Wait::Permission),
+        ),
+        (
+            json!({ "status": { "state": "blocked", "kind": "question", "msg": "Which?" } }),
+            blocked(Wait::Question),
+        ),
+        (
+            json!({ "status": { "state": "blocked", "kind": "auth", "msg": "Which?" } }),
+            blocked(Wait::SignIn),
+        ),
+        (
+            json!({ "status": { "state": "blocked", "msg": "Which?" } }),
+            blocked(Wait::Unsaid),
+        ),
+        (
+            json!({ "state": "finished", "reason": "exited", "exit_code": 3 }),
+            State::Gone(End::Exited(3)),
+        ),
+        (
+            json!({ "state": "finished", "reason": "killed", "status": { "state": "working" } }),
+            State::Gone(End::Killed),
+        ),
+        (
+            json!({ "state": "finished", "reason": "server_stop" }),
+            State::Gone(End::Lost),
+        ),
+    ] {
+        let core = Standin::start();
+        core.has("t1", A, said.clone());
+        assert_eq!(
+            core.terminals().list().unwrap()[0].state,
+            expected,
+            "{said}"
+        );
+    }
+}
+
+#[test]
+fn ending_can_be_repeated() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    core.has("t1", A, json!({}));
+    core.has("t2", B, json!({ "state": "finished" }));
+    for _ in 0..2 {
+        assert_eq!(terminals.end(&id(A)), Ok(()));
+        assert_eq!(terminals.end(&id(B)), Ok(()));
+    }
+    assert_eq!(terminals.list(), Ok(vec![]));
+    assert_eq!(core.asked("terminal.kill").len(), 1);
+}
+
+#[test]
+fn a_silent_core_is_told_apart_from_one_that_is_not_there() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    core.core.lock().unwrap().mute = Some("terminal.run");
+    assert_eq!(start(&terminals, A), Err(TerminalError::NoAnswer));
+    core.core.lock().unwrap().mute = Some("hello");
+    assert!(matches!(
+        start(&terminals, A),
+        Err(TerminalError::CoreUnreachable(_))
+    ));
+    drop(core);
+    assert!(matches!(
+        terminals.list(),
+        Err(TerminalError::CoreUnreachable(_))
+    ));
+}
+
+#[test]
+fn typing_is_for_one_short_line_to_an_agent_that_listens() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    core.has("t1", A, json!({}));
+    core.has("t2", B, json!({ "state": "finished" }));
+    let long = "x".repeat(401);
+    for bad in ["", "  ", "a\nb", "a\u{1b}[A", "a\r", long.as_str()] {
+        assert!(matches!(
+            terminals.type_line(&id(A), bad),
+            Err(TerminalError::BadLine(_))
+        ));
+    }
+    assert_eq!(core.asked("terminal.send"), Vec::<Value>::new());
+    assert_eq!(
+        terminals.type_line(&id(B), "hi"),
+        Err(TerminalError::HasEnded)
+    );
+    terminals.type_line(&id(A), "read your posts").unwrap();
+    assert_eq!(
+        core.asked("terminal.send"),
+        vec![json!({ "terminal": "t1", "text": "read your posts" })]
+    );
+    core.core
+        .lock()
+        .unwrap()
+        .refuse
+        .insert("terminal.send", "blocked");
+    assert_eq!(
+        terminals.type_line(&id(A), "hi"),
+        Err(TerminalError::IsBlocked)
+    );
+}
+
+#[test]
+fn keys_and_the_screen_reach_the_right_terminal() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    core.has("t1", A, json!({ "screen": "one\ntwo" }));
+    let long: Vec<String> = (0..300).map(|n| n.to_string()).collect();
+    let ended = json!({ "state": "finished", "screen": long.join("\n") });
+    core.has("t2", B, ended);
+    terminals.press(&id(A), Key::Escape).unwrap();
+    assert_eq!(
+        core.asked("terminal.keys"),
+        vec![json!({ "terminal": "t1", "keys": ["esc"] })]
+    );
+    assert_eq!(terminals.screen(&id(A)), Ok("one\ntwo".into()));
+    // More than the screen would turn the mouse wheel in the engine.
+    assert_eq!(
+        core.asked("terminal.read"),
+        vec![json!({ "terminal": "t1", "lines": 0 })]
+    );
+    let last = terminals.screen(&id(B)).unwrap();
+    assert_eq!(
+        (last.lines().next(), last.lines().count()),
+        (Some("100"), 200)
+    );
+}
+
+#[test]
+fn a_watch_tells_each_change_once() {
+    let core = Standin::start();
+    core.has("t1", A, json!({}));
+    let watch = core.terminals().watch();
+    assert_eq!(
+        next(&watch),
+        News::All(vec![is(A, State::Unknown, Some(5))])
+    );
+
+    let working = json!({ "status": { "state": "working" }, "status_ms": 7 });
+    core.event("t1", "status", working.clone());
+    assert_eq!(next(&watch), News::One(is(A, State::Working, Some(7))));
+    core.event("t1", "status", working);
+    core.event("t1", "title", json!({ "title": "x" }));
+    core.event("t9", "status", json!({ "status": null }));
+    no_news(&watch);
+
+    let ending = json!({ "reason": "exited", "exit_code": 0, "finished_ms": 9 });
+    core.event("t1", "finished", ending);
+    assert_eq!(
+        next(&watch),
+        News::One(is(A, State::Gone(End::Exited(0)), Some(9)))
+    );
+    core.event("t1", "status", json!({ "status": null }));
+    core.event("t1", "removed", json!({}));
+    no_news(&watch);
+
+    let created = |owner, address| {
+        json!({ "address": address, "state": "live", "created_ms": 11,
+            "labels": { OWNER: owner, SESSION: B } })
+    };
+    core.event("t2", "created", created("someone else", "t2"));
+    core.event("t3", "created", created("me", "t3"));
+    assert_eq!(next(&watch), News::One(is(B, State::Unknown, Some(11))));
+    core.event("t3", "removed", json!({}));
+    assert_eq!(next(&watch), News::One(is(B, State::Gone(End::Lost), None)));
+}
+
+#[test]
+fn a_watch_that_missed_something_starts_afresh_and_ignores_older_events() {
+    let core = Standin::start();
+    let watch = core.terminals().watch();
+    assert_eq!(next(&watch), News::All(vec![]));
+    let terminal = json!({ "address": "t1", "state": "live", "created_ms": 1,
+        "labels": { OWNER: "me", SESSION: A }, "status": { "state": "done" } });
+    core.notify("missed", &json!({ "seq": 40, "terminals": [terminal] }));
+    assert_eq!(next(&watch), News::All(vec![is(A, State::Done, Some(1))]));
+    let old = json!({ "seq": 40, "terminal": "t1", "type": "status",
+        "data": { "status": { "state": "working" } } });
+    core.notify("event", &old);
+    no_news(&watch);
+}
+
+#[test]
+fn a_watch_says_when_it_is_blind_and_connects_again() {
+    let core = Standin::start();
+    let watch = core.terminals().watch();
+    assert_eq!(next(&watch), News::All(vec![]));
+    core.has("t1", A, json!({ "status": { "state": "idle" } }));
+    core.hang_up();
+    assert_eq!(next(&watch), News::Lost);
+    assert_eq!(next(&watch), News::All(vec![is(A, State::Idle, Some(5))]));
+    // What it cannot read may have been a change, so it asks for everything again.
+    core.event("t1", "status", json!({ "status": 3 }));
+    assert_eq!(next(&watch), News::Lost);
+    assert!(matches!(next(&watch), News::All(_)));
+    // A feed that shows no sign of life has ended, whatever the socket says.
+    assert_eq!(next(&watch), News::Lost);
+}
+
+#[test]
+fn a_core_that_is_not_there_is_reported_once() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    drop(core);
+    let watch = terminals.watch();
+    assert_eq!(next(&watch), News::Lost);
+    no_news(&watch);
+}
+
+#[test]
+fn dropping_a_watch_ends_its_connection() {
+    let core = Standin::start();
+    let watch = core.terminals().watch();
+    next(&watch);
+    assert_eq!(core.feeds(), 1);
+    drop(watch);
+    let until = Instant::now() + Duration::from_secs(5);
+    while core.feeds() > 0 {
+        assert!(Instant::now() < until, "the feed is still open");
+        core.notify("heartbeat", &json!({}));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn the_socket_is_where_the_core_puts_it() {
+    let with = |vars: &[(&str, &str)]| {
+        let vars: BTreeMap<String, OsString> = vars
+            .iter()
+            .map(|(k, v)| ((*k).into(), (*v).into()))
+            .collect();
+        core_socket(|name| vars.get(name).cloned())
+    };
+    let all = [
+        ("HOME", "/h"),
+        ("XDG_STATE_HOME", "/s"),
+        ("XDG_RUNTIME_DIR", "/r"),
+        ("HC_SESSION", "two"),
+        ("HC_SOCKET", "/c.sock"),
+    ];
+    let path = |p: &str| Some(PathBuf::from(p));
+    assert_eq!(
+        with(&all[..1]),
+        path("/h/.local/state/herdr-core/default/default.sock")
+    );
+    assert_eq!(with(&all[..2]), path("/s/herdr-core/default/default.sock"));
+    assert_eq!(with(&all[..3]), path("/r/herdr-core/default.sock"));
+    assert_eq!(with(&all[..4]), path("/r/herdr-core/two.sock"));
+    assert_eq!(with(&all), path("/c.sock"));
+    assert_eq!(with(&[("HOME", ""), ("HC_SOCKET", "")]), None);
+}

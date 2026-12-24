@@ -133,17 +133,23 @@ knows only the trait.
 
 ## Where an agent can stop for a person
 
-Nothing may wait at a terminal. These are read from omp 19.7.1's source and settings, not proven: phase 2 has to cause
-each one.
+Nothing may wait at a terminal. All but the last three were caused on purpose with omp 19.8.11 on macOS, and
+[headless-proof.md](headless-proof.md) has what happened. Linux still has to repeat it when phase 2 ends.
 
 | Stop | What Boathouse does |
 | --- | --- |
-| Tool approval | `tools.approvalMode` is `yolo` for the role. It is off by default, but a person's own settings can turn it on |
+| Tool approval | `tools.approvalMode` is `yolo` for the role, and no folder is restricted. A tool that the person's own settings ask about is named and allowed |
 | A question to the person | The `ask` tool is off. The agent posts an ask, answered in the browser |
 | Plan approval | Built-in plan mode is off. Approval is in the Plan view |
-| A command that wants a password or a yes | `PI_NO_PTY=1` removes the interactive option. Git and SSH are told never to prompt, so the command fails and the agent says why |
+| A command that wants a password or a yes | omp starts with no controlling terminal, so nothing can ask there. `PI_NO_PTY=1` removes the interactive option, and git and SSH are told never to prompt. The command fails and the agent says why |
+| The agent changes an omp setting | Cannot be turned off. `ask.timeout` refuses it after a second |
+| Consent to report a tool problem | `dev.autoqa` is off |
+| A form from an MCP server | MCP servers are off. No setting limits the wait |
+| A dialog from the person's own extensions | Only the adapter is loaded |
 | Sign-in expired, or a usage limit | The turn ends as `error`, with the reason, and shows under Waiting on you. Signing in again happens on the machine |
-| First start | `startup.setupWizard` is off. An offer to import other tools' settings can appear once |
+| No model chosen | omp sits at `idle`. The start counts as failed when the adapter never calls |
+| First start | `startup.setupWizard` and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it |
+| Resuming when the folder is gone | Resume by the session file's path, never by its id |
 | Updates | `startup.checkUpdate` and `update.auto` are off |
 | Login shell start-up | Read the shell's environment once, then start agents with no shell |
 | macOS pop-ups for folder or keychain access | Only the Mac's screen can answer. Clear them once at set-up |
