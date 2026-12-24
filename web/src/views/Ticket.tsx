@@ -10,6 +10,8 @@ import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type {
   ActOnTicket,
+  AssignResponse,
+  BoatId,
   CloseReason,
   Link,
   PlaceKey,
@@ -26,6 +28,7 @@ import {
   readLabels,
   readNumbers,
   reasonNames,
+  seenHolder,
 } from "../words";
 import { PostComposer, Posts } from "./Conversation";
 import { readParent, TicketFields } from "./ticket-fields";
@@ -95,7 +98,7 @@ export function TicketPage({
 
 function Facts({ ticket }: { ticket: TicketDetail }) {
   const { place, number } = ticket;
-  const [open, setOpen] = useState<Offer | "edit" | null>(null);
+  const [open, setOpen] = useState<Offer | "edit" | "assign" | null>(null);
   const withdrawing = useSending(async () => {
     await api.withdraw(place, number);
     ticketsMoved(place);
@@ -115,6 +118,11 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
             {offer.name}
           </button>
         ))}
+        {ticket.state !== "new" && ticket.state !== "closed" && (
+          <button type="button" class="button" onClick={() => setOpen("assign")}>
+            Assign
+          </button>
+        )}
         <button type="button" class="button" onClick={() => setOpen("edit")}>
           Edit
         </button>
@@ -181,7 +189,8 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
         </dl>
       </details>
       {open === "edit" && <EditDialog ticket={ticket} onClose={() => setOpen(null)} />}
-      {open && open !== "edit" && (
+      {open === "assign" && <AssignDialog ticket={ticket} onClose={() => setOpen(null)} />}
+      {open && open !== "edit" && open !== "assign" && (
         <ActionDialog ticket={ticket} offer={open} onClose={() => setOpen(null)} />
       )}
     </aside>
@@ -317,6 +326,73 @@ function ActionDialog({
           />
         </Field>
       )}
+    </FormDialog>
+  );
+}
+
+function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => void }) {
+  const { place, number } = ticket;
+  const agents = useQuery(queries.agents({ place }));
+  const [boat, setBoat] = useState("");
+  const [words, setWords] = useDraft(`assign:${place}:${number}`);
+  // Whoever held it when this was opened. If that changed since, the person should hear of it first.
+  const [seen] = useState(() => seenHolder(ticket.holder));
+
+  async function submit() {
+    let answer: AssignResponse;
+    try {
+      answer = await api.assign(place, number, {
+        boat_id: boat as BoatId,
+        text: words.text || null,
+        seen_holder: seen,
+      });
+    } catch (error) {
+      if (!isUnreachable(error)) throw error;
+      ticketsMoved(place);
+      throw new Error(
+        "The answer got lost, so this may have happened or not. Check the ticket before you try again.",
+      );
+    }
+    ticketsMoved(place);
+    if (!answer.assigned) {
+      throw new Error("Somebody else holds this ticket now. Look at it again, then decide.");
+    }
+    setWords({ text: "" });
+  }
+
+  return (
+    <FormDialog title={`Assign: #${number}`} submit="Assign" onSubmit={submit} onClose={onClose}>
+      <Loaded answer={agents}>
+        {(held) => {
+          const boats = held.agents.flatMap(({ person, state }) =>
+            person.kind === "skipper" && state !== "closed" ? [person.boat] : [],
+          );
+          if (boats.length === 0) return <p>There is no open boat here. Open one under Agents.</p>;
+          return (
+            <Field label="Boat">
+              <select
+                required
+                value={boat}
+                onChange={(event) => setBoat(event.currentTarget.value)}
+              >
+                <option value="">Choose one</option>
+                {boats.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          );
+        }}
+      </Loaded>
+      <Field label="What to say, if anything">
+        <textarea
+          rows={3}
+          value={words.text}
+          onInput={(event) => setWords({ text: event.currentTarget.value })}
+        />
+      </Field>
     </FormDialog>
   );
 }

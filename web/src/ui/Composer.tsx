@@ -1,7 +1,7 @@
 import { useRef, useState } from "preact/hooks";
 import { newKey, useDraft } from "../drafts";
 import type { AgentId } from "../wire";
-import { type Agent, personName } from "../words";
+import { type AgentPerson, personName } from "../words";
 import { SendIcon } from "./icons";
 
 interface ComposerProps {
@@ -11,7 +11,7 @@ interface ComposerProps {
   /** Rejects with an error whose message can be shown as it is. */
   onSend: (text: string, key: string, mentions: AgentId[]) => Promise<void>;
   /** The agents that can be told of what is written. */
-  agents?: readonly Agent[];
+  agents?: readonly AgentPerson[];
 }
 
 /** Another draft is another composer, so nothing typed for one conversation can end up in the next. */
@@ -105,7 +105,7 @@ function Mentions({
   disabled,
   onChange,
 }: {
-  agents: readonly Agent[];
+  agents: readonly AgentPerson[];
   chosen: AgentId[];
   disabled: boolean;
   onChange: (chosen: AgentId[]) => void;

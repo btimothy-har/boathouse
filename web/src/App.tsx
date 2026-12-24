@@ -3,6 +3,7 @@ import { checkSignIn, queries, useFeed, useFeedStatus, useQuery, useSignIn } fro
 import { BOARD, hrefTo, type Route, sectionOf, useRoute } from "./route";
 import { SignInPage } from "./SignIn";
 import { Empty, Page, Shell } from "./ui/Shell";
+import { AgentsView } from "./views/Agents";
 import { BoardView } from "./views/Board";
 import { ChannelsView } from "./views/Channels";
 import { FileTicketView } from "./views/FileTicket";
@@ -86,10 +87,11 @@ function View({ route }: { route: Route }) {
           back={hrefTo({ ...BOARD, place: route.place })}
         />
       );
-    case "waiting":
     case "agents":
+      return <AgentsView agent={route.agent} />;
+    case "waiting":
       return (
-        <Page title={TITLES[route.view] ?? ""}>
+        <Page title={"Waiting on you"}>
           <Empty title="Not built yet">
             <p>This view comes with a later step of the build.</p>
           </Empty>

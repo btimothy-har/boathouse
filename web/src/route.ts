@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from "preact/hooks";
-import type { PlaceKey, TicketNumber } from "./wire";
+import type { AgentId, PlaceKey, TicketNumber } from "./wire";
 
 // Addresses live after the `#`, so the server only ever has to answer `/`, and a sign-in that ends there works too.
 
@@ -11,7 +11,7 @@ export type Route =
   | { view: "board"; place: PlaceKey | null; label: string | null; closed: boolean }
   | { view: "ticket"; place: PlaceKey; number: TicketNumber }
   | { view: "file"; place: PlaceKey | null }
-  | { view: "agents" }
+  | { view: "agents"; agent: AgentId | null }
   | { view: "unknown" };
 
 export type KnownRoute = Exclude<Route, { view: "unknown" }>;
@@ -40,6 +40,10 @@ export function parseRoute(hash: string): Route {
     const conversation = count(second);
     return conversation ? { view: "channels", conversation } : UNKNOWN;
   }
+  if (first === "agents") {
+    if (!second) return { view: "agents", agent: null };
+    return /^ag_\w+$/.test(second) ? { view: "agents", agent: second as AgentId } : UNKNOWN;
+  }
   if (first === "tickets") {
     const number = count(second);
     return number && place ? { view: "ticket", place, number } : UNKNOWN;
@@ -57,8 +61,7 @@ export function parseRoute(hash: string): Route {
     case "file":
       return { view: "file", place };
     case "waiting":
-    case "agents":
-      return { view: first };
+      return { view: "waiting" };
     default:
       return UNKNOWN;
   }
@@ -69,6 +72,7 @@ export function hrefTo(route: KnownRoute): string {
   if ("place" in route && route.place) query.set("place", route.place);
   let path: string = route.view;
   if (route.view === "channels" && route.conversation) path = `channels/${route.conversation}`;
+  if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
   if (route.view === "ticket") path = `tickets/${route.number}`;
   if (route.view === "board") {
     if (route.label) query.set("label", route.label);

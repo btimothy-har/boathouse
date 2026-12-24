@@ -1,13 +1,17 @@
 import type {
+  Agent,
+  AgentId,
   CloseReason,
   Conversation,
   Person,
   PlaceKey,
   Receipt,
+  SeenHolder,
   Ticket,
   TicketAction,
   TicketState,
   UpdateKind,
+  WaitsFor,
 } from "./wire";
 
 export function personName(person: Person): string {
@@ -36,7 +40,10 @@ export const progressWords: Record<Receipt["progress"], string> = {
   answered: "answered",
 };
 
-export type Agent = Extract<Person, { agent_id: unknown }>;
+export type AgentPerson = Extract<Person, { agent_id: unknown }>;
+
+export const agentId = (person: Person): AgentId | null =>
+  "agent_id" in person ? person.agent_id : null;
 
 /**
  * The agents a post can name. Each has a direct line, so the list of conversations tells who there is. A skipper does
@@ -46,7 +53,7 @@ export function agentsToMention(
   conversations: readonly Conversation[],
   place: PlaceKey,
   where: "channel" | "ticket",
-): Agent[] {
+): AgentPerson[] {
   return conversations.flatMap((one) =>
     one.kind === "direct" &&
     one.place === place &&
@@ -138,6 +145,84 @@ export function offersFor(ticket: Pick<Ticket, "state" | "holder">): Offer[] {
       return [close, offer("return", "Send back")];
     case "closed":
       return [];
+  }
+}
+
+/** Whether it stopped although it still has something to do. The end of a turn is not the end of the work. */
+export const stoppedWithWork = (agent: Agent) =>
+  ["idle", "done", "ended"].includes(agent.state) && agent.holds.length > 0;
+
+const agentStates: Record<Agent["state"], string> = {
+  starting: "Starting",
+  idle: "Idle",
+  working: "Working",
+  done: "Turn ended",
+  blocked: "Waits for you",
+  failed: "Failed",
+  unknown: "Unknown",
+  ended: "Not running",
+  closed: "Closed",
+};
+
+export function agentState(agent: Agent): string {
+  if (!stoppedWithWork(agent)) return agentStates[agent.state];
+  return agent.state === "ended" ? "Ended with open work" : "Stopped with open work";
+}
+
+const waits: Record<WaitsFor, string> = {
+  permission: "It asks for permission at its terminal.",
+  question: "It asks a question at its terminal.",
+  sign_in: "It needs a sign-in at its terminal.",
+  unsaid: "It waits for a person at its terminal.",
+};
+
+/** What there is to say about its state, or `null`. */
+export function agentLine(agent: Agent): string | null {
+  switch (agent.state) {
+    case "blocked":
+      return `${waits[agent.on]} ${agent.line}`.trim();
+    case "failed":
+      return agent.line;
+    case "unknown":
+      return "Nobody can tell what it is doing right now.";
+    case "ended":
+      return agent.why;
+    case "closed":
+      return agent.note;
+    default:
+      return null;
+  }
+}
+
+export type AgentOffer = "stop" | "restart" | "close";
+
+/** Which buttons there are for an agent. The server decides whether one goes through. */
+export function agentOffers({ state }: Pick<Agent, "state">): AgentOffer[] {
+  switch (state) {
+    case "closed":
+      return [];
+    case "starting":
+      return ["close"];
+    case "working":
+    case "blocked":
+    case "unknown":
+      return ["stop", "restart", "close"];
+    default:
+      return ["restart", "close"];
+  }
+}
+
+/** Who held a ticket when it was last read, as an assignment names them. */
+export function seenHolder(holder: Person | null): SeenHolder | null {
+  switch (holder?.kind) {
+    case "human":
+      return { kind: "human" };
+    case "dockmaster":
+      return { kind: "dockmaster", agent_id: holder.agent_id };
+    case "skipper":
+      return { kind: "skipper", boat_id: holder.boat.id };
+    default:
+      return null;
   }
 }
 
