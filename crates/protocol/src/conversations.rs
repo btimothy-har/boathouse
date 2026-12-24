@@ -1,6 +1,6 @@
 use crate::Person;
-use boathouse_domain::PlaceKey;
 use boathouse_domain::tickets::{TicketNumber, TicketState, UpdateKind};
+use boathouse_domain::{AgentId, PlaceKey};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,6 +15,8 @@ pub enum ConversationKind {
         title: String,
         state: TicketState,
     },
+    /// The person and one agent.
+    Direct { agent: Person },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +47,26 @@ pub struct Post {
     pub text: String,
     /// What this entry did to the ticket. Absent when somebody was only talking.
     pub change: Option<UpdateKind>,
+    /// The agents it is for, and how far it got with each.
+    pub receipts: Vec<Receipt>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Receipt {
+    pub agent: Person,
+    #[serde(flatten)]
+    pub progress: Progress,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "progress", rename_all = "snake_case")]
+pub enum Progress {
+    /// It waits for the agent.
+    Posted,
+    /// It entered a turn of the agent.
+    Taken { at: i64 },
+    /// The agent answered with the post `by`.
+    Answered { at: i64, by: i64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +99,9 @@ pub struct WritePost {
     /// client that lost the answer can always send again.
     #[serde(default)]
     pub key: Option<String>,
+    /// Agents that shall hear of it besides those who do anyway. Each has to be able to read it.
+    #[serde(default)]
+    pub mentions: Vec<AgentId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

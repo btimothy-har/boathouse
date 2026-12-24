@@ -13,6 +13,7 @@ fn say(text: &str, key: Option<&str>) -> WritePost {
     WritePost {
         text: text.into(),
         key: key.map(str::to_owned),
+        mentions: vec![],
     }
 }
 
@@ -36,9 +37,11 @@ fn names(store: &Store, archived: bool) -> Vec<String> {
         .expect("list");
     found
         .into_iter()
-        .map(|c| match c.about {
-            ConversationKind::Channel { name, .. } => name,
-            ConversationKind::Ticket { number, .. } => number.to_string(),
+        .filter_map(|c| match c.about {
+            ConversationKind::Channel { name, .. } => Some(name),
+            ConversationKind::Ticket { number, .. } => Some(number.to_string()),
+            // Every agent has one, and `sessions.rs` tests them.
+            ConversationKind::Direct { .. } => None,
         })
         .collect()
 }
@@ -191,7 +194,7 @@ fn channels_open_archive_and_come_back() {
 }
 
 #[test]
-fn a_skipper_sees_and_uses_its_places_tickets_only() {
+fn a_skipper_sees_and_uses_its_own_line_and_its_places_tickets_only() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
@@ -202,7 +205,15 @@ fn a_skipper_sees_and_uses_its_places_tickets_only() {
         .ticket
         .conversation_id;
     let seen = store.conversations(&skipper(1), None, false).expect("list");
-    assert_eq!(seen.iter().map(|c| c.id).collect::<Vec<_>>(), [id]);
+    let [line, ticket] = seen.as_slice() else {
+        panic!("{seen:?}");
+    };
+    assert_eq!(ticket.id, id);
+    let own = AgentId::mint(1);
+    assert!(matches!(
+        &line.about,
+        ConversationKind::Direct { agent: Person::Skipper { agent_id, .. } } if *agent_id == own
+    ));
     store
         .write_post(&skipper(1), id, &say("on it", None), 5)
         .expect("post");

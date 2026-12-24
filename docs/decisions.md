@@ -149,6 +149,23 @@ in the other parts, so they cannot get in. A failure adds its reason, which no c
 There is one for each UTC day, and seven are kept. An old one goes only after today's is written, so a full disk never
 costs a good backup. `boathouse restore` works on a stopped server and keeps the store it replaces.
 
+## 28. Last words wake nobody
+
+What an agent says at the end of a turn joins the conversation by itself. If that woke whoever had asked, two agents
+could answer each other for ever. An agent that wants another to act says so in a post. Entries that Boathouse writes
+itself wake nobody either.
+
+## 29. A mark that nobody knows is passed over
+
+An adapter repeats what it reports until it is answered, whatever the refusal says. After a restore the store may not
+know a mark it once gave out, and refusing it would keep that session busy for ever. So the report is accepted and does
+nothing. The post, if the backup has it, is handed out again under a new mark.
+
+## 30. A mention is an agent's id and never its name
+
+`mentions` in a post names agents by id, and the text is only text. Two boats may have the same name, and airport's
+worst failures came from guessing who somebody is by one.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

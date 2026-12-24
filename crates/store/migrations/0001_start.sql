@@ -119,18 +119,19 @@ CREATE TABLE ticket_links (
     UNIQUE (ticket_id, kind, value)
 ) STRICT;
 
--- Everything anybody says goes into one conversation: a channel, or a ticket's own.
+-- Everything anybody says goes into one conversation: a channel, a ticket's own, or the direct line to one agent.
 CREATE TABLE conversations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     place TEXT NOT NULL REFERENCES places (key),
     channel TEXT,
     ticket_id INTEGER UNIQUE REFERENCES tickets (id),
+    agent_id TEXT UNIQUE REFERENCES agents (id),
     created_at INTEGER NOT NULL,
     archived_at INTEGER,
     -- The newest post the person has read.
     read_through INTEGER NOT NULL DEFAULT 0,
     UNIQUE (place, channel),
-    CHECK ((channel IS NULL) <> (ticket_id IS NULL))
+    CHECK ((channel IS NOT NULL) + (ticket_id IS NOT NULL) + (agent_id IS NOT NULL) = 1)
 ) STRICT;
 
 -- `change` names what the entry did to its ticket. It is empty when somebody was only talking.
@@ -148,6 +149,45 @@ CREATE TABLE posts (
     CHECK (change IS NOT NULL OR text <> '')
 ) STRICT;
 CREATE INDEX posts_by_conversation ON posts (conversation_id, id);
+
+-- One run of an agent's program. `reference` is the engine's own name for the conversation, and only the engine reads it.
+CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL REFERENCES agents (id),
+    reference TEXT,
+    started_at INTEGER NOT NULL,
+    -- When its adapter called for the first time.
+    opened_at INTEGER,
+    ended_at INTEGER
+) STRICT;
+CREATE INDEX sessions_by_agent ON sessions (agent_id, started_at);
+CREATE UNIQUE INDEX one_session_at_a_time ON sessions (agent_id) WHERE ended_at IS NULL;
+
+-- A post that is for an agent. It is handed out until a session says that it was taken.
+CREATE TABLE deliveries (
+    post_id INTEGER NOT NULL REFERENCES posts (id),
+    agent_id TEXT NOT NULL REFERENCES agents (id),
+    -- Minted when it is first handed out, and so newer than the words of the post.
+    mark TEXT UNIQUE,
+    taken_at INTEGER,
+    taken_by TEXT REFERENCES sessions (id),
+    -- The newest post there was when it was taken. What the agent wrote later may answer it.
+    taken_after INTEGER,
+    answer INTEGER REFERENCES posts (id),
+    PRIMARY KEY (post_id, agent_id),
+    CHECK ((taken_at IS NULL) = (taken_by IS NULL)),
+    CHECK ((taken_at IS NULL) = (taken_after IS NULL)),
+    CHECK (answer IS NULL OR taken_at IS NOT NULL)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX deliveries_waiting ON deliveries (agent_id, post_id) WHERE taken_at IS NULL;
+
+-- Turns that were reported, so that a report which is sent again answers nothing twice.
+CREATE TABLE turns (
+    session_id TEXT NOT NULL REFERENCES sessions (id),
+    key TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, key)
+) STRICT, WITHOUT ROWID;
 
 CREATE TABLE scratchpad_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -176,10 +216,11 @@ CREATE TABLE tokens (
     id TEXT PRIMARY KEY,
     hash TEXT NOT NULL UNIQUE,
     -- `key`: the person's own, from a file. `link`: signs one browser in, once. `browser`: a signed-in browser.
-    kind TEXT NOT NULL CHECK (kind IN ('key', 'link', 'browser', 'agent')),
-    agent_id TEXT REFERENCES agents (id),
+    -- `session`: one run of an agent.
+    kind TEXT NOT NULL CHECK (kind IN ('key', 'link', 'browser', 'session')),
+    session_id TEXT REFERENCES sessions (id),
     created_at INTEGER NOT NULL,
     expires_at INTEGER,
     ended_at INTEGER,
-    CHECK ((kind = 'agent') = (agent_id IS NOT NULL))
+    CHECK ((kind = 'session') = (session_id IS NOT NULL))
 ) STRICT;

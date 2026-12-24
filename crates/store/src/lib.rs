@@ -11,6 +11,7 @@ mod migrate;
 mod people;
 mod places;
 mod scratchpad;
+mod sessions;
 mod tickets;
 mod tokens;
 
@@ -18,6 +19,7 @@ pub use backup::{Restored, restore};
 pub use changes::Changes;
 pub use migrate::SCHEMA;
 pub use scratchpad::EntrySearch;
+pub use sessions::{Ended, Handed};
 pub use tickets::{Assigned, TicketFilter};
 pub use tokens::{BROWSER_LIFE, Credential, LINK_LIFE, NewToken, TokenKind};
 

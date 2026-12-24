@@ -4,10 +4,11 @@
 mod common;
 
 use boathouse_domain::Caller::Human;
+use boathouse_domain::deliveries::Ending;
 use boathouse_domain::tickets::CloseReason;
-use boathouse_domain::{AgentId, BoatId, DockId};
+use boathouse_domain::{AgentId, BoatId, DockId, SessionId};
 use boathouse_protocol::*;
-use boathouse_store::{NewToken, Store, StoreError};
+use boathouse_store::{Ended, NewToken, Store, StoreError};
 use common::*;
 use rusqlite::Connection;
 use rusqlite::types::Value;
@@ -96,9 +97,28 @@ const WRITES: &[Work] = &[
         let post = WritePost {
             text: "hi".into(),
             key: None,
+            mentions: vec![AgentId::mint(0xd1)],
         };
         s.write_post(&Human, 1, &post, 50).map(drop)
     }),
+    ("start a session", |s| {
+        let token = NewToken {
+            id: boathouse_domain::TokenId::mint(9),
+            secret: "a session",
+        };
+        s.start_session(&SessionId::mint(9), &AgentId::mint(3), &token, 50)
+    }),
+    ("take a post", |s| s.take(&SessionId::mint(1), "second", 50)),
+    ("end a turn", |s| {
+        let ended = Ended {
+            turn: "t",
+            started_by: Some("first"),
+            how: Ending::Finished,
+            last_words: Some("done"),
+        };
+        s.end_turn(&SessionId::mint(1), &ended, 50)
+    }),
+    ("end a session", |s| s.end_session(&SessionId::mint(1), 50)),
     ("open a channel", |s| {
         let new = OpenChannel {
             place: repo(),
@@ -158,6 +178,30 @@ fn fill(store: &Store) {
         secret: "link",
     };
     store.add_link(&link, 40).expect("link");
+    // Boat 2 runs, has taken one post and was handed another.
+    let session = SessionId::mint(1);
+    let token = NewToken {
+        id: boathouse_domain::TokenId::mint(1),
+        secret: "running",
+    };
+    store
+        .start_session(&session, &AgentId::mint(2), &token, 40)
+        .expect("start");
+    let about = store.ticket(&Human, &repo(), number(5)).expect("a ticket");
+    for mark in ["first", "second"] {
+        let post = WritePost {
+            text: mark.into(),
+            key: None,
+            mentions: vec![],
+        };
+        store
+            .write_post(&Human, about.ticket.conversation_id, &post, 40)
+            .expect("post");
+        store.next_post(&session, &[], mark).expect("next");
+        if mark == "first" {
+            store.take(&session, mark, 40).expect("take");
+        }
+    }
 }
 
 #[test]

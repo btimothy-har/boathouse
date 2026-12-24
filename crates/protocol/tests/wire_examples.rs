@@ -218,6 +218,7 @@ fn conversations() -> Vec<Conversation> {
                 state: TicketState::New,
             },
         ),
+        about(12, ConversationKind::Direct { agent: skipper() }),
     ]
 }
 
@@ -252,6 +253,10 @@ fn changes() -> Vec<Change> {
         },
         ChangeBody::ChannelChanged { conversation_id: 1 },
         ChangeBody::Read { conversation_id: 1 },
+        ChangeBody::Receipt {
+            conversation_id: 9,
+            post_id: 21,
+        },
     ]
     .into_iter()
     .zip(41..)
@@ -506,6 +511,7 @@ fn examples() -> String {
                     at: 1_800_000_000_000,
                     text: String::new(),
                     change: Some(UpdateKind::Filed),
+                    receipts: vec![],
                 },
                 Post {
                     id: 21,
@@ -513,6 +519,21 @@ fn examples() -> String {
                     at: 1_800_000_010_000,
                     text: "Which order?".into(),
                     change: None,
+                    receipts: [
+                        Progress::Posted,
+                        Progress::Taken {
+                            at: 1_800_000_020_000,
+                        },
+                        Progress::Answered {
+                            at: 1_800_000_020_000,
+                            by: 22,
+                        },
+                    ]
+                    .map(|progress| Receipt {
+                        agent: dockmaster(),
+                        progress,
+                    })
+                    .into(),
                 },
             ],
             older: false,
@@ -533,6 +554,7 @@ fn examples() -> String {
         WritePost {
             text: "By rank.".into(),
             key: Some("a-key-of-its-own".into()),
+            mentions: vec![AgentId::mint(2)],
         },
     );
     out.one("markRead", "MarkRead", MarkRead { through: 21 });

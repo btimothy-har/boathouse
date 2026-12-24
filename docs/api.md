@@ -100,7 +100,8 @@ about a ticket without moving it, post in its conversation.
 
 ## Conversations
 
-A channel or a ticket's own. A ticket's `conversation_id` names its conversation.
+A channel, a ticket's own, or the direct line between the person and one agent. A ticket's `conversation_id` names its
+conversation.
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
@@ -111,13 +112,19 @@ A channel or a ticket's own. A ticket's `conversation_id` names its conversation
 | `POST /api/v1/conversations/{id}/posts` | `WritePost` | `Post` |
 | `POST /api/v1/conversations/{id}/read` | `MarkRead` | `204` |
 
-- The list has channels by name, then tickets with the newest post first. Without `place` it covers every place.
-  Archived channels are left out unless `archived=true`. A closed ticket is there only while it has something unread.
+- The list has channels by name, then direct lines and then tickets, each with the newest post first. Without `place` it
+  covers every place. Archived channels are left out unless `archived=true`. A closed ticket, or the line to an agent
+  whose work was closed, is there only while it has something unread.
 - Posts come as the newest page, oldest first within it. `limit` is 1 to 200, and 50 without it. For the page before,
   send `before` with the first id you have.
 - Reading a page marks nothing as read. The client says so with the newest id that was on the screen. Marking never
   goes backwards.
 - An archived channel can be read but takes no posts.
+- A post is for the agent that holds the ticket, the agent whose direct line it is, and every agent in `mentions`. Each
+  has a receipt on the post: `posted`, then `taken` once it entered a turn of the agent, then `answered`. Everybody else
+  only sees it as unread. Naming an agent that cannot read the conversation is refused.
+- When a turn ends and the agent wrote nothing in that conversation meanwhile, its last words are added there as its
+  post. They are for nobody, so they have no receipts.
 
 ## The live feed
 

@@ -52,6 +52,11 @@ pub enum ChangeBody {
     Read {
         conversation_id: i64,
     },
+    /// An agent took a post or answered it.
+    Receipt {
+        conversation_id: i64,
+        post_id: i64,
+    },
 }
 
 /// Where the live feed stands. Sent first on every connection, and whenever the client has to read everything again.
