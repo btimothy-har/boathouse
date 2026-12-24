@@ -272,6 +272,26 @@ this only catches mistakes.
 An answer goes to every open ask in its conversation (decision 44), so asks from one conversation stand together over
 one place to write. The draft there is the conversation's own, and shows in both views.
 
+## 49. A Float plan is one value, and every change makes a new one
+
+The rules take a whole plan and answer with the next one. The store keeps it as one JSON document beside the columns it
+searches by, as it keeps changes for the feed. Nothing reads or writes a part of a plan by itself, so tables for steps,
+criteria and items would only add ways for them to disagree. The open step is the first that has not ended, and is
+never written down.
+
+## 50. Only a report ends a step as passed
+
+A checker that fails, takes too long, says nothing about a fix or finds something without saying what leaves no report,
+and the plan is held. Whoever lets a step go on without a pass is written on it as `approved`. A Dockmaster may
+approve what a Skipper declined and what three looks did not settle, as in airport. A step that no checker has seen may
+only pass by the person's word.
+
+## 51. A plan is changed as a whole list
+
+Airport had an action each for adding, moving and dropping a step. Here a Skipper sends all steps after the open one.
+Other goals, or other criteria for the open step, hold the plan until somebody agrees. An item is answered as fixed or
+declined. Airport's third answer, duplicate, is a fix that names the other item.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

@@ -24,6 +24,7 @@ pub use labels::{LabelColour, MAX_LABEL, MAX_LABELS, label, labels};
 pub use moves::{Action, Change, Decision, Facts, MAX_LINK, MAX_TEXT, decide, link, text};
 pub use queue::{QueueMove, arrange};
 pub use release::release_at_session_end;
+pub(crate) use ticket::words;
 pub use ticket::{
     Assignment, CloseReason, Hold, LinkKind, Standing, Ticket, TicketNumber, TicketState,
     UpdateKind,

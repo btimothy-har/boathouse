@@ -48,7 +48,7 @@ macro_rules! words {
         }
     };
 }
-pub(super) use words;
+pub(crate) use words;
 
 words!(
     /// The column a ticket sits in on the board.
