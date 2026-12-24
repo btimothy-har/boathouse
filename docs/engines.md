@@ -1,0 +1,52 @@
+# Engines and sessions
+
+How the server works with an engine, and what a running session says to the server. The Rust trait and the shapes are in
+`crates/engine`, whose comments say what each field means. The reasons are in [plan.md](plan.md#the-engine-contract).
+
+## Two halves
+
+- **The recipe** implements `Engine` and is linked into the binary. It says how to start or resume a session, reads
+  transcripts, and answers one question outside a session.
+- **The adapter** runs inside the session. It asks the server and is never called, so a session opens no port.
+
+## What an adapter sends
+
+Every request is a `POST` of JSON with the session's key as `Authorization: Bearer`. The key says which session is
+asking. The address and the key are in `BOATHOUSE_SERVER` and `BOATHOUSE_KEY`.
+
+| Path under `/agent/v1/` | Takes | Answers with |
+| --- | --- | --- |
+| `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: the role's rules, tools and guards |
+| `next` | `Ask`, with the posts it holds that have not entered a turn | `Next`, after at most 25 seconds |
+| `taken` | `Taken` | `{}` |
+| `turn-ended` | `TurnEnded` | `{}` |
+| `compacted` | `{}` | `Reminder` |
+| `tool` | `ToolCall` | `ToolResult` |
+
+- **Every request may come twice.** The adapter repeats it until it is answered. A `taken` repeats its mark, a turn its
+  key and a tool call its id, so the server can tell.
+- **`401` ends it.** The session was ended, and the adapter stops asking. Any other refusal of a repeated request is
+  tried again.
+- **A post is handed out until it is taken,** also to the next session of the same agent. If it did enter the
+  conversation before a crash, the adapter finds its mark there and reports it as taken, without another turn.
+- **A mark is minted when the post is first handed out,** and kept with it. The post's words are older, so nobody can
+  have written the mark into them.
+- **`turn-ended` names the post that started the turn.** Posts that joined it later have a `taken` of their own.
+
+## Tools
+
+`boathouse_engine::tools::of(role)` is the list for a role, and `tools::read` turns a call into a typed `Call` or a
+refusal to show the agent. The server does what the `Call` says. The list covers tickets and conversations. Asks, the
+scratchpad, Boats and Float plans join it in the phases that build them.
+
+## Testing an engine
+
+`crates/engine/fake` has an engine that follows a script written into each post, a stand-in for the server that can lose
+answers and go down, and the contract tests. An engine's crate runs the same tests on itself:
+
+```rust
+boathouse_fake_engine::contract_tests!(rig);
+```
+
+The fake speaks to a real server too. Give the server `Fake::new(program, folder)` as its engine and post
+`Script::then_say(steps, "words").words()`.

@@ -10,11 +10,14 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries and identities | 48, one of them random work on a board in memory |
 | `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
+| `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
+| `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions and receipts | 44. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 24 that run the built binary. One kills it three times while eight clients write |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
+| Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
 `make check` passes on Linux and on macOS (Apple silicon). Real omp has run under the real core
@@ -22,10 +25,6 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Open
 
-- **Phase 1's test has passed on macOS,** by a script that is not in the repository: the built binary with the real web
-  app, in a browser at phone size. The server was killed during six posts, three of which lost their answer, and each
-  was there once. An older backup was put back. Still missing: the same as a test that `make check` runs (lane 2), and
-  a run on Linux.
 - **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
   dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
   Skills, rules, sign-ins and models stay the person's.
@@ -34,7 +33,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: phase 1's test in a browser against the real binary, which `make build` makes.
+Lane 2: the Agents and Session views, once their routes and shapes are on main.
 Lane 1: the server side of phases 2 and 3, as listed under its lane.
 
 ## Lanes
@@ -49,7 +48,7 @@ All three can start. The routes are in [api.md](api.md) and their shapes in `web
 | 2. Web app | `web` | Nothing to start. Lane 1's server for a real run |
 | 3. Headless agents | `crates/host`, `crates/engine`, `agents` | Nothing to start. Lane 1's server before agents can be started from the browser |
 
-`crates/engine` is new: the contract as a Rust trait, the shapes an adapter and the server exchange, and the fake
+`crates/engine` holds the contract as a Rust trait, the shapes an adapter and the server exchange, and the fake
 engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 
 ### Lane 1: storage and server
@@ -60,10 +59,13 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 3. The server: **done**.
 4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
 5. **Taken: the server side of phase 3.** Done in the store: sessions, handing posts out with their receipts, answers
-   that come back by themselves, and direct lines. Next: the `/agent/v1/` routes and tools, then reading a session.
+   that come back by themselves, and direct lines. Next: the `/agent/v1/` routes in [engines.md](engines.md) and
+   the tools, then reading a session.
 6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
    and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
-   for the launcher. The calls into Herdr and the engines stay with lane 3.
+   for the launcher, `boathouse_host::hold`. The calls into Herdr and the engines stay with lane 3.
+7. In `scripts/check-layout.sh`, two lines for lane 3: `boathouse-engine` may depend on `boathouse-domain` and
+   `boathouse-protocol`, and nothing that ships may depend on `boathouse-fake-engine`.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes go into [api.md](api.md) and `web/src/wire.ts`
 first, so that lane 2 can build the Agents and Session views.
@@ -77,12 +79,14 @@ first, so that lane 2 can build the Agents and Session views.
    that answers as [api.md](api.md) says. It is no proof about the real one.
 3. Board, Ticket and Channels: **done**. Assigning a ticket is missing: it needs a list of Boats, which
    comes with phase 2.
-4. Phase 1's test against the built binary: **next**.
-   Posts now have `receipts`, and there is a third kind of conversation, `direct`. The Channels view leaves both out so
-   far. `api.ts`, the stand-in and two unit tests were changed just enough to know the new shapes.
-5. `pnpm dev` against the real server reads but cannot write: Vite's short form of `proxy` changes the `Host` header, so
-   the page no longer looks like Boathouse's own. Write each entry as `{ target: "…", changeOrigin: false }`. To sign
-   in there, follow the link from `boathouse link http://localhost:5173`.
+4. Phase 1's test against the built binary: **done**, as `check:real`. It builds a debug binary with the web app inside.
+   `BOATHOUSE_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` tries any other one.
+5. **Taken: the browser side of phases 2 and 3.** The Agents and Session views with the terminal screen and its keys,
+   assigning a ticket, receipts, direct lines and mentions. Lane 1's routes and shapes come first.
+   The shapes of receipts, direct lines and mentions are there now, and the views leave them out so far.
+
+To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
+`boathouse link http://localhost:5173`.
 
 **Ends with** phase 1's test in a real browser at phone size: file a ticket, post in it, and still see both after the
 server was killed and started again.
@@ -92,8 +96,10 @@ server was killed and started again.
 1. Done: the proof, in [headless-proof.md](headless-proof.md).
 2. Done: the Herdr module and the launcher. Lane 1's binary needs a subcommand that calls `boathouse_host::hold::hold`,
    and hands `Terminals::new` the command that runs it.
-3. **Being built now:** `crates/engine` with the fake engine, then the omp adapter on the same contract tests.
-4. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
+3. Done: `crates/engine` with the fake engine. Lane 1 can build the `/agent/v1/` routes in [engines.md](engines.md) and
+   test them with the fake.
+4. **Being built now:** `agents/omp`, on the same contract tests.
+5. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
    side of phases 3, 4 and 5.
 
 **Ends with** phase 2's test. It needs lane 1's server. macOS cannot replace the Linux run, because the phase asks for
