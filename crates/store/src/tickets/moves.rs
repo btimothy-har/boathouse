@@ -1,7 +1,7 @@
 use super::{Row, load, read};
 use crate::{
     Result, Store, changes,
-    conversations::{Audience, NewPost},
+    conversations::{self, Audience, NewPost},
     people, unreadable,
 };
 use boathouse_domain::deliveries::Origin;
@@ -22,6 +22,19 @@ impl Store {
         wanted: &ActOnTicket,
         now: i64,
     ) -> Result<Ticket> {
+        self.act_on_ticket_once(caller, place, number, wanted, None, now)
+    }
+
+    /// Acts on a ticket, or answers with it as it is when the same `key` moved it before.
+    pub fn act_on_ticket_once(
+        &self,
+        caller: &Caller,
+        place: &PlaceKey,
+        number: TicketNumber,
+        wanted: &ActOnTicket,
+        key: Option<&str>,
+        now: i64,
+    ) -> Result<Ticket> {
         check_place(caller, place)?;
         let words = text(&wanted.text)?;
         let links = [
@@ -30,6 +43,17 @@ impl Store {
         ];
         self.write(|tx| {
             let row = load(tx, place, number)?;
+            if let Some(key) = key
+                && let Some(used) = conversations::find_key(tx, key)?
+            {
+                let same = used.conversation == row.conversation
+                    && used.author == caller.as_actor()
+                    && used.change.is_some();
+                if !same {
+                    return Err(conversations::key_taken().into());
+                }
+                return read::one(tx, place, number);
+            }
             let facts = facts(tx, &row, caller)?;
             let decision = decide(
                 &row.ticket,
@@ -42,7 +66,7 @@ impl Store {
             let author = caller.as_actor();
             let linked = add_links(tx, &row, &author, &links, now)?;
             match decision {
-                Decision::Change(change) => apply(tx, &row, &change, &author, &words, now)?,
+                Decision::Change(change) => apply(tx, &row, &change, &author, &words, key, now)?,
                 Decision::Unchanged if linked => {
                     row.touch(tx, now)?;
                     changes::record(tx, now, place, &ChangeBody::TicketEdited { number })?;
@@ -71,7 +95,7 @@ impl Store {
                 let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
                 let row = load(tx, &place, TicketNumber(number))?;
                 if let Some(change) = release_at_session_end(&row.ticket) {
-                    apply(tx, &row, &change, &Actor::Program, "", now)?;
+                    apply(tx, &row, &change, &Actor::Program, "", None, now)?;
                     released.push((place, row.ticket.number));
                 }
             }
@@ -108,6 +132,7 @@ fn apply(
     change: &Change,
     author: &Actor,
     words: &str,
+    key: Option<&str>,
     now: i64,
 ) -> Result<()> {
     let queue = queue(tx, &row.place)?;
@@ -171,7 +196,7 @@ fn apply(
     let entry = NewPost {
         text: words,
         change: Some(change.kind),
-        key: None,
+        key,
         origin: Origin::Written,
         audience: Audience::default(),
     };

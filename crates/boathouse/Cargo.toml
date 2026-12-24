@@ -15,6 +15,8 @@ tokio.workspace = true
 
 [dev-dependencies]
 boathouse-domain.workspace = true
+boathouse-engine.workspace = true
+boathouse-fake-engine.workspace = true
 libc.workspace = true
 serde.workspace = true
 
