@@ -61,9 +61,9 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 2. The store: **done**.
 3. The server: **done**.
 4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
-5. **Taken: the server side of phase 3.** Done: sessions, posts with their receipts, answers that come back by themselves,
-   direct lines, the `/agent/v1/` routes in [engines.md](engines.md) and the tools. Next: reading a session. The brief
-   has no guards yet: they come with a Skipper's folder.
+5. **Taken: the server side of phase 3.** Done: sessions, posts with their receipts, answers that come back by
+   themselves, direct lines, the `/agent/v1/` routes in [engines.md](engines.md) and the tools. Next: reading a session.
+   The brief has no guards yet: they come with a Skipper's folder.
 6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
    and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
    for the launcher, `boathouse_host::hold`. The calls into Herdr and the engines stay with lane 3.
