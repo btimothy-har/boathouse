@@ -6,9 +6,11 @@ use crate::people::{Named, People};
 use crate::tokens::{self, NewToken};
 use crate::{Result, Store, changes, fleet, unreadable};
 use boathouse_domain::deliveries::{Answer, Ending, Origin, answer};
+use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Actor, AgentId, PlaceKey, Refusal, SessionId};
 use boathouse_protocol::{ChangeBody, ConversationKind, Person};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use std::borrow::Cow;
 
 /// A post on its way to an agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +20,8 @@ pub struct Handed {
     pub author: Person,
     pub about: ConversationKind,
     pub place: PlaceKey,
+    /// What the post did to its ticket, if anything. Then its text may be empty.
+    pub change: Option<UpdateKind>,
     pub text: String,
 }
 
@@ -131,6 +135,58 @@ impl Store {
         })
     }
 
+    /// Takes every post for this session's agent that was not handed out, oldest first. For an agent that reads its posts
+    /// with a tool. The same `call` again answers with the same posts.
+    pub fn take_new(&self, session: &SessionId, call: &str, now: i64) -> Result<Vec<Handed>> {
+        self.write(|tx| {
+            let agent = agent_of(tx, session)?;
+            let find = |tx: &Transaction<'_>| -> Result<Vec<i64>> {
+                Ok(tx
+                    .prepare_cached(
+                        "SELECT post_id FROM deliveries
+                         WHERE agent_id = ?1 AND taken_by = ?2 AND taken_call = ?3 ORDER BY post_id",
+                    )?
+                    .query_map(params![agent.as_str(), session.as_str(), call], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?)
+            };
+            let mut found = find(tx)?;
+            if found.is_empty() {
+                tx.prepare_cached(
+                    "UPDATE deliveries SET taken_at = ?4, taken_by = ?2, taken_call = ?3,
+                         taken_after = (SELECT MAX(id) FROM posts)
+                     WHERE agent_id = ?1 AND taken_at IS NULL AND mark IS NULL",
+                )?
+                .execute(params![agent.as_str(), session.as_str(), call, now])?;
+                found = find(tx)?;
+                for post in &found {
+                    announce(tx, *post, now)?;
+                }
+            }
+            found
+                .into_iter()
+                .map(|post| handed(tx, post, String::new()))
+                .collect()
+        })
+    }
+
+    /// The tickets an agent holds in the place it works in and elsewhere, oldest first.
+    pub fn held_by(&self, agent: &AgentId) -> Result<Vec<(PlaceKey, TicketNumber)>> {
+        self.read(|db| {
+            db.prepare_cached(
+                "SELECT place, number FROM tickets WHERE holder_agent = ?1 ORDER BY held_since, id",
+            )?
+            .query_map([agent.as_str()], |r| {
+                Ok((r.get::<_, String>(0)?, r.get(1)?))
+            })?
+            .map(|row| {
+                let (place, number) = row?;
+                let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+                Ok((place, TicketNumber(number)))
+            })
+            .collect()
+        })
+    }
+
     /// Notes that a post entered a turn. A mark nobody knows is passed over: the store may have been put back to before
     /// it was minted, and the session would otherwise report it for ever.
     pub fn take(&self, session: &SessionId, mark: &str, now: i64) -> Result<()> {
@@ -182,9 +238,14 @@ impl Store {
             let by = match answer(ended.how, ended.last_words, own) {
                 Answer::None => return Ok(()),
                 Answer::Posted(own) => own,
-                Answer::Say(words) => {
+                Answer::Say { words, cut } => {
+                    let words = if cut {
+                        Cow::Owned(format!("{words}\n\n[Cut here. The session has the rest.]"))
+                    } else {
+                        Cow::Borrowed(words)
+                    };
                     let post = NewPost {
-                        text: words,
+                        text: &words,
                         change: None,
                         key: None,
                         origin: Origin::Captured,
@@ -220,12 +281,13 @@ fn agent_of(db: &Connection, session: &SessionId) -> Result<AgentId> {
 }
 
 fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
-    let (conversation, text, author): (i64, String, Option<Named>) = db
+    type Raw = (i64, String, Option<String>, Option<Named>);
+    let (conversation, text, change, author): Raw = db
         .prepare_cached(
-            "SELECT conversation_id, text, author_kind, author_agent FROM posts WHERE id = ?1",
+            "SELECT conversation_id, text, change, author_kind, author_agent FROM posts WHERE id = ?1",
         )?
         .query_row([post], |r| {
-            Ok((r.get(0)?, r.get(1)?, Named::from_row(r, 2)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, Named::from_row(r, 3)?))
         })?;
     let author = People::load(db, [author.as_ref()])?
         .maybe(author.as_ref())?
@@ -236,6 +298,10 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
         author,
         about: conversation.about,
         place: conversation.place,
+        change: change
+            .as_deref()
+            .map(conversations::update_kind)
+            .transpose()?,
         text,
     })
 }

@@ -41,6 +41,11 @@ fn hash(secret: &str) -> String {
         .collect()
 }
 
+/// The key of a write that a tool call asked for. The same call of the same session always has the same one.
+pub fn call_key(session: &SessionId, call: &str) -> String {
+    hash(&format!("{session} {call}"))
+}
+
 pub(crate) fn insert(
     tx: &Transaction<'_>,
     token: &NewToken<'_>,

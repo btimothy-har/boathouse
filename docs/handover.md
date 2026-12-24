@@ -16,7 +16,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, and 5 on its transcripts. On macOS only, and CI skips those that need omp |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions and receipts | 44. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
-| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 24 that run the built binary. One kills it three times while eight clients write |
+| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, and the web app inside | 8, and 33 that run the built binary. One kills it three times while eight clients write, and nine are about agents, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
@@ -61,14 +61,13 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 2. The store: **done**.
 3. The server: **done**.
 4. The binary with the web app embedded: **done**. Built without the web app, it shows a page that says so.
-5. **Taken: the server side of phase 3.** Done in the store: sessions, handing posts out with their receipts, answers
-   that come back by themselves, and direct lines. Next: the `/agent/v1/` routes in [engines.md](engines.md) and
-   the tools, then reading a session.
+5. **Taken: the server side of phase 3.** Done: sessions, posts with their receipts, answers that come back by
+   themselves, direct lines, the `/agent/v1/` routes in [engines.md](engines.md) and the tools. Next: reading a session.
+   The brief has no guards yet: they come with a Skipper's folder.
 6. **Taken: the server side of phase 2,** since phase 3 needs running agents and no lane had it. Routes to start, stop
    and close an agent, taking sessions back after a restart, the terminal's screen and keys, and the binary's subcommand
    for the launcher, `boathouse_host::hold`. The calls into Herdr and the engines stay with lane 3.
-7. In `scripts/check-layout.sh`, two lines for lane 3: `boathouse-engine` may depend on `boathouse-domain` and
-   `boathouse-protocol`, and nothing that ships may depend on `boathouse-fake-engine`.
+7. In `scripts/check-layout.sh`, the lines for the engines: **done**. The fake engine never ships.
 8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
 9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::new` takes the program and the environment of
    the person's login shell.
@@ -178,9 +177,12 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
   a core of their own and leave a running one alone.
 - **The omp tests skip themselves where omp is missing.** `BOATHOUSE_REQUIRE_OMP=1 cargo test -p boathouse-recipe` fails
   instead. They use a home of their own and never call a real model.
-- **`a_server_that_restarts_loses_nothing` fails now and then on a busy machine,** with "Two." where "One." belongs. It
-  gives the turn a fixed 2.5 seconds to end, and a second post joins a turn that is still running. For lane 3: wait for
-  the end in the conversation instead. Until then, run the check again on its own.
+- **`contract::a_server_that_restarts_loses_nothing` fails now and then on real omp** in a full `make test`, with "Two."
+  where "One." belongs, on main too. The first turn was then still open when the second post came, 2.5 seconds after the
+  server went away. For lane 3 to find out whether the test waits too little or the adapter ends the turn too late. CI
+  skips it.
+- **Cargo builds examples only when all of a crate's tests are asked for,** so the binary's tests build the fake engine
+  themselves.
 - **Escape makes omp write waiting posts into the conversation without a turn to read them in.** The adapter starts one.
 - **Deleting a variable inside omp does not hide it from omp's shell,** which starts from the environment omp was given.
   Setting it to nothing does.

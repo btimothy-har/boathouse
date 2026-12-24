@@ -3,6 +3,7 @@
 //! Nothing is decided here. A handler works out who is asking, hands the request to the store and answers with what it
 //! says.
 
+mod agents;
 mod answer;
 mod backups;
 mod clock;

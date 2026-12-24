@@ -3,6 +3,9 @@
 
 use crate::{Actor, AgentId};
 
+/// How many characters of a turn's last words join the conversation. The session has them all.
+pub const MAX_LAST_WORDS: usize = 32_000;
+
 /// An entry in a conversation, with the facts that decide who hears of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Said<'a> {
@@ -56,8 +59,8 @@ pub enum Ending {
 pub enum Answer<'a> {
     /// The agent posted there itself, and this is its newest post.
     Posted(i64),
-    /// Its last words go there.
-    Say(&'a str),
+    /// Its last words go there. `cut` when they were too long to go there whole.
+    Say { words: &'a str, cut: bool },
     /// It said nothing, or was cut off. What it had said by then is no answer.
     None,
 }
@@ -68,7 +71,13 @@ pub fn answer(ending: Ending, last_words: Option<&str>, own: Option<i64>) -> Ans
         return Answer::Posted(own);
     }
     match last_words.map(str::trim) {
-        Some(words) if ending == Ending::Finished && !words.is_empty() => Answer::Say(words),
+        Some(words) if ending == Ending::Finished && !words.is_empty() => {
+            let end = words.char_indices().nth(MAX_LAST_WORDS).map(|(at, _)| at);
+            Answer::Say {
+                words: &words[..end.unwrap_or(words.len())],
+                cut: end.is_some(),
+            }
+        }
         _ => Answer::None,
     }
 }
@@ -132,9 +141,20 @@ mod tests {
 
     #[test]
     fn only_a_finished_turn_answers_with_its_last_words() {
+        let say = |words, cut| Answer::Say { words, cut };
         assert_eq!(
             answer(Ending::Finished, Some(" yes\n"), None),
-            Answer::Say("yes")
+            say("yes", false)
+        );
+        let long = "é".repeat(MAX_LAST_WORDS + 1);
+        let kept = "é".repeat(MAX_LAST_WORDS);
+        assert_eq!(
+            answer(Ending::Finished, Some(&long), None),
+            say(&kept, true)
+        );
+        assert_eq!(
+            answer(Ending::Finished, Some(&kept), None),
+            say(&kept, false)
         );
         for ending in [Ending::Stopped, Ending::Failed] {
             assert_eq!(answer(ending, Some("I was abou"), None), Answer::None);

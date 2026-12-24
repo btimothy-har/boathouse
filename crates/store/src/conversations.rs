@@ -263,7 +263,7 @@ pub(crate) fn key_taken() -> Refusal {
     Refusal::conflict("that key was used for something else: make up a new one")
 }
 
-fn update_kind(raw: &str) -> Result<UpdateKind> {
+pub(crate) fn update_kind(raw: &str) -> Result<UpdateKind> {
     UpdateKind::parse(raw).ok_or_else(|| unreadable("a ticket change"))
 }
 
@@ -419,6 +419,18 @@ impl Store {
                     find(tx, caller, conversation_id)
                 }
             }
+        })
+    }
+
+    /// The id of a place's channel.
+    pub fn channel(&self, caller: &Caller, place: &PlaceKey, name: &str) -> Result<i64> {
+        may_take_part(caller, place, Topic::Channel)?;
+        let name = channel_name(name)?;
+        self.read(|db| {
+            db.prepare_cached("SELECT id FROM conversations WHERE place = ?1 AND channel = ?2")?
+                .query_row(params![place.as_str(), name], |r| r.get(0))
+                .optional()?
+                .ok_or_else(|| Refusal::not_found("there is no such channel in this place").into())
         })
     }
 
