@@ -179,10 +179,9 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
   a core of their own and leave a running one alone.
 - **The omp tests skip themselves where omp is missing.** `BOATHOUSE_REQUIRE_OMP=1 cargo test -p boathouse-recipe` fails
   instead. They use a home of their own and never call a real model.
-- **`contract::a_server_that_restarts_loses_nothing` fails now and then on real omp** in a full `make test`, with "Two."
-  where "One." belongs, on main too. The first turn was then still open when the second post came, 2.5 seconds after the
-  server went away. For lane 3 to find out whether the test waits too little or the adapter ends the turn too late. CI
-  skips it.
+- **`contract::a_server_that_restarts_loses_nothing` fails now and then on real omp** in a full `make test`, on main too.
+  It gives the first turn 2.5 seconds to end, and in the full suite that took 3.1 to 5.8. For lane 3: wait until the
+  answer is in the conversation. CI skips it.
 - **Cargo builds examples only when all of a crate's tests are asked for,** so the binary's tests build the fake engine
   themselves.
 - **Escape makes omp write waiting posts into the conversation without a turn to read them in.** The adapter starts one.
