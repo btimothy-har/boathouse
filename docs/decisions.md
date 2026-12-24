@@ -267,6 +267,11 @@ It works in the person's own folder, where a change would surprise them. The eng
 refused outside the temporary folders, and a Skipper's outside its working copy. A shell command gets around both, so
 this only catches mistakes.
 
+## 48. Questions are answered where they are listed, one card for each conversation
+
+An answer goes to every open ask in its conversation (decision 44), so asks from one conversation stand together over
+one place to write. The draft there is the conversation's own, and shows in both views.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

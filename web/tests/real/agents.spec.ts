@@ -24,7 +24,7 @@ async function openBoth(page: Page, boathouse: Boathouse) {
   await expect(heading(page)).toHaveText("kestrel");
 }
 
-async function tell(page: Page, script: { steps?: unknown[]; say: string }) {
+async function tell(page: Page, script: { steps?: unknown[]; say?: string }) {
   await page
     .getByRole("textbox", { name: "Write to kestrel" })
     .fill(`PLAY ${JSON.stringify(script)}`);
@@ -50,12 +50,39 @@ test.describe("on a machine without terminals", () => {
     await dialog(page).getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("button", { name: "Terminal" }).click();
     await expect(page.getByRole("alert")).toContainText("cannot be reached");
+    await page.goto("/#/waiting");
+    for (const name of ["Dockmaster", "kestrel"]) {
+      const card = page.getByRole("region", { name: `${name} waits` });
+      await expect(card).toContainText("cannot be reached");
+    }
   });
 });
 
 test.describe("in a real core", () => {
   test.use({ agents: "in a core" });
   test.skip(!CORE, "BOATHOUSE_TEST_CORE does not name a program that keeps terminals");
+
+  test("a question from an agent is answered under Waiting on you, and it hears the answer", async ({
+    page,
+    boathouse,
+  }) => {
+    await openBoth(page, boathouse);
+    await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
+    // Without a ticket it asks in its direct line.
+    const ask = { tool: "ask_person", arguments: { text: "Which order?" } };
+    await tell(page, { steps: [{ call: ask }] });
+    await page.getByRole("link", { name: /^Waiting.*1/ }).click();
+    const card = page.getByRole("region", { name: "Asked in kestrel" });
+    await expect(card).toContainText("Which order?");
+    const answer = `PLAY ${JSON.stringify({ say: "Newest first it is." })}`;
+    await card.getByRole("textbox", { name: "Answer kestrel" }).fill(answer);
+    await card.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByText("Nothing waits for you")).toBeVisible();
+    await page.goto("/#/channels");
+    await page.getByRole("link", { name: "kestrel" }).click();
+    await expect(page.getByText("You answered")).toBeVisible();
+    await expect(page.getByText("Newest first it is.", { exact: true })).toBeVisible();
+  });
 
   test("a boat takes a post, is stopped, outlives a killed server, restarts and closes", async ({
     page,

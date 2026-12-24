@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentId,
+  Ask,
   CloseReason,
   Conversation,
   Person,
@@ -32,6 +33,24 @@ export function samePerson(one: Person, other: Person): boolean {
   if (one.kind === "human" || one.kind === "program") return one.kind === other.kind;
   return "agent_id" in other && one.agent_id === other.agent_id;
 }
+
+/** What a conversation is called where it is named in a sentence or a title. */
+export function conversationName(conversation: Conversation): string {
+  switch (conversation.kind) {
+    case "channel":
+      return `#${conversation.name}`;
+    case "ticket":
+      return `#${conversation.number} ${conversation.title}`;
+    case "direct":
+      return personName(conversation.agent);
+  }
+}
+
+export const askWords: Record<Ask["state"], string> = {
+  open: "Waits for your answer",
+  answered: "You answered",
+  withdrawn: "Not needed any more: the agent was closed",
+};
 
 /** How far a post got with one agent, after the agent's name. */
 export const progressWords: Record<Receipt["progress"], string> = {

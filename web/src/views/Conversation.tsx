@@ -8,7 +8,15 @@ import { Composer } from "../ui/Composer";
 import { Failure, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import type { PlaceKey, PostsResponse, Receipt } from "../wire";
-import { agentsToMention, changeWords, clock, dayName, personName, progressWords } from "../words";
+import {
+  agentsToMention,
+  askWords,
+  changeWords,
+  clock,
+  dayName,
+  personName,
+  progressWords,
+} from "../words";
 
 /** Whether an element is on the screen of a page that is being looked at. */
 function useSeen(target: RefObject<Element | null>): boolean {
@@ -111,6 +119,7 @@ function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
         </p>
       )}
       {post.text && <Markdown text={post.text} place={place} />}
+      {post.ask && <p class={`ask ask-${post.ask.state}`}>{askWords[post.ask.state]}</p>}
       {post.receipts.length > 0 && <Receipts receipts={post.receipts} />}
     </li>
   );
