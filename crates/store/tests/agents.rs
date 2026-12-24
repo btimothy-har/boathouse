@@ -101,6 +101,9 @@ fn a_place_has_one_open_dock_and_its_boats_have_names_of_their_own() {
             refused(store.run_again(&caller, &AgentId::mint(1), 20)),
             Forbidden
         );
+        // Asked before the machine takes anything down, so it has to refuse as well.
+        let may = store.check_may_close(&caller, &AgentId::mint(1));
+        assert_eq!(refused(may), Forbidden);
         let closed = store.close_agent(&caller, &AgentId::mint(1), None, 20);
         assert_eq!(refused(closed), Forbidden);
     }
