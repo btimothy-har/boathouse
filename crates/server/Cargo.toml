@@ -10,6 +10,7 @@ publish.workspace = true
 axum.workspace = true
 boathouse-domain.workspace = true
 boathouse-engine.workspace = true
+boathouse-host.workspace = true
 boathouse-protocol.workspace = true
 boathouse-store.workspace = true
 futures-util.workspace = true

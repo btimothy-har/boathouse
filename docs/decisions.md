@@ -230,6 +230,19 @@ Every agent has a direct line from its start, so the list of conversations alrea
 composer offers them as boxes to tick, and in a channel only Dockmasters, because Skippers do not read channels.
 Typing `@kestrel` tells nobody: the text is only text (decision 34).
 
+## 42. An agent whose terminal was lost goes on by itself
+
+After a restart of the machine nobody should have to start ten agents by hand, and none of them did anything wrong. An
+agent whose own program ended or was killed stays ended until a person restarts it: it could end again at once, for
+ever. Both go on with the same conversation. When the engine no longer has it, the agent starts a new one, because what
+it was told is still in Boathouse.
+
+## 43. Set-up commands for working copies are in `settings.json`
+
+`setup` maps a place to a command, such as `{"/work/shop": "pnpm install"}`. It runs in every new working copy. The
+command runs on the person's machine with their environment, so only someone who can write their files may set it, and
+not every signed-in browser.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

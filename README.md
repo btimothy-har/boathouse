@@ -15,7 +15,7 @@ binary. It takes the parts of [airport](https://github.com/btimothy-har/airport)
 | `crates/host` | Git working copies, locks, patches and processes on the machine where agents run. | Built, except its Herdr module |
 | `crates/protocol` | The shapes that cross the wire. | Tickets, conversations, scratchpad, places and changes |
 | `crates/store` | SQLite, numbered migrations, the change feed, backup and restore. | Built for the first phase |
-| `crates/server` | The HTTP API, sign-in and the live feed, with the web app inside. | Built for the first phase |
+| `crates/server` | The HTTP API, sign-in and the live feed, with the web app inside. | Built for the first phase, and starts agents |
 | `crates/boathouse` | The one binary: server and command line. | Built for the first phase |
 | `web` | Board, conversations, agents and sessions in the browser. | Sign-in, Board, tickets and channels |
 | `agents` | One adapter per engine. | Not built, see [agents](agents/README.md) |
