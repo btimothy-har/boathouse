@@ -155,7 +155,7 @@ fn heading(handed: &Handed) -> String {
         ConversationKind::Ticket { number, .. } => format!("in ticket {number}"),
         ConversationKind::Direct { .. } => "in your direct line".to_owned(),
     };
-    let what = handed.change.map_or("", did);
+    let what = handed.change.map_or("", doing);
     format!("from {from}, {at}{what}")
 }
 
@@ -172,17 +172,19 @@ fn name(person: &Person) -> String {
     }
 }
 
-fn did(change: UpdateKind) -> &'static str {
+/// What the author did with these words, when they were more than words.
+fn doing(change: UpdateKind) -> &'static str {
     match change {
-        UpdateKind::Filed => ", who filed it",
-        UpdateKind::Promoted => ", who put it into the queue",
-        UpdateKind::Reranked => ", who moved it in the queue",
-        UpdateKind::Claimed => ", who claimed it",
-        UpdateKind::Blocked => ", who marked it as blocked",
-        UpdateKind::Done => ", who finished it",
-        UpdateKind::Released => ", who released it to the queue",
-        UpdateKind::Returned => ", who returned it to the queue",
-        UpdateKind::Closed => ", who closed it",
+        UpdateKind::Filed => ", filing it",
+        UpdateKind::Promote => ", putting it into the queue",
+        UpdateKind::Rerank => ", moving it in the queue",
+        UpdateKind::Claim => ", claiming it",
+        UpdateKind::Takeover => ", claiming it from its holder",
+        UpdateKind::Block => ", marking it as blocked",
+        UpdateKind::Done => ", finishing it",
+        UpdateKind::Release | UpdateKind::ReleaseSessionEnd => ", releasing it to the queue",
+        UpdateKind::Return => ", returning it to the queue",
+        UpdateKind::Close => ", closing it",
     }
 }
 

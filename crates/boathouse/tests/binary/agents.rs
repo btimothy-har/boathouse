@@ -1,0 +1,530 @@
+//! Agents on the built server. The fake engine runs as it would for real, except that a pipe stands in for its terminal.
+
+use crate::machine::{Answer, Home, Server, send};
+use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey, SessionId, TokenId};
+use boathouse_engine::wire::{Key, Reference};
+use boathouse_engine::{Engine, Launch, Role};
+use boathouse_fake_engine::{Fake, Script, Step};
+use boathouse_store::{NewToken, Store};
+use serde_json::{Value, json};
+use std::io::Write;
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const ACT: &str = "/api/v1/tickets/1/act?place=%2Fwork%2Frepo";
+
+/// A place with a dock, a boat named swift, and ticket 1 in the queue.
+struct Crew {
+    home: Home,
+    runs: u64,
+}
+
+/// An engine's process. It is killed when the test is done with it.
+struct Engineer(Child);
+
+impl Drop for Engineer {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Engineer {
+    /// Presses Escape in its terminal.
+    fn stop_turn(&mut self) {
+        let keys = self.0.stdin.as_mut().expect("its keys");
+        keys.write_all(b"\x1b")
+            .and_then(|()| keys.flush())
+            .expect("press");
+    }
+}
+
+fn dockmaster() -> AgentId {
+    AgentId::mint(2)
+}
+
+fn skipper() -> AgentId {
+    AgentId::mint(4)
+}
+
+impl Crew {
+    fn new() -> Self {
+        // A session keeps the address it was started with, so the server has to come back at the same one.
+        let port = TcpListener::bind("127.0.0.1:0")
+            .and_then(|taken| taken.local_addr())
+            .expect("a free port")
+            .port();
+        let home = Home::with(&format!(r#"{{"port": {port}}}"#));
+        let server = home.serve();
+        server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+        let ticket = json!({"place": "/work/repo", "title": "Work", "body": "Do it."});
+        server.post("/api/v1/tickets", &ticket);
+        server.post(ACT, &json!({"action": "promote"}));
+        assert!(server.stop());
+
+        let crew = Self { home, runs: 0 };
+        let store = crew.store();
+        let place = PlaceKey::parse("/work/repo").expect("a place");
+        let (dock, boat) = (DockId::mint(1), BoatId::mint(3));
+        store
+            .record_dock(&dock, &place, &dockmaster(), 1)
+            .expect("a dock");
+        store
+            .record_boat(&boat, &dock, "swift", &skipper(), 1)
+            .expect("a boat");
+        crew
+    }
+
+    /// Nothing in the server starts agents yet, so the tests write runs down by hand.
+    fn store(&self) -> Store {
+        Store::open(&self.home.path("state/boathouse.db")).expect("open")
+    }
+
+    fn secret(&self) -> String {
+        format!("a key for run {}", self.runs)
+    }
+
+    /// Records a new run of an agent, after ending the one before.
+    fn enlist(&mut self, agent: &AgentId) -> SessionId {
+        let store = self.store();
+        if self.runs > 0 {
+            store
+                .end_session(&SessionId::mint(self.runs), 50)
+                .expect("end");
+        }
+        self.runs += 1;
+        let session = SessionId::mint(self.runs);
+        let secret = self.secret();
+        let token = NewToken {
+            id: TokenId::mint(self.runs),
+            secret: &secret,
+        };
+        store
+            .start_session(&session, agent, &token, 60)
+            .expect("start");
+        session
+    }
+
+    fn engine(&self) -> Fake {
+        let programs = PathBuf::from(env!("CARGO_BIN_EXE_boathouse"));
+        let program = programs.with_file_name("examples").join("fake-engine");
+        Fake::new(program, self.home.path("talks"))
+    }
+
+    /// Starts the engine for the run that was recorded last.
+    fn launch(&self, server: &Server, session: &SessionId) -> Engineer {
+        std::fs::create_dir_all(self.home.path("talks")).expect("a folder");
+        let resume = self.store().last_reference(&skipper()).expect("look");
+        let launch = Launch {
+            session: session.clone(),
+            role: Role::Skipper,
+            cwd: self.home.path(""),
+            files: self.home.path("files"),
+            resume: resume.map(Reference),
+            server: format!("http://{}", server.host),
+            key: Key::new(self.secret()),
+        };
+        let command = self.engine().command(&launch).expect("a command");
+        let child = Command::new(command.program)
+            .args(command.args)
+            .envs(command.env)
+            .current_dir(launch.cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start the engine");
+        Engineer(child)
+    }
+
+    /// How often these words entered a turn, in all the conversations the engine kept.
+    fn heard(&self, words: &str) -> usize {
+        let talks = std::fs::read_dir(self.home.path("talks")).expect("list");
+        let all =
+            talks.map(|talk| std::fs::read_to_string(talk.expect("one").path()).expect("read"));
+        all.flat_map(|talk| {
+            let told = |line: &&str| line.contains(r#""kind":"told""#) && line.contains(words);
+            talk.lines()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .filter(move |line| told(&line.as_str()))
+        })
+        .count()
+    }
+
+    /// A request as the recorded run sends it.
+    fn ask(&self, server: &Server, path: &str, body: &Value) -> Answer {
+        let key = format!("Authorization: Bearer {}", self.secret());
+        send(&server.host, "POST", path, &[&key], Some(body)).expect("an answer")
+    }
+
+    fn tool(&self, server: &Server, call: &str, name: &str, arguments: Value) -> (bool, String) {
+        let body =
+            json!({"call": call, "name": name, "arguments": arguments, "by_subagent": false});
+        let answer = self.ask(server, "/agent/v1/tool", &body);
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        let result = answer.json();
+        let text = result["text"].as_str().expect("a text").to_owned();
+        (result["failed"] == false, text)
+    }
+}
+
+/// The conversation of the skipper's direct line.
+fn line(server: &Server) -> i64 {
+    let all = server.get("/api/v1/conversations");
+    let all = all["conversations"].as_array().expect("a list").clone();
+    let own = |c: &&Value| c["agent"]["agent_id"] == skipper().as_str();
+    all.iter().find(own).expect("a line")["id"]
+        .as_i64()
+        .expect("an id")
+}
+
+fn ticket_line(server: &Server) -> i64 {
+    let ticket = server.get("/api/v1/tickets/1?place=%2Fwork%2Frepo");
+    ticket["conversation_id"].as_i64().expect("an id")
+}
+
+fn posts(server: &Server, conversation: i64) -> Vec<Value> {
+    let page = server.get(&format!("/api/v1/conversations/{conversation}/posts"));
+    page["posts"].as_array().expect("a list").clone()
+}
+
+fn say(server: &Server, conversation: i64, script: &Script) -> i64 {
+    let path = format!("/api/v1/conversations/{conversation}/posts");
+    let post = server.post(&path, &json!({"text": script.words()}));
+    post["id"].as_i64().expect("an id")
+}
+
+fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+    let waiting = Instant::now();
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(
+            waiting.elapsed() < Duration::from_secs(10),
+            "{what} never came"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Waits until a post got this far with its one agent.
+fn progress(server: &Server, conversation: i64, post: i64, wanted: &str) -> Value {
+    until(wanted, || {
+        let all = posts(server, conversation);
+        let post = all.into_iter().find(|p| p["id"] == post).expect("the post");
+        (post["receipts"][0]["progress"] == wanted).then(|| post["receipts"][0].clone())
+    })
+}
+
+#[test]
+fn an_idle_a_busy_and_a_restarted_agent_get_each_post_once() {
+    let mut crew = Crew::new();
+    let run = crew.enlist(&skipper());
+    let server = crew.home.serve();
+    let line = line(&server);
+    let agent = crew.launch(&server, &run);
+
+    let idle = say(&server, line, &Script::say("idle answer"));
+    let receipt = progress(&server, line, idle, "answered");
+    let answer = posts(&server, line).pop().expect("posts");
+    assert_eq!(
+        (&answer["id"], &answer["text"]),
+        (&receipt["by"], &json!("idle answer"))
+    );
+    assert_eq!(answer["author"]["agent_id"], skipper().as_str());
+
+    // While it works on one, the next joins the turn, and one answer is for both.
+    let long = say(&server, line, &Script::then_say([Step::Wait(600)], "long"));
+    progress(&server, line, long, "taken");
+    let busy = say(&server, line, &Script::say("busy answer"));
+    let both = [long, busy].map(|post| progress(&server, line, post, "answered")["by"].clone());
+    assert_eq!(both[0], both[1]);
+
+    // It dies in the middle of a turn, with a post waiting. The next run goes on with the same conversation.
+    let cut = say(
+        &server,
+        line,
+        &Script::then_say([Step::Wait(60_000)], "never said"),
+    );
+    progress(&server, line, cut, "taken");
+    drop(agent);
+    let waiting = say(&server, line, &Script::say("waited answer"));
+    let run = crew.enlist(&skipper());
+    let _agent = crew.launch(&server, &run);
+    progress(&server, line, waiting, "answered");
+
+    let said: Vec<Value> = posts(&server, line)
+        .iter()
+        .map(|p| p["text"].clone())
+        .collect();
+    assert!(!said.contains(&json!("never said")));
+    for words in ["idle answer", "busy answer", "never said", "waited answer"] {
+        assert_eq!(crew.heard(words), 1, "{words}");
+    }
+}
+
+#[test]
+fn a_server_that_dies_doubles_nothing() {
+    let mut crew = Crew::new();
+    let run = crew.enlist(&skipper());
+    let mut server = crew.home.serve();
+    let line = line(&server);
+    let _agent = crew.launch(&server, &run);
+    for n in 0..4 {
+        let words = format!("answer {n}");
+        let post = say(
+            &server,
+            line,
+            &Script::then_say([Step::Wait(n * 15)], &words),
+        );
+        std::thread::sleep(Duration::from_millis(n * 10));
+        server.kill();
+        server = crew.home.serve();
+        progress(&server, line, post, "answered");
+        assert_eq!(crew.heard(&words), 1, "{words}");
+        let said = posts(&server, line);
+        assert_eq!(
+            said.iter().filter(|p| p["text"] == words).count(),
+            1,
+            "{words}"
+        );
+    }
+}
+
+#[test]
+fn stopping_a_long_turn_lets_the_next_post_land() {
+    let mut crew = Crew::new();
+    let run = crew.enlist(&skipper());
+    let server = crew.home.serve();
+    let line = line(&server);
+    let mut agent = crew.launch(&server, &run);
+    let long = say(
+        &server,
+        line,
+        &Script::then_say([Step::Wait(60_000)], "never said"),
+    );
+    progress(&server, line, long, "taken");
+    agent.stop_turn();
+    let next = say(&server, line, &Script::say("on it"));
+    progress(&server, line, next, "answered");
+    assert_eq!(crew.heard("on it"), 1);
+}
+
+#[test]
+fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
+    let mut crew = Crew::new();
+    let run = crew.enlist(&skipper());
+    let server = crew.home.serve();
+    let _agent = crew.launch(&server, &run);
+    let call = |tool: &str, arguments: Value| Step::Call {
+        tool: tool.into(),
+        arguments,
+    };
+    let claim = call("act_on_ticket", json!({"number": 1, "action": "claim"}));
+    let line = line(&server);
+    let start = say(&server, line, &Script::then_say([claim], "claimed"));
+    progress(&server, line, start, "answered");
+    let ticket = server.get("/api/v1/tickets/1?place=%2Fwork%2Frepo");
+    assert_eq!(
+        (&ticket["state"], &ticket["holder"]["kind"]),
+        (&json!("claimed"), &json!("skipper"))
+    );
+
+    // It holds the ticket, so a post there is for it without a mention. A plain answer comes back there.
+    let conversation = ticket_line(&server);
+    let asked = say(&server, conversation, &Script::say("It goes well."));
+    progress(&server, conversation, asked, "answered");
+    assert_eq!(
+        posts(&server, conversation).pop().expect("posts")["text"],
+        "It goes well."
+    );
+
+    // What it posts there itself is the answer, and its last words are not added.
+    let own = call("post", json!({"ticket": 1, "text": "By hand."}));
+    let asked = say(
+        &server,
+        conversation,
+        &Script::then_say([own], "I posted it."),
+    );
+    let by = progress(&server, conversation, asked, "answered")["by"].clone();
+    let last = posts(&server, conversation).pop().expect("posts");
+    assert_eq!((&last["id"], &last["text"]), (&by, &json!("By hand.")));
+}
+
+#[test]
+fn a_call_that_comes_again_does_nothing_twice() {
+    let mut crew = Crew::new();
+    crew.enlist(&skipper());
+    let server = crew.home.serve();
+    let twice = |call: &str, name: &str, arguments: Value| {
+        let first = crew.tool(&server, call, name, arguments.clone());
+        assert!(first.0, "{first:?}");
+        assert_eq!(crew.tool(&server, call, name, arguments), first);
+        first.1
+    };
+    twice(
+        "c1",
+        "file_ticket",
+        json!({"title": "New", "body": "Found it."}),
+    );
+    twice(
+        "c2",
+        "act_on_ticket",
+        json!({"number": 1, "action": "claim"}),
+    );
+    twice("c3", "post", json!({"ticket": 1, "text": "once"}));
+    let block = json!({"number": 1, "action": "block", "text": "stuck"});
+    twice("c4", "act_on_ticket", block.clone());
+    let tickets = server.get("/api/v1/tickets");
+    assert_eq!(tickets["tickets"].as_array().expect("a list").len(), 2);
+    let said = posts(&server, ticket_line(&server));
+    for text in ["once", "stuck"] {
+        assert_eq!(
+            said.iter().filter(|p| p["text"] == text).count(),
+            1,
+            "{text}"
+        );
+    }
+
+    // Posts read with the tool count as taken, and the same call shows them again.
+    let line = line(&server);
+    let path = format!("/api/v1/conversations/{line}/posts");
+    let post = server.post(&path, &json!({"text": "read me"}))["id"]
+        .as_i64()
+        .expect("an id");
+    let read = twice("c5", "read_posts", json!({}));
+    assert_eq!(read, "[from the person, in your direct line]\nread me");
+    progress(&server, line, post, "taken");
+    assert!(
+        crew.tool(&server, "c6", "read_posts", json!({}))
+            .1
+            .contains("no new posts")
+    );
+    let next = crew
+        .ask(&server, "/agent/v1/session", &json!({"conversation": "x"}))
+        .json();
+    assert!(next["rules"].as_str().expect("rules").contains("Skipper"));
+    assert_eq!(next["tools"].as_array().expect("tools").len(), 7);
+}
+
+#[test]
+fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
+    let mut crew = Crew::new();
+    crew.enlist(&skipper());
+    let server = crew.home.serve();
+    for (name, arguments, word) in [
+        (
+            "act_on_ticket",
+            json!({"number": 1, "action": "close", "reason": "merged"}),
+            "",
+        ),
+        (
+            "act_on_ticket",
+            json!({"number": 9, "action": "claim"}),
+            "no ticket #9",
+        ),
+        (
+            "post",
+            json!({"channel": "general", "text": "hi"}),
+            "skipper",
+        ),
+        ("rm", json!({}), "no such tool"),
+        ("read_ticket", json!({}), "number"),
+    ] {
+        let (worked, text) = crew.tool(&server, name, name, arguments);
+        assert!(!worked && text.contains(word), "{name}: {text}");
+    }
+    let ticket = server.get("/api/v1/tickets/1?place=%2Fwork%2Frepo");
+    assert_eq!(ticket["state"], "ready");
+}
+
+#[test]
+fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
+    let mut crew = Crew::new();
+    crew.enlist(&skipper());
+    let server = crew.home.serve();
+    let ask = json!({"holding": []});
+    server
+        .ask("POST", "/agent/v1/next", Some(&ask))
+        .refused(403, "forbidden");
+    server
+        .plain("POST", "/agent/v1/next", &[])
+        .refused(401, "unauthorized");
+    let key = format!("Authorization: Bearer {}", crew.secret());
+    for path in ["/api/v1/me", "/api/v1/tickets", "/api/v1/changes"] {
+        server.plain("GET", path, &[&key]).refused(403, "forbidden");
+    }
+    crew.ask(&server, "/agent/v1/nothing", &ask)
+        .refused(404, "not_found");
+
+    // A mark that a restored store does not know is passed over, and long last words are taken.
+    let taken = json!({"mark": "post_00000000000000aa"});
+    assert_eq!(crew.ask(&server, "/agent/v1/taken", &taken).status, 200);
+    let long = "x".repeat(1024 * 1024);
+    let ended = json!({"turn": "t", "started_by": null, "how": "finished", "answer": long});
+    assert_eq!(
+        crew.ask(&server, "/agent/v1/turn-ended", &ended).status,
+        200
+    );
+    let reminder = crew.ask(&server, "/agent/v1/compacted", &json!({})).json();
+    assert_eq!(reminder["text"], Value::Null);
+    crew.tool(
+        &server,
+        "c",
+        "act_on_ticket",
+        json!({"number": 1, "action": "claim"}),
+    );
+    let reminder = crew.ask(&server, "/agent/v1/compacted", &json!({})).json();
+    let text = reminder["text"].as_str().expect("a text");
+    assert!(text.contains("ticket #1 in /work/repo"), "{text}");
+
+    // The key and the waiting for posts stay out of the log.
+    let log = crew.home.log();
+    assert!(log.contains("/agent/v1/tool"));
+    assert!(!log.contains(&crew.secret()), "{log}");
+
+    crew.store()
+        .end_session(&SessionId::mint(1), 70)
+        .expect("end");
+    crew.ask(&server, "/agent/v1/next", &ask)
+        .refused(401, "unauthorized");
+}
+
+#[test]
+fn very_long_last_words_are_cut_and_say_so() {
+    let mut crew = Crew::new();
+    crew.enlist(&skipper());
+    let server = crew.home.serve();
+    let line = line(&server);
+    let path = format!("/api/v1/conversations/{line}/posts");
+    let post = server.post(&path, &json!({"text": "go on"}))["id"]
+        .as_i64()
+        .expect("an id");
+    let next = crew
+        .ask(&server, "/agent/v1/next", &json!({"holding": []}))
+        .json();
+    let mark = next["post"]["mark"].clone();
+    crew.ask(&server, "/agent/v1/taken", &json!({"mark": mark}));
+    let ended =
+        json!({"turn": "t", "started_by": mark, "how": "finished", "answer": "x".repeat(40_000)});
+    for _ in 0..2 {
+        assert_eq!(
+            crew.ask(&server, "/agent/v1/turn-ended", &ended).status,
+            200
+        );
+    }
+    progress(&server, line, post, "answered");
+    let said = posts(&server, line);
+    assert_eq!(said.len(), 2);
+    let text = said[1]["text"].as_str().expect("a text");
+    assert_eq!(
+        text.matches('x').count(),
+        32_000 + text[32_000..].matches('x').count()
+    );
+    assert!(text.len() > 32_000 && text.len() < 32_200, "{}", text.len());
+}
