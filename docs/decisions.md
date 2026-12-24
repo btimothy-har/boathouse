@@ -194,7 +194,8 @@ worst failures came from guessing who somebody is by one.
 
 An engine sends a call again when the answer got lost, and the agent must not file two tickets by it. What a call writes
 is kept with a key made of the session and the call's id, and the same key again answers with what was done. Posts that
-`read_posts` hands out are kept with the call too, so a lost answer loses none of them.
+`read_posts` hands out are kept with the call too, so a lost answer loses none of them. An edit has no key: it sets
+whole values, so the second one changes nothing.
 
 ## 36. Very long last words are cut
 
