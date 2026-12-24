@@ -42,8 +42,12 @@ export function SignInPage() {
         </p>
       )}
       <p>
-        On the machine that Boathouse runs on, ask its command line for a sign-in link and open it
-        in this browser. A link works once, for ten minutes.
+        On the machine that Boathouse runs on, <code>boathouse open</code> signs a browser in. For a
+        phone or another computer, <code>boathouse link</code> with the address of this page prints
+        a link to open here. A link works once, for ten minutes.
+      </p>
+      <p>
+        The address of this page is <code>{location.origin}</code>.
       </p>
       <button type="button" class="button" onClick={() => void check()}>
         I have opened the link
