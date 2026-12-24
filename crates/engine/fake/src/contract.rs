@@ -1,0 +1,635 @@
+//! What every engine has to do, tested from outside: the engine's own command in a terminal, and a stand-in for the
+//! server. An engine's crate writes a function that sets it up and names it in [`contract_tests!`](crate::contract_tests).
+
+use crate::script::{Script, Step};
+use crate::stand_in::{Heard, StandIn};
+use crate::terminal::Terminal;
+use boathouse_domain::SessionId;
+use boathouse_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
+use boathouse_engine::{Engine, EngineError, Entry, EntryKind, Launch, Once, Position, Role};
+use serde_json::{Value, json};
+use std::any::Any;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::time::Duration;
+
+/// An engine, set up for one test.
+pub struct Rig {
+    pub engine: Box<dyn Engine>,
+    /// A folder of this test's own, by its real path. The agent works in `work`, and `files` has the engine's files.
+    pub folder: PathBuf,
+    /// The whole environment, except for what the engine's command adds.
+    pub env: Vec<(OsString, OsString)>,
+    /// How long anything may take to happen.
+    pub patience: Duration,
+    /// Whatever has to live as long as the test.
+    pub keep: Box<dyn Any>,
+}
+
+/// Makes a test of every part of the contract. The function gets the test's name and answers with a [`Rig`], or with
+/// `None` where the engine cannot run.
+#[macro_export]
+macro_rules! contract_tests {
+    ($rig:path) => {
+        $crate::contract_tests!($rig:
+            a_session_says_which_conversation_it_is,
+            an_idle_agent_takes_a_post_and_answers,
+            a_post_joins_the_turn_that_runs,
+            posts_are_taken_in_order,
+            a_tool_call_reaches_the_server_and_its_answer_the_agent,
+            a_subagent_is_told_apart,
+            a_guard_refuses_a_write_outside,
+            escape_ends_the_turn_and_the_next_post_still_lands,
+            a_lost_answer_is_asked_for_again,
+            a_server_that_restarts_loses_nothing,
+            a_resumed_session_takes_no_post_twice,
+            a_killed_session_takes_the_post_it_never_saw,
+            a_shortened_conversation_gets_its_reminder,
+            a_person_can_type_at_the_terminal,
+            an_ended_session_goes_quiet,
+            a_transcript_is_read_in_pages,
+            one_question_gets_an_answer_that_fits,
+        );
+    };
+    ($rig:path: $($name:ident),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            match $rig(stringify!($name)) {
+                Some(rig) => $crate::contract::$name(rig),
+                None => eprintln!("skipped: the engine is not on this machine"),
+            }
+        })+
+    };
+}
+
+struct Run {
+    // First, so that the engine is gone before its folder is.
+    terminal: Terminal,
+    server: StandIn,
+    rig: Rig,
+}
+
+impl Rig {
+    fn run(self, server: StandIn, resume: Option<Reference>) -> Run {
+        let command = self.engine.command(&Launch {
+            session: SessionId::mint(1),
+            role: Role::Dockmaster,
+            cwd: self.folder.join("work"),
+            files: self.folder.join("files"),
+            resume,
+            server: server.address(),
+            key: server.key(),
+        });
+        let command = command.expect("a command");
+        let terminal = Terminal::run(&command, &self.folder.join("work"), self.env.clone());
+        Run {
+            terminal,
+            server,
+            rig: self,
+        }
+    }
+
+    fn start(self) -> Run {
+        self.run(StandIn::start(), None)
+    }
+}
+
+impl Run {
+    /// Waits for something to be heard.
+    fn until<T>(&mut self, what: &str, look: impl Fn(&[Heard]) -> Option<T>) -> T {
+        if let Some(found) = self.server.until(self.rig.patience, look) {
+            return found;
+        }
+        let output = self.terminal.output();
+        let from = output
+            .char_indices()
+            .rev()
+            .nth(3000)
+            .map_or(0, |(at, _)| at);
+        panic!(
+            "it never came: {what}\nheard: {:#?}\nrefused: {:?}\nrunning: {}\nterminal: {}",
+            self.server.heard(),
+            self.server.refused(),
+            self.terminal.is_running(),
+            output[from..].escape_debug()
+        );
+    }
+
+    fn conversation(&mut self) -> Reference {
+        self.until("the conversation", |heard| {
+            heard.iter().rev().find_map(|heard| match heard {
+                Heard::Opened(opened) => Some(opened.conversation.clone()),
+                _ => None,
+            })
+        })
+    }
+
+    fn until_taken(&mut self, mark: &Mark) {
+        self.until("a post that was taken", |heard| {
+            heard.contains(&Heard::Taken(mark.clone())).then_some(())
+        });
+    }
+
+    /// Waits for the end of the turn that a post started.
+    fn end_of(&mut self, mark: &Mark) -> TurnEnded {
+        self.until("the end of a turn", |heard| {
+            ends(heard)
+                .into_iter()
+                .find(|end| end.started_by.as_ref() == Some(mark))
+        })
+    }
+
+    fn until_called(&mut self) {
+        self.until("a tool call", |heard| {
+            heard
+                .iter()
+                .any(|heard| matches!(heard, Heard::Tool(_)))
+                .then_some(())
+        });
+    }
+
+    fn told(&self, mark: &Mark) -> usize {
+        let heard = self.server.heard();
+        heard
+            .iter()
+            .filter(|heard| **heard == Heard::Taken(mark.clone()))
+            .count()
+    }
+
+    /// Everything in the conversation, once `look` finds what it wants there.
+    fn entries(&mut self, look: impl Fn(&EntryKind) -> bool) -> Vec<Entry> {
+        let conversation = self.conversation();
+        let steps = self.rig.patience.as_millis() / 100;
+        let mut entries = Vec::new();
+        for _ in 0..steps {
+            let page = self
+                .rig
+                .engine
+                .transcript(&conversation, Position::default());
+            // An engine may write its first line only when there is something to say.
+            entries = page.map(|page| page.entries).unwrap_or_default();
+            if entries.iter().any(|entry| look(&entry.kind)) {
+                return entries;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        panic!("it is not in the conversation: {entries:#?}");
+    }
+}
+
+fn ends(heard: &[Heard]) -> Vec<TurnEnded> {
+    let mut ends: Vec<TurnEnded> = Vec::new();
+    for heard in heard {
+        if let Heard::TurnEnded(end) = heard
+            && ends.iter().all(|known| known.turn != end.turn)
+        {
+            ends.push(end.clone());
+        }
+    }
+    ends
+}
+
+fn read_ticket() -> Step {
+    Step::Call {
+        tool: "read_ticket".to_owned(),
+        arguments: json!({"number": 7}),
+    }
+}
+
+pub fn a_session_says_which_conversation_it_is(rig: Rig) {
+    let mut run = rig.start();
+    assert!(!run.conversation().0.is_empty());
+    assert_eq!(run.server.refused(), Vec::<String>::new());
+}
+
+pub fn an_idle_agent_takes_a_post_and_answers(rig: Rig) {
+    let mut run = rig.start();
+    let post = run.server.post(&Script::say("All is well.").words());
+    let end = run.end_of(&post);
+    assert_eq!(end.how, Ending::Finished);
+    assert_eq!(end.answer.as_deref(), Some("All is well."));
+    let heard = run.server.heard();
+    let taken = heard
+        .iter()
+        .position(|heard| *heard == Heard::Taken(post.clone()));
+    let ended = heard
+        .iter()
+        .position(|heard| matches!(heard, Heard::TurnEnded(_)));
+    assert!(taken < ended, "{heard:?}");
+}
+
+pub fn a_post_joins_the_turn_that_runs(rig: Rig) {
+    let busy = rig.engine.can().deliver_while_busy;
+    let mut run = rig.start();
+    let steps = [read_ticket(), Step::Wait(2000), read_ticket()];
+    let first = run.server.post(&Script::then_say(steps, "One.").words());
+    run.until_called();
+    let second = run.server.post(&Script::say("Two.").words());
+    run.until_taken(&second);
+    let end = run.end_of(&first);
+    if busy {
+        assert_eq!(
+            end.answer.as_deref(),
+            Some("Two."),
+            "the turn went on with the second post"
+        );
+        assert_eq!(ends(&run.server.heard()).len(), 1, "one turn had both");
+    } else {
+        assert_eq!(run.end_of(&second).answer.as_deref(), Some("Two."));
+    }
+}
+
+pub fn posts_are_taken_in_order(rig: Rig) {
+    let mut run = rig.start();
+    let posts: Vec<Mark> = (1..=4)
+        .map(|n| {
+            run.server
+                .post(&Script::say(&format!("Answer {n}.")).words())
+        })
+        .collect();
+    run.until_taken(&posts[3]);
+    let heard = run.server.heard();
+    let mut taken: Vec<&Mark> = Vec::new();
+    for heard in &heard {
+        if let Heard::Taken(mark) = heard
+            && !taken.contains(&mark)
+        {
+            taken.push(mark);
+        }
+    }
+    assert_eq!(taken, posts.iter().collect::<Vec<_>>());
+}
+
+pub fn a_tool_call_reaches_the_server_and_its_answer_the_agent(rig: Rig) {
+    let mut run = rig.start();
+    let wrong = Step::Call {
+        tool: "post".to_owned(),
+        arguments: json!({"text": "to nobody"}),
+    };
+    let post = run
+        .server
+        .post(&Script::then_say([read_ticket(), wrong], "Done.").words());
+    run.end_of(&post);
+    let calls: Vec<_> = run
+        .server
+        .heard()
+        .into_iter()
+        .filter_map(|heard| {
+            if let Heard::Tool(call) = heard {
+                Some(call)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(calls.len(), 2, "{calls:?}");
+    assert_eq!(calls[0].name, "read_ticket");
+    assert_eq!(calls[0].arguments, json!({"number": 7}));
+    assert!(!calls[0].by_subagent);
+    assert_ne!(calls[0].call, calls[1].call);
+
+    let entries = run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
+    let answers: Vec<_> = entries
+        .iter()
+        .filter_map(|entry| match &entry.kind {
+            EntryKind::Returned { text, failed, .. } => Some((text.as_str(), *failed)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answers.len(), 2, "{entries:#?}");
+    assert_eq!(answers[0], ("read_ticket was called", false));
+    assert!(
+        answers[1].1 && answers[1].0.contains("either a ticket or a channel"),
+        "{answers:?}"
+    );
+}
+
+pub fn a_subagent_is_told_apart(rig: Rig) {
+    if !rig.engine.can().tell_subagents_apart {
+        return;
+    }
+    let mut run = rig.start();
+    let delegate = Step::Delegate {
+        tool: "read_ticket".to_owned(),
+        arguments: json!({"number": 9}),
+    };
+    let post = run
+        .server
+        .post(&Script::then_say([delegate], "Done.").words());
+    let call = run.until("a subagent's call", |heard| {
+        heard.iter().find_map(|heard| match heard {
+            Heard::Tool(call) => Some(call.clone()),
+            _ => None,
+        })
+    });
+    assert!(call.by_subagent, "{call:?}");
+    assert_eq!(call.arguments, json!({"number": 9}));
+    run.end_of(&post);
+    assert_eq!(
+        ends(&run.server.heard()).len(),
+        1,
+        "a subagent's turn is not the agent's"
+    );
+}
+
+pub fn a_guard_refuses_a_write_outside(rig: Rig) {
+    if !rig.engine.can().guards {
+        return;
+    }
+    let (inside, outside) = (rig.folder.join("work/in.txt"), rig.folder.join("out.txt"));
+    let server = StandIn::start();
+    server.guard(Guard::WritesOnlyIn {
+        folders: vec![rig.folder.join("work")],
+        reason: "Stay in your working copy.".to_owned(),
+    });
+    let mut run = rig.run(server, None);
+    let steps = [
+        Step::Write(inside.clone()),
+        Step::Write(outside.clone()),
+        // The same place, written so that it only looks as if it were inside.
+        Step::Write(run.rig.folder.join("work/../out.txt")),
+    ];
+    let post = run.server.post(&Script::then_say(steps, "Done.").words());
+    run.end_of(&post);
+    assert!(inside.exists());
+    assert!(!outside.exists());
+    let entries = run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
+    let refused = entries.iter().filter(|entry| match &entry.kind {
+        EntryKind::Returned { text, failed, .. } => {
+            *failed && text.contains("Stay in your working copy.")
+        }
+        _ => false,
+    });
+    assert_eq!(refused.count(), 2, "{entries:#?}");
+}
+
+pub fn escape_ends_the_turn_and_the_next_post_still_lands(rig: Rig) {
+    let mut run = rig.start();
+    let steps = [read_ticket(), Step::Wait(60_000)];
+    let long = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    run.until_called();
+    // Into the wait, and not into the moment before it.
+    std::thread::sleep(Duration::from_millis(700));
+    run.terminal.press("\x1b");
+    let end = run.end_of(&long);
+    assert_eq!(end.how, Ending::Stopped);
+    assert_ne!(end.answer.as_deref(), Some("Never said."));
+
+    let next = run.server.post(&Script::say("Still here.").words());
+    let end = run.end_of(&next);
+    assert_eq!(
+        (end.how, end.answer.as_deref()),
+        (Ending::Finished, Some("Still here."))
+    );
+}
+
+pub fn a_lost_answer_is_asked_for_again(rig: Rig) {
+    use boathouse_engine::wire::{NEXT, SESSION, TAKEN, TOOL, TURN_ENDED};
+    let server = StandIn::start();
+    for path in [SESSION, NEXT, TAKEN, TOOL, TURN_ENDED] {
+        server.lose_answer(path);
+    }
+    let mut run = rig.run(server, None);
+    let post = run
+        .server
+        .post(&Script::then_say([read_ticket()], "Done.").words());
+    let end = run.until("the same end again", |heard| {
+        let ends: Vec<_> = heard
+            .iter()
+            .filter_map(|heard| {
+                if let Heard::TurnEnded(end) = heard {
+                    Some(end)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        match ends[..] {
+            [first, second, ..] => Some((first.clone(), second.clone())),
+            _ => None,
+        }
+    });
+    assert_eq!(end.0, end.1);
+    assert_eq!(end.0.answer.as_deref(), Some("Done."));
+    assert_eq!(run.told(&post), 2);
+    let calls: Vec<_> = run
+        .server
+        .heard()
+        .into_iter()
+        .filter_map(|heard| {
+            if let Heard::Tool(call) = heard {
+                Some(call)
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0], calls[1], "the same call, by the same id");
+}
+
+pub fn a_server_that_restarts_loses_nothing(rig: Rig) {
+    let mut run = rig.start();
+    let steps = [read_ticket(), Step::Wait(1000)];
+    let first = run.server.post(&Script::then_say(steps, "One.").words());
+    run.until_called();
+    // The call has its answer, or the turn would still be running when the second post comes.
+    std::thread::sleep(Duration::from_millis(400));
+    run.server.set_down(true);
+    // The turn ends meanwhile, and nobody is there to hear it.
+    std::thread::sleep(Duration::from_millis(2500));
+    let second = run.server.post(&Script::say("Two.").words());
+    run.server.set_down(false);
+    assert_eq!(run.end_of(&first).answer.as_deref(), Some("One."));
+    assert_eq!(run.end_of(&second).answer.as_deref(), Some("Two."));
+    assert_eq!(ends(&run.server.heard()).len(), 2);
+}
+
+pub fn a_resumed_session_takes_no_post_twice(rig: Rig) {
+    let mut run = rig.start();
+    let first = run.server.post(&Script::say("One.").words());
+    run.end_of(&first);
+    let conversation = run.conversation();
+    run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
+    run.terminal.kill();
+    // The server stopped before it wrote down that the post was taken, and hands it out again.
+    run.server.forget_taken(&first);
+
+    let Run { server, rig, .. } = run;
+    let mut run = rig.run(server, Some(conversation.clone()));
+    run.until("the post again", |heard| {
+        let taken = heard
+            .iter()
+            .filter(|heard| **heard == Heard::Taken(first.clone()));
+        (taken.count() == 2).then_some(())
+    });
+    let second = run.server.post(&Script::say("Two.").words());
+    assert_eq!(run.end_of(&second).answer.as_deref(), Some("Two."));
+    assert_eq!(
+        ends(&run.server.heard()).len(),
+        2,
+        "the first post started no second turn"
+    );
+    assert_eq!(run.conversation(), conversation);
+}
+
+pub fn a_killed_session_takes_the_post_it_never_saw(rig: Rig) {
+    let mut run = rig.start();
+    let steps = [read_ticket(), Step::Wait(60_000)];
+    let first = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    run.until_called();
+    // This one is handed over and waits for the running step to end, which it never does.
+    let second = run.server.post(&Script::say("Two.").words());
+    std::thread::sleep(Duration::from_millis(500));
+    let conversation = run.conversation();
+    run.terminal.kill();
+    assert_eq!((run.told(&first), run.told(&second)), (1, 0));
+
+    let Run { server, rig, .. } = run;
+    let mut run = rig.run(server, Some(conversation));
+    assert_eq!(run.end_of(&second).answer.as_deref(), Some("Two."));
+    assert_eq!((run.told(&first), run.told(&second)), (1, 1));
+}
+
+pub fn a_shortened_conversation_gets_its_reminder(rig: Rig) {
+    let server = StandIn::start();
+    server.remind("You hold ticket 7.");
+    let mut run = rig.run(server, None);
+    for n in 1..=3 {
+        let post = run
+            .server
+            .post(&Script::say(&format!("Answer {n}.")).words());
+        run.end_of(&post);
+    }
+    run.terminal.press("/compact");
+    std::thread::sleep(Duration::from_millis(300));
+    run.terminal.press("\r");
+    run.until("a shortened conversation", |heard| {
+        heard.contains(&Heard::Compacted).then_some(())
+    });
+    let entries = run.entries(
+        |kind| matches!(kind, EntryKind::Told { text } if text.contains("You hold ticket 7.")),
+    );
+    assert!(
+        entries
+            .iter()
+            .any(|entry| matches!(entry.kind, EntryKind::Shortened { .. })),
+        "{entries:#?}"
+    );
+    assert_eq!(
+        ends(&run.server.heard()).len(),
+        3,
+        "a reminder starts no turn"
+    );
+}
+
+pub fn a_person_can_type_at_the_terminal(rig: Rig) {
+    let mut run = rig.start();
+    // Ready to be typed at, which it is not while it starts.
+    let post = run.server.post(&Script::say("Ready.").words());
+    run.end_of(&post);
+    run.terminal.press(&Script::say("Typed.").words());
+    std::thread::sleep(Duration::from_millis(300));
+    run.terminal.press("\r");
+    let end = run.until("a turn that no post started", |heard| {
+        ends(heard).into_iter().find(|end| end.started_by.is_none())
+    });
+    assert_eq!(end.answer.as_deref(), Some("Typed."));
+}
+
+pub fn an_ended_session_goes_quiet(rig: Rig) {
+    let mut run = rig.start();
+    run.conversation();
+    run.server.end_session();
+    // Longer than the server keeps a request open.
+    std::thread::sleep(Duration::from_secs(1));
+    let before = run.server.requests();
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(run.server.requests(), before, "it went on asking");
+}
+
+pub fn a_transcript_is_read_in_pages(rig: Rig) {
+    let mut run = rig.start();
+    let first = run.server.post(&Script::say("One.").words());
+    run.end_of(&first);
+    let conversation = run.conversation();
+    run.entries(|kind| {
+        *kind
+            == EntryKind::Said {
+                text: "One.".to_owned(),
+            }
+    });
+    let page = run
+        .rig
+        .engine
+        .transcript(&conversation, Position::default())
+        .expect("a page");
+    let told = page.entries.iter().find_map(|entry| match &entry.kind {
+        EntryKind::Told { text } if text.contains(first.as_str()) => Some(entry.at),
+        _ => None,
+    });
+    assert!(
+        told.flatten().is_some(),
+        "with its time: {:#?}",
+        page.entries
+    );
+
+    let second = run.server.post(&Script::say("Two.").words());
+    run.end_of(&second);
+    run.entries(|kind| {
+        *kind
+            == EntryKind::Said {
+                text: "Two.".to_owned(),
+            }
+    });
+    let next = run
+        .rig
+        .engine
+        .transcript(&conversation, page.next)
+        .expect("a page")
+        .entries;
+    let said: Vec<_> = next
+        .iter()
+        .filter_map(|entry| match &entry.kind {
+            EntryKind::Said { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said, ["Two."], "{next:#?}");
+
+    let gone = Reference(run.rig.folder.join("gone.jsonl").display().to_string());
+    let missing = run.rig.engine.transcript(&gone, Position::default());
+    assert_eq!(missing, Err(EngineError::NoConversation));
+}
+
+pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
+    let ask = |script: &Script, limit| {
+        rig.engine.run_once(&Once {
+            prompt: script.words(),
+            schema: json!({
+                "type": "object",
+                "properties": {"passed": {"type": "boolean"}},
+                "required": ["passed"],
+                "additionalProperties": false,
+            }),
+            cwd: rig.folder.join("work"),
+            limit,
+        })
+    };
+    let good: Value = json!({"passed": true});
+    assert_eq!(
+        ask(&Script::say(&good.to_string()), rig.patience),
+        Ok(good.clone())
+    );
+    let bad = ask(&Script::say(r#"{"other": 1}"#), rig.patience);
+    assert!(matches!(bad, Err(EngineError::Failed(_))), "{bad:?}");
+    let slow = Script::then_say([Step::Wait(60_000)], &good.to_string());
+    assert_eq!(
+        ask(&slow, Duration::from_secs(4)),
+        Err(EngineError::TimedOut)
+    );
+}

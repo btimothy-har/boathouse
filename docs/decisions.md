@@ -98,6 +98,18 @@ The launcher gives the engine a session without a controlling terminal, so a pro
 `/dev/tty` fails at once instead of waiting for ever. It keeps only the environment that Boathouse set, and it ends the
 engine's leftover children when the engine ends.
 
+## 19. An adapter asks, and is never called
+
+A session fetches its posts with a request that the server keeps open. It needs no port, and a server that restarts is
+just an answer that comes late. The server says nothing about how an engine delivers a post, and learns only that it
+entered a turn.
+
+## 20. A post is known by a mark in its text
+
+The server mints the mark when it hands the post out, after its words were written. An adapter that finds the mark in a
+turn knows that the post is in it, and one that finds it in an old conversation knows not to deliver it again. The
+conversation is the record, so the adapter keeps none.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

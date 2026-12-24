@@ -1,0 +1,57 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::path::PathBuf;
+
+const PLAY: &str = "PLAY ";
+
+/// What an agent does with a post, written into the post itself. The fake follows it, and so does the model that stands
+/// in for a real one when a real engine is tested.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Script {
+    pub steps: Vec<Step>,
+    /// The last thing it says. Without it the turn ends in silence.
+    pub say: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    /// Is busy for this many milliseconds. Escape cuts it short.
+    Wait(u64),
+    /// Calls a tool of Boathouse's.
+    Call { tool: String, arguments: Value },
+    /// Has a subagent call it.
+    Delegate { tool: String, arguments: Value },
+    /// Writes a file with the engine's own tool.
+    Write(PathBuf),
+}
+
+impl Script {
+    pub fn say(words: &str) -> Self {
+        Self {
+            steps: Vec::new(),
+            say: Some(words.to_owned()),
+        }
+    }
+
+    pub fn then_say(steps: impl Into<Vec<Step>>, words: &str) -> Self {
+        Self {
+            steps: steps.into(),
+            say: Some(words.to_owned()),
+        }
+    }
+
+    /// The words of a post that make an agent follow this. One line, so that it can be typed as well.
+    pub fn words(&self) -> String {
+        let script = serde_json::to_string(self).expect("a script is plain JSON");
+        format!("{PLAY}{script}")
+    }
+
+    /// The first script in a text.
+    pub fn find(text: &str) -> Option<Self> {
+        text.lines()
+            .filter_map(|line| line.trim().strip_prefix(PLAY))
+            .find_map(|script| serde_json::from_str(script).ok())
+    }
+}
