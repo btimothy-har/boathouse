@@ -133,7 +133,7 @@ knows only the trait.
 
 ## Where an agent can stop for a person
 
-Nothing may wait at a terminal. Each one was caused on purpose with omp 19.8.11 on macOS, and
+Nothing may wait at a terminal. All but the last three were caused on purpose with omp 19.8.11 on macOS, and
 [headless-proof.md](headless-proof.md) has what happened. Linux still has to repeat it when phase 2 ends.
 
 | Stop | What Boathouse does |

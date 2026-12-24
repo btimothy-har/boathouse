@@ -42,10 +42,10 @@ macOS pop-ups. Safety checks from a provider belong to the `computer` tool, whic
 ## Three things this changes
 
 **1. Start the engine with no controlling terminal.** ssh, sudo and anything else that opens `/dev/tty` waited, and the
-state said `working`, so nobody would have known. A small launcher between the core and the engine fixes it: it
-makes a child, gives it a session of its own with `setsid`, and passes signals and the exit code on. A prototype was tried. Every such command then
-failed at once with "Device not configured". With the launcher in between, Escape, typed messages and the reported state
-all worked, `kill` left nothing behind, and after `kill -9` of the launcher omp was gone within 1.5 seconds.
+state said `working`, so nobody would have known. A small launcher between the core and the engine fixes it. It makes a
+child, gives it a session of its own with `setsid`, and passes signals and the exit code on. With a prototype of it,
+every such command failed at once with "Device not configured". Escape, typed messages and the reported state all
+worked, `kill` left nothing behind, and after `kill -9` of the launcher omp was gone within 1.5 seconds.
 
 **2. A start is proven by the adapter and not by a state.** With no model, omp sat at `idle` with its first prompt
 unsent, and the setup wizard looked the same. `idle` looks like an agent with nothing to do. The server should treat a

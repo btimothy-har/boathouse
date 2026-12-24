@@ -13,7 +13,8 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
-`make check` passes on Linux and on macOS (Apple silicon). Nothing has been tried with real omp or Herdr.
+`make check` passes on Linux and on macOS (Apple silicon). Real omp has run under the real core
+with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Open
 
@@ -131,7 +132,8 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
   into a folder being removed. In a container without an init process, dead children linger and the stop takes its full
   grace period. That is why that test sets a short one.
 - **One host test skips part of itself as root,** because root ignores folder permissions. Run it as a normal user too.
-- **macOS's temporary folder is behind a link,** so paths that git reports can differ from the ones a test made.
+- **macOS's temporary folder is behind a link,** so paths that git reports can differ from the ones a test made. It is
+  also long, and a socket's path may have 103 bytes.
 - **Lock files hold the versions airport used.** A plain `cargo update` moves them all. Update one package at a time.
 - **`rustup` downloads the pinned toolchain** the first time a command runs in this folder.
 - **Place names are paths,** so a place goes in the query of a URL and not in its path.
