@@ -9,6 +9,8 @@ use std::thread;
 #[derive(Clone, Default)]
 pub struct Model {
     requests: Arc<Mutex<Vec<Value>>>,
+    /// What it answers instead of playing a script.
+    refusal: Arc<Mutex<Option<u16>>>,
 }
 
 impl Model {
@@ -25,6 +27,11 @@ impl Model {
             }
         });
         (model, port)
+    }
+
+    /// Refuses everybody with this status from now on, or no longer.
+    pub fn refuse(&self, status: Option<u16>) {
+        *self.refusal.lock().unwrap_or_else(PoisonError::into_inner) = status;
     }
 
     /// Everything it was asked, oldest first.
@@ -47,6 +54,12 @@ impl Model {
         let id = format!("call_{}", requests.len());
         requests.push(body.clone());
         drop(requests);
+        let refusal = *self.refusal.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(status) = refusal {
+            let error = json!({"error": {"message": "your sign-in ran out", "code": status}});
+            let _ = http::answer(stream, status, "application/json", &error.to_string());
+            return;
+        }
         let (delta, reason) = match play(&body) {
             Play::Call(name, arguments) => {
                 let function = json!({"name": name, "arguments": arguments.to_string()});
