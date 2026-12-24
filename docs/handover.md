@@ -8,7 +8,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | Part | Tests |
 | --- | --- |
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries and identities | 48, one of them random work on a board in memory |
-| `crates/host`: git working copies, their set-up commands, locks, patches, process runner | 26, on real git repositories |
+| `crates/host`: finding a place's repository, git working copies, their set-up commands, locks, patches, process runner | 29, on real git repositories |
 | `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
