@@ -1,0 +1,121 @@
+use crate::script::{Script, Step};
+use boathouse_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
+use boathouse_engine::{
+    Can, Command, Engine, EngineError, Entry, File, Launch, Once, Page, Position,
+};
+use serde_json::Value;
+use std::fs;
+use std::io::{self, Read, Seek, SeekFrom};
+use std::path::PathBuf;
+
+/// Starts the program of this crate as if it were an engine.
+#[derive(Debug, Clone)]
+pub struct Fake {
+    program: PathBuf,
+    conversations: PathBuf,
+}
+
+impl Fake {
+    /// `program` is the built `boathouse-fake-engine`. Conversations are kept as files in a folder.
+    pub fn new(program: impl Into<PathBuf>, conversations: impl Into<PathBuf>) -> Self {
+        Self {
+            program: program.into(),
+            conversations: conversations.into(),
+        }
+    }
+}
+
+fn failed(error: io::Error) -> EngineError {
+    match error.kind() {
+        io::ErrorKind::NotFound => EngineError::NoConversation,
+        _ => EngineError::Failed(format!("a conversation could not be read: {error}")),
+    }
+}
+
+impl Engine for Fake {
+    fn name(&self) -> &'static str {
+        "Fake"
+    }
+
+    fn can(&self) -> Can {
+        Can {
+            deliver_while_busy: true,
+            guards: true,
+            tell_subagents_apart: true,
+            apply_subagents_back: false,
+            structured_results: true,
+        }
+    }
+
+    fn installed(&self) -> Result<String, EngineError> {
+        if self.program.is_file() {
+            Ok(env!("CARGO_PKG_VERSION").to_owned())
+        } else {
+            Err(EngineError::NotInstalled(
+                "the fake engine is not built".to_owned(),
+            ))
+        }
+    }
+
+    fn files(&self) -> Vec<File> {
+        Vec::new()
+    }
+
+    fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
+        let conversations = self.conversations.display().to_string();
+        let mut args = vec![conversations];
+        args.extend(
+            launch
+                .resume
+                .iter()
+                .map(|conversation| conversation.0.clone()),
+        );
+        Ok(Command {
+            program: self.program.display().to_string(),
+            args,
+            env: vec![
+                (SERVER_VARIABLE.to_owned(), launch.server.clone()),
+                (KEY_VARIABLE.to_owned(), launch.key.reveal().to_owned()),
+            ],
+        })
+    }
+
+    fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
+        let mut file = fs::File::open(&conversation.0).map_err(failed)?;
+        file.seek(SeekFrom::Start(from.0)).map_err(failed)?;
+        let mut text = String::new();
+        file.read_to_string(&mut text).map_err(failed)?;
+        // A line without an end is still being written.
+        let whole = text.rfind('\n').map_or(0, |end| end + 1);
+        let entries: Result<Vec<Entry>, _> =
+            text[..whole].lines().map(serde_json::from_str).collect();
+        Ok(Page {
+            entries: entries.map_err(|error| EngineError::Failed(error.to_string()))?,
+            next: Position(from.0 + whole as u64),
+        })
+    }
+
+    fn run_once(&self, once: &Once) -> Result<Value, EngineError> {
+        let script = Script::find(&once.prompt).unwrap_or_default();
+        let busy: u64 = script
+            .steps
+            .iter()
+            .map(|step| if let Step::Wait(ms) = step { *ms } else { 0 })
+            .sum();
+        if u128::from(busy) > once.limit.as_millis() {
+            return Err(EngineError::TimedOut);
+        }
+        let answer: Option<Value> = script.say.and_then(|say| serde_json::from_str(&say).ok());
+        let needed = once.schema["required"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        answer
+            .filter(|answer| {
+                needed
+                    .iter()
+                    .all(|name| name.as_str().is_some_and(|name| answer.get(name).is_some()))
+            })
+            .ok_or_else(|| EngineError::Failed("the answer does not fit the schema".to_owned()))
+    }
+}
