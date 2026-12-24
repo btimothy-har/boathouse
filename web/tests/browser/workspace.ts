@@ -204,8 +204,8 @@ export class Workspace {
         const all = this.conversations.map((one) => this.about(one));
         return answer({
           conversations: all
-            .filter((one) => one.kind === "ticket" || archived || one.archived_at === null)
-            .filter((one) => one.kind === "channel" || one.state !== "closed" || one.unread > 0),
+            .filter((one) => one.kind !== "channel" || archived || one.archived_at === null)
+            .filter((one) => one.kind !== "ticket" || one.state !== "closed" || one.unread > 0),
         });
       }
       case "POST channels": {
@@ -270,7 +270,7 @@ export class Workspace {
     change: UpdateKind | null,
   ): Post {
     this.lastPost += 1;
-    const post: Post = { id: this.lastPost, author, at: Date.now(), text, change };
+    const post: Post = { id: this.lastPost, author, at: Date.now(), text, change, receipts: [] };
     conversation.posts.push(post);
     const { id, place, about } = conversation;
     this.tell({

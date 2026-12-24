@@ -1,22 +1,35 @@
 //! Conversations and their posts. A ticket's changes are posts too, so one id sequence orders everything.
 
 use crate::people::{self, Named, People};
-use crate::{Result, Store, changes, places, unreadable};
+use crate::{Result, Store, changes, fleet, places, unreadable};
 use boathouse_domain::conversations::{
     self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_mark_read,
     may_take_part, page,
 };
+use boathouse_domain::deliveries::{Origin, Said, recipients};
 use boathouse_domain::tickets::{TicketNumber, TicketState, UpdateKind};
 use boathouse_domain::{Actor, AgentId, Caller, PlaceKey, Refusal};
 use boathouse_protocol::{
-    ChangeBody, Conversation, ConversationKind, OpenChannel, Post, PostsResponse, WritePost,
+    ChangeBody, Conversation, ConversationKind, OpenChannel, Person, Post, PostsResponse, Progress,
+    Receipt, WritePost,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
+use std::collections::HashMap;
 
 pub(crate) struct NewPost<'a> {
     pub text: &'a str,
     pub change: Option<UpdateKind>,
     pub key: Option<&'a str>,
+    pub origin: Origin,
+    pub audience: Audience<'a>,
+}
+
+/// Agents that a post may be for. `boathouse-domain` decides which of them it is.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Audience<'a> {
+    pub holder: Option<&'a AgentId>,
+    pub addressed: Option<&'a AgentId>,
+    pub mentioned: &'a [AgentId],
 }
 
 /// What a key was used for the first time.
@@ -34,21 +47,26 @@ SELECT c.id, c.place, c.channel, c.archived_at, c.read_through, t.number, t.titl
     (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.id > c.read_through AND s.author_kind <> 'human')
         AS unread,
     (SELECT s.at FROM posts s WHERE s.conversation_id = c.id ORDER BY s.id DESC LIMIT 1),
-    (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id) AS newest
+    (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id) AS newest,
+    CASE WHEN c.agent_id IS NOT NULL THEN 'agent' END, c.agent_id
 FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id";
 
-fn conversation(r: &Row<'_>) -> Result<Conversation> {
+fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
     let place = PlaceKey::parse(&r.get::<_, String>(1)?).map_err(|_| unreadable("a place"))?;
     let about = match (
         r.get::<_, Option<String>>(2)?,
         r.get::<_, Option<u32>>(5)?,
         r.get::<_, Option<String>>(7)?,
+        Named::from_row(r, 11)?,
     ) {
-        (Some(name), None, None) => ConversationKind::Channel {
+        (Some(name), None, None, None) => ConversationKind::Channel {
             name,
             archived_at: r.get(3)?,
         },
-        (None, Some(number), Some(state)) => ConversationKind::Ticket {
+        (None, None, None, Some(agent)) => ConversationKind::Direct {
+            agent: People::load(db, [Some(&agent)])?.get(&agent)?,
+        },
+        (None, Some(number), Some(state), None) => ConversationKind::Ticket {
             number: TicketNumber(number),
             title: r.get(6)?,
             state: TicketState::parse(&state).ok_or_else(|| unreadable("a ticket state"))?,
@@ -70,24 +88,35 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Conve
     let mut rows = query.query(params)?;
     let mut found = Vec::new();
     while let Some(row) = rows.next()? {
-        found.push(conversation(row)?);
+        found.push(conversation(db, row)?);
     }
     Ok(found)
 }
 
+pub(crate) fn by_id(db: &Connection, id: i64) -> Result<Conversation> {
+    select(db, "WHERE c.id = ?1", [id])?
+        .pop()
+        .ok_or_else(|| Refusal::not_found("there is no such conversation").into())
+}
+
 /// The conversation, if the caller takes part in it.
 fn find(db: &Connection, caller: &Caller, id: i64) -> Result<Conversation> {
-    let found = select(db, "WHERE c.id = ?1", [id])?
-        .pop()
-        .ok_or_else(|| Refusal::not_found("there is no such conversation"))?;
+    let found = by_id(db, id)?;
     may_take_part(caller, &found.place, topic(&found))?;
     Ok(found)
 }
 
-fn topic(conversation: &Conversation) -> Topic {
-    match conversation.about {
+fn topic(conversation: &Conversation) -> Topic<'_> {
+    match &conversation.about {
         ConversationKind::Channel { .. } => Topic::Channel,
         ConversationKind::Ticket { .. } => Topic::Ticket,
+        ConversationKind::Direct { agent } => match agent {
+            Person::Dockmaster { agent_id, .. } | Person::Skipper { agent_id, .. } => {
+                Topic::Direct(agent_id)
+            }
+            // Only an agent has a direct line, so this one is nobody's.
+            Person::Human | Person::Program => Topic::Channel,
+        },
     }
 }
 
@@ -117,8 +146,56 @@ pub(crate) fn open_for_ticket(
     Ok(())
 }
 
-/// Writes a post. The caller announces it.
-pub(crate) fn insert_post(
+pub(crate) fn open_direct_line(
+    tx: &Transaction<'_>,
+    place: &PlaceKey,
+    agent: &AgentId,
+    now: i64,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO conversations (place, agent_id, created_at) VALUES (?1, ?2, ?3)",
+        params![place.as_str(), agent.as_str(), now],
+    )?;
+    Ok(())
+}
+
+/// Writes a post, puts it before the agents it is for, and announces it.
+pub(crate) fn say(
+    tx: &Transaction<'_>,
+    conversation: i64,
+    author: &Actor,
+    post: &NewPost<'_>,
+    now: i64,
+) -> Result<i64> {
+    let post_id = insert_post(tx, conversation, author, post, now)?;
+    let said = Said {
+        author,
+        origin: post.origin,
+        holder: post.audience.holder,
+        addressed: post.audience.addressed,
+        mentioned: post.audience.mentioned,
+    };
+    for agent in recipients(said) {
+        tx.prepare_cached("INSERT INTO deliveries (post_id, agent_id) VALUES (?1, ?2)")?
+            .execute(params![post_id, agent.as_str()])?;
+    }
+    let (place, ticket): (String, Option<u32>) = tx
+        .prepare_cached(
+            "SELECT c.place, t.number FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id
+             WHERE c.id = ?1",
+        )?
+        .query_row([conversation], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+    let body = ChangeBody::Posted {
+        conversation_id: conversation,
+        post_id,
+        ticket: ticket.map(TicketNumber),
+    };
+    changes::record(tx, now, &place, &body)?;
+    Ok(post_id)
+}
+
+fn insert_post(
     tx: &Transaction<'_>,
     conversation: i64,
     author: &Actor,
@@ -208,6 +285,8 @@ fn posts(db: &Connection, conversation: i64, before: i64, limit: usize) -> Resul
     let mut rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
     rows.reverse();
     let people = People::load(db, rows.iter().map(|row| row.4.as_ref()))?;
+    let ids: Vec<i64> = rows.iter().map(|row| row.0).collect();
+    let mut receipts = receipts(db, &ids)?;
     rows.into_iter()
         .map(|(id, at, text, change, author)| {
             Ok(Post {
@@ -218,9 +297,52 @@ fn posts(db: &Connection, conversation: i64, before: i64, limit: usize) -> Resul
                 at,
                 text,
                 change: change.as_deref().map(update_kind).transpose()?,
+                receipts: receipts.remove(&id).unwrap_or_default(),
             })
         })
         .collect()
+}
+
+fn receipts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<Receipt>>> {
+    let posts = serde_json::to_string(posts).map_err(|_| unreadable("a post"))?;
+    let mut query = db.prepare_cached(
+        "SELECT post_id, taken_at, answer, 'agent', agent_id FROM deliveries
+         WHERE post_id IN (SELECT value FROM json_each(?1)) ORDER BY post_id, agent_id",
+    )?;
+    let rows = query
+        .query_map([posts], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, Named::from_row(r, 3)?))
+        })?
+        .collect::<rusqlite::Result<Vec<(i64, Option<i64>, Option<i64>, Option<Named>)>>>()?;
+    let people = People::load(db, rows.iter().map(|row| row.3.as_ref()))?;
+    let mut found: HashMap<i64, Vec<Receipt>> = HashMap::new();
+    for (post, taken, answer, agent) in rows {
+        let progress = match (taken, answer) {
+            (None, _) => Progress::Posted,
+            (Some(at), None) => Progress::Taken { at },
+            (Some(at), Some(by)) => Progress::Answered { at, by },
+        };
+        let agent = people
+            .maybe(agent.as_ref())?
+            .ok_or_else(|| unreadable("a receipt"))?;
+        found
+            .entry(post)
+            .or_default()
+            .push(Receipt { agent, progress });
+    }
+    Ok(found)
+}
+
+/// The agent that holds the ticket this conversation belongs to.
+fn holder(db: &Connection, conversation: i64) -> Result<Option<AgentId>> {
+    let agent: Option<String> = db
+        .prepare_cached(
+            "SELECT t.holder_agent FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ?1",
+        )?
+        .query_row([conversation], |r| r.get(0))?;
+    agent
+        .map(|raw| AgentId::parse(&raw).map_err(|_| unreadable("an agent")))
+        .transpose()
 }
 
 fn post(db: &Connection, conversation: i64, id: i64) -> Result<Post> {
@@ -231,8 +353,9 @@ fn post(db: &Connection, conversation: i64, id: i64) -> Result<Post> {
 }
 
 impl Store {
-    /// Channels by name, then tickets with the newest post first. A closed ticket is listed only while it has something
-    /// unread, and an archived channel only when `archived` asks for it.
+    /// Channels by name, then direct lines and tickets with the newest post first. A closed ticket, or the line to an
+    /// agent whose work was closed, is listed only while it has something unread, and an archived channel only when
+    /// `archived` asks for it.
     pub fn conversations(
         &self,
         caller: &Caller,
@@ -248,7 +371,10 @@ impl Store {
                 db,
                 "WHERE (?1 IS NULL OR c.place = ?1) AND (?2 OR c.archived_at IS NULL)
                    AND (t.state IS NULL OR t.state <> 'closed' OR unread > 0)
-                 ORDER BY c.channel IS NULL, c.channel, newest DESC, c.place",
+                   AND (c.agent_id IS NULL OR unread > 0 OR EXISTS (
+                       SELECT 1 FROM agents a JOIN docks d ON d.id = a.dock_id LEFT JOIN boats b ON b.id = a.boat_id
+                       WHERE a.id = c.agent_id AND d.ended_at IS NULL AND b.closed_at IS NULL))
+                 ORDER BY c.channel IS NULL, c.channel, c.agent_id IS NULL, newest DESC, c.place, c.id",
                 params![place.map(PlaceKey::as_str), archived],
             )?;
             found.retain(|c| may_take_part(caller, &c.place, topic(c)).is_ok());
@@ -373,25 +499,30 @@ impl Store {
                 }
                 return post(tx, id, used.post);
             }
-            let ticket = match &conversation.about {
-                ConversationKind::Channel { archived_at, .. } => {
-                    check_takes_posts(archived_at.is_some())?;
-                    None
-                }
-                ConversationKind::Ticket { number, .. } => Some(*number),
+            if let ConversationKind::Channel { archived_at, .. } = &conversation.about {
+                check_takes_posts(archived_at.is_some())?;
+            }
+            let about = topic(&conversation);
+            let addressed = match about {
+                Topic::Direct(agent) => Some(agent),
+                Topic::Channel | Topic::Ticket => None,
             };
+            for agent in wanted.mentions.iter().chain(addressed) {
+                may_take_part(&fleet::caller(tx, agent)?, &conversation.place, about)?;
+            }
+            let holder = holder(tx, id)?;
             let new = NewPost {
                 text: &text,
                 change: None,
                 key: key.as_deref(),
+                origin: Origin::Written,
+                audience: Audience {
+                    holder: holder.as_ref(),
+                    addressed,
+                    mentioned: &wanted.mentions,
+                },
             };
-            let post_id = insert_post(tx, id, &author, &new, now)?;
-            let body = ChangeBody::Posted {
-                conversation_id: id,
-                post_id,
-                ticket,
-            };
-            changes::record(tx, now, &conversation.place, &body)?;
+            let post_id = say(tx, id, &author, &new, now)?;
             post(tx, id, post_id)
         })
     }

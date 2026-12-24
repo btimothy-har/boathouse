@@ -1,7 +1,7 @@
 //! Credentials. A secret is drawn by the caller and given out once. Only its hash is kept.
 
 use crate::{Result, Store, fleet, unreadable};
-use boathouse_domain::{AgentId, Caller, Refusal, TokenId};
+use boathouse_domain::{AgentId, Caller, Refusal, SessionId, TokenId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use sha2::{Digest, Sha256};
 
@@ -10,13 +10,14 @@ pub const LINK_LIFE: i64 = 10 * 60 * 1000;
 /// How long a browser stays signed in.
 pub const BROWSER_LIFE: i64 = 90 * 24 * 60 * 60 * 1000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TokenKind {
     /// The person's own, from a file that only they can read.
     Key,
     /// A signed-in browser.
     Browser,
-    Agent,
+    /// One run of an agent.
+    Session(SessionId),
 }
 
 /// Whose request this is.
@@ -40,21 +41,21 @@ fn hash(secret: &str) -> String {
         .collect()
 }
 
-fn insert(
+pub(crate) fn insert(
     tx: &Transaction<'_>,
     token: &NewToken<'_>,
     kind: &str,
-    agent: Option<&AgentId>,
+    session: Option<&SessionId>,
     now: i64,
     expires_at: Option<i64>,
 ) -> Result<()> {
     tx.execute(
-        "INSERT INTO tokens (id, hash, kind, agent_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO tokens (id, hash, kind, session_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             token.id.as_str(),
             hash(token.secret),
             kind,
-            agent.map(AgentId::as_str),
+            session.map(SessionId::as_str),
             now,
             expires_at
         ],
@@ -105,18 +106,6 @@ impl Store {
         })
     }
 
-    /// Gives an agent a credential for one session, and ends the ones it had.
-    pub fn add_agent_token(&self, agent: &AgentId, token: &NewToken<'_>, now: i64) -> Result<()> {
-        self.write(|tx| {
-            fleet::caller(tx, agent)?;
-            tx.execute(
-                "UPDATE tokens SET ended_at = ?2 WHERE agent_id = ?1 AND ended_at IS NULL",
-                params![agent.as_str(), now],
-            )?;
-            insert(tx, token, "agent", Some(agent), now, None)
-        })
-    }
-
     /// Whose secret this is. `None` when it is unknown, ended or too old, or when its agent's work was closed.
     pub fn identify(&self, secret: &str, now: i64) -> Result<Option<Credential>> {
         self.read(|db| credential(db, "hash", &hash(secret), now))
@@ -150,23 +139,29 @@ impl Store {
 }
 
 fn credential(db: &Connection, by: &str, value: &str, now: i64) -> Result<Option<Credential>> {
-    let found: Option<(String, String, Option<String>)> = db
+    type Raw = (String, String, Option<String>, Option<String>);
+    let found: Option<Raw> = db
         .prepare_cached(&format!(
-            "SELECT id, kind, agent_id FROM tokens
-             WHERE {by} = ?1 AND kind <> 'link' AND ended_at IS NULL AND (expires_at IS NULL OR expires_at > ?2)"
+            "SELECT t.id, t.kind, s.id, s.agent_id FROM tokens t LEFT JOIN sessions s ON s.id = t.session_id
+             WHERE t.{by} = ?1 AND t.kind <> 'link' AND t.ended_at IS NULL
+               AND (t.expires_at IS NULL OR t.expires_at > ?2)"
         ))?
-        .query_row(params![value, now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .query_row(params![value, now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .optional()?;
-    let Some((id, kind, agent)) = found else {
+    let Some((id, kind, session, agent)) = found else {
         return Ok(None);
     };
-    let (kind, caller) = match (kind.as_str(), agent) {
-        ("key", None) => (TokenKind::Key, Caller::Human),
-        ("browser", None) => (TokenKind::Browser, Caller::Human),
-        ("agent", Some(agent)) => {
+    let (kind, caller) = match (kind.as_str(), session, agent) {
+        ("key", None, None) => (TokenKind::Key, Caller::Human),
+        ("browser", None, None) => (TokenKind::Browser, Caller::Human),
+        ("session", Some(session), Some(agent)) => {
             let agent = AgentId::parse(&agent).map_err(|_| unreadable("an agent"))?;
             match fleet::caller(db, &agent) {
-                Ok(caller) => (TokenKind::Agent, caller),
+                Ok(caller) => {
+                    let session =
+                        SessionId::parse(&session).map_err(|_| unreadable("a session"))?;
+                    (TokenKind::Session(session), caller)
+                }
                 Err(crate::StoreError::Refused(_)) => return Ok(None),
                 Err(broken) => return Err(broken),
             }

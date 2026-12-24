@@ -1,5 +1,10 @@
 use super::{Row, load, read};
-use crate::{Result, Store, changes, conversations::NewPost, unreadable};
+use crate::{
+    Result, Store, changes,
+    conversations::{Audience, NewPost},
+    fleet, unreadable,
+};
+use boathouse_domain::deliveries::Origin;
 use boathouse_domain::tickets::{
     self, AssignOutcome, AssignRequest, Assignment, BoatFacts, Seen, TicketNumber, Undo,
     assignment_text, check_place, undo_assignment, withdraw_assignment,
@@ -52,10 +57,16 @@ impl Store {
                 )?
                 .execute(params![row.id.0, boat.id.as_str()])?;
                 if let Some(words) = &words {
+                    let skipper = fleet::skipper_of(tx, &boat.id)?;
                     let entry = NewPost {
                         text: words,
                         change: None,
                         key: None,
+                        origin: Origin::Written,
+                        audience: Audience {
+                            addressed: Some(&skipper),
+                            ..Audience::default()
+                        },
                     };
                     row.say(tx, &caller.as_actor(), &entry, now)?;
                 }

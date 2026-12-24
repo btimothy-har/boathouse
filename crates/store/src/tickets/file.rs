@@ -1,5 +1,6 @@
 use super::{Row, RowId, labels, load, no_ticket, read, row_id};
 use crate::{Result, Store, changes, conversations, people, places};
+use boathouse_domain::deliveries::Origin;
 use boathouse_domain::tickets::{
     Family, NewTicket, Standing, TicketNumber, UpdateKind, check_place, parent_for_new, waits_for,
 };
@@ -74,6 +75,8 @@ impl Store {
                 text: "",
                 change: Some(UpdateKind::Filed),
                 key: key.as_deref(),
+                origin: Origin::Written,
+                audience: conversations::Audience::default(),
             };
             load(tx, place, number)?.say(tx, &author, &filed, now)?;
             read::one(tx, place, number)

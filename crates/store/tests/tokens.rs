@@ -3,7 +3,7 @@
 mod common;
 
 use boathouse_domain::RefusalKind::Forbidden;
-use boathouse_domain::{AgentId, BoatId, Caller, TokenId};
+use boathouse_domain::{Caller, TokenId};
 use boathouse_store::{BROWSER_LIFE, LINK_LIFE, NewToken, Store, TokenKind};
 use common::*;
 
@@ -66,29 +66,6 @@ fn a_new_key_signs_everybody_out_and_the_same_key_nobody() {
     assert_eq!(kind(&store, "key", 4), None);
     assert_eq!(kind(&store, "browser", 4), None);
     assert_eq!(kind(&store, "other", 4), Some(TokenKind::Key));
-}
-
-#[test]
-fn an_agent_has_one_credential_that_ends_with_its_boat() {
-    let folder = Folder::new();
-    let store = folder.open();
-    crew(&store);
-    let agent = AgentId::mint(1);
-    store
-        .add_agent_token(&agent, &token(1, "one"), 5)
-        .expect("one");
-    store
-        .add_agent_token(&agent, &token(2, "two"), 6)
-        .expect("two");
-    assert_eq!(kind(&store, "one", 7), None);
-    let found = store.identify("two", 7).expect("look up").expect("valid");
-    assert_eq!(found.caller, skipper(1));
-    store.close_boat(&BoatId::mint(1), 8).expect("close");
-    assert_eq!(kind(&store, "two", 9), None);
-    assert_eq!(
-        refused(store.add_agent_token(&agent, &token(3, "x"), 9)),
-        Forbidden
-    );
 }
 
 #[test]

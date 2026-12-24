@@ -5,6 +5,7 @@
 //! what lets every rule be tested without a server.
 
 pub mod conversations;
+pub mod deliveries;
 mod id;
 mod people;
 mod place;

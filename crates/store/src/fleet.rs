@@ -1,6 +1,6 @@
 //! Docks, boats and their agents: only the records that tickets and conversations need to say who somebody is.
 
-use crate::{Result, Store, people, places, unreadable};
+use crate::{Result, Store, conversations, people, places, unreadable};
 use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal};
 use rusqlite::{OptionalExtension, params};
 
@@ -23,7 +23,7 @@ impl Store {
                 "INSERT INTO agents (id, kind, dock_id, created_at) VALUES (?1, 'dockmaster', ?2, ?3)",
                 params![dockmaster.as_str(), dock.as_str(), now],
             )?;
-            Ok(())
+            conversations::open_direct_line(tx, place, dockmaster, now)
         })
     }
 
@@ -45,7 +45,7 @@ impl Store {
                 "INSERT INTO agents (id, kind, dock_id, boat_id, created_at) VALUES (?1, 'skipper', ?2, ?3, ?4)",
                 params![skipper.as_str(), dock.as_str(), boat.as_str(), now],
             )?;
-            Ok(())
+            conversations::open_direct_line(tx, &place_of(tx, dock)?, skipper, now)
         })
     }
 
@@ -92,6 +92,13 @@ pub(crate) fn caller(db: &rusqlite::Connection, agent: &AgentId) -> Result<Calle
             place: PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?,
         }),
     }
+}
+
+pub(crate) fn skipper_of(db: &rusqlite::Connection, boat: &BoatId) -> Result<AgentId> {
+    let agent: String = db
+        .prepare_cached("SELECT id FROM agents WHERE boat_id = ?1")?
+        .query_row([boat.as_str()], |r| r.get(0))?;
+    AgentId::parse(&agent).map_err(|_| unreadable("an agent"))
 }
 
 /// The place a dock works in.
