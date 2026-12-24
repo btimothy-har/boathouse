@@ -60,7 +60,6 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 ### Lane 2: web app
 
 1. The shell: **done**. New checks go under a `check:` name in `web/package.json`, and `make check` runs them.
-   `web/tests/browser/pieces.tsx` shows single components to the browser tests and goes once the views use them all.
 2. Sign-in and the live feed: **done**. The browser tests run against `web/tests/browser/stand-in.ts`, a small server
    that answers as [api.md](api.md) says. It is no proof about the real one.
 3. Board, Ticket and Channels: **done**. Assigning a ticket is missing: it needs a list of Boats, which
