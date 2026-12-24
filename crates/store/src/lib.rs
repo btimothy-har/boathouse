@@ -3,6 +3,7 @@
 //! Each public write is one transaction: load the facts, ask `boathouse-domain`, write what it answers, and record the
 //! change. A write that is refused or fails leaves nothing behind. The clock is an argument everywhere.
 
+mod agents;
 mod backup;
 mod changes;
 mod conversations;
@@ -15,6 +16,7 @@ mod sessions;
 mod tickets;
 mod tokens;
 
+pub use agents::{AgentRecord, CopyRecord, Run};
 pub use backup::{Restored, restore};
 pub use changes::Changes;
 pub use migrate::SCHEMA;

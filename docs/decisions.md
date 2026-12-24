@@ -218,7 +218,13 @@ Opening a Boat answers at once, and its agent is `starting`. A working copy can 
 installs packages, and a phone would have lost the connection by then. What goes wrong is said by the agent, which can
 be restarted or closed, and not by a request that nobody waits for any more.
 
-## 40. The app learns who can be told of a post from the direct lines
+## 40. An agent that stops keeps its tickets until it is closed
+
+Airport gave them back to the queue when a session ended. Here an agent keeps its id, its working copy and its
+conversation when it runs again, so it goes on where it was. Until then it shows as ended with open work. Closing it
+releases what it holds and takes back what is assigned to it.
+
+## 41. The app learns who can be told of a post from the direct lines
 
 Every agent has a direct line from its start, so the list of conversations already says which agents a place has. The
 composer offers them as boxes to tick, and in a channel only Dockmasters, because Skippers do not read channels.
