@@ -4,7 +4,7 @@ import { agentMoved, api, isUnreachable, queries, useQuery } from "../data";
 import { Markdown } from "../markdown";
 import { hrefTo } from "../route";
 import { type Item, itemsOf, withMore } from "../transcript";
-import { AgentBadge, StateBadge, Time } from "../ui/bits";
+import { AgentBadge, PlanBadge, StateBadge, Time } from "../ui/bits";
 import { Failure, FormDialog, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
@@ -74,6 +74,8 @@ const Fact = ({ name, children }: { name: string; children: ComponentChildren })
 function About({ id, agent }: { id: AgentId; agent: Agent }) {
   const [asking, setAsking] = useState<"restart" | "close" | null>(null);
   const line = agentLine(agent);
+  // It is no trouble of this page when there are none to show.
+  const [plan, ...earlier] = useQuery(queries.plansOf(id, agent.place)).data?.plans ?? [];
 
   return (
     <section class="session-about" aria-label="About this agent">
@@ -100,8 +102,13 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
         <a class="button" href={hrefTo({ view: "channels", conversation: agent.conversation_id })}>
           Direct line
         </a>
+        {plan && (
+          <a class="button" href={hrefTo({ view: "plan", plan: plan.id })}>
+            Float plan <PlanBadge plan={plan} />
+          </a>
+        )}
       </div>
-      {(agent.holds.length > 0 || agent.copy) && (
+      {(agent.holds.length > 0 || agent.copy || earlier.length > 0) && (
         <details class="ticket-more">
           <summary>Tickets and working copy</summary>
           <dl>
@@ -113,6 +120,18 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
                       #{ticket.number} {ticket.title}
                     </a>{" "}
                     <StateBadge state={ticket.state} />
+                  </p>
+                ))}
+              </Fact>
+            )}
+            {earlier.length > 0 && (
+              <Fact name="Earlier plans">
+                {earlier.map((one) => (
+                  <p key={one.id}>
+                    <a href={hrefTo({ view: "plan", plan: one.id })}>
+                      {one.goals[0] ?? `Plan ${one.id}`}
+                    </a>{" "}
+                    <PlanBadge plan={one} />
                   </p>
                 ))}
               </Fact>

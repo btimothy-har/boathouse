@@ -272,6 +272,11 @@ this only catches mistakes.
 An answer goes to every open ask in its conversation (decision 44), so asks from one conversation stand together over
 one place to write. The draft there is the conversation's own, and shows in both views.
 
+## 52. A Float plan has a page of its own, and an agent's page leads to it
+
+A plan is too long for the head of the session page. Its answers open a form that keeps the number of the hold it was
+opened for. When the plan is held for something else meanwhile, the server refuses the answer and the words stay.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
