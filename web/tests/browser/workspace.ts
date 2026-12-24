@@ -1,6 +1,10 @@
 import type {
   ActOnTicket,
+  Agent,
   AgentId,
+  AgentState,
+  AssignResponse,
+  AssignTicket,
   ChangeBody,
   Conversation,
   EditTicket,
@@ -15,6 +19,7 @@ import type {
   TicketDetail,
   TicketRef,
   TicketState,
+  TranscriptEntry,
   UpdateKind,
   WritePost,
 } from "../../src/wire";
@@ -29,6 +34,14 @@ export const SKIPPER: Person = {
 };
 
 export const DOCKMASTER: Person = { kind: "dockmaster", agent_id: "ag_2", dock_id: "dk_1" };
+
+interface StoredAgent {
+  agent: Omit<Agent, "holds">;
+  transcript: TranscriptEntry[];
+  screen: string;
+  /** What was asked of it, such as `stop` or the name of a key. */
+  asked: string[];
+}
 
 const idOf = (person: Person | null) =>
   person && "agent_id" in person ? person.agent_id : undefined;
@@ -48,6 +61,7 @@ export class Workspace {
   readonly places: Omit<Place, "open_tickets" | "unread">[] = [];
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
+  readonly agents: StoredAgent[] = [];
   /** What was written with a key, by that key. */
   private readonly keys = new Map<string, unknown>();
   private lastPost = 0;
@@ -66,7 +80,124 @@ export class Workspace {
 
   /** Opens the direct line that every agent has from its start. */
   addAgent(place: string, agent: Person): number {
-    return this.converse(place, { direct: agent }).id;
+    const conversation_id = this.converse(place, { direct: agent }).id;
+    const now = Date.now();
+    const copy =
+      agent.kind === "skipper"
+        ? { path: `/copies/${agent.boat.name}`, branch: `boat/${agent.boat.name}` }
+        : null;
+    this.agents.push({
+      agent: {
+        person: agent,
+        place,
+        conversation_id,
+        since: now,
+        copy,
+        created_at: now,
+        state: "idle",
+      },
+      transcript: [],
+      screen: "",
+      asked: [],
+    });
+    this.tell({ type: "agent_changed", agent_id: idOf(agent) ?? "ag_0", place });
+    return conversation_id;
+  }
+
+  agent(id: string | undefined): StoredAgent {
+    const found = this.agents.find((one) => idOf(one.agent.person) === id);
+    if (!found) throw new Refused("not_found", "there is no such agent");
+    return found;
+  }
+
+  setState(id: AgentId, state: AgentState): void {
+    const { agent } = this.agent(id);
+    Object.assign(agent, state, { since: Date.now() });
+    this.tell({ type: "agent_changed", agent_id: id, place: agent.place });
+  }
+
+  private seen({ agent }: StoredAgent): Agent {
+    const id = idOf(agent.person);
+    const holds = this.tickets
+      .filter((one) => idOf(one.holder) === id)
+      .map(({ number, title, state, closed_as }) => ({ number, title, state, closed_as }));
+    return { ...agent, holds } as Agent;
+  }
+
+  private assign(place: string, number: number, request: AssignTicket): AssignResponse {
+    const ticket = this.ticket(place, number);
+    const { holder } = ticket;
+    const seen = request.seen_holder;
+    const known =
+      holder === null ||
+      (seen?.kind === holder.kind &&
+        (seen.kind !== "skipper" ||
+          (holder.kind === "skipper" && seen.boat_id === holder.boat.id)));
+    if (known) {
+      const boat = this.agents
+        .map((one) => one.agent.person)
+        .flatMap((one) => (one.kind === "skipper" ? [one.boat] : []))
+        .find((one) => one.id === request.boat_id);
+      if (!boat) throw new Refused("not_found", "there is no such boat");
+      ticket.assigned_to = boat;
+      this.tell({ type: "ticket_assigned", number, boat_id: boat.id, place });
+    }
+    return { assigned: known, sent_back: false, ticket: this.view(ticket) };
+  }
+
+  private agentRoute(key: string, id: string, { query, body }: Call): unknown {
+    switch (key) {
+      case "GET agents":
+        return {
+          agents: this.agents
+            .filter((one) => query.get("closed") === "true" || one.agent.state !== "closed")
+            .filter((one) => !query.get("place") || one.agent.place === query.get("place"))
+            .map((one) => this.seen(one)),
+        };
+      case "POST docks":
+      case "POST boats": {
+        const { place, name } = body as { place: string; name?: string };
+        const agent_id: AgentId = `ag_${this.agents.length + 1}`;
+        this.addAgent(
+          place,
+          name
+            ? {
+                kind: "skipper",
+                agent_id,
+                dock_id: "dk_1",
+                boat: { id: `bt_${this.agents.length + 1}`, name },
+              }
+            : { kind: "dockmaster", agent_id, dock_id: "dk_1" },
+        );
+        this.setState(agent_id, { state: "starting" });
+        return this.seen(this.agent(agent_id));
+      }
+      case "GET agents/id":
+        return this.seen(this.agent(id));
+      case "POST agents/id/stop":
+        this.agent(id).asked.push("stop");
+        this.setState(id as AgentId, { state: "done" });
+        return undefined;
+      case "POST agents/id/restart":
+        this.agent(id).asked.push("restart");
+        this.setState(id as AgentId, { state: "starting" });
+        return this.seen(this.agent(id));
+      case "POST agents/id/close":
+        this.setState(id as AgentId, { state: "closed", note: "Everything was committed." });
+        return this.seen(this.agent(id));
+      case "GET agents/id/screen":
+        return { text: this.agent(id).screen };
+      case "POST agents/id/keys":
+        this.agent(id).asked.push((body as { key: string }).key);
+        return undefined;
+      case "GET agents/id/transcript": {
+        const from = Number(query.get("from") ?? 0);
+        const entries = this.agent(id).transcript.slice(from, from + 100);
+        return { entries, next: String(from + entries.length), fresh: false };
+      }
+      default:
+        throw new Refused("not_found", "there is nothing at this address");
+    }
   }
 
   /** The agent takes a post, and answers it when there is a text to answer with. */
@@ -196,14 +327,19 @@ export class Workspace {
   }
 
   /** Answers a request, or `null` when it is about something else. */
-  route({ method, path, query, body }: Call): { answer: unknown } | null {
+  route(call: Call): { answer: unknown } | null {
+    const { method, path, query, body } = call;
     const [, noun = "", id = "", verb = ""] =
-      /^\/api\/v1\/([a-z]+)(?:\/(\d+))?(?:\/([a-z]+))?$/.exec(path) ?? [];
+      /^\/api\/v1\/([a-z]+)(?:\/(\d+|ag_\w+))?(?:\/([a-z]+))?$/.exec(path) ?? [];
     const place = query.get("place") ?? "";
     const number = Number(id);
     const answer = (value: unknown) => ({ answer: value });
 
-    switch (`${method} ${noun}${id && "/id"}${verb && `/${verb}`}`) {
+    const key = `${method} ${noun}${id && "/id"}${verb && `/${verb}`}`;
+    if (["agents", "docks", "boats"].includes(noun)) {
+      return answer(this.agentRoute(key, id, call));
+    }
+    switch (key) {
       case "GET places":
         return answer({ places: this.places.map((one) => this.place(one.key)) });
       case "POST places": {
@@ -237,6 +373,8 @@ export class Workspace {
       }
       case "POST tickets/id/act":
         return answer(this.act(place, number, body as ActOnTicket));
+      case "POST tickets/id/assign":
+        return answer(this.assign(place, number, body as AssignTicket));
       case "GET labels":
         return answer(this.labels(place));
       case "GET conversations": {

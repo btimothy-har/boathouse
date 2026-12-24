@@ -7,7 +7,7 @@ const SECTIONS: [Section, string, string, ComponentType][] = [
   ["waiting", "Waiting", hrefTo({ view: "waiting" }), WaitingIcon],
   ["channels", "Channels", hrefTo({ view: "channels", conversation: null }), ChannelsIcon],
   ["board", "Board", hrefTo(BOARD), BoardIcon],
-  ["agents", "Agents", hrefTo({ view: "agents" }), AgentsIcon],
+  ["agents", "Agents", hrefTo({ view: "agents", agent: null }), AgentsIcon],
 ];
 
 /** The four sections, down the side on a wide screen and along the bottom on a phone, around the open one. */

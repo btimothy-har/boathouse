@@ -10,7 +10,8 @@ test.each<KnownRoute>([
   { view: "ticket", place: "/work/ré#po?", number: 4 },
   { view: "file", place: null },
   { view: "file", place: "/work/repo" },
-  { view: "agents" },
+  { view: "agents", agent: null },
+  { view: "agents", agent: "ag_1" },
 ])("an address leads back to its view: %o", (route) => {
   expect(parseRoute(hrefTo(route))).toEqual(route);
 });
@@ -27,6 +28,7 @@ test.each([
   "#/channels/1e3",
   "#/channels/1/2",
   "#/tickets/4",
+  "#/agents/1",
   "#/tickets?place=%2Fa",
 ])("%s is no address", (hash) => {
   expect(parseRoute(hash)).toEqual({ view: "unknown" });

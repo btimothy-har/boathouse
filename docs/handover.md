@@ -35,7 +35,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: the Agents and Session views. Their routes and shapes are agreed in [api.md](api.md), and the server follows.
+Lane 2: try the Agents and Session views against the real server, once it has their routes. Then Waiting on you.
 Lane 1: the server side of phases 2 and 3, as listed under its lane.
 Lane 3: phase 2's test, which waits for those routes and for a Linux machine.
 
@@ -83,12 +83,12 @@ already, so that lane 2 can build the Agents and Session views against its stand
 1. The shell: **done**. New checks go under a `check:` name in `web/package.json`, and `make check` runs them.
 2. Sign-in and the live feed: **done**. The browser tests run against `web/tests/browser/stand-in.ts`, a small server
    that answers as [api.md](api.md) says. It is no proof about the real one.
-3. Board, Ticket and Channels: **done**. Assigning a ticket is missing: it needs a list of Boats, which
-   comes with phase 2.
+3. Board, Ticket and Channels: **done**.
 4. Phase 1's test against the built binary: **done**, as `check:real`. It builds a debug binary with the web app inside.
    `BOATHOUSE_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` tries any other one.
-5. **Taken: the browser side of phases 2 and 3.** The Agents and Session views with the terminal screen and its keys,
-   and assigning a ticket. Lane 1's routes and shapes come first. Receipts, direct lines and mentions: **done**.
+5. **Taken: the browser side of phases 2 and 3.** Written: receipts, direct lines, mentions, assigning a ticket, and the
+   Agents and Session views with the terminal screen and its keys. Tried against the stand-in only. What is left is a
+   test in `web/tests/real` that opens a Dock and a Boat, once the server has the routes.
 
 To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
 `boathouse link http://localhost:5173`.
