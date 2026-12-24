@@ -39,7 +39,7 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Next step
 
-Lane 2: the Plan view. Its shapes are in [api.md](api.md), and its routes come with lane 1's next pull request.
+Lane 2: held plans under Waiting on you, then phase 5's test in the browser, once the server has the routes for plans.
 Lane 1: phase 5's server side.
 Lane 3: phase 2's Linux run, which waits for a machine.
 
@@ -104,7 +104,8 @@ already, so that lane 2 can build the Agents and Session views against its stand
    `web/tests/real/phase-4.spec.ts`. That takes one ticket from filed to merged in the browser, in a core of its own as
    above. The fake engine has no shell, so the test commits and merges with git in the Skipper's place. Only a run with
    a real model shows that part.
-7. **Next:** the Plan view, once its shapes are there.
+7. **Taken: the browser side of phase 5.** Done: the Plan view, against the stand-in. An agent's page leads to it. Next:
+   held plans under Waiting on you, then phase 5's test in the browser against the built binary.
 
 To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
 `boathouse link http://localhost:5173`.
