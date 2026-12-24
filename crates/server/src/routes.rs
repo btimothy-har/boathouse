@@ -3,7 +3,7 @@
 use crate::answer::{ApiError, Asked, Body, Number, Reason};
 use crate::log::Line;
 use crate::sign_in::{self, Human, Who};
-use crate::{App, feed, now, random, web};
+use crate::{App, agents, feed, now, random, web};
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -51,6 +51,13 @@ pub(crate) fn router(app: App) -> Router {
         .fold(Router::new(), |router, (path, methods)| {
             router.route(&format!("/api/v1{path}"), methods.clone())
         })
+        .merge(
+            agents::routes()
+                .into_iter()
+                .fold(Router::new(), |router, (path, methods)| {
+                    router.route(path, methods)
+                }),
+        )
         // HEAD is answered here, or axum would let it use the link up.
         .route(
             "/sign-in",
@@ -85,10 +92,17 @@ async fn around(State(app): State<App>, mut request: Request, next: Next) -> Res
         headers.insert(name, HeaderValue::from_static(value));
     }
     // The live feed asks for `no-cache` by itself, and nothing the API says may be kept.
-    if path.starts_with("/api/") || !headers.contains_key(header::CACHE_CONTROL) {
+    if path.starts_with("/api/")
+        || path.starts_with("/agent/")
+        || !headers.contains_key(header::CACHE_CONTROL)
+    {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
 
+    // Every session asks this again and again, whether or not there is anything.
+    if path == boathouse_engine::wire::NEXT && response.status() == StatusCode::OK {
+        return response;
+    }
     app.log.request(&Line {
         method: method.as_str(),
         path: &path,

@@ -173,6 +173,8 @@ CREATE TABLE deliveries (
     taken_by TEXT REFERENCES sessions (id),
     -- The newest post there was when it was taken. What the agent wrote later may answer it.
     taken_after INTEGER,
+    -- The tool call that read it, when it was not handed out.
+    taken_call TEXT,
     answer INTEGER REFERENCES posts (id),
     PRIMARY KEY (post_id, agent_id),
     CHECK ((taken_at IS NULL) = (taken_by IS NULL)),

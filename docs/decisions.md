@@ -190,6 +190,23 @@ nothing. The post, if the backup has it, is handed out again under a new mark.
 `mentions` in a post names agents by id, and the text is only text. Two boats may have the same name, and airport's
 worst failures came from guessing who somebody is by one.
 
+## 35. A tool call has the session and its own id as its key
+
+An engine sends a call again when the answer got lost, and the agent must not file two tickets by it. What a call writes
+is kept with a key made of the session and the call's id, and the same key again answers with what was done. Posts that
+`read_posts` hands out are kept with the call too, so a lost answer loses none of them. An edit has no key: it sets
+whole values, so the second one changes nothing.
+
+## 36. Very long last words are cut
+
+At 32,000 characters, with a line that says so. A post of a megabyte would be in every page of its conversation, and
+refusing it would make the session send it for ever. The session's transcript has the rest.
+
+## 37. The roles' rules are files in the server
+
+`crates/server/prompts` has one for each role, and every engine gets the same words when its session opens. They say
+what the server cannot enforce. What it can, it refuses, with words that say what to do instead.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

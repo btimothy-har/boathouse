@@ -59,6 +59,11 @@ impl Store {
         })
     }
 
+    /// The place an agent works in. The person works in none.
+    pub fn place_of(&self, caller: &Caller) -> Result<Option<PlaceKey>> {
+        self.read(|db| caller.dock().map(|dock| place_of(db, dock)).transpose())
+    }
+
     /// Who an agent is to the rules. Refused once its dock has ended or its boat is closed.
     pub fn caller_for_agent(&self, agent: &AgentId) -> Result<Caller> {
         self.read(|db| caller(db, agent))
