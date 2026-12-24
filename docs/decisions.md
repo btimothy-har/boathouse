@@ -190,6 +190,12 @@ nothing. The post, if the backup has it, is handed out again under a new mark.
 `mentions` in a post names agents by id, and the text is only text. Two boats may have the same name, and airport's
 worst failures came from guessing who somebody is by one.
 
+## 35. The app learns who can be told of a post from the direct lines
+
+Every agent has a direct line from its start, so the list of conversations already says which agents a place has. The
+composer offers them as boxes to tick, and in a channel only Dockmasters, because Skippers do not read channels.
+Typing `@kestrel` tells nobody: the text is only text (decision 34).
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
