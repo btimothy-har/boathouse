@@ -13,8 +13,8 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
-| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 4 in the built server and a real core, and 6 on the recipe. On macOS only, and CI skips those that need omp |
-| `crates/host/rig`: the built server in a real core with nobody attached, and phase 2's test | 1, with the fake engine. omp runs the same one |
+| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 5 in the built server and a real core, and 6 on the recipe. On macOS only, and CI skips those that need omp |
+| `crates/host/rig`: the built server in a real core with nobody attached, phase 2's test, and what each role may write | 2, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts and the life of an agent | 47. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, and the web app inside | 14, six of them on the crew with a machine in memory, and 34 that run the built binary. One kills it three times while eight clients write, and nine are about agents, on the fake engine or on what a session sends |

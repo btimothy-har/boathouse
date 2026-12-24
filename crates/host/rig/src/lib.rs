@@ -1,11 +1,13 @@
 //! The built server on a machine of its own: a private `herdr-core` that nobody is attached to, a home and a repository,
-//! all in one temporary folder. The core that a person runs is never touched.
+//! all in folders of their own. The core that a person runs is never touched.
 //!
 //! An engine's crate runs [`phase_2`] with a binary that has its engine inside.
 
+mod guards;
 mod phase_2;
 mod server;
 
+pub use guards::guards;
 pub use phase_2::phase_2;
 pub use server::{Agent, Answer, Server};
 
@@ -88,7 +90,6 @@ impl Rig {
             ("PATH".to_owned(), std::env::var("PATH").expect("a PATH")),
             ("SHELL".to_owned(), "/bin/sh".to_owned()),
             ("HOME".to_owned(), sub("h")),
-            ("TMPDIR".to_owned(), sub("t")),
             ("XDG_STATE_HOME".to_owned(), sub("s")),
             ("XDG_CONFIG_HOME".to_owned(), sub("c")),
             ("XDG_DATA_HOME".to_owned(), sub("d")),
@@ -96,6 +97,7 @@ impl Rig {
         ]);
         all.extend(env.iter().cloned());
         all.extend([
+            ("TMPDIR".to_owned(), sub("t")),
             ("XDG_RUNTIME_DIR".to_owned(), sub("r")),
             ("HC_SESSION".to_owned(), "t".to_owned()),
             ("BOATHOUSE_HOME".to_owned(), folder.display().to_string()),
@@ -107,8 +109,12 @@ impl Rig {
             .port();
         let settings = format!("{{\"port\": {port}}}");
         std::fs::write(folder.join("config/settings.json"), settings).expect("settings");
-        let repository = folder.join("repo");
-        std::fs::create_dir(&repository).expect("a folder");
+        // Not in a temporary folder, where every agent may write.
+        let own = std::env::current_exe().expect("this test's path");
+        let target = own.ancestors().nth(3).expect("the target folder");
+        let repository = target.join("tmp").join(folder.file_name().expect("a name"));
+        std::fs::create_dir_all(&repository).expect("a folder");
+        let repository = repository.canonicalize().expect("a real path");
         let rig = Self {
             folder,
             repository,
@@ -166,6 +172,7 @@ impl Drop for Rig {
             assert!(stopped, "the core did not stop");
         }
         let _ = std::fs::remove_dir_all(&self.folder);
+        let _ = std::fs::remove_dir_all(&self.repository);
     }
 }
 
