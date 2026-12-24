@@ -70,8 +70,8 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
    Done in the store: Docks and Boats that are opened and closed, and why an agent ended.
 7. In `scripts/check-layout.sh`, the lines for the engines: **done**. The fake engine never ships.
 8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
-9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::new` takes the program and the environment of
-   the person's login shell.
+9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::from_env` takes the environment of
+   the person's login shell and finds omp on its `PATH`.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.
