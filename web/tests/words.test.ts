@@ -1,6 +1,9 @@
 import { expect, test } from "vitest";
-import type { Conversation, Person, TicketState } from "../src/wire";
+import type { Agent, AgentState, Conversation, Person, TicketState } from "../src/wire";
 import {
+  agentLine,
+  agentOffers,
+  agentState,
   agentsToMention,
   dayName,
   offersFor,
@@ -8,6 +11,7 @@ import {
   readLabels,
   readNumbers,
   samePerson,
+  seenHolder,
 } from "../src/words";
 import { people } from "./wire/examples";
 
@@ -19,6 +23,38 @@ test("everybody has a name, and is only the same as themselves", () => {
   for (const one of people) {
     expect(people.filter((other) => samePerson(one, other))).toEqual([one]);
   }
+});
+
+test("the end of a turn is not the end of the work, and an agent says what it wants", () => {
+  const agent = (state: AgentState, holds: Agent["holds"] = []): Agent => ({
+    person: SKIPPER,
+    place: "/a",
+    conversation_id: 1,
+    since: null,
+    holds,
+    copy: null,
+    created_at: 0,
+    ...state,
+  });
+  const held: Agent["holds"] = [{ number: 1, title: "x", state: "claimed", closed_as: null }];
+  expect(agentState(agent({ state: "done" }))).toBe("Turn ended");
+  expect(agentState(agent({ state: "done" }, held))).toBe("Stopped with open work");
+  expect(agentState(agent({ state: "ended", why: "" }, held))).toBe("Ended with open work");
+  expect(agentState(agent({ state: "working" }, held))).toBe("Working");
+  const blocked = agent({ state: "blocked", on: "permission", line: "Run make?" });
+  expect(agentLine(blocked)).toBe("It asks for permission at its terminal. Run make?");
+  expect(agentOffers({ state: "idle" })).toEqual(["restart", "close"]);
+  expect(agentOffers({ state: "closed" })).toEqual([]);
+});
+
+test("an assignment names who held the ticket: a skipper by its boat, others by themselves", () => {
+  expect(people.map(seenHolder)).toEqual([
+    { kind: "human" },
+    null,
+    { kind: "dockmaster", agent_id: (people[2] as { agent_id: string }).agent_id },
+    { kind: "skipper", boat_id: (SKIPPER as { boat: { id: string } }).boat.id },
+  ]);
+  expect(seenHolder(null)).toBeNull();
 });
 
 test("agents are told where they can read: a skipper in tickets only, and in its own place", () => {

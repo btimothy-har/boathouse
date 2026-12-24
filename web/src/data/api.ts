@@ -1,6 +1,11 @@
 import type {
   ActOnTicket,
   AddPlace,
+  Agent,
+  AgentId,
+  AgentsResponse,
+  AssignResponse,
+  AssignTicket,
   Change,
   Conversation,
   ConversationsResponse,
@@ -11,17 +16,22 @@ import type {
   FileTicket,
   LabelsResponse,
   Me,
+  OpenBoat,
   OpenChannel,
+  OpenDock,
   Place,
   PlaceKey,
   PlacesResponse,
   Post,
   PostsResponse,
+  PressKey,
+  Screen,
   Ticket,
   TicketDetail,
   TicketNumber,
   TicketState,
   TicketsResponse,
+  TranscriptResponse,
   WritePost,
 } from "../wire";
 
@@ -151,6 +161,21 @@ export const queries = {
       change.type !== "receipt",
   }),
 
+  // An agent carries the tickets it holds.
+  agents: (filter: { place: PlaceKey | null; closed?: boolean }): Query<AgentsResponse> => ({
+    path: withQuery("/api/v1/agents", { place: filter.place, closed: filter.closed || null }),
+    touchedBy: (change) =>
+      (change.type === "agent_changed" || aboutTickets(change)) && within(filter.place, change),
+  }),
+
+  agent: (id: AgentId): Query<Agent> => ({
+    path: `/api/v1/agents/${id}`,
+    touchedBy: (change, held) =>
+      change.type === "agent_changed"
+        ? change.agent_id === id
+        : aboutTickets(change) && within(held.place, change),
+  }),
+
   posts: (conversation: number): Query<PostsResponse> => ({
     path: `/api/v1/conversations/${conversation}/posts`,
     touchedBy: (change, held) => {
@@ -180,6 +205,19 @@ export function createApi(request: ReturnType<typeof createRequest>) {
       request<Ticket>("POST", ticketPath(place, number, "/act"), body),
     withdraw: (place: PlaceKey, number: TicketNumber) =>
       request<Ticket>("POST", ticketPath(place, number, "/withdraw")),
+    assign: (place: PlaceKey, number: TicketNumber, body: AssignTicket) =>
+      request<AssignResponse>("POST", ticketPath(place, number, "/assign"), body),
+    openDock: (body: OpenDock) => request<Agent>("POST", "/api/v1/docks", body),
+    openBoat: (body: OpenBoat) => request<Agent>("POST", "/api/v1/boats", body),
+    stopAgent: (id: AgentId) => request<void>("POST", `/api/v1/agents/${id}/stop`),
+    restartAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/restart`),
+    closeAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/close`),
+    screen: (id: AgentId) => request<Screen>("GET", `/api/v1/agents/${id}/screen`),
+    pressKey: (id: AgentId, body: PressKey) =>
+      request<void>("POST", `/api/v1/agents/${id}/keys`, body),
+    /** Without `from`, the transcript from its beginning. */
+    transcript: (id: AgentId, from: string | null) =>
+      request<TranscriptResponse>("GET", withQuery(`/api/v1/agents/${id}/transcript`, { from })),
     openChannel: (body: OpenChannel) => request<Conversation>("POST", "/api/v1/channels", body),
     editChannel: (id: number, body: EditChannel) =>
       request<Conversation>("PATCH", `/api/v1/channels/${id}`, body),

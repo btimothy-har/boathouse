@@ -62,5 +62,11 @@ test("each change is read again by the answers it can alter", () => {
   expect(touching(queries.posts(9), posts)).toEqual([41, 42, 43, 44, 45, 49, 52]);
   expect(touching(queries.ticket("/work/repo", 7), ticketDetail)).toEqual([41, 42, 43, 44, 45]);
   expect(touching(queries.ticket("/work/other", 7), ticketDetail)).toEqual([]);
+  const agents = changes.filter((one) => one.type === "agent_changed").map((one) => one.id);
+  expect(agents.length).toBeGreaterThan(0);
+  const tickets = touching(queries.ticket("/work/repo", 7), ticketDetail);
+  const all = touching(queries.agents({ place: null }), { agents: [] });
+  expect(all).toEqual([...tickets, ...agents].sort());
+  expect(touching(queries.agents({ place: "/work/other" }), { agents: [] })).toEqual([]);
   expect(touching(queries.places(), { places: [] })).toEqual([41, 42, 44, 45, 47, 48, 49, 50, 51]);
 });
