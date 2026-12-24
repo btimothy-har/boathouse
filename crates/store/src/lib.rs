@@ -3,22 +3,28 @@
 //! Each public write is one transaction: load the facts, ask `boathouse-domain`, write what it answers, and record the
 //! change. A write that is refused or fails leaves nothing behind. The clock is an argument everywhere.
 
-// Half built: what is not called yet is for the parts still missing. This line goes when they land.
-#![allow(dead_code)]
-
+mod backup;
 mod changes;
 mod conversations;
 mod fleet;
 mod migrate;
 mod people;
 mod places;
+mod scratchpad;
+mod tickets;
+mod tokens;
 
+pub use backup::{Restored, restore};
+pub use changes::Changes;
 pub use migrate::SCHEMA;
+pub use scratchpad::EntrySearch;
+pub use tickets::{Assigned, TicketFilter};
+pub use tokens::{BROWSER_LIFE, Credential, LINK_LIFE, NewToken, TokenKind};
 
 use boathouse_domain::Refusal;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +68,7 @@ fn unreadable(what: &str) -> StoreError {
 type Listener = Arc<dyn Fn() + Send + Sync>;
 
 pub struct Store {
+    path: PathBuf,
     connection: Mutex<Connection>,
     listener: Mutex<Option<Listener>>,
 }
@@ -73,6 +80,7 @@ impl Store {
         let mut connection = migrate::connect(path)?;
         migrate::migrate(&mut connection)?;
         Ok(Self {
+            path: path.to_owned(),
             connection: Mutex::new(connection),
             listener: Mutex::new(None),
         })

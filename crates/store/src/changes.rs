@@ -1,10 +1,20 @@
 use crate::{Result, Store, unreadable};
 use boathouse_domain::PlaceKey;
-use boathouse_protocol::{Change, ChangeBody, ChangesResponse};
+use boathouse_protocol::{Change, ChangeBody};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// How many changes one read answers with.
 const MOST: usize = 500;
+
+/// One read of the feed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Changes {
+    pub changes: Vec<Change>,
+    /// Read on from here.
+    pub cursor: i64,
+    /// The cursor was too old or not one of ours. Read everything again, then go on from `cursor`.
+    pub resync: bool,
+}
 
 /// Records a change in the transaction that made it. Readers follow ids in this table, and SQLite commits one write at a
 /// time, so nobody can be shown a change and miss an earlier one. Airport sent events from memory beside its table, and
@@ -50,10 +60,10 @@ pub(crate) fn set_pruned_through(connection: &Connection, id: i64) -> Result<()>
 impl Store {
     /// The changes after `cursor`, or the newest cursor alone when there is none. A cursor that is too old, or that this
     /// store never gave out, answers `resync`: the client reads everything again.
-    pub fn changes_after(&self, cursor: Option<i64>) -> Result<ChangesResponse> {
+    pub fn changes_after(&self, cursor: Option<i64>) -> Result<Changes> {
         self.read(|db| {
             let newest = newest(db)?;
-            let answer = |changes, cursor, resync| ChangesResponse {
+            let answer = |changes, cursor, resync| Changes {
                 changes,
                 cursor,
                 resync,

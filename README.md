@@ -14,7 +14,7 @@ binary. It takes the parts of [airport](https://github.com/btimothy-har/airport)
 | `crates/domain` | The rules for tickets, the scratchpad and identities. No IO, no clock, no dependencies. | Built |
 | `crates/host` | Git working copies, locks, patches and processes on the machine where agents run. | Built, except its Herdr module |
 | `crates/protocol` | The shapes that cross the wire. | Tickets, conversations, scratchpad, places and changes |
-| `crates/store` | SQLite, numbered migrations and the change feed. | Not built |
+| `crates/store` | SQLite, numbered migrations, the change feed, backup and restore. | Built for the first phase |
 | `crates/server` | The HTTP API, sign-in and the live feed, with the web app inside. | Not built |
 | `crates/boathouse` | The one binary: server and command line. | Not built |
 | `web` | Board, conversations, agents and sessions in the browser. | Only the wire shapes in TypeScript |

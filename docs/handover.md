@@ -10,6 +10,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations and identities | 44, one of them random work on a board in memory |
 | `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
+| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup and restore | 37. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
@@ -17,16 +18,13 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 
 ## Open
 
-- **[PR 2](https://github.com/btimothy-har/boathouse/pull/2), a draft: the store, about a third built.** All phase 1
-  tables, migrations, places, docks, boats and the change feed work and have 6 tests. Its description lists what is
-  missing.
 - **Phase 1 has no server and no web app.** Everything after it is untouched.
 - **Setup commands for working copies** did not move with the rest. Phase 2 needs them: airport ran one per repository
   after making a copy.
 
 ## Next step
 
-Lane 1: finish the store in PR 2, then the server. Lane 2 can start on its views, since the API outline is on main.
+Lane 1: the server. Lane 2 can start on its views, since the API outline is on main.
 
 ## Lanes
 
@@ -47,7 +45,7 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 
 1. The API outline: **done**, in [api.md](api.md). After changing a shape, run `make wire` and make
    `web/src/wire.ts` match.
-2. Finish the store in PR 2.
+2. The store: **done**.
 3. The server: API, sign-in, live feed, allowed host names, request log, daily backup, restore.
 4. The binary with the web app embedded. Until lane 2 has something, embed a page that says so.
 
@@ -93,11 +91,9 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 
 | Part | In airport |
 | --- | --- |
-| Ticket queries, updates, labels, waits, links | `server/src/tickets/{store,updates,metadata,links,filters,release}.rs`, tests in `store_tests.rs` |
-| Scratchpad and its search | `server/src/scratchpad/store.rs`. Its `fuzzy_matcher_parity` test comes with it |
 | Sign-in | `server/src/auth/{routes,store}.rs`, `server/tests/auth.test.ts` |
 | Live feed | `server/src/{events,connections,routes}.rs`, `server/tests/events-*.test.ts`. Read from the store, not from memory |
-| Backup, request log | `server/src/{backup,log}.rs`, `server/tests/backup.test.ts` |
+| Daily backup, request log | `server/src/{backup,log}.rs`, `server/tests/{backup,request-log}.test.ts`. The copying itself is in the store |
 | Web shell, live feed across tabs, Markdown, drafts | Branch `feat/web-shell-workspace`, commit `294c7f5b`, `web/` and `server/src/web.rs`. Never merged. Copy files, don't merge |
 | Asks and archiving | Branch `feat/server-workspace-actions`, commit `0ac158a3`. Copy the rules only |
 | Herdr client and types | `crates/machine/src/herdr`. Leave out `crates/machine/src/herdr_app.rs` |
@@ -120,8 +116,8 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
      into an action.
   3. A failed delivery did not undo its assignment once any other ticket had moved. Compare the assignment's serial,
      never `updated_at`.
-- **A restored backup makes old cursors look valid again.** After a restore, set the `changes` sequence past any id a
-  client may hold, and `changes_pruned_through` with it. Then every client reads everything again.
+- **A restored backup makes old cursors look valid again.** `restore` sets the `changes` sequence to the time in
+  milliseconds, which is past any id a client may hold, so change ids can jump far ahead.
 - **Notify after the commit, and read the feed from the table.** Airport sent events from memory, and two writes could
   arrive the wrong way round.
 - **A timeout has to stop the whole process group.** Airport stopped only the program, so its children went on writing

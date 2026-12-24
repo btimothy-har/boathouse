@@ -1,38 +1,13 @@
-//! The parts of the store that exist so far, through its public surface.
+//! Places, the change feed and who an agent is.
 
-use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, RefusalKind};
+mod common;
+
+use boathouse_domain::{AgentId, BoatId, Caller, DockId, RefusalKind};
 use boathouse_protocol::{AddPlace, ChangeBody};
-use boathouse_store::{Store, StoreError};
-use std::path::PathBuf;
+use boathouse_store::StoreError;
+use common::{Folder, key};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-
-static NEXT: AtomicU32 = AtomicU32::new(0);
-
-struct Folder(PathBuf);
-
-impl Folder {
-    fn new() -> Self {
-        let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("boathouse-store-{}-{n}", std::process::id()));
-        std::fs::create_dir(&path).expect("make a folder");
-        Self(path)
-    }
-
-    fn open(&self) -> Store {
-        Store::open(&self.0.join("boathouse.db")).expect("open")
-    }
-}
-
-impl Drop for Folder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-fn key(raw: &str) -> PlaceKey {
-    PlaceKey::parse(raw).expect("a place")
-}
 
 fn wanted(raw: &str) -> AddPlace {
     AddPlace {

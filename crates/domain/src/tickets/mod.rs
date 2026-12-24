@@ -17,8 +17,8 @@ pub use assignment::{
     Withdrawn, assign, assignment_text, undo_assignment, withdraw_assignment,
 };
 pub use filing::{
-    Family, MAX_BODY, MAX_TITLE, NewTicket, body, check_new_parent, may_edit, parent_for_new,
-    title, waits_for,
+    DEFAULT_LIST, Family, MAX_BODY, MAX_LIST, MAX_TITLE, NewTicket, body, check_new_parent,
+    check_place, list_limit, may_edit, parent_for_new, title, waits_for,
 };
 pub use labels::{LabelColour, MAX_LABEL, MAX_LABELS, label, labels};
 pub use moves::{Action, Change, Decision, Facts, MAX_LINK, MAX_TEXT, decide, link, text};

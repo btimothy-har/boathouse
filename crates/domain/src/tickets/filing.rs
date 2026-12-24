@@ -5,6 +5,28 @@ use std::collections::BTreeSet;
 pub const MAX_TITLE: usize = 120;
 pub const MAX_BODY: usize = 8000;
 
+/// How many tickets one list answers with, unless it asks for fewer or more.
+pub const DEFAULT_LIST: usize = 500;
+pub const MAX_LIST: usize = 1000;
+
+pub fn list_limit(limit: Option<usize>) -> Result<usize, Refusal> {
+    match limit.unwrap_or(DEFAULT_LIST) {
+        limit @ 1..=MAX_LIST => Ok(limit),
+        _ => Err(Refusal::invalid(format!("a limit is 1 to {MAX_LIST}"))),
+    }
+}
+
+/// Everybody may read, file and act on tickets in the places they may act in.
+pub fn check_place(caller: &Caller, place: &PlaceKey) -> Result<(), Refusal> {
+    if caller.may_act_in(place) {
+        Ok(())
+    } else {
+        Err(Refusal::forbidden(
+            "a skipper reaches only the tickets of its own place",
+        ))
+    }
+}
+
 pub fn title(raw: &str) -> Result<String, Refusal> {
     length::one_line(raw, MAX_TITLE, || {
         format!("a ticket needs a title of one line, 1 to {MAX_TITLE} characters")
@@ -46,9 +68,7 @@ pub struct Family {
 
 /// Refuses an edit of a ticket's title, text, parent, waits or labels. A skipper may change only labels.
 pub fn may_edit(caller: &Caller, place: &PlaceKey, only_labels: bool) -> Result<(), Refusal> {
-    if !caller.may_act_in(place) {
-        return Err(Refusal::forbidden("that ticket belongs to another place"));
-    }
+    check_place(caller, place)?;
     if !only_labels && !caller.runs_the_board() {
         return Err(Refusal::forbidden(
             "a skipper may change a ticket's labels only",

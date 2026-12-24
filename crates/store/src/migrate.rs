@@ -16,18 +16,7 @@ pub(crate) fn connect(path: &Path) -> Result<Connection> {
     let broken = |what: &str, e: &dyn std::fmt::Display| {
         StoreError::Broken(format!("{what} {}: {e}", path.display()))
     };
-    // Made here and not by SQLite, so the file is never readable by others, not even for a moment.
-    let file = OpenOptions::new()
-        .read(true)
-        .append(true)
-        .create(true)
-        .mode(0o600)
-        .open(path)
-        .map_err(|e| broken("open", &e))?;
-    file.set_permissions(PermissionsExt::from_mode(0o600))
-        .map_err(|e| broken("protect", &e))?;
-    drop(file);
-
+    make_private(path)?;
     let connection = Connection::open(path).map_err(|e| broken("open", &e))?;
     connection.busy_timeout(Duration::from_secs(5))?;
     // FULL: once a write is answered, it is on the disk, also when the machine loses power.
@@ -35,6 +24,23 @@ pub(crate) fn connect(path: &Path) -> Result<Connection> {
         "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;",
     )?;
     Ok(connection)
+}
+
+/// Makes the file if there is none, and lets only its owner read it. Done here and not by SQLite, so the file is never
+/// readable by others, not even for a moment.
+pub(crate) fn make_private(path: &Path) -> Result<()> {
+    let broken = |what: &str, e: std::io::Error| {
+        StoreError::Broken(format!("{what} {}: {e}", path.display()))
+    };
+    let file = OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|e| broken("open", e))?;
+    file.set_permissions(PermissionsExt::from_mode(0o600))
+        .map_err(|e| broken("protect", e))
 }
 
 pub(crate) fn schema_of(connection: &Connection) -> Result<u32> {

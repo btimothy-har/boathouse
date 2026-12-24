@@ -66,6 +66,22 @@ cannot miss a change in between. A page may also send the cursor as `?after=`, b
 A ticket's title and text can be edited after filing. The change is announced like any other, and the old words are not
 kept. A Skipper may still change labels only.
 
+## 13. A restore starts the change feed at the time of day
+
+A client may hold a cursor from after the backup, and it must not look valid again. The newest cursor cannot always be
+read, since a broken store is one reason to restore. So the sequence jumps to the time in milliseconds, which is past any
+id there ever was. Everybody signs in again after a restore, or a sign-in that was ended would come back.
+
+## 14. A new key locks everybody out
+
+The person's key is in a file. When the server finds another key there, it ends every link and browser the old one
+signed in. That is the whole answer to a lost phone: replace the file and restart. A browser otherwise stays signed in
+for 90 days, and a link works for ten minutes.
+
+## 15. What a boat is told with an assignment is a post
+
+It goes into the ticket's conversation like everything else that is said. Undoing the assignment leaves it there.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

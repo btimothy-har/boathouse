@@ -1,0 +1,237 @@
+//! Channels, posts and read marks.
+
+mod common;
+
+use boathouse_domain::Caller::Human;
+use boathouse_domain::RefusalKind::{Conflict, Forbidden, NotFound};
+use boathouse_domain::tickets::CloseReason;
+use boathouse_protocol::*;
+use boathouse_store::Store;
+use common::*;
+
+fn say(text: &str, key: Option<&str>) -> WritePost {
+    WritePost {
+        text: text.into(),
+        key: key.map(str::to_owned),
+    }
+}
+
+fn channel(name: &str) -> OpenChannel {
+    OpenChannel {
+        place: repo(),
+        name: name.into(),
+    }
+}
+
+fn general(store: &Store) -> Conversation {
+    store
+        .conversations(&Human, Some(&repo()), false)
+        .expect("list")
+        .remove(0)
+}
+
+fn names(store: &Store, archived: bool) -> Vec<String> {
+    let found = store
+        .conversations(&Human, Some(&repo()), archived)
+        .expect("list");
+    found
+        .into_iter()
+        .map(|c| match c.about {
+            ConversationKind::Channel { name, .. } => name,
+            ConversationKind::Ticket { number, .. } => number.to_string(),
+        })
+        .collect()
+}
+
+#[test]
+fn a_post_sent_twice_is_written_once() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let id = general(&store).id;
+    let first = store
+        .write_post(&Human, id, &say(" hello ", Some("k")), 5)
+        .expect("post");
+    assert_eq!((first.text.as_str(), first.at), ("hello", 5));
+    assert_eq!(
+        store.write_post(&Human, id, &say("hello", Some("k")), 9),
+        Ok(first.clone())
+    );
+    let page = store.posts(&Human, id, None, None).expect("read");
+    assert_eq!(page.posts, [first]);
+    assert_eq!(
+        refused(store.write_post(&dockmaster(1), id, &say("x", Some("k")), 9)),
+        Conflict
+    );
+    let release = store
+        .open_channel(&Human, &channel("release"), 6)
+        .expect("open");
+    assert_eq!(
+        refused(store.write_post(&Human, release.id, &say("x", Some("k")), 9)),
+        Conflict
+    );
+}
+
+#[test]
+fn pages_go_back_to_the_first_post() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let id = general(&store).id;
+    for n in 1..=7 {
+        store
+            .write_post(&Human, id, &say(&n.to_string(), None), n)
+            .expect("post");
+    }
+    let mut before = None;
+    let mut seen = Vec::new();
+    for (texts, older) in [("567", true), ("234", true), ("1", false)] {
+        let page = store.posts(&Human, id, before, Some(3)).expect("read");
+        let found: String = page.posts.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!((found.as_str(), page.older), (texts, older));
+        before = Some(page.posts[0].id);
+        seen.push(found);
+    }
+    assert_eq!(
+        store
+            .posts(&Human, id, None, Some(7))
+            .expect("read")
+            .posts
+            .len(),
+        7
+    );
+}
+
+#[test]
+fn read_marks_only_move_forward_and_only_to_what_is_there() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let id = general(&store).id;
+    let posts: Vec<i64> = ["a", "b"]
+        .iter()
+        .map(|t| {
+            store
+                .write_post(&dockmaster(1), id, &say(t, None), 5)
+                .expect("post")
+                .id
+        })
+        .collect();
+    store
+        .write_post(&Human, id, &say("mine", None), 6)
+        .expect("post");
+    let elsewhere = file(&store, "makes an id in another conversation");
+    assert!(elsewhere.0 > 0);
+    assert_eq!(general(&store).unread, 2);
+    assert_eq!(store.places().expect("places")[1].unread, 2);
+
+    store.mark_read(&Human, id, posts[0], 7).expect("mark");
+    assert_eq!(
+        (general(&store).unread, general(&store).read_through),
+        (1, posts[0])
+    );
+    store.mark_read(&Human, id, i64::MAX, 7).expect("mark");
+    assert_eq!(
+        general(&store).read_through,
+        posts[1] + 1,
+        "the newest post here"
+    );
+    let cursor = store.changes_after(None).expect("start").cursor;
+    store.mark_read(&Human, id, posts[0], 8).expect("mark");
+    assert_eq!(general(&store).unread, 0);
+    assert_eq!(store.changes_after(None).expect("start").cursor, cursor);
+    assert_eq!(
+        refused(store.mark_read(&dockmaster(1), id, 1, 9)),
+        Forbidden
+    );
+}
+
+#[test]
+fn channels_open_archive_and_come_back() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let release = store
+        .open_channel(&dockmaster(1), &channel("#Release"), 5)
+        .expect("open");
+    assert_eq!(
+        store.open_channel(&Human, &channel("release"), 6),
+        Ok(release.clone())
+    );
+    assert_eq!(names(&store, false), ["general", "release"]);
+    store
+        .archive_channel(&Human, release.id, true, 7)
+        .expect("archive");
+    assert_eq!(names(&store, false), ["general"]);
+    assert_eq!(names(&store, true), ["general", "release"]);
+    assert_eq!(
+        refused(store.write_post(&Human, release.id, &say("x", None), 8)),
+        Conflict
+    );
+    assert_eq!(
+        refused(store.open_channel(&Human, &channel("release"), 8)),
+        Conflict
+    );
+    store
+        .archive_channel(&Human, release.id, false, 9)
+        .expect("back");
+    store
+        .write_post(&Human, release.id, &say("x", None), 10)
+        .expect("post");
+    assert_eq!(
+        refused(store.archive_channel(&Human, general(&store).id, true, 11)),
+        Conflict
+    );
+    let ticket = file(&store, "t");
+    let ticket = store.ticket(&Human, &repo(), ticket).expect("get").ticket;
+    assert_eq!(
+        refused(store.archive_channel(&Human, ticket.conversation_id, true, 11)),
+        NotFound
+    );
+}
+
+#[test]
+fn a_skipper_sees_and_uses_its_places_tickets_only() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let number = file(&store, "t");
+    let id = store
+        .ticket(&Human, &repo(), number)
+        .expect("get")
+        .ticket
+        .conversation_id;
+    let seen = store.conversations(&skipper(1), None, false).expect("list");
+    assert_eq!(seen.iter().map(|c| c.id).collect::<Vec<_>>(), [id]);
+    store
+        .write_post(&skipper(1), id, &say("on it", None), 5)
+        .expect("post");
+    for (caller, conversation) in [(skipper(1), general(&store).id), (skipper(5), id)] {
+        assert_eq!(
+            refused(store.posts(&caller, conversation, None, None)),
+            Forbidden
+        );
+        assert_eq!(
+            refused(store.write_post(&caller, conversation, &say("x", None), 6)),
+            Forbidden
+        );
+    }
+    assert_eq!(refused(store.posts(&Human, 999, None, None)), NotFound);
+}
+
+#[test]
+fn a_closed_ticket_stays_listed_while_something_is_unread() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let number = file(&store, "t");
+    let close = TicketAction::Close {
+        reason: CloseReason::Dropped,
+    };
+    let ticket = moved(&store, &dockmaster(1), number, close);
+    assert_eq!(names(&store, false), ["general", "#1"]);
+    store
+        .mark_read(&Human, ticket.conversation_id, i64::MAX, 9)
+        .expect("mark");
+    assert_eq!(names(&store, false), ["general"]);
+}
