@@ -4,7 +4,7 @@
 use crate::conversations::{self, NewPost};
 use crate::people::{Named, People};
 use crate::tokens::{self, NewToken};
-use crate::{Result, Store, changes, fleet, unreadable};
+use crate::{Result, Store, agents, changes, fleet, unreadable};
 use boathouse_domain::deliveries::{Answer, Ending, Origin, answer};
 use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Actor, AgentId, PlaceKey, Refusal, SessionId};
@@ -32,6 +32,20 @@ pub struct Ended<'a> {
     pub started_by: Option<&'a str>,
     pub how: Ending,
     pub last_words: Option<&'a str>,
+}
+
+/// Ends the run an agent has, if any, and its credential.
+pub(crate) fn end_of(tx: &Transaction<'_>, agent: &AgentId, now: i64) -> Result<()> {
+    tx.execute(
+        "UPDATE tokens SET ended_at = ?2 WHERE ended_at IS NULL
+         AND session_id IN (SELECT id FROM sessions WHERE agent_id = ?1 AND ended_at IS NULL)",
+        params![agent.as_str(), now],
+    )?;
+    tx.execute(
+        "UPDATE sessions SET ended_at = ?2 WHERE agent_id = ?1 AND ended_at IS NULL",
+        params![agent.as_str(), now],
+    )?;
+    Ok(())
 }
 
 impl Store {
@@ -64,25 +78,33 @@ impl Store {
     /// Ends a run and its credential. Ending it again changes nothing.
     pub fn end_session(&self, session: &SessionId, now: i64) -> Result<()> {
         self.write(|tx| {
-            tx.execute(
-                "UPDATE sessions SET ended_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
-                params![session.as_str(), now],
-            )?;
-            tx.execute(
-                "UPDATE tokens SET ended_at = ?2 WHERE session_id = ?1 AND ended_at IS NULL",
-                params![session.as_str(), now],
-            )?;
-            Ok(())
+            let agent: Option<String> = tx
+                .prepare_cached("SELECT agent_id FROM sessions WHERE id = ?1 AND ended_at IS NULL")?
+                .query_row([session.as_str()], |r| r.get(0))
+                .optional()?;
+            let Some(agent) = agent else { return Ok(()) };
+            end_of(
+                tx,
+                &AgentId::parse(&agent).map_err(|_| unreadable("an agent"))?,
+                now,
+            )
         })
     }
 
     /// Notes which of the engine's conversations a session is in.
     pub fn open_session(&self, session: &SessionId, reference: &str, now: i64) -> Result<()> {
         self.write(|tx| {
-            tx.execute(
-                "UPDATE sessions SET reference = ?2, opened_at = COALESCE(opened_at, ?3) WHERE id = ?1",
-                params![session.as_str(), reference, now],
+            let first = tx.execute(
+                "UPDATE sessions SET opened_at = ?2 WHERE id = ?1 AND opened_at IS NULL",
+                params![session.as_str(), now],
             )?;
+            tx.execute(
+                "UPDATE sessions SET reference = ?2 WHERE id = ?1",
+                params![session.as_str(), reference],
+            )?;
+            if first > 0 {
+                agents::changed(tx, &agent_of(tx, session)?, now)?;
+            }
             Ok(())
         })
     }

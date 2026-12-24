@@ -7,6 +7,10 @@ mod labels;
 mod moves;
 mod read;
 
+pub(crate) use assign::withdraw_all;
+pub(crate) use moves::release_held;
+pub(crate) use read::refs;
+
 pub use assign::Assigned;
 pub use read::TicketFilter;
 

@@ -2,7 +2,7 @@
 
 use crate::{Result, Store, conversations, people, places, unreadable};
 use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{OptionalExtension, Transaction, params};
 
 impl Store {
     /// Records a dock and its dockmaster.
@@ -15,15 +15,7 @@ impl Store {
     ) -> Result<()> {
         self.write(|tx| {
             places::check_exists(tx, place)?;
-            tx.execute(
-                "INSERT INTO docks (id, place, created_at) VALUES (?1, ?2, ?3)",
-                params![dock.as_str(), place.as_str(), now],
-            )?;
-            tx.execute(
-                "INSERT INTO agents (id, kind, dock_id, created_at) VALUES (?1, 'dockmaster', ?2, ?3)",
-                params![dockmaster.as_str(), dock.as_str(), now],
-            )?;
-            conversations::open_direct_line(tx, place, dockmaster, now)
+            insert_dock(tx, dock, place, dockmaster, now)
         })
     }
 
@@ -36,17 +28,7 @@ impl Store {
         skipper: &AgentId,
         now: i64,
     ) -> Result<()> {
-        self.write(|tx| {
-            tx.execute(
-                "INSERT INTO boats (id, dock_id, name, created_at) VALUES (?1, ?2, ?3, ?4)",
-                params![boat.as_str(), dock.as_str(), name, now],
-            )?;
-            tx.execute(
-                "INSERT INTO agents (id, kind, dock_id, boat_id, created_at) VALUES (?1, 'skipper', ?2, ?3, ?4)",
-                params![skipper.as_str(), dock.as_str(), boat.as_str(), now],
-            )?;
-            conversations::open_direct_line(tx, &place_of(tx, dock)?, skipper, now)
-        })
+        self.write(|tx| insert_boat(tx, boat, dock, name, skipper, now))
     }
 
     pub fn close_boat(&self, boat: &BoatId, now: i64) -> Result<()> {
@@ -68,6 +50,43 @@ impl Store {
     pub fn caller_for_agent(&self, agent: &AgentId) -> Result<Caller> {
         self.read(|db| caller(db, agent))
     }
+}
+
+pub(crate) fn insert_dock(
+    tx: &Transaction<'_>,
+    dock: &DockId,
+    place: &PlaceKey,
+    dockmaster: &AgentId,
+    now: i64,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO docks (id, place, created_at) VALUES (?1, ?2, ?3)",
+        params![dock.as_str(), place.as_str(), now],
+    )?;
+    tx.execute(
+        "INSERT INTO agents (id, kind, dock_id, created_at) VALUES (?1, 'dockmaster', ?2, ?3)",
+        params![dockmaster.as_str(), dock.as_str(), now],
+    )?;
+    conversations::open_direct_line(tx, place, dockmaster, now)
+}
+
+pub(crate) fn insert_boat(
+    tx: &Transaction<'_>,
+    boat: &BoatId,
+    dock: &DockId,
+    name: &str,
+    skipper: &AgentId,
+    now: i64,
+) -> Result<()> {
+    tx.execute(
+        "INSERT INTO boats (id, dock_id, name, created_at) VALUES (?1, ?2, ?3, ?4)",
+        params![boat.as_str(), dock.as_str(), name, now],
+    )?;
+    tx.execute(
+        "INSERT INTO agents (id, kind, dock_id, boat_id, created_at) VALUES (?1, 'skipper', ?2, ?3, ?4)",
+        params![skipper.as_str(), dock.as_str(), boat.as_str(), now],
+    )?;
+    conversations::open_direct_line(tx, &place_of(tx, dock)?, skipper, now)
 }
 
 pub(crate) fn caller(db: &rusqlite::Connection, agent: &AgentId) -> Result<Caller> {

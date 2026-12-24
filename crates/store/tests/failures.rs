@@ -118,6 +118,21 @@ const WRITES: &[Work] = &[
         s.end_turn(&SessionId::mint(1), &ended, 50)
     }),
     ("end a session", |s| s.end_session(&SessionId::mint(1), 50)),
+    ("open a dock", |s| {
+        let ids = (&boathouse_domain::DockId::mint(9), &dock_agent(9));
+        s.open_dock(&Human, &key("/work/empty"), ids, 50).map(drop)
+    }),
+    ("open a boat", |s| {
+        let ids = (&BoatId::mint(9), &AgentId::mint(9));
+        s.open_boat(&Human, &repo(), "new", ids, 50).map(drop)
+    }),
+    ("an agent ends", |s| {
+        s.agent_ended(&AgentId::mint(1), "it crashed", 50)
+    }),
+    ("close an agent", |s| {
+        s.close_agent(&Human, &AgentId::mint(2), Some("gone"), 50)
+            .map(drop)
+    }),
     ("open a channel", |s| {
         let new = OpenChannel {
             place: repo(),
@@ -154,9 +169,14 @@ fn number(n: u32) -> boathouse_domain::tickets::TicketNumber {
     boathouse_domain::tickets::TicketNumber(n)
 }
 
-/// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by boat 2.
+/// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by boat 2. One place has no dock.
 fn fill(store: &Store) {
     crew(store);
+    let empty = AddPlace {
+        key: key("/work/empty"),
+        label: None,
+    };
+    store.add_place(&Human, &empty, 1).expect("place");
     file(store, "parent");
     for title in ["b", "c", "d", "e", "f"] {
         ready(store, title);
