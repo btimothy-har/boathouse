@@ -129,8 +129,6 @@ conversation.
 
 ## Agents
 
-**Agreed and not built yet:** until they are, these routes answer `404`.
-
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `GET /api/v1/agents` | `place`, `closed` | `AgentsResponse`: by place, Dockmaster first, then Skippers by name |
@@ -151,11 +149,16 @@ conversation.
 - Closing a Boat ends the session, releases its tickets to the queue and removes the working copy. What was not
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. The
   branch always stays. This can take a while.
+- Without an answer from the terminals, `stop`, `keys`, `screen`, `restart` and `close` are refused with `503` and
+  change nothing. While an agent is just being started or closed, the last two are refused with `409`.
+- An agent whose terminal was lost, for example with a restart of the machine, starts again by itself. One whose program
+  ended does not. An engine that has not called after 90 seconds is `ended` too, unless it waits for the person.
 - Closed agents are left out of the list unless `closed=true`.
 - When the state of an agent cannot be known, it is `unknown` and never the last one that was seen.
 - The transcript holds whatever the agent saw, secrets included. Without `from` it starts at the beginning. Ask again
   with `next` until `entries` is empty, and then every second or two while it is on the screen. When `fresh` is true,
-  throw away what you had. The screen has no change of its own either.
+  throw away what you had. It is empty until the engine wrote something, and that can be after the first turn. The
+  screen has no change of its own either.
 
 ## The live feed
 

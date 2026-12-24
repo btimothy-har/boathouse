@@ -1,4 +1,6 @@
+use boathouse_domain::PlaceKey;
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -14,6 +16,8 @@ pub struct Settings {
     pub backups: usize,
     /// How many days of the request log to keep.
     pub log_days: usize,
+    /// What to run in every new working copy of a place, such as `pnpm install`.
+    pub setup: BTreeMap<PlaceKey, String>,
 }
 
 impl Default for Settings {
@@ -23,6 +27,7 @@ impl Default for Settings {
             hosts: Vec::new(),
             backups: 7,
             log_days: 7,
+            setup: BTreeMap::new(),
         }
     }
 }

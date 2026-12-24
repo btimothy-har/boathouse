@@ -1,6 +1,6 @@
 //! Agents on the built server. The fake engine runs as it would for real, except that a pipe stands in for its terminal.
 
-use crate::machine::{Answer, Home, Server, send};
+use crate::machine::{Answer, Home, Server, example, send, until};
 use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey, SessionId, TokenId};
 use boathouse_engine::wire::{Key, Reference};
 use boathouse_engine::{Engine, Launch, Role};
@@ -9,10 +9,8 @@ use boathouse_store::{NewToken, Store};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::net::TcpListener;
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const ACT: &str = "/api/v1/tickets/1/act?place=%2Fwork%2Frepo";
 
@@ -40,35 +38,6 @@ impl Engineer {
             .and_then(|()| keys.flush())
             .expect("press");
     }
-}
-
-/// Builds the fake engine once. Cargo builds examples only when all of a crate's tests are asked for, so one that is
-/// there could be missing or old.
-fn fake_engine() -> PathBuf {
-    static BUILT: OnceLock<PathBuf> = OnceLock::new();
-    let build = || {
-        let binary = PathBuf::from(env!("CARGO_BIN_EXE_boathouse"));
-        let folder = binary.parent().expect("a folder");
-        let mut cargo = Command::new(env!("CARGO"));
-        cargo.args([
-            "build",
-            "--quiet",
-            "--locked",
-            "-p",
-            "boathouse",
-            "--example",
-            "fake-engine",
-        ]);
-        cargo
-            .arg("--target-dir")
-            .arg(folder.parent().expect("the target folder"));
-        if !cfg!(debug_assertions) {
-            cargo.arg("--release");
-        }
-        assert!(cargo.status().expect("run cargo").success());
-        folder.join("examples/fake-engine")
-    };
-    BUILT.get_or_init(build).clone()
 }
 
 fn dockmaster() -> AgentId {
@@ -138,7 +107,7 @@ impl Crew {
     }
 
     fn engine(&self) -> Fake {
-        Fake::new(fake_engine(), self.home.path("talks"))
+        Fake::new(example("fake-engine"), self.home.path("talks"))
     }
 
     /// Starts the engine for the run that was recorded last.
@@ -224,20 +193,6 @@ fn say(server: &Server, conversation: i64, script: &Script) -> i64 {
     let path = format!("/api/v1/conversations/{conversation}/posts");
     let post = server.post(&path, &json!({"text": script.words()}));
     post["id"].as_i64().expect("an id")
-}
-
-fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
-    let waiting = Instant::now();
-    loop {
-        if let Some(found) = look() {
-            return found;
-        }
-        assert!(
-            waiting.elapsed() < Duration::from_secs(10),
-            "{what} never came"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
 }
 
 /// Waits until a post got this far with its one agent.

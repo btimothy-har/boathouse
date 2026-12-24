@@ -6,7 +6,7 @@ use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
-use boathouse_domain::{Refusal, RefusalKind};
+use boathouse_domain::{AgentId, Refusal, RefusalKind};
 use boathouse_protocol::{ErrorKind, ErrorResponse};
 use boathouse_store::StoreError;
 use serde::de::DeserializeOwned;
@@ -48,6 +48,14 @@ impl ApiError {
 
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::new(StatusCode::NOT_FOUND, ErrorKind::NotFound, message)
+    }
+
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            ErrorKind::Unavailable,
+            message,
+        )
     }
 
     pub fn wrong_method() -> Self {
@@ -145,6 +153,20 @@ impl<S: Send + Sync, T: DeserializeOwned> FromRequestParts<S> for Asked<T> {
             .await
             .map(|Query(asked)| Self(asked))
             .map_err(|rejection: QueryRejection| ApiError::invalid(rejection.body_text()))
+    }
+}
+
+/// An agent's id in a route's path.
+pub(crate) struct Which(pub AgentId);
+
+impl<S: Send + Sync> FromRequestParts<S> for Which {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
+        Path::from_request_parts(parts, state)
+            .await
+            .map(|Path(agent)| Self(agent))
+            .map_err(|_| ApiError::not_found("there is no such agent"))
     }
 }
 

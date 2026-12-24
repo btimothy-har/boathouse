@@ -1,0 +1,92 @@
+//! The built server starting agents by itself, on a machine where nothing answers for the terminals. The fake engine, git
+//! and the login shell are there. What agents do in real terminals is tested where those are known.
+
+use crate::machine::{Home, Server, until};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn git(folder: &Path, args: &[&str]) -> String {
+    let done = Command::new("git")
+        .args(["-c", "user.name=T", "-c", "user.email=t@example.net"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .expect("run git");
+    assert!(done.status.success(), "{args:?}: {done:?}");
+    String::from_utf8(done.stdout).expect("text")
+}
+
+fn repository(home: &Home) -> PathBuf {
+    let folder = home.path("repo");
+    std::fs::create_dir(&folder).expect("a folder");
+    git(&folder, &["init", "-q", "-b", "main"]);
+    git(&folder, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    folder
+}
+
+fn path(agent: &Value, what: &str) -> String {
+    let id = agent["person"]["agent_id"].as_str().expect("an id");
+    format!("/api/v1/agents/{id}{what}")
+}
+
+/// Why its start failed.
+fn ended(server: &Server, agent: &Value) -> String {
+    until("the end", || {
+        let now = server.get(&path(agent, ""));
+        now["why"].as_str().map(str::to_owned)
+    })
+}
+
+#[test]
+fn an_agent_that_cannot_start_says_why_and_can_be_tried_again() {
+    let home = Home::with_agents();
+    let repository = repository(&home);
+    let server = home.serve();
+    let place = json!({"place": repository});
+    server.post("/api/v1/places", &json!({"key": repository}));
+    let boat = json!({"place": repository, "name": "kestrel"});
+    let early = server.ask("POST", "/api/v1/boats", Some(&boat));
+    early.refused(409, "conflict");
+
+    let dock = server.post("/api/v1/docks", &place);
+    assert_eq!(dock["person"]["kind"], "dockmaster");
+    assert!(ended(&server, &dock).contains("cannot be reached"));
+    let same = server.post("/api/v1/docks", &place);
+    assert_eq!(same["person"], dock["person"]);
+
+    let boat = server.post("/api/v1/boats", &boat);
+    assert!(ended(&server, &boat).contains("cannot be reached"));
+    let copy = server.get(&path(&boat, ""))["copy"].clone();
+    let branch = copy["branch"].as_str().expect("a branch");
+    assert!(branch.starts_with("boat/"), "{branch}");
+    let folder = Path::new(copy["path"].as_str().expect("a path"));
+    assert_eq!(git(folder, &["branch", "--show-current"]).trim(), branch);
+
+    let all = server.get("/api/v1/agents");
+    let all: Vec<&Value> = all["agents"].as_array().expect("a list").iter().collect();
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0]["person"], dock["person"]);
+    let none = server.get("/api/v1/agents?place=%2Felsewhere");
+    assert_eq!(none, json!({"agents": []}));
+
+    // Nothing runs, so there is no turn to stop and no key to press. What cannot be known is not made up.
+    let ask = |method, what, body: Option<&Value>| server.ask(method, &path(&boat, what), body);
+    ask("POST", "/stop", None).refused(409, "conflict");
+    ask("POST", "/keys", Some(&json!({"key": "up"}))).refused(409, "conflict");
+    ask("POST", "/keys", Some(&json!({"key": "f1"}))).refused(400, "invalid");
+    ask("GET", "/screen", None).refused(503, "unavailable");
+    let transcript = json!({"entries": [], "next": "", "fresh": true});
+    assert_eq!(server.get(&path(&boat, "/transcript")), transcript);
+
+    // Its program could still run where the terminals are, so nothing is taken down either.
+    ask("POST", "/restart", None).refused(503, "unavailable");
+    ask("POST", "/close", None).refused(503, "unavailable");
+    assert!(folder.is_dir());
+    let still = server.ask("POST", &path(&dock, "/close"), None);
+    still.refused(409, "conflict");
+    let nobody = server.ask("GET", "/api/v1/agents/nobody", None);
+    nobody.refused(404, "not_found");
+    let stranger = server.plain("GET", "/api/v1/agents", &[]);
+    stranger.refused(401, "unauthorized");
+}
