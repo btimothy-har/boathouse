@@ -1,8 +1,14 @@
-import type { TicketLabel, TicketState } from "../wire";
-import { fullTime, stateNames } from "../words";
+import type { Agent, TicketLabel, TicketState } from "../wire";
+import { agentState, fullTime, stateNames, stoppedWithWork } from "../words";
 
 export const StateBadge = ({ state }: { state: TicketState }) => (
   <span class={`state state-${state}`}>{stateNames[state]}</span>
+);
+
+export const AgentBadge = ({ agent }: { agent: Agent }) => (
+  <span class={`state agent-${stoppedWithWork(agent) ? "stopped" : agent.state}`}>
+    {agentState(agent)}
+  </span>
 );
 
 export const Labels = ({ labels }: { labels: readonly TicketLabel[] }) => (
