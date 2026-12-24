@@ -1,4 +1,5 @@
 import type {
+  ActOnPlan,
   ActOnTicket,
   Agent,
   AgentId,
@@ -13,6 +14,8 @@ import type {
   LabelsResponse,
   Person,
   Place,
+  Plan,
+  PlanStage,
   Post,
   PostsResponse,
   Receipt,
@@ -65,6 +68,7 @@ export class Workspace {
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
+  readonly plans: Plan[] = [];
   /** What was written with a key, by that key. */
   private readonly keys = new Map<string, unknown>();
   private lastPost = 0;
@@ -229,6 +233,75 @@ export class Workspace {
       default:
         throw new Refused("not_found", "there is nothing at this address");
     }
+  }
+
+  /** A plan of one agent, with one build step unless `more` says otherwise. */
+  addPlan(place: string, skipper: Person, more: Partial<Plan> = {}): Plan {
+    const now = Date.now();
+    const plan = {
+      id: this.plans.length + 1,
+      place,
+      skipper,
+      goals: ["The board shows what comes next"],
+      tickets: [],
+      steps: [
+        {
+          kind: "build",
+          goal: "Show the queue in order",
+          criteria: ["The first ticket is on top"],
+          result: null,
+          looks: 0,
+          look_due: true,
+          items: [],
+          ended: null,
+        },
+      ],
+      count: 0,
+      created_at: now,
+      updated_at: now,
+      stage: "working",
+      ...more,
+    } as Plan;
+    this.plans.unshift(plan);
+    this.tell({ type: "plan_changed", plan_id: plan.id, place });
+    return plan;
+  }
+
+  plan(id: number): Plan {
+    const found = this.plans.find((one) => one.id === id);
+    if (!found) throw new Refused("not_found", "there is no such plan");
+    return found;
+  }
+
+  setPlan(id: number, stage: PlanStage): Plan {
+    const plan = this.plan(id);
+    Object.assign(plan, stage, { updated_at: Date.now() });
+    this.tell({ type: "plan_changed", plan_id: id, place: plan.place });
+    return plan;
+  }
+
+  private answerPlan(id: number, request: ActOnPlan): Plan {
+    const plan = this.plan(id);
+    const text = request.text?.trim() ?? "";
+    if (request.action === "stop") {
+      if (!text) throw new Refused("invalid", "say why the plan stops");
+      return this.setPlan(id, { stage: "stopped", why: text });
+    }
+    if (plan.stage !== "held" || plan.hold !== request.hold) {
+      throw new Refused("conflict", "the plan is not held for that any more: read it again");
+    }
+    const { kind } = plan.because;
+    const again = kind === "check_failed" && request.action === "continue";
+    if (!text && !again && request.action !== "approve") {
+      throw new Refused("invalid", "say what the skipper should do");
+    }
+    if (again) return this.setPlan(id, { stage: "checking", check: plan.hold + 1 });
+    const step = plan.steps.find((one) => one.ended === null);
+    if (step && request.action === "approve" && kind !== "change_asked") {
+      step.ended = { how: "approved", by: "person", text };
+    }
+    const over = plan.steps.every((one) => one.ended);
+    return this.setPlan(id, { stage: over ? "finished" : "working" });
   }
 
   /** An agent asks the person something. */
@@ -434,6 +507,19 @@ export class Workspace {
         const key = wanted.text ? wanted.key : null;
         return answer(this.once(key, () => this.assign(place, number, wanted)));
       }
+      case "GET plans":
+        return answer({
+          plans: this.plans.filter(
+            (one) =>
+              (!place || one.place === place) &&
+              (!query.get("agent") || idOf(one.skipper) === query.get("agent")) &&
+              (query.get("over") === "true" || !["finished", "stopped"].includes(one.stage)),
+          ),
+        });
+      case "GET plans/id":
+        return answer(this.plan(number));
+      case "POST plans/id/act":
+        return answer(this.answerPlan(number, body as ActOnPlan));
       case "GET labels":
         return answer(this.labels(place));
       case "GET conversations": {

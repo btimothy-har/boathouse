@@ -1,13 +1,19 @@
 import type {
+  ActOnPlan,
   Agent,
   AgentId,
   Ask,
   CloseReason,
   Conversation,
+  HoldReason,
+  Judge,
   Person,
   PlaceKey,
+  Plan,
+  PlanItem,
   Receipt,
   SeenHolder,
+  StepKind,
   Ticket,
   TicketAction,
   TicketState,
@@ -230,6 +236,95 @@ export function agentOffers({ state }: Pick<Agent, "state">): AgentOffer[] {
       return ["restart", "close"];
   }
 }
+
+export const planStages: Record<Plan["stage"], string> = {
+  working: "Under way",
+  checking: "Being checked",
+  held: "Waits for an answer",
+  finished: "Finished",
+  stopped: "Stopped",
+};
+
+export const stepKinds: Record<StepKind, string> = {
+  research: "Research",
+  design: "Design",
+  spec: "Spec",
+  build: "Build",
+};
+
+const judges: Record<Judge, string> = { person: "you", dockmaster: "the Dockmaster" };
+
+/** How a step stands. One that somebody let pass never reads like one that passed its check. */
+export type StepStanding = "passed" | "unchecked" | "approved" | "open" | "later";
+
+export function stepStanding({ steps }: Plan, index: number): StepStanding {
+  const ended = steps[index]?.ended;
+  if (ended) return ended.how;
+  return steps.findIndex((step) => step.ended === null) === index ? "open" : "later";
+}
+
+export function stepState(plan: Plan, index: number): string {
+  const ended = plan.steps[index]?.ended;
+  switch (ended?.how) {
+    case "passed":
+      return "Passed its check";
+    case "unchecked":
+      return "Done, never checked";
+    case "approved":
+      return `Not passed, let through by ${judges[ended.by]}`;
+  }
+  if (plan.stage === "stopped") return "Not done";
+  return stepStanding(plan, index) === "open" ? planStages[plan.stage] : "Later";
+}
+
+/** What became of something that a Checker found. */
+export const itemStates: Record<PlanItem["state"], string> = {
+  open: "Not answered yet",
+  fixed: "Fixed, says the Skipper",
+  declined: "Declined by the Skipper",
+  resolved: "Fixed, the Checker agrees",
+  accepted: "Let through as it is",
+};
+
+/** Why a plan is held, for the person who has to answer. */
+export const holdWords: Record<HoldReason["kind"], string> = {
+  declined: "The Skipper will not fix something that the Checker says must be fixed.",
+  not_settled: "The Checker has looked again and again, and still finds something wrong.",
+  check_failed: "The check did not run to its end, so nobody knows whether this step is right.",
+  change_asked: "The Skipper wants to change what its work is measured by.",
+};
+
+export interface PlanOffer {
+  action: ActOnPlan["action"];
+  name: string;
+  /** Without one the server refuses. */
+  needsText: boolean;
+}
+
+/** What a held plan can be answered with. The server decides whether an answer goes through. */
+export function holdOffers(because: Pick<HoldReason, "kind">): PlanOffer[] {
+  const answer = (action: PlanOffer["action"], name: string, needsText = false) => ({
+    action,
+    name,
+    needsText,
+  });
+  switch (because.kind) {
+    case "declined":
+      return [answer("approve", "Let it be"), answer("refuse", "Have it fixed", true)];
+    case "not_settled":
+      return [
+        answer("continue", "Give a direction", true),
+        answer("approve", "Let the step through"),
+      ];
+    case "check_failed":
+      return [answer("continue", "Check again"), answer("approve", "Let it through unchecked")];
+    case "change_asked":
+      return [answer("approve", "Agree"), answer("refuse", "Refuse", true)];
+  }
+}
+
+export const isOver = ({ stage }: Pick<Plan, "stage">) =>
+  stage === "finished" || stage === "stopped";
 
 /** Who held a ticket when it was last read, as an assignment names them. */
 export function seenHolder(holder: Person | null): SeenHolder | null {

@@ -1,19 +1,30 @@
 import { expect, test } from "vitest";
-import type { Agent, AgentState, Conversation, Person, TicketState } from "../src/wire";
+import type {
+  Agent,
+  AgentState,
+  Conversation,
+  HoldReason,
+  Person,
+  Plan,
+  TicketState,
+} from "../src/wire";
 import {
   agentLine,
   agentOffers,
   agentState,
   agentsToMention,
   dayName,
+  holdOffers,
   offersFor,
   personName,
   readLabels,
   readNumbers,
   samePerson,
   seenHolder,
+  stepStanding,
+  stepState,
 } from "../src/words";
-import { people } from "./wire/examples";
+import { people, plans } from "./wire/examples";
 
 const HUMAN: Person = { kind: "human" };
 const SKIPPER = people[3] as Person;
@@ -85,6 +96,32 @@ test.each<[TicketState, Person | null, string[]]>([
   ["closed", null, []],
 ])("what the person can do with a %s ticket", (state, holder, actions) => {
   expect(offersFor({ state, holder }).map((offer) => offer.action)).toEqual(actions);
+});
+
+test.each<[HoldReason["kind"], string[]]>([
+  ["declined", ["approve", "refuse with words"]],
+  ["not_settled", ["continue with words", "approve"]],
+  ["check_failed", ["continue", "approve"]],
+  ["change_asked", ["approve", "refuse with words"]],
+])("a plan held as %s has its own answers", (kind, answers) => {
+  const offers = holdOffers({ kind });
+  expect(offers.map((one) => one.action + (one.needsText ? " with words" : ""))).toEqual(answers);
+});
+
+test("only a step that passed its check says so", () => {
+  const plan = plans.find((one) => one.stage === "held") as Plan;
+  expect(plan.steps.map((_, index) => stepState(plan, index))).toEqual([
+    "Done, never checked",
+    "Passed its check",
+    "Not passed, let through by you",
+    "Waits for an answer",
+    "Later",
+  ]);
+  expect(stepStanding(plan, 3)).toBe("open");
+  const stopped: Plan = { ...plan, stage: "stopped", why: "" };
+  expect(stepState(stopped, 1)).toBe("Passed its check");
+  expect(stepState(stopped, 3)).toBe("Not done");
+  expect(stepState(stopped, 4)).toBe("Not done");
 });
 
 test("days near today have a name", () => {

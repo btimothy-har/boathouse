@@ -7,6 +7,7 @@ import { AgentsView } from "./views/Agents";
 import { BoardView } from "./views/Board";
 import { ChannelsView } from "./views/Channels";
 import { FileTicketView } from "./views/FileTicket";
+import { PlanPage } from "./views/Plan";
 import { TicketPage } from "./views/Ticket";
 import { WaitingView } from "./views/Waiting";
 
@@ -92,6 +93,8 @@ function View({ route }: { route: Route }) {
       );
     case "agents":
       return <AgentsView agent={route.agent} />;
+    case "plan":
+      return <PlanPage key={route.plan} id={route.plan} />;
     case "waiting":
       return <WaitingView />;
     case "unknown":

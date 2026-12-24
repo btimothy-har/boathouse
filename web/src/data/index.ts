@@ -78,6 +78,10 @@ export const ticketsMoved = (place: PlaceKey) =>
 export const agentMoved = (place: PlaceKey, agent_id: AgentId) =>
   cache.changed({ id: 0, at: 0, place, type: "agent_changed", agent_id });
 
+/** The same for an answer to a Float plan. */
+export const planMoved = (place: PlaceKey, plan_id: number) =>
+  cache.changed({ id: 0, at: 0, place, type: "plan_changed", plan_id });
+
 export const useSignIn = () => useFollowed(signIn);
 export const useFeedStatus = () => useFollowed(feedStatus);
 
