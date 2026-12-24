@@ -35,11 +35,11 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
   would do, but both would have to be installed in it, and omp needs a sign-in for the runs with a real model.
 - **Question for the owner: may phase 4's test run on your omp sign-in, and with which model?** One ticket goes from filed
   to merged in a throwaway repository, with a real Dockmaster and a real Skipper, so it costs tokens. With the fake
-  engine the same way through works, except for the merge itself.
+  engine the same way through works in the browser, except that the test itself runs git for the Skipper.
 
 ## Next step
 
-Lane 2: phase 4's test in a browser with the scripted engine. Then the Plan view, once its shapes are there.
+Lane 2: the Plan view, once its shapes are there.
 Lane 1: phase 5's server side. Phase 4's test waits for an answer above.
 Lane 3: phase 2's Linux run, which waits for a machine.
 
@@ -99,8 +99,11 @@ already, so that lane 2 can build the Agents and Session views against its stand
    and Session views with the terminal screen and its keys. `web/tests/real/agents.spec.ts` tries them on the built
    binary with the fake engine. The test in which agents really run skips itself without a core, and CI is such a place.
    Run it with `BOATHOUSE_TEST_CORE=$(which herdr-core) pnpm check:real` in `web`. It starts a core of its own.
-6. **Taken: the browser side of phase 4.** Waiting on you: **done**, with asks, stuck agents and a count in the
-   navigation. What is left is phase 4's test, which waits for the Dockmaster's tools. After it comes the Plan view.
+6. **Taken: the browser side of phase 4.** **Done:** Waiting on you, the Dockmaster's notes on its page, and
+   `web/tests/real/phase-4.spec.ts`. That takes one ticket from filed to merged in the browser, in a core of its own as
+   above. The fake engine has no shell, so the test commits and merges with git in the Skipper's place. Only a run with
+   a real model shows that part.
+7. **Next:** the Plan view, once its shapes are there.
 
 To work on it, `pnpm dev` in `web` uses the server at port 7430. Sign in there with the link from
 `boathouse link http://localhost:5173`.
