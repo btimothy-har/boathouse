@@ -12,9 +12,12 @@ const SECTIONS: [Section, string, string, ComponentType][] = [
 /** The four sections, down the side on a wide screen and along the bottom on a phone, around the open one. */
 export function Shell({
   section,
+  notice,
   children,
 }: {
   section: Section | null;
+  /** Something about the whole app that the person has to know. */
+  notice?: string | null;
   children: ComponentChildren;
 }) {
   return (
@@ -27,7 +30,14 @@ export function Shell({
           </a>
         ))}
       </nav>
-      <main class="view">{children}</main>
+      <main class="view">
+        {notice && (
+          <p class="notice" role="status">
+            {notice}
+          </p>
+        )}
+        <div class="view-body">{children}</div>
+      </main>
     </div>
   );
 }

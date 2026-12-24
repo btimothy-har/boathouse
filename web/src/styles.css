@@ -16,6 +16,8 @@
   --accent: light-dark(#0f6474, #7cc8d8);
   --on-accent: light-dark(#fff, #10262b);
   --danger: light-dark(#a3243b, #ff9aa8);
+  --warning: light-dark(#ffe2a8, #59430f);
+  --on-warning: light-dark(#3d2c00, #ffe9bf);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -105,8 +107,56 @@ a {
 }
 
 .view {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+.view-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.375rem 1.25rem;
+  background: var(--warning);
+  color: var(--on-warning);
+  font-weight: 600;
+}
+
+.gate {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 15dvh 1.25rem 1.25rem;
+}
+
+.gate h1 {
+  font-size: 1.375rem;
+}
+
+.failure {
+  color: var(--danger);
+}
+
+.button {
+  min-height: 2.25rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--control);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--hover);
+}
+
+.button:disabled {
+  color: var(--muted);
+  cursor: default;
 }
 
 .split {
@@ -385,6 +435,10 @@ a {
 
   .page-foot {
     padding: 0 0.75rem 0.5rem;
+  }
+
+  .button {
+    min-height: 2.75rem;
   }
 
   .composer-send {

@@ -12,7 +12,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
-| `web`: shell for desktop and phone, safe Markdown, a composer with drafts. Every view still says "Not built yet" | 43, and 12 in a real browser at both sizes |
+| `web`: shell for desktop and phone, safe Markdown, a composer with drafts, sign-in, and a live feed shared across tabs. Every view still says "Not built yet" | 68, and 18 in a real browser at both sizes |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
 `make check` passes on Linux and on macOS (Apple silicon). Real omp has run under the real core
@@ -63,8 +63,9 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
 
 1. The shell: **done**. New checks go under a `check:` name in `web/package.json`, and `make check` runs them.
    `web/tests/browser/pieces.tsx` shows single components to the browser tests and goes once the views use them all.
-2. Sign-in, Board, Ticket and Channels against the types from lane 1.
-3. The live feed shared across tabs, with a full reload of data on `resync`.
+2. Sign-in and the live feed: **done**. The browser tests run against `web/tests/browser/stand-in.ts`, a small server
+   that answers as [api.md](api.md) says. It is no proof about the real one.
+3. Board, Ticket and Channels: **in progress**.
 
 **Ends with** phase 1's test in a real browser at phone size: file a ticket, post in it, and still see both after the
 server was killed and started again.

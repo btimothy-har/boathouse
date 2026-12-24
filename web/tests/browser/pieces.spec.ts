@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "./stand";
 
 const open = (page: Page, conversation = 1) =>
   page.goto(`/tests/browser/pieces.html#/channels/${conversation}`);

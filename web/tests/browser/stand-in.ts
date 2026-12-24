@@ -1,0 +1,164 @@
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { extname, join, normalize } from "node:path";
+import type { ChangeBody, ErrorKind } from "../../src/wire";
+
+const FILES = join(import.meta.dirname, "../../.test");
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".svg": "image/svg+xml",
+};
+const STATUS: Record<ErrorKind, number> = {
+  invalid: 400,
+  unauthorized: 401,
+  forbidden: 403,
+  not_found: 404,
+  conflict: 409,
+  internal: 500,
+};
+
+/** Thrown by a route to refuse, as `docs/api.md` describes. */
+export class Refused extends Error {
+  constructor(
+    readonly kind: ErrorKind,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface Call {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  body: unknown;
+}
+
+/** Answers like the server in `docs/api.md`, from memory. What it holds outlives `stop`, as a database would. */
+export class StandIn {
+  /** Every request to the API, as `GET /api/v1/me`. */
+  readonly calls: string[] = [];
+  readonly feeds = new Set<ServerResponse>();
+  private readonly sessions = new Set<string>();
+  private server: Server | null = null;
+  private port = 0;
+  private lastChange = 0;
+
+  get url(): string {
+    return `http://127.0.0.1:${this.port}`;
+  }
+
+  async start(): Promise<void> {
+    const server = createServer((request, response) => {
+      this.answer(request, response).catch((error: Error) => {
+        const kind = error instanceof Refused ? error.kind : "internal";
+        this.json(response, STATUS[kind], { error: kind, message: error.message });
+      });
+    });
+    this.server = server;
+    await new Promise<void>((resolve) => server.listen(this.port, "127.0.0.1", resolve));
+    this.port = (server.address() as AddressInfo).port;
+  }
+
+  /** Ends at once and cuts every connection, as a killed server does. */
+  async stop(): Promise<void> {
+    const server = this.server;
+    if (!server) return;
+    this.server = null;
+    this.feeds.clear();
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+  }
+
+  newSession(): string {
+    const session = randomUUID();
+    this.sessions.add(session);
+    return session;
+  }
+
+  endSessions(): void {
+    this.sessions.clear();
+    for (const feed of this.feeds) feed.end();
+  }
+
+  tell(change: ChangeBody & { place: string }): void {
+    this.lastChange += 1;
+    const data = JSON.stringify({ id: this.lastChange, at: Date.now(), ...change });
+    for (const feed of this.feeds) {
+      feed.write(`id: ${this.lastChange}\nevent: change\ndata: ${data}\n\n`);
+    }
+  }
+
+  protected route(call: Call): unknown {
+    if (call.method === "GET" && call.path === "/api/v1/me") return { person: { kind: "human" } };
+    if (call.method === "POST" && call.path === "/api/v1/sign-out") {
+      this.endSessions();
+      return undefined;
+    }
+    throw new Refused("not_found", "there is nothing at this address");
+  }
+
+  private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const url = new URL(request.url ?? "/", this.url);
+    if (url.pathname === "/sign-in") return this.signIn(url, response);
+    if (!url.pathname.startsWith("/api/")) return this.file(url.pathname, response);
+
+    const method = request.method ?? "GET";
+    this.calls.push(`${method} ${url.pathname}`);
+    const session = /boathouse_session=([^;]+)/.exec(request.headers.cookie ?? "")?.[1];
+    if (!session || !this.sessions.has(session)) {
+      throw new Refused("unauthorized", "sign in first");
+    }
+    if (url.pathname === "/api/v1/changes") return this.feed(request, response);
+
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString();
+    const body = text ? JSON.parse(text) : undefined;
+    const answer = this.route({ method, path: url.pathname, query: url.searchParams, body });
+    if (answer === undefined) response.writeHead(204).end();
+    else this.json(response, 200, answer);
+  }
+
+  private feed(request: IncomingMessage, response: ServerResponse): void {
+    response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    response.write(`event: ready\ndata: {"cursor":${this.lastChange}}\n\n`);
+    this.feeds.add(response);
+    request.on("close", () => this.feeds.delete(response));
+  }
+
+  private signIn(url: URL, response: ServerResponse): void {
+    const good = url.searchParams.get("t") === "good";
+    response
+      .writeHead(303, {
+        Location: good ? "/" : "/?sign-in=failed",
+        ...(good && {
+          "Set-Cookie": `boathouse_session=${this.newSession()}; HttpOnly; SameSite=Lax; Path=/`,
+        }),
+      })
+      .end();
+  }
+
+  private async file(path: string, response: ServerResponse): Promise<void> {
+    const name = normalize(path === "/" ? "/index.html" : path);
+    try {
+      const content = await readFile(join(FILES, name));
+      const type = TYPES[extname(name)] ?? "application/octet-stream";
+      response.writeHead(200, { "Content-Type": type }).end(content);
+    } catch {
+      response.writeHead(404).end();
+    }
+  }
+
+  private json(response: ServerResponse, status: number, body: unknown): void {
+    if (response.headersSent) return;
+    response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    response.end(JSON.stringify(body));
+  }
+}
