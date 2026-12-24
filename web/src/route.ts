@@ -8,7 +8,13 @@ export type Section = "waiting" | "channels" | "board" | "agents";
 export type Route =
   | { view: "waiting" }
   | { view: "channels"; conversation: number | null }
-  | { view: "board"; place: PlaceKey | null; label: string | null; closed: boolean }
+  | {
+      view: "board";
+      place: PlaceKey | null;
+      label: string | null;
+      agent: AgentId | null;
+      closed: boolean;
+    }
   | { view: "ticket"; place: PlaceKey; number: TicketNumber }
   | { view: "file"; place: PlaceKey | null }
   | { view: "agents"; agent: AgentId | null }
@@ -21,10 +27,14 @@ export const BOARD: Extract<Route, { view: "board" }> = {
   view: "board",
   place: null,
   label: null,
+  agent: null,
   closed: false,
 };
 
 const UNKNOWN: Route = { view: "unknown" };
+
+const agentIn = (text: string | null | undefined) =>
+  text && /^ag_\w+$/.test(text) ? (text as AgentId) : null;
 
 const count = (text: string | undefined) =>
   text && /^[1-9]\d{0,14}$/.test(text) ? Number(text) : null;
@@ -43,7 +53,8 @@ export function parseRoute(hash: string): Route {
   }
   if (first === "agents") {
     if (!second) return { view: "agents", agent: null };
-    return /^ag_\w+$/.test(second) ? { view: "agents", agent: second as AgentId } : UNKNOWN;
+    const agent = agentIn(second);
+    return agent ? { view: "agents", agent } : UNKNOWN;
   }
   if (first === "plans") {
     const plan = count(second);
@@ -61,6 +72,7 @@ export function parseRoute(hash: string): Route {
         view: "board",
         place,
         label: query.get("label") || null,
+        agent: agentIn(query.get("agent")),
         closed: query.get("closed") === "1",
       };
     case "file":
@@ -82,6 +94,7 @@ export function hrefTo(route: KnownRoute): string {
   if (route.view === "ticket") path = `tickets/${route.number}`;
   if (route.view === "board") {
     if (route.label) query.set("label", route.label);
+    if (route.agent) query.set("agent", route.agent);
     if (route.closed) query.set("closed", "1");
   }
   const search = query.toString();

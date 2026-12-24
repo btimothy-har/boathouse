@@ -311,3 +311,40 @@ test("no view is wider than its screen", async ({ page, server }) => {
     expect(wide, path).toEqual([]);
   }
 });
+
+test("the board shows what one agent has, and keeps the order of the whole queue", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.addAgent(REPO, SKIPPER);
+  for (const title of ["Held", "Assigned", "Behind it", "Nobody's"]) {
+    workspace.file({ place: REPO, title, body: "Why." });
+  }
+  for (const [number, rank] of [
+    [1, 1],
+    [2, 1],
+    [3, 2],
+  ] as const) {
+    workspace.act(REPO, number, { action: "promote", rank });
+    if (number === 1) workspace.act(REPO, 1, { action: "claim" }, SKIPPER);
+  }
+  await page.goto("/#/board");
+  const cards = page.locator(".card > a");
+  await expect(cards).toHaveCount(4);
+  await page.evaluate(() =>
+    fetch("/api/v1/tickets/2/assign?place=%2Fwork%2Frepo", {
+      method: "POST",
+      body: JSON.stringify({ boat_id: "bt_1", seen_holder: null, text: "" }),
+    }),
+  );
+  await page.getByRole("combobox", { name: "Agent" }).selectOption("kestrel");
+  await expect(cards).toHaveText(["#2 Assigned", "#1 Held"]);
+  // Another ticket stands behind this one, although it is not shown.
+  await expect(page.getByRole("button", { name: "Down: #2" })).toBeVisible();
+  await page.reload();
+  await expect(cards).toHaveCount(2);
+  await page.getByRole("combobox", { name: "Agent" }).selectOption("Every agent");
+  await expect(cards).toHaveCount(4);
+});
