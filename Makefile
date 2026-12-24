@@ -1,7 +1,7 @@
-.PHONY: check layout fmt lint test web wire build
+.PHONY: check layout fmt lint test web adapter wire build
 
 # What CI runs.
-check: layout fmt lint test web
+check: layout fmt lint test web adapter
 
 layout:
 	./scripts/check-layout.sh
@@ -18,6 +18,10 @@ test:
 # Its own checks are the `check:` scripts in web/package.json, and they run side by side.
 web:
 	cd web && pnpm install --frozen-lockfile && pnpm check
+
+# The types and lint of every engine's adapter. What they do is tested with their engines.
+adapter:
+	set -e; for each in agents/*/adapter; do (cd $$each && pnpm install --frozen-lockfile && pnpm check); done
 
 # The binary with the web app inside, in target/release/boathouse.
 build:

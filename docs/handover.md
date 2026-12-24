@@ -71,12 +71,13 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
    terminals and no core at all, and with real omp for starting, restarting and closing. For a test of that,
    `crates/boathouse/examples/fake-boathouse.rs` is the whole binary with the fake engine in it.
 7. In `scripts/check-layout.sh`, the lines for the engines: **done**. The fake engine never ships.
-8. In `Makefile` and CI: `pnpm install` and `pnpm check` in `agents/omp/adapter`, as for `web`. Nothing runs them yet.
+8. In `Makefile` and CI, the adapter's own checks: **done**, as `make adapter`.
 9. The omp engine for the binary is `boathouse_recipe::Recipe`. `Recipe::from_env` takes the environment of
    the person's login shell and finds omp on its `PATH`.
 10. **Taken: the server side of phase 4.** Done: asks and `GET /api/v1/waiting`, the Dockmaster's tools
     for Boats, assignments, mentions and its scratchpad, and guards for the folders that agents write in. Next: phase
     4's test.
+11. **Taken: the server side of phase 5,** the Float plans.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.
