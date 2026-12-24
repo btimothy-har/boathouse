@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
-import type { Person, TicketState } from "../src/wire";
-import { dayName, offersFor, personName, readLabels, readNumbers, samePerson } from "../src/words";
+import type { Conversation, Person, TicketState } from "../src/wire";
+import {
+  agentsToMention,
+  dayName,
+  offersFor,
+  personName,
+  readLabels,
+  readNumbers,
+  samePerson,
+} from "../src/words";
 import { people } from "./wire/examples";
 
 const HUMAN: Person = { kind: "human" };
@@ -11,6 +19,23 @@ test("everybody has a name, and is only the same as themselves", () => {
   for (const one of people) {
     expect(people.filter((other) => samePerson(one, other))).toEqual([one]);
   }
+});
+
+test("agents are told where they can read: a skipper in tickets only, and in its own place", () => {
+  const line = (id: number, place: string, agent: Person): Conversation => ({
+    id,
+    place,
+    kind: "direct",
+    agent,
+    unread: 0,
+    read_through: 0,
+    last_post_at: null,
+  });
+  const dockmaster = people[2] as Person;
+  const all = [line(1, "/a", dockmaster), line(2, "/a", SKIPPER), line(3, "/b", SKIPPER)];
+  expect(agentsToMention(all, "/a", "ticket")).toEqual([dockmaster, SKIPPER]);
+  expect(agentsToMention(all, "/a", "channel")).toEqual([dockmaster]);
+  expect(agentsToMention(all, "/b", "channel")).toEqual([]);
 });
 
 test.each<[TicketState, Person | null, string[]]>([

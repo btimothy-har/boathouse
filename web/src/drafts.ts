@@ -1,11 +1,14 @@
 import { useCallback, useLayoutEffect, useState } from "preact/hooks";
+import type { AgentId } from "./wire";
 
 /** Something half written. */
 export interface Draft {
   text: string;
+  /** The agents that shall hear of it. Left out when there are none. */
+  mentions?: AgentId[];
   /**
-   * Set once this text has been sent. Sending the same text again carries the same key, so a post whose answer got
-   * lost is never written twice. Changing the text makes it another post and drops the key.
+   * Set once this draft has been sent. Sending it again as it is carries the same key, so a post whose answer got
+   * lost is never written twice. Changing the text or the mentions makes it another post and drops the key.
    */
   key?: string;
 }
@@ -28,9 +31,14 @@ function parse(stored: string | null): Draft {
   try {
     const value = JSON.parse(stored) as Partial<Draft> | null;
     if (typeof value?.text !== "string") return EMPTY;
-    return typeof value.key === "string"
-      ? { text: value.text, key: value.key }
-      : { text: value.text };
+    const mentions = Array.isArray(value.mentions)
+      ? value.mentions.filter((id) => typeof id === "string")
+      : [];
+    return {
+      text: value.text,
+      ...(mentions.length > 0 && { mentions }),
+      ...(typeof value.key === "string" && { key: value.key }),
+    };
   } catch {
     return EMPTY;
   }
@@ -46,7 +54,7 @@ export function loadDraft(name: string): Draft {
 
 export function saveDraft(name: string, draft: Draft): void {
   try {
-    if (draft.text === "") storage()?.removeItem(storageKey(name));
+    if (draft.text === "" && !draft.mentions?.length) storage()?.removeItem(storageKey(name));
     else storage()?.setItem(storageKey(name), JSON.stringify(draft));
   } catch {
     // Full or refused: the draft stays on the page.
