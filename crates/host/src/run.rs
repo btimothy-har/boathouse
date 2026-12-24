@@ -31,7 +31,8 @@ pub trait CommandRunner: Send + Sync {
     fn run(&self, program: &str, args: &[&str], options: RunOptions<'_>) -> CommandOutput;
 }
 
-/// Runs a real program in a process group of its own and captures what it prints.
+/// Runs a real program in a session of its own and captures what it prints. A new session has no controlling terminal, so
+/// nothing in it can ask a person for a password, and it is one process group.
 ///
 /// It gets no input unless `options.stdin_file` is given, and git may never prompt. A program that cannot start gives
 /// 127. One that overruns its time gives 124, after its whole group was sent `SIGTERM` and then, `KILL_GRACE` later,
@@ -90,6 +91,7 @@ fn stop_group(leader: &mut Child, grace: Duration) {
     let _ = leader.wait();
 }
 
+#[allow(unsafe_code)]
 fn run_with_grace(
     program: &str,
     args: &[&str],
@@ -123,7 +125,14 @@ fn run_with_grace(
     for (k, v) in options.env {
         cmd.env(k, v);
     }
-    cmd.env("GIT_TERMINAL_PROMPT", "0").process_group(0);
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    // SAFETY: `setsid` may be called between fork and exec, and touches no memory.
+    unsafe {
+        cmd.pre_exec(|| match libc::setsid() {
+            -1 => Err(std::io::Error::last_os_error()),
+            _ => Ok(()),
+        });
+    }
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(err) => {
@@ -330,6 +339,34 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert!(!is_alive(pid), "the child outlived the timeout");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[allow(unsafe_code)]
+    fn a_program_leads_a_session_without_a_terminal() {
+        let dir = temp_dir("session");
+        let pid_file = dir.join("pid");
+        let script = format!(
+            "echo $$ > {0}.new; mv {0}.new {0}; sleep 1",
+            pid_file.display()
+        );
+        let run = thread::spawn(move || {
+            SystemRunner.run("/bin/sh", &["-c", &script], RunOptions::default())
+        });
+        while !pid_file.exists() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        let pid: i32 = fs::read_to_string(&pid_file)
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        // SAFETY: `getsid` takes an integer and touches no memory.
+        assert_eq!(unsafe { libc::getsid(pid) }, pid);
+        assert_eq!(run.join().unwrap().code, 0);
+        let out = SystemRunner.run("/bin/sh", &["-c", ": </dev/tty"], RunOptions::default());
+        assert_ne!(out.code, 0);
         let _ = fs::remove_dir_all(&dir);
     }
 

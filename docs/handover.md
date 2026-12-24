@@ -8,7 +8,8 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | Part | Tests |
 | --- | --- |
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations and identities | 44, one of them random work on a board in memory |
-| `crates/host`: git working copies, their set-up commands, locks, patches, process runner | 25, on real git repositories |
+| `crates/host`: git working copies, their set-up commands, locks, patches, process runner | 26, on real git repositories |
+| `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 6 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
@@ -100,7 +101,8 @@ server was killed and started again.
    test them with the fake.
 4. Done: `agents/omp`, on the same contract tests.
 5. Done: set-up commands for working copies. Lane 1 keeps one per repository and hands it to `make_copy` as `Setup`,
-   with the environment of the person's login shell.
+   with the environment of the person's login shell. `shell::environment` reads that once at the server's start, and
+   `unpack::unpack` puts the engine's files where a session can read them.
 6. **Next:** phase 2's test, as soon as lane 1's routes are there.
 7. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
    side of phases 3, 4 and 5.
