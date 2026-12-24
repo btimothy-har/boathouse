@@ -14,8 +14,8 @@
     "check:lint": "biome check --error-on-warnings",
     "check:types": "tsc --noEmit",
     "check:unit": "vitest run",
-    "check:build": "vite build",
-    "check:browser": "playwright test"
+    "check:browser": "playwright test",
+    "check:real": "vite build && cargo build --quiet --locked --workspace --all-features --bin boathouse && playwright test --config playwright.real.config.ts"
   },
   "dependencies": {
     "marked": "^18.4.2",
