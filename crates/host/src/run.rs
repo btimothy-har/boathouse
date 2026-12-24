@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -24,6 +24,9 @@ pub struct RunOptions<'a> {
     pub env_remove: &'a [&'a str],
     pub timeout: Option<Duration>,
     pub stdin_file: Option<&'a Path>,
+    /// End the program when this process ends, even by a crash. For what takes minutes or costs
+    /// money.
+    pub ends_with_us: bool,
 }
 
 /// Runs programs. Tests put their own in place of [`SystemRunner`].
@@ -91,6 +94,40 @@ fn stop_group(leader: &mut Child, grace: Duration) {
     let _ = leader.wait();
 }
 
+/// Ends a program's whole group once this process is gone.
+///
+/// A shell waits on a pipe that only this process holds. A line in it means that the program is
+/// done. When this process ends, for whatever reason, the pipe closes without one. macOS has
+/// nothing of its own for this.
+struct Leash(Child);
+
+impl Leash {
+    /// Without a shell the program runs all the same.
+    fn on(leader: &Child, grace: Duration) -> Option<Self> {
+        let script =
+            "read -r done && exit; kill -s TERM -- \"-$1\"; sleep \"$2\"; kill -s KILL -- \"-$1\"";
+        let grace = grace.as_secs_f32().to_string();
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", script, "sh", &leader.id().to_string(), &grace])
+            .current_dir("/")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            // What ends this process's group must not end the shell first.
+            .process_group(0);
+        cmd.spawn().ok().map(Self)
+    }
+}
+
+impl Drop for Leash {
+    fn drop(&mut self) {
+        if let Some(mut pipe) = self.0.stdin.take() {
+            let _ = pipe.write_all(b"done\n");
+        }
+        let _ = self.0.wait();
+    }
+}
+
 #[allow(unsafe_code)]
 fn run_with_grace(
     program: &str,
@@ -143,6 +180,7 @@ fn run_with_grace(
             };
         }
     };
+    let _leash = options.ends_with_us.then(|| Leash::on(&child, grace));
     let out_rx = read_pipe(child.stdout.take().expect("piped stdout"));
     let err_rx = read_pipe(child.stderr.take().expect("piped stderr"));
     let limit = options.timeout.unwrap_or(DEFAULT_TIMEOUT);
