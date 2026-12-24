@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from "preact/hooks";
 import { newKey } from "../drafts";
+import type { PlaceKey } from "../wire";
 import { createApi, createRequest, type Query } from "./api";
 import { Cache, type Held } from "./cache";
 import { Connection, type FeedStatus } from "./connection";
@@ -68,6 +69,10 @@ const feed = new SharedFeed(
         : null,
   },
 );
+
+/** Reads again what a write to a ticket altered. The feed says so too, but it may be down. */
+export const ticketsMoved = (place: PlaceKey) =>
+  cache.changed({ id: 0, at: 0, place, type: "ticket_moved", number: 0, state: "new" });
 
 export const useSignIn = () => useFollowed(signIn);
 export const useFeedStatus = () => useFollowed(feedStatus);

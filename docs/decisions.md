@@ -120,13 +120,18 @@ for 90 days, and a link works for ten minutes.
 
 It goes into the ticket's conversation like everything else that is said. Undoing the assignment leaves it there.
 
-## 23. An adapter asks, and is never called
+## 23. An action whose answer got lost is not sent again by the app
+
+Filing and posting carry a key, so they can be sent again. An action on a ticket cannot: the ticket may have moved. The
+app reads the ticket again, says that nobody knows whether the action happened, and leaves the next step to the person.
+
+## 24. An adapter asks, and is never called
 
 A session fetches its posts with a request that the server keeps open. It needs no port, and a server that restarts is
 just an answer that comes late. The server says nothing about how an engine delivers a post, and learns only that it
 entered a turn.
 
-## 24. A post is known by a mark in its text
+## 25. A post is known by a mark in its text
 
 The server mints the mark when it hands the post out, after its words were written. An adapter that finds the mark in a
 turn knows that the post is in it, and one that finds it in an old conversation knows not to deliver it again. The
