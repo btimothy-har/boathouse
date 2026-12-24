@@ -6,10 +6,13 @@ cd "$(dirname "$0")/.."
 failed=0
 
 # refuse <message> <pattern> <pathspec>...
+# Perl, because the git that comes with macOS may lack `git grep -P`, and a search that cannot run must not pass.
 refuse() {
   local message=$1 pattern=$2 found
   shift 2
-  if found=$(git grep --untracked -nIP "$pattern" -- "$@"); then
+  found=$(git ls-files -coz --exclude-standard --deduplicate -- "$@" |
+    PATTERN=$pattern xargs -0 perl -ne 'print "$ARGV:$.:$_" if /$ENV{PATTERN}/; close ARGV if eof')
+  if [[ -n $found ]]; then
     printf '%s\n%s\n\n' "$message" "$found" >&2
     failed=1
   fi
