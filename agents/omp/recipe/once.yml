@@ -1,0 +1,5 @@
+# Read on top of session.yml when omp answers one question. Nothing of the person's that speaks up by itself may join in.
+advisor: { enabled: false }
+memory: { backend: "off" }
+autolearn: { enabled: false }
+goal: { enabled: false }
