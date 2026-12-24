@@ -1,0 +1,46 @@
+use serde::Deserialize;
+use std::io::ErrorKind;
+use std::path::Path;
+
+/// What a person can set, in `settings.json`. Every field may be left out.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Settings {
+    pub port: u16,
+    /// Names besides this machine's own that the server may be reached under, for example through a proxy on a private
+    /// network.
+    pub hosts: Vec<String>,
+    /// How many daily backups to keep. 0 makes none.
+    pub backups: usize,
+    /// How many days of the request log to keep.
+    pub log_days: usize,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            port: 7430,
+            hosts: Vec::new(),
+            backups: 7,
+            log_days: 7,
+        }
+    }
+}
+
+impl Settings {
+    pub fn read(path: &Path) -> Result<Self, String> {
+        let wrong = |e: &dyn std::fmt::Display| format!("read {}: {e}", path.display());
+        let raw = match std::fs::read_to_string(path) {
+            Ok(raw) => raw,
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(wrong(&e)),
+        };
+        let settings: Self = serde_json::from_str(&raw).map_err(|e| wrong(&e))?;
+        if let Some(bad) = settings.hosts.iter().find(|h| !crate::hosts::is_name(h)) {
+            return Err(wrong(&format!(
+                "\"{bad}\" is not a host name: leave out the scheme, the port and the path"
+            )));
+        }
+        Ok(settings)
+    }
+}

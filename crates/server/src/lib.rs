@@ -1,0 +1,162 @@
+//! The server: the API, sign-in, the live feed and the web app, on one local address.
+//!
+//! Nothing is decided here. A handler works out who is asking, hands the request to the store and answers with what it
+//! says.
+
+mod answer;
+mod backups;
+mod clock;
+mod feed;
+mod folders;
+mod hosts;
+mod log;
+mod routes;
+mod settings;
+mod sign_in;
+mod web;
+
+pub use backups::{Kept, kept};
+pub use clock::now;
+pub use folders::{Folders, Running};
+pub use settings::Settings;
+
+use answer::ApiError;
+use boathouse_domain::TokenId;
+use boathouse_store::{NewToken, Store, StoreError};
+use std::future::Future;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tokio::sync::watch;
+
+/// How long requests may take to finish once the server has been told to stop.
+const GRACE: Duration = Duration::from_secs(5);
+
+/// What every handler can reach.
+#[derive(Clone)]
+struct App {
+    store: Arc<Store>,
+    log: Arc<log::Log>,
+    hosts: Arc<hosts::Hosts>,
+    /// Goes up with every change in the store. A feed that sees it move reads the store again.
+    changed: watch::Sender<u64>,
+    /// Goes up when a sign-in was ended, so that its feeds end too.
+    signed_out: watch::Sender<u64>,
+    stopping: watch::Receiver<bool>,
+}
+
+impl App {
+    /// Runs work on the store away from the threads that serve requests, since a write waits for the disk.
+    async fn store<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Store) -> Result<T, StoreError> + Send + 'static,
+    ) -> Result<T, ApiError> {
+        let store = Arc::clone(&self.store);
+        tokio::task::spawn_blocking(move || work(&store))
+            .await
+            .map_err(|_| ApiError::internal("a request panicked"))?
+            .map_err(ApiError::from)
+    }
+}
+
+/// 32 random bytes in hex.
+fn secret() -> String {
+    let mut bytes = [0_u8; 32];
+    getrandom::getrandom(&mut bytes).expect("the operating system has random bits");
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn random() -> u64 {
+    let mut bytes = [0_u8; 8];
+    getrandom::getrandom(&mut bytes).expect("the operating system has random bits");
+    u64::from_ne_bytes(bytes)
+}
+
+/// Serves until `stop` is done. Says on standard output where it can be reached.
+pub async fn serve(
+    folders: &Folders,
+    settings: &Settings,
+    stop: impl Future<Output = ()>,
+) -> Result<(), String> {
+    let running = folders.lock()?;
+    let database = folders.database();
+    let is_new = !database.exists();
+    let key = folders.key()?;
+    let store = Store::open(&database).map_err(|e| e.to_string())?;
+    let token = NewToken {
+        id: TokenId::mint(random()),
+        secret: &key,
+    };
+    store
+        .set_key(&token, now())
+        .map_err(|e| format!("keep the key: {e}"))?;
+
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, settings.port));
+    let listener = TcpListener::bind(address).await.map_err(|e| {
+        format!(
+            "listen on {address}: {e}. Another program may use that port: set another one in {}",
+            folders.settings_file().display()
+        )
+    })?;
+    let address = listener
+        .local_addr()
+        .map_err(|e| format!("read the address: {e}"))?;
+    running.announce(address)?;
+
+    let log = Arc::new(log::Log::open(folders.logs(), settings.log_days));
+    let how = if is_new { "a new store" } else { "the store" };
+    println!("boathouse: serving {how} in {}", folders.state().display());
+    println!("boathouse: listening on http://{address}");
+    log.start(address, is_new);
+
+    let changed = watch::Sender::new(0);
+    let signed_out = watch::Sender::new(0);
+    let (stopping, stopped) = watch::channel(false);
+    let store = Arc::new(store);
+    store.on_change({
+        let changed = changed.clone();
+        move || changed.send_modify(|n| *n += 1)
+    });
+    let app = App {
+        store: Arc::clone(&store),
+        log: Arc::clone(&log),
+        hosts: Arc::new(hosts::Hosts::new(&settings.hosts)),
+        changed,
+        signed_out,
+        stopping: stopped.clone(),
+    };
+    let upkeep = tokio::spawn(backups::keep_up(
+        Arc::clone(&store),
+        folders.backups(),
+        settings.backups,
+        Arc::clone(&log),
+        stopped.clone(),
+    ));
+
+    let mut told = stopped;
+    let serving = axum::serve(listener, routes::router(app)).with_graceful_shutdown(async move {
+        let _ = told.wait_for(|stop| *stop).await;
+    });
+    let mut serving = tokio::spawn(async move { serving.await });
+    let result = tokio::select! {
+        result = &mut serving => result,
+        () = stop => {
+            stopping.send_replace(true);
+            match tokio::time::timeout(GRACE, &mut serving).await {
+                Ok(result) => result,
+                // A client that never finishes its request does not keep the server from stopping.
+                Err(_) => Ok(Ok(())),
+            }
+        }
+    };
+    stopping.send_replace(true);
+    let _ = upkeep.await;
+    log.stop();
+    drop(running);
+    match result {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(e)) => Err(format!("serve: {e}")),
+        Err(e) => Err(format!("serve: {e}")),
+    }
+}
