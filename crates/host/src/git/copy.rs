@@ -3,10 +3,12 @@ use super::locks::with_worktree_lock;
 use super::{
     Context, Git, GitError, Repository, TREE_TIMEOUT, first_line, io_error_code, private_dir, real,
 };
+use crate::run::RunOptions;
+use boathouse_domain::printable_line;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Branches that Boathouse makes start with this, so that nobody mistakes one for the person's.
 const BRANCH_PREFIX: &str = "boat/";
@@ -22,59 +24,181 @@ pub struct WorkingCopy {
     pub subfolder: Option<String>,
 }
 
+/// How long a set-up command may take.
+const SETUP_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// What the person wants run in every new copy of a repository, such as installing its packages.
+///
+/// `/bin/sh` runs it in the copy. It finds `BOATHOUSE_COPY` (the copy), `BOATHOUSE_WORK_DIR` (the folder in it that the
+/// boat works in), `BOATHOUSE_BRANCH` (the branch that the boat gets once this has succeeded) and `BOATHOUSE_MAIN` (the
+/// person's own checkout).
+#[derive(Debug, Clone, Copy)]
+pub struct Setup<'a> {
+    pub command: &'a str,
+    /// The environment of the person's login shell, or the command would miss the tools they have.
+    pub env: &'a [(String, String)],
+}
+
 /// Makes a working copy of `repository` for work in `folder`, which is the repository or a folder inside it.
 ///
 /// It is cut from the default branch as the remote has it now, or from local `main` or `master` when there is no
-/// remote. A copy that cannot be finished leaves no folder and no worktree behind.
+/// remote. A copy that cannot be finished leaves no folder, no worktree and no branch behind.
 pub fn make_copy(
     ctx: &Context<'_>,
     repository: &Repository,
     folder: &Path,
+    setup: Option<Setup<'_>>,
+) -> Result<WorkingCopy, GitError> {
+    make_copy_within(ctx, repository, folder, setup, SETUP_TIMEOUT)
+}
+
+fn make_copy_within(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    folder: &Path,
+    setup: Option<Setup<'_>>,
+    limit: Duration,
 ) -> Result<WorkingCopy, GitError> {
     let base = start_point(ctx, repository)?;
     let root = ctx.folder_for(repository);
     private_dir(&root).map_err(|e| cannot_create(&root, &e))?;
     let (path, branch) = claim_folder(ctx, repository, &root)?;
-    let path_arg = path.to_string_lossy();
+    let finished = check_out(ctx, repository, &path, &base).and_then(|()| {
+        // A folder that exists only in the person's checkout is not in the copy.
+        let copy = WorkingCopy {
+            path: real(&path),
+            branch,
+            base,
+            subfolder: subfolder_of(&repository.main, folder)
+                .filter(|folder| path.join(folder).is_dir()),
+        };
+        if let Some(setup) = setup {
+            set_up(ctx, repository, &copy, setup, limit)?;
+        }
+        start_branch(ctx, &copy)?;
+        Ok(copy)
+    });
+    finished.map_err(|error| give_up(ctx, repository, &path, error))
+}
+
+/// On no branch yet: a branch is never deleted, so it comes last, when nothing can fail any more.
+fn check_out(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    path: &Path,
+    base: &str,
+) -> Result<(), GitError> {
     let git = Git {
         ctx,
         dir: &repository.main,
     };
+    let arg = path.to_string_lossy();
     let added = with_worktree_lock(&repository.main, || {
-        let added = git.timed(
-            &[
-                "worktree",
-                "add",
-                "--no-track",
-                "-b",
-                &branch,
-                &path_arg,
-                &base,
-            ],
-            TREE_TIMEOUT,
-        );
-        if added.code != 0 {
-            git.timed(&["worktree", "remove", "--force", &path_arg], TREE_TIMEOUT);
-        }
-        added
+        git.timed(&["worktree", "add", "--detach", &arg, base], TREE_TIMEOUT)
     });
-    if added.code != 0 {
-        let _ = fs::remove_dir_all(&path);
-        return Err(GitError::new(format!(
-            "git worktree add {} failed: {}",
-            path.display(),
-            first_line(&added.stderr)
-        )));
+    if added.code == 0 {
+        return Ok(());
     }
-    // A folder that exists only in the person's checkout is not in the copy.
-    let subfolder =
-        subfolder_of(&repository.main, folder).filter(|folder| path.join(folder).is_dir());
-    Ok(WorkingCopy {
-        path: real(&path),
-        branch,
-        base,
-        subfolder,
-    })
+    Err(GitError::new(format!(
+        "git worktree add {} failed: {}",
+        path.display(),
+        first_line(&added.stderr)
+    )))
+}
+
+fn set_up(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    copy: &WorkingCopy,
+    setup: Setup<'_>,
+    limit: Duration,
+) -> Result<(), GitError> {
+    let work_dir = match &copy.subfolder {
+        Some(folder) => copy.path.join(folder),
+        None => copy.path.clone(),
+    };
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    let theirs = setup.env.iter().map(|(k, v)| (k.as_str(), v.clone()));
+    let env: Vec<(&str, String)> = theirs
+        .chain([
+            ("BOATHOUSE_COPY", text(&copy.path)),
+            ("BOATHOUSE_WORK_DIR", text(&work_dir)),
+            ("BOATHOUSE_BRANCH", copy.branch.clone()),
+            ("BOATHOUSE_MAIN", text(&repository.main)),
+        ])
+        .collect();
+    let options = RunOptions {
+        cwd: Some(&copy.path),
+        env: &env,
+        timeout: Some(limit),
+        ..Default::default()
+    };
+    let out = ctx.runner.run("/bin/sh", &["-c", setup.command], options);
+    if out.code == 0 {
+        return Ok(());
+    }
+    // Programs say last what went wrong, and some say it on the wrong channel.
+    let said = [&out.stderr, &out.stdout]
+        .into_iter()
+        .find_map(|text| text.lines().rev().find(|line| !line.trim().is_empty()));
+    let said: String = printable_line(said.unwrap_or("it said nothing"))
+        .chars()
+        .take(200)
+        .collect();
+    Err(GitError::new(format!(
+        "the repository's set-up command failed (exit {}): {said}",
+        out.code
+    )))
+}
+
+/// Puts the copy on its new branch, where it is now. No hook runs, and a branch that exists is left alone.
+fn start_branch(ctx: &Context<'_>, copy: &WorkingCopy) -> Result<(), GitError> {
+    let git = Git {
+        ctx,
+        dir: &copy.path,
+    };
+    let reference = format!("refs/heads/{}", copy.branch);
+    let head = git.run(&["rev-parse", "--verify", "HEAD^{commit}"]);
+    let mut done = head.clone();
+    if done.code == 0 {
+        // The empty last word makes git refuse a branch that exists.
+        done = git.run(&["update-ref", &reference, head.stdout.trim(), ""]);
+    }
+    if done.code == 0 {
+        done = git.run(&["symbolic-ref", "HEAD", &reference]);
+    }
+    if done.code == 0 {
+        return Ok(());
+    }
+    Err(GitError::new(format!(
+        "cannot start the branch {}: {}",
+        copy.branch,
+        first_line(&done.stderr)
+    )))
+}
+
+/// Takes back a copy that was not finished. The error says so when something is left.
+fn give_up(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    path: &Path,
+    mut error: GitError,
+) -> GitError {
+    let git = Git {
+        ctx,
+        dir: &repository.main,
+    };
+    let arg = path.to_string_lossy();
+    with_worktree_lock(&repository.main, || {
+        git.timed(&["worktree", "remove", "--force", &arg], TREE_TIMEOUT);
+        let _ = fs::remove_dir_all(path);
+    });
+    if path.exists() {
+        error
+            .message
+            .push_str(&format!(". Its folder {} is still there", path.display()));
+    }
+    error
 }
 
 /// The path of `target` inside `root`, or `None` when it is `root` itself or lies outside it.

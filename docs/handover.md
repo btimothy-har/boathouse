@@ -8,7 +8,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | Part | Tests |
 | --- | --- |
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations and identities | 44, one of them random work on a board in memory |
-| `crates/host`: git working copies, locks, patches, process runner | 22, on real git repositories |
+| `crates/host`: git working copies, their set-up commands, locks, patches, process runner | 25, on real git repositories |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
@@ -29,8 +29,6 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 - **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
   dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
   Skills, rules, sign-ins and models stay the person's.
-- **Setup commands for working copies** did not move with the rest. Phase 2 needs them: airport ran one per repository
-  after making a copy.
 
 ## Next step
 
@@ -101,8 +99,10 @@ server was killed and started again.
 3. Done: `crates/engine` with the fake engine. Lane 1 can build the `/agent/v1/` routes in [engines.md](engines.md) and
    test them with the fake.
 4. Done: `agents/omp`, on the same contract tests.
-5. **Next:** setup commands for working copies, then phase 2's test as soon as lane 1's routes are there.
-6. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
+5. Done: set-up commands for working copies. Lane 1 keeps one per repository and hands it to `make_copy` as `Setup`,
+   with the environment of the person's login shell.
+6. **Next:** phase 2's test, as soon as lane 1's routes are there.
+7. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
    side of phases 3, 4 and 5.
 
 **Ends with** phase 2's test. It needs lane 1's server. macOS cannot replace the Linux run, because the phase asks for
@@ -134,7 +134,6 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 | Herdr client and types | `crates/machine/src/herdr`. Leave out `crates/machine/src/herdr_app.rs` |
 | Herdr's state feed | `server/src/machine/{feed,live}.rs`. Stand-ins: `server/tests/{herdr-standin,herdr-shim}.ts` |
 | Launch, stop, close, taking sessions back | `server/src/machine/{new_flight,start_flight,launch,launch_files,close,reconcile}.rs` |
-| Setup command for a working copy | `crates/machine/src/copies/mod.rs`, `setup_rollback_tests.rs` |
 | omp's flags, settings and transcripts | `crates/machine/src/{launch,transcripts,sessions_format}.rs`, `omp-session/flight/flight.yml`, `omp-session/controller/{controller.sh,controller.yml}` |
 | What the omp extension does today | `omp-session/{shared,flight,controller}`. `server-mailbox.ts`, `turns.ts` and `compaction.ts` matter most |
 | Docks, Boats, agents, sessions | `server/src/agents` |

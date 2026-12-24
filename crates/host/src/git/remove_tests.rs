@@ -22,7 +22,7 @@ fn remove_copy_saves_binary_patches_counts_ignored_handles_detached_head_and_exp
     let ctx = s.ctx(&tracer);
 
     // Clean copy with committed work and an ignored file: no patch saved, fsmonitor stopped.
-    let clean = make_copy(&ctx, &s.repository("alpha"), &s.main_dir).unwrap();
+    let clean = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap();
     let head = commit_file(&clean.path, "c.txt", "committed");
     fs::write(clean.path.join("x.log"), "noise").unwrap();
     let res = remove_copy(&ctx, &s.repository("alpha"), &clean);
@@ -46,7 +46,7 @@ fn remove_copy_saves_binary_patches_counts_ignored_handles_detached_head_and_exp
     );
 
     // Dirty copy: Latin-1 & binary bytes, detached HEAD fallback branch, 29d/30d/31d expiry boundary.
-    let dirty = make_copy(&ctx, &s.repository("alpha"), &s.main_dir).unwrap();
+    let dirty = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap();
     run_git(&dirty.path, &["checkout", "-q", "--detach"]);
     let loose_head = commit_file(&dirty.path, "loose.txt", "loose");
     let (latin, bin) = (b"caf\xe9\n", b"\x00\xff\xfe\x80\x00\x01");
@@ -127,7 +127,7 @@ fn remove_copy_saves_binary_patches_counts_ignored_handles_detached_head_and_exp
 
     {
         use std::os::unix::fs::PermissionsExt;
-        let fresh_copy = make_copy(&ctx, &s.repository("alpha"), &s.main_dir).unwrap();
+        let fresh_copy = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap();
         fs::write(fresh_copy.path.join("u.txt"), "u").unwrap();
         assert!(!remove_copy(&ctx, &s.repository("fresh-patch-dir"), &fresh_copy).kept);
         let mode = fs::metadata(s.copies.join("fresh-patch-dir"))
@@ -145,7 +145,7 @@ fn remove_copy_ignores_user_diff_settings_refuses_existing_patch_and_guards_non_
     let ctx = s.ctx(&SandboxRunner);
 
     // Patch save ignores diff.external, textconv, forced colour, and diff.noprefix.
-    let copy = make_copy(&ctx, &s.repository("alpha"), &s.main_dir).unwrap();
+    let copy = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap();
     let ext_diff = s.root.join("ext-diff.sh");
     let textconv = s.root.join("textconv.sh");
     fs::write(&ext_diff, "#!/bin/sh\necho 'EXTERNAL-DIFF'\n").unwrap();
@@ -195,7 +195,7 @@ fn remove_copy_ignores_user_diff_settings_refuses_existing_patch_and_guards_non_
 
     // Existing folder, regular file, or symlink at patch path keeps copy without overwriting.
     for kind in ["folder", "file", "symlink"] {
-        let stuck = make_copy(&ctx, &s.repository("alpha"), &s.main_dir).unwrap();
+        let stuck = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap();
         fs::write(stuck.path.join("new.txt"), "fresh").unwrap();
         let p = stuck.path.parent().unwrap().join(format!(
             "{}.patch",
@@ -414,7 +414,7 @@ fn remove_copy_refuses_main_checkout_symlinked_main_other_repo_worktree_and_fake
 fn remove_copy_skips_backup_branch_when_detached_head_is_reachable_from_a_ref() {
     let s = Scratch::new("rm-detached-reachable");
     let ctx = s.ctx(&SandboxRunner);
-    let copy = make_copy(&ctx, &s.repository("alpha"), &s.main_dir).unwrap();
+    let copy = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap();
     run_git(&copy.path, &["checkout", "-q", "--detach", "main"]);
     let res = remove_copy(&ctx, &s.repository("alpha"), &copy);
     assert!(!res.kept, "{}", res.line);
