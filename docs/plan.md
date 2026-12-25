@@ -133,7 +133,8 @@ knows only the trait.
 ## Where an agent can stop for a person
 
 Nothing may wait at a terminal. All but the last three were caused on purpose with omp 19.8.11 on macOS, and
-[headless-proof.md](headless-proof.md) has what happened. Linux still has to repeat it when phase 2 ends.
+[headless-proof.md](headless-proof.md) has what happened. The tests in `agents/omp/recipe` repeat those that a command,
+a setting, a sign-in or a missing model can cause, on macOS and on Linux.
 
 | Stop | What Boathouse does |
 | --- | --- |
