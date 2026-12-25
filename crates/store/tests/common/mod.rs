@@ -194,5 +194,5 @@ pub fn file_plan(
         })
         .collect();
     let wanted = (&["a goal".to_owned()][..], tickets, &steps[..]);
-    store.file_plan(&skipper(n), wanted, "start", now)
+    store.file_plan(&skipper(n), wanted, ("start", "base"), now)
 }

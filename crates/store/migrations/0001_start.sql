@@ -209,6 +209,8 @@ CREATE TABLE plans (
     boat_id TEXT NOT NULL REFERENCES boats (id),
     stage TEXT NOT NULL CHECK (stage IN ('working', 'checking', 'held', 'finished', 'stopped')),
     body TEXT NOT NULL,
+    -- What the whole change is measured from, as a git commit or tree. Kept, as a branch may be merged before the end.
+    start_tree TEXT NOT NULL,
     -- The files of the working copy when the open step began, as a git tree.
     step_tree TEXT NOT NULL,
     -- The files that the last check with a result was about.

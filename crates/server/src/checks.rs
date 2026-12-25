@@ -11,7 +11,7 @@ use boathouse_domain::tickets::TicketNumber;
 use boathouse_domain::{AgentId, Caller, Refusal};
 use boathouse_engine::Once;
 use boathouse_protocol::{ActOnPlan, Person, Plan};
-use boathouse_store::{DueCheck, StoreError};
+use boathouse_store::{CopyRecord, DueCheck, StoreError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fmt::Write;
@@ -27,14 +27,15 @@ const MOST_NAMED: usize = 200;
 const PAUSE: Duration = Duration::from_secs(5);
 
 impl Crew {
+    fn copy_of(&self, skipper: &AgentId) -> Result<CopyRecord, ApiError> {
+        let copy = self.store.agent(skipper)?.copy;
+        Ok(copy.ok_or_else(|| Refusal::conflict("that boat has no working copy yet"))?)
+    }
+
     /// How the files in a skipper's working copy are now.
     fn files_of(&self, skipper: &AgentId) -> Result<String, ApiError> {
-        let copy = self.store.agent(skipper)?.copy;
-        let copy = copy.ok_or_else(|| Refusal::conflict("that boat has no working copy yet"))?;
-        let tree = self.machine.tree(&copy);
-        tree.map_err(|why| {
-            Refusal::conflict(format!("the working copy could not be read: {why}")).into()
-        })
+        let tree = self.machine.tree(&self.copy_of(skipper)?);
+        tree.map_err(unreadable)
     }
 
     pub fn file_plan(
@@ -42,8 +43,11 @@ impl Crew {
         who: &Caller,
         wanted: (&[String], &[TicketNumber], &[NewStep]),
     ) -> Result<Plan, ApiError> {
-        let files = self.files_of(own(who)?)?;
-        Ok(self.store.file_plan(who, wanted, &files, now())?)
+        let copy = self.copy_of(own(who)?)?;
+        let read = |found: Result<String, String>| found.map_err(unreadable);
+        let files = read(self.machine.tree(&copy))?;
+        let base = read(self.machine.base(&copy))?;
+        Ok(self.store.file_plan(who, wanted, (&files, &base), now())?)
     }
 
     pub fn answer_items(
@@ -126,7 +130,7 @@ impl Crew {
     fn check(&self, due: &DueCheck) -> Result<(Outcome, String), String> {
         let files = self.machine.tree(&due.copy)?;
         let from = if due.plan.plan.is_last_build() {
-            self.machine.base(&due.copy)?
+            due.start_tree.clone()
         } else {
             due.step_tree.clone()
         };
@@ -165,6 +169,10 @@ impl Crew {
         };
         Ok((Outcome::Reported(report), files))
     }
+}
+
+fn unreadable(why: String) -> ApiError {
+    Refusal::conflict(format!("the working copy could not be read: {why}")).into()
 }
 
 fn own(who: &Caller) -> Result<&AgentId, ApiError> {

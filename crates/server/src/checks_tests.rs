@@ -157,7 +157,9 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     );
     assert_eq!(work.after_check().plan.steps[0].ended, Some(Ended::Passed));
 
+    // The whole change stays the same when the branch is merged before the check.
     work.answer(|_| Ok(nothing()));
+    work.world.memory().merged = true;
     work.end("built");
     let last = work.asked(2).prompt;
     assert!(last.contains("git diff the-base built"), "{last}");
