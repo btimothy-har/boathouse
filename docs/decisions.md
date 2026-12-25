@@ -483,7 +483,8 @@ wants to interrupt has Stop, or the terminal.
 - Every post of the person in a channel reaches the Dockmaster of the place, named or not, also as the answer to what it
   asked there. It joins the line that counts updates.
 - What the person wrote is a kind of its own, in tickets too, and comes first: "2 from the person, 4 updates: ...".
-  `read_posts` hands it out first as well.
+  `read_posts` hands it out first as well, and says that the person reads the answer there. On a real model the
+  Dockmaster otherwise answered in its own chat, where nobody who wrote in a channel looks.
 - What an agent writes in a conversation answers the updates it has read there. The end of a turn cannot, since one line
   started it for all of them. `unanswered` on a conversation counts the person's posts that nobody answered.
 - A new Dock gets the channel posts of the person that no Dockmaster there has read, and so does the open one when an

@@ -43,7 +43,9 @@ Stop stays a button. **The terminal is the direct line to an agent,** so the app
 change, and starts with six questions for the owner. Steps 1 to 6 of its list are done: lane 3 did steps 1 and 2
 (decisions 60 and 62), and lane 1 step 3, how a Dockmaster hears of its tickets (decision 59), and steps 4 (decisions 44
 and 50), 5 (decision 61) and 6 (decision 63).
-What an agent hears after a compaction is decision 64.
+What an agent hears after a compaction is decision 64. Step 7 went through on Sonnet 5.6 at medium effort on
+25 December 2026, on macOS and without a remote: a question, a held plan and two changes typed to the Skipper. Step 8,
+the Dockmaster's own checkout, waits for the owner.
 
 Their latest answers:
 
@@ -61,7 +63,7 @@ Their latest answers:
 Phase 6, acceptance: the checklist in [plan.md](plan.md), on local builds. It ends with the owner trying one. The release
 is phase 7 and comes last: the workflow, the first release, and installing from it. Install and upgrade are built already.
 
-Lane 1: runs on a real model. Two tickets went through, see item 10 below.
+Lane 1: runs on a real model. Three tickets went through, the last one typed in a terminal.
 Lane 2: the web app in the style of Slack. The sidebar, Stop in a channel, open posts and
 leaving direct lines out are done (decisions 65 to 67). Next: what the owner finds when they use it.
 Lane 3: stopped after step 2 of [terminal.md](terminal.md). Next, faults in omp's adapter that those runs show.
