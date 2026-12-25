@@ -4,7 +4,7 @@ mod common;
 
 use boathouse_domain::AgentId;
 use boathouse_domain::Caller::{self, Human};
-use boathouse_domain::RefusalKind::{Conflict, Forbidden, NotFound};
+use boathouse_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
 use boathouse_domain::tickets::CloseReason;
 use boathouse_protocol::*;
 use boathouse_store::Store;
@@ -265,7 +265,7 @@ fn an_ask_is_open_until_the_person_says_something_there() {
     assert_eq!(refused(ask(&Human, here)), Forbidden);
     let first = ask(&dockmaster(1), here).expect("ask");
     assert_eq!(ask(&dockmaster(1), here).expect("again").id, first.id);
-    let other = ask(&skipper(1), elsewhere).expect("ask");
+    let other = ask(&dockmaster(1), elsewhere).expect("ask");
     let open = || -> Vec<i64> {
         let found = store.open_asks().expect("list");
         found.iter().map(|ask| ask.post.id).collect()
@@ -301,18 +301,53 @@ fn an_ask_is_open_until_the_person_says_something_there() {
     let more = more.expect("post").receipts.len();
     assert_eq!(more, 2, "the holder, and the dockmaster as for every post");
 
+    let theirs = store
+        .ask(&skipper(1), elsewhere, &say("How?", Some("s")), 8)
+        .expect("ask");
+    assert_eq!(open(), [other.id, theirs.id]);
     let closed = store.close_agent(&Human, &AgentId::mint(1), None, 9);
     closed.expect("close");
-    assert_eq!(open(), Vec::<i64>::new());
-    assert_eq!(state(elsewhere, other.id), Some(Ask::Withdrawn));
+    assert_eq!(state(elsewhere, theirs.id), Some(Ask::Withdrawn));
     let late = store.write_post(&Human, elsewhere, &say("Yes.", None), 10);
-    let over = late.expect("post").receipts;
-    assert!(matches!(
-        &over[..],
-        [Receipt {
-            agent: Person::Dockmaster { .. },
-            ..
-        }]
-    ));
-    assert_eq!(state(elsewhere, other.id), Some(Ask::Withdrawn));
+    // Its dockmaster is there still, and has asked too.
+    assert_eq!(late.expect("post").receipts.len(), 1);
+    assert_eq!(state(elsewhere, theirs.id), Some(Ask::Withdrawn));
+    assert_eq!(open(), Vec::<i64>::new());
+}
+
+#[test]
+fn a_skippers_question_is_answered_by_its_dockmaster_or_by_the_person() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let ticket = ready(&store, "t");
+    let here = moved(&store, &skipper(1), ticket, TicketAction::Claim).conversation_id;
+    let lines = store.conversations(&skipper(1), None, false).expect("list");
+    let is_own = |c: &&Conversation| matches!(c.about, ConversationKind::Direct { .. });
+    let own_line = lines.iter().find(is_own).expect("a line").id;
+    let ask = |caller: &Caller, id, now| store.ask(caller, id, &say("Which?", None), now);
+    assert_eq!(refused(ask(&skipper(1), own_line, 5)), Invalid);
+    let state = |post: &Post| {
+        let page = store.posts(&Human, here, None, None).expect("read");
+        page.posts.iter().find(|p| p.id == post.id).expect("it").ask
+    };
+
+    let first = ask(&skipper(1), here, 5).expect("ask");
+    let colleague = store.write_post(&skipper(2), here, &say("this one", None), 6);
+    colleague.expect("post");
+    assert_eq!(state(&first), Some(Ask::Open));
+    let answer = store.write_post(&dockmaster(1), here, &say("The first.", None), 7);
+    let answer = answer.expect("post");
+    assert_eq!(state(&first), Some(Ask::Answered { by: answer.id }));
+    assert_eq!(answer.receipts.len(), 1);
+
+    // The dockmaster passes the next one on, and what the person says answers both.
+    let second = ask(&skipper(1), here, 8).expect("ask");
+    let passed_on = ask(&dockmaster(1), here, 9).expect("ask");
+    assert_eq!(state(&second), Some(Ask::Open));
+    let answer = store.write_post(&Human, here, &say("The second.", None), 10);
+    let answer = answer.expect("post");
+    let by = Some(Ask::Answered { by: answer.id });
+    assert_eq!((state(&second), state(&passed_on)), (by, by));
+    assert_eq!(answer.receipts.len(), 2);
 }

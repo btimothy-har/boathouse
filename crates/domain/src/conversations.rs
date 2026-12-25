@@ -79,11 +79,15 @@ pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic<'_>) -> Res
     Ok(())
 }
 
-/// Asks are for the person, so the person has nobody to ask this way.
-pub fn may_ask(caller: &Caller) -> Result<(), Refusal> {
-    match caller {
-        Caller::Human => Err(Refusal::forbidden("only agents ask the person something")),
-        Caller::Dockmaster { .. } | Caller::Skipper { .. } => Ok(()),
+/// A dockmaster asks the person, and a skipper asks its dockmaster, which reads tickets and nobody's direct line. The
+/// person has nobody to ask this way.
+pub fn may_ask(caller: &Caller, topic: Topic<'_>) -> Result<(), Refusal> {
+    match (caller, topic) {
+        (Caller::Human, _) => Err(Refusal::forbidden("only agents ask something this way")),
+        (Caller::Skipper { .. }, Topic::Channel | Topic::Direct(_)) => {
+            Err(Refusal::invalid("ask in the ticket that it is about"))
+        }
+        (Caller::Dockmaster { .. } | Caller::Skipper { .. }, _) => Ok(()),
     }
 }
 
@@ -153,11 +157,14 @@ mod tests {
         assert!(may_take_part(&skipper, &place, Topic::Direct(&stranger)).is_err());
         assert!(may_take_part(&Caller::Human, &place, Topic::Direct(&stranger)).is_ok());
         let dockmaster = Caller::Dockmaster { agent, dock };
+        assert!(may_ask(&dockmaster, Topic::Channel).is_ok());
         assert!(may_take_part(&dockmaster, &place, Topic::Direct(&stranger)).is_err());
         for caller in [Caller::Human, dockmaster] {
             assert!(may_take_part(&caller, &other, Topic::Channel).is_ok());
         }
-        assert!(may_ask(&Caller::Human).is_err() && may_ask(&skipper).is_ok());
+        assert!(may_ask(&Caller::Human, Topic::Ticket).is_err());
+        assert!(may_ask(&skipper, Topic::Ticket).is_ok());
+        assert!(may_ask(&skipper, Topic::Direct(&stranger)).is_err());
         assert!(may_mark_read(&Caller::Human).is_ok() && may_mark_read(&skipper).is_err());
     }
 

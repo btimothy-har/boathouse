@@ -246,11 +246,15 @@ it was told is still in Boathouse.
 command runs on the person's machine with their environment, so only someone who can write their files may set it, and
 not every signed-in browser.
 
-## 44. The person's next words in a conversation answer its asks
+## 44. The next words of whoever is asked answer a question
 
-Airport did the same. An answer that has to name its question needs a button for it in every view, and somebody who
-simply replies would leave the question open. The price is that "let me think" closes an ask too: the agent hears it and
-can ask again. Airport let only its lead agent ask. Here a Skipper may too, since it knows best what it is stuck on.
+A Skipper asks its Dockmaster, in the ticket, and the Dockmaster asks the person. So the person hears only what the
+Dockmaster cannot settle, as in airport. A Dockmaster that asks the person in the same ticket passes the question on,
+and what the person says there answers both.
+
+Airport took the next words as the answer too. An answer that has to name its question needs a button for it in every
+view, and somebody who simply replies would leave the question open. The price is that "let me think" closes an ask
+too: the agent hears it and can ask again.
 
 ## 45. A Dockmaster hears of everything in the tickets of its place
 
@@ -286,8 +290,8 @@ never written down.
 
 A checker that fails, takes too long, says nothing about a fix or finds something without saying what leaves no report,
 and the plan is held. Whoever lets a step go on without a pass is written on it as `approved`. A Dockmaster may
-approve what a Skipper declined and what three looks did not settle, as in airport. A step that no checker has seen may
-only pass by the person's word.
+approve what a Skipper declined and what three looks did not settle, as in airport. By the owner's decision it may also
+let a step pass that no checker could check. It has to say why, and the reason stays on the plan.
 
 The same goes for files. When a Skipper takes up a suggestion after a look and ends the step with other files than the
 checker saw, it is checked again. On a real model one rewrote a parser that way, and the step had passed unseen. Later

@@ -126,17 +126,21 @@ conversation.
   it entered a turn of the agent or the agent read it with its tool, then `answered`. Everybody else only sees it as
   unread. Naming an agent that cannot read the conversation is refused.
 - When a turn ends, it answers every post that the agent read in it. Where the agent wrote nothing in the conversation
-  meanwhile, its last words are added there as its post. In a ticket they are for its Dockmaster, and otherwise for nobody.
-- A post whose `ask` is set asks the person something, and only agents can write one. It is `open` until the person says
-  anything in that conversation, which answers every ask that is open there and is for whoever asked. Moving a ticket
-  without a word answers nothing. What the person types at the agent's terminal answers what that agent asked, and is
-  added to the conversation as their post. When the agent is closed first, it is `withdrawn`.
+  meanwhile, its last words are added there as its post. In a ticket they are for its Dockmaster, and otherwise for
+  nobody.
+- A post whose `ask` is set asks something, and only agents can write one: a Dockmaster asks the person, and a Skipper
+  asks its Dockmaster in a ticket. It is `open` until the one who is asked says anything in that conversation, which
+  answers every such ask that is open there and is for whoever asked. The person's words answer a Skipper too. Moving a
+  ticket without a word answers nothing, and neither does a Dockmaster that asks the person there. What the person
+  types at the agent's terminal answers what that agent asked, and is added to the conversation as their post. When the
+  agent is closed first, it is `withdrawn`.
 
 ## Waiting on you
 
-`GET /api/v1/waiting` answers with `WaitingResponse`: the open asks, the Float plans that are held, and the agents that
-do not go on without the person, in every place. Those are the agents that are `blocked`, `failed` or `ended`, and those
-that are `idle` or `done` while they hold tickets. One that is at rest and has asked something shows only as its ask.
+`GET /api/v1/waiting` answers with `WaitingResponse`: what Dockmasters ask, the Float plans that are held, and the
+agents that do not go on without the person, in every place. Those are the agents that are `blocked`, `failed` or
+`ended`, and those that are `idle` or `done` while they hold tickets. One that is at rest and has asked something is not
+among them, since its question waits already.
 One whose plan is held shows only as that plan, and one whose plan is being checked waits for nobody. Read it again on
 every change that says `posted`, `agent_changed` or `plan_changed`, or that a ticket moved.
 
@@ -193,7 +197,7 @@ next one opens.
 | --- | --- | --- |
 | `declined` | The Skipper will not fix something that the Checker says must be | `approve` lets it be, `refuse` has it fixed |
 | `not_settled` | The third look, or a later one, still found something | `approve` lets the step pass, `continue` gives a direction |
-| `check_failed` | The Checker failed or took too long | `continue` checks again, `approve` lets the step pass unchecked. Only the person may do that |
+| `check_failed` | The Checker failed or took too long | `continue` checks again, `approve` lets the step pass unchecked. A Dockmaster has to say why |
 | `change_asked` | The Skipper wants other goals, or other criteria for the open step | `approve`, `refuse` |
 
 - `text` goes to the Skipper. It is needed for `refuse` and `stop`, and for `continue` unless it checks again.

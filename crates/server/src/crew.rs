@@ -229,7 +229,7 @@ impl Crew {
 
     /// What waits for the person, in every place.
     pub fn waiting(&self) -> Result<WaitingResponse, ApiError> {
-        let asks = self.store.open_asks()?;
+        let mut asks = self.store.open_asks()?;
         let mut plans = self.store.plans(None, None, false)?;
         plans.retain(|plan| !matches!(plan.plan.stage, Stage::Working));
         let mut agents = self.agents(None, false)?;
@@ -246,6 +246,8 @@ impl Crew {
             waits_for_person(standing, !agent.holds.is_empty(), has_asked || plan_waits)
         });
         plans.retain(|plan| matches!(plan.plan.stage, Stage::Held { .. }));
+        // A skipper's question waits for its dockmaster.
+        asks.retain(|ask| matches!(ask.post.author, Person::Dockmaster { .. }));
         plans.reverse();
         Ok(WaitingResponse {
             asks,

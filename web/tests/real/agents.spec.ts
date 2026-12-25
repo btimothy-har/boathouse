@@ -24,9 +24,9 @@ async function openBoth(page: Page, boathouse: Boathouse) {
   await expect(heading(page)).toHaveText("kestrel");
 }
 
-async function tell(page: Page, script: { steps?: unknown[]; say?: string }) {
+async function tell(page: Page, script: { steps?: unknown[]; say?: string }, name = "kestrel") {
   await page
-    .getByRole("textbox", { name: "Write to kestrel" })
+    .getByRole("textbox", { name: `Write to ${name}` })
     .fill(`PLAY ${JSON.stringify(script)}`);
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("textbox")).toHaveValue("");
@@ -69,19 +69,21 @@ test.describe("in a real core", () => {
     boathouse,
   }) => {
     await openBoth(page, boathouse);
+    await page.goto("/#/agents");
+    await page.getByRole("link", { name: /^Dockmaster/ }).click();
     await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
     // Without a ticket it asks in its direct line.
     const ask = { tool: "ask_person", arguments: { text: "Which order?" } };
-    await tell(page, { steps: [{ call: ask }] });
+    await tell(page, { steps: [{ call: ask }] }, "Dockmaster");
     await page.getByRole("link", { name: /^Waiting.*1/ }).click();
-    const card = page.getByRole("region", { name: "Asked in kestrel" });
+    const card = page.getByRole("region", { name: "Asked in Dockmaster" });
     await expect(card).toContainText("Which order?");
     const answer = `PLAY ${JSON.stringify({ say: "Newest first it is." })}`;
-    await card.getByRole("textbox", { name: "Answer kestrel" }).fill(answer);
+    await card.getByRole("textbox", { name: "Answer Dockmaster" }).fill(answer);
     await card.getByRole("button", { name: "Send" }).click();
     await expect(page.getByText("Nothing waits for you")).toBeVisible();
     await page.goto("/#/channels");
-    await page.getByRole("link", { name: "kestrel" }).click();
+    await page.getByRole("link", { name: "Dockmaster" }).click();
     await expect(page.getByText("You answered")).toBeVisible();
     await expect(page.getByText("Newest first it is.", { exact: true })).toBeVisible();
   });

@@ -237,15 +237,17 @@ fn no_report_is_never_a_pass() {
         );
         assert_eq!((after.steps[0].looks, &after.steps[0].items), (0, &vec![]));
         let hold = held(&after).0;
-        let approve = |judge| answer_hold(&after, judge, hold, Verdict::Approve, "");
-        assert_eq!(
-            approve(Judge::Dockmaster).unwrap_err().kind,
-            RefusalKind::Forbidden
-        );
-        assert_eq!(
-            approve(Judge::Person).expect("passes").stage,
-            Stage::Finished
-        );
+        // The dockmaster may let it pass without the person, but not without a reason that stays on the plan.
+        let approve = |judge, why| answer_hold(&after, judge, hold, Verdict::Approve, why);
+        let by = Judge::Dockmaster;
+        assert_eq!(approve(by, " ").unwrap_err().kind, RefusalKind::Invalid);
+        let why = "I ran the tests myself";
+        let passed = approve(by, why).expect("passes");
+        assert_eq!(passed.stage, Stage::Finished);
+        let text = why.to_owned();
+        assert_eq!(passed.steps[0].ended, Some(Ended::Approved { by, text }));
+        let by_person = approve(Judge::Person, "").expect("passes");
+        assert_eq!(by_person.stage, Stage::Finished);
         let again = answer_hold(&after, Judge::Dockmaster, hold, Verdict::Continue, "");
         assert!(matches!(
             again.expect("again").stage,

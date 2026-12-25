@@ -657,7 +657,7 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
     let world = World::new();
     world.follow();
     world.all();
-    world.dock();
+    let dock = world.dock();
     let boat = world.boat("kestrel");
     let session = world.opened(&boat, "talk");
     let skipper = world.store.caller_for_agent(&boat).expect("a caller");
@@ -695,7 +695,10 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
     act(&Caller::Human, TicketAction::Promote { rank: None });
     act(&skipper, TicketAction::Claim);
     assert_eq!(waiting(), (0, vec![boat.clone()]));
-    let line = world.store.agent(&boat).expect("it").conversation_id;
+    let found = world
+        .store
+        .ticket(&Caller::Human, &world.place(), ticket.number);
+    let line = found.expect("it").ticket.conversation_id;
     let ask = |text: &str| WritePost {
         text: text.into(),
         key: None,
@@ -705,6 +708,10 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
         .store
         .ask(&skipper, line, &ask("Which?"), 3)
         .expect("ask");
+    assert_eq!(waiting(), (0, vec![]), "its dockmaster has to answer");
+    let over = world.store.caller_for_agent(&dock).expect("a caller");
+    let passed_on = world.store.ask(&over, line, &ask("Which?"), 3);
+    passed_on.expect("ask");
     assert_eq!(waiting(), (1, vec![]));
     let answer = world
         .store

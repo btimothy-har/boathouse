@@ -180,9 +180,13 @@ impl Crew {
 
 /// The conversation of the skipper's direct line.
 fn line(server: &Server) -> i64 {
+    line_of(server, &skipper())
+}
+
+fn line_of(server: &Server, agent: &AgentId) -> i64 {
     let all = server.get("/api/v1/conversations");
     let all = all["conversations"].as_array().expect("a list").clone();
-    let own = |c: &&Value| c["agent"]["agent_id"] == skipper().as_str();
+    let own = |c: &&Value| c["agent"]["agent_id"] == agent.as_str();
     all.iter().find(own).expect("a line")["id"]
         .as_i64()
         .expect("an id")
@@ -210,9 +214,8 @@ fn progress(server: &Server, conversation: i64, post: i64, wanted: &str) -> Valu
         let all = posts(server, conversation);
         let post = all.into_iter().find(|p| p["id"] == post).expect("the post");
         let receipts = post["receipts"].as_array().expect("a list");
-        // A ticket's dockmaster has one too.
-        let own = receipts.iter().find(|r| r["agent"]["kind"] == "skipper");
-        own.filter(|r| r["progress"] == wanted).cloned()
+        // A ticket's dockmaster has one too, and does not run in most of these tests.
+        receipts.iter().find(|r| r["progress"] == wanted).cloned()
     })
 }
 
@@ -524,10 +527,10 @@ fn very_long_last_words_are_cut_and_say_so() {
 #[test]
 fn a_person_at_the_terminal_leaves_no_post_and_no_ask_waiting() {
     let mut crew = Crew::new();
-    let run = crew.enlist(&skipper());
+    let run = crew.enlist(&dockmaster());
     let server = crew.home.serve();
     let mut agent = crew.launch(&server, &run);
-    let line = line(&server);
+    let line = line_of(&server, &dockmaster());
     let ask = Step::Call {
         tool: "ask_person".into(),
         arguments: json!({"text": "Which colour?"}),
@@ -574,12 +577,12 @@ fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
 }
 
 #[test]
-fn an_agent_asks_the_person_and_the_answer_starts_its_next_turn() {
+fn a_dockmaster_asks_the_person_and_the_answer_starts_its_next_turn() {
     let mut crew = Crew::new();
-    let run = crew.enlist(&skipper());
+    let run = crew.enlist(&dockmaster());
     let server = crew.home.serve();
     let _agent = crew.launch(&server, &run);
-    let line = line(&server);
+    let line = line_of(&server, &dockmaster());
     let ask = Step::Call {
         tool: "ask_person".into(),
         arguments: json!({"text": "Which colour?"}),

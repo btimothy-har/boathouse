@@ -5,9 +5,7 @@ use crate::conversations::{self, Audience, NewPost};
 use crate::people::{Named, People};
 use crate::tokens::{self, NewToken};
 use crate::{Result, Store, agents, changes, fleet, news, unreadable};
-use boathouse_domain::deliveries::{
-    Answer, Ending, News, Origin, READ_AT_ONCE, answer, answers_asks, fitting,
-};
+use boathouse_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer, fitting};
 use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Actor, AgentId, PlaceKey, Refusal, SessionId};
 use boathouse_protocol::{ChangeBody, ConversationKind, Person};
@@ -328,7 +326,7 @@ impl Store {
     pub fn typed(&self, session: &SessionId, key: &str, text: &str, now: i64) -> Result<()> {
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
-            if !answers_asks(&Actor::Human, text) || conversations::find_key(tx, key)?.is_some() {
+            if text.trim().is_empty() || conversations::find_key(tx, key)?.is_some() {
                 return Ok(());
             }
             let (words, cut) = fitting(text.trim());

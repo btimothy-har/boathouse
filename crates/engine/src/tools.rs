@@ -25,7 +25,7 @@ pub enum Call {
     ActOnTicket(TicketNumber, ActOnTicket),
     ReadPosts(ReadPosts),
     Post(Post),
-    AskPerson(AskPerson),
+    Ask(Ask),
     ListBoats,
     OpenBoat(String),
     RestartBoat(String),
@@ -173,8 +173,8 @@ pub struct Post {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct AskPerson {
-    /// The agent's direct line without one.
+pub struct Ask {
+    /// Without one, a dockmaster asks in its direct line and a skipper in the ticket it holds.
     pub at: Option<Where>,
     pub text: String,
 }
@@ -221,13 +221,13 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
                 mentions: raw.mentions,
             }))
         }
-        ASK_PERSON => {
+        ASK_PERSON | ASK_DOCKMASTER => {
             let raw: RawAsk = fits(arguments)?;
             let at = match (raw.ticket, raw.channel) {
                 (None, None) => None,
                 (ticket, channel) => Some(place_of(ticket, channel)?),
             };
-            Ok(Call::AskPerson(AskPerson { at, text: raw.text }))
+            Ok(Call::Ask(Ask { at, text: raw.text }))
         }
         LIST_BOATS => fits::<Nothing>(arguments).map(|_| Call::ListBoats),
         OPEN_BOAT => fits(arguments).map(|OneBoat { boat }| Call::OpenBoat(boat)),
@@ -359,6 +359,7 @@ const ACT_ON_TICKET: &str = "act_on_ticket";
 const READ_POSTS: &str = "read_posts";
 const POST: &str = "post";
 const ASK_PERSON: &str = "ask_person";
+const ASK_DOCKMASTER: &str = "ask_dockmaster";
 const LIST_BOATS: &str = "list_boats";
 const OPEN_BOAT: &str = "open_boat";
 const RESTART_BOAT: &str = "restart_boat";
@@ -514,7 +515,9 @@ pub fn of(role: Role) -> Vec<Tool> {
             },
             false,
         ),
-        tool(
+    ];
+    if runs_the_board {
+        tools.push(tool(
             ASK_PERSON,
             "Asks the person something that you cannot go on without. They see it at once, wherever they are. Ask in \
              the ticket it is about, or without one in your direct line. End your turn after it: the answer starts \
@@ -522,13 +525,19 @@ pub fn of(role: Role) -> Vec<Tool> {
             ask,
             &["text"],
             false,
-        ),
-    ];
-    if runs_the_board {
+        ));
         tools.extend(boats());
         tools.extend(scratchpad());
         tools.extend(plans_of_boats());
     } else {
+        tools.push(tool(
+            ASK_DOCKMASTER,
+            "Asks your dockmaster something that you cannot go on without. It answers, or brings it to the person. \
+             Without a ticket it is asked in the one you hold. End your turn after it: the answer starts the next one.",
+            ask,
+            &["text"],
+            false,
+        ));
         tools.extend(own_plan());
     }
     tools
@@ -698,7 +707,8 @@ fn plans_of_boats() -> [Tool; 3] {
             ANSWER_HOLD,
             "Answers a held plan. When the skipper declined something or asks for a change, approve or refuse. When \
              the checker is not satisfied after several looks, approve, or continue with a direction. When a check \
-             gave no result, continue has it done again, and only the person may let the step pass.",
+             gave no result, continue has it done again. Approve lets the step pass unchecked: look at the work \
+             yourself first, and say why it may.",
             json!({
                 "boat": boat,
                 "hold": {"type": "integer", "minimum": 1, "description": "The number of the hold in the plan."},
@@ -909,7 +919,8 @@ mod tests {
             assert!(refused(tool, json!({})).contains("no such tool"), "{tool}");
         }
         let both = json!({"text": "hi", "ticket": 1, "channel": "general"});
-        assert!(refused(ASK_PERSON, both).contains("either a ticket or a channel"));
+        assert!(refused(ASK_DOCKMASTER, both).contains("either a ticket or a channel"));
+        assert!(refused(ASK_PERSON, json!({"text": "hi"})).contains("no such tool"));
         assert!(refused(LIST_TICKETS, json!({"place": "/x"})).contains("unknown field"));
     }
 
