@@ -78,6 +78,10 @@ there already are left alone.
   `BOATHOUSE_TEST_BINARY` and `BOATHOUSE_TEST_UPGRADE` to the two programs.
 - **An omp session takes about 0.7 GB.** On a machine that runs out, omp stands still and looks like a deadlock. With
   8 GB, run the tests of `boathouse-recipe` with `-- --test-threads=2`.
+- **An omp installed with Nix can stand still at its start,** `omp --version` too. bun lists every folder above the
+  program, and `/nix/store` may have more than 100,000 entries. Many omps at once then wait for minutes, and most of the
+  tests fail with an empty terminal or `no terminal yet`. Put a copy of omp and bun outside `/nix` first on the `PATH`,
+  or clear the store.
 - **One host test skips part of itself as root,** because root ignores folder permissions. Run it as a normal user too.
 - **Don't run `make web` and `make test` at the same time.** Both build `target/debug/boathouse`, and a test that starts
   it meanwhile finds no file.
