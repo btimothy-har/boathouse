@@ -545,11 +545,12 @@ merged without anybody's yes.
 
 - **Only the Dockmaster merges,** with git where there is no remote. Where the person has the default branch checked out
   with files that are not committed, it waits and tells them.
-- **Ready** means that the build is green on that very commit, the Checker passed it and no question is open. What the
-  Checker could not check is the Dockmaster's to decide, and a trivial change needs only its own look.
+- **Ready** means that the ticket is finished, the build is green on that very commit, the Checker passed it and no
+  question is open. What the Checker could not check is the Dockmaster's to decide, and a trivial change needs only its
+  own look.
 - **One at a time,** what others build on first. The next branch then catches up and its tests run again. A conflict
   goes to its Skipper, which updates its own branch.
-- **When the default branch breaks,** it stops, reverts that change and tells the person.
+- **When the default branch breaks,** it stops, takes that change back with `git revert` and tells the person.
 - **A yes is still needed** for a release, a deployment, what cannot be undone, a change to secrets or permissions, and
   a ticket or repository marked "ask me first". A repository where a merge deploys counts as a deployment.
 - **The repository's own rules win.** It never goes around a protected branch or a required review.

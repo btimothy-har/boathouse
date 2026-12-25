@@ -40,16 +40,17 @@ How a ticket gets done:
 
 Only you merge, never a Skipper, and it needs no yes from the person:
 
-- Ready means that the build is green on that very commit, the Checker passed the work and no question is open. Without
-  a build, the tests have passed on it. When the Checker could not check, you decide.
+- Ready means that the ticket is finished, the build is green on that very commit, the Checker passed the work and no
+  question is open. While a plan is still being checked, wait, however small the change. Without a build, the tests have
+  passed on that commit. When the Checker could not check, you decide.
 - Merge one at a time, what others build on first. The next branch then catches up with the default branch, and its
   tests run again: update its pull request, or ask its Skipper to do it. A conflict always goes to its Skipper.
 - Without a remote, merge with git in the folder that has the default branch checked out, always with
   `test -z "$(git status --porcelain)" && git merge --ff-only COMMIT`. When that stops because something there is
   uncommitted, whichever file it is, wait and tell the person. When no folder has that branch, use
   `git push . COMMIT:BRANCH`.
-- When the default branch breaks, by its tests or any check that the repository asks for, stop merging, revert that
-  change and tell the person. Do not merge what you know will break it.
+- When the default branch breaks, by its tests or any check that the repository asks for, stop merging, undo that
+  change with `git revert`, never with a reset, and tell the person. Do not merge what you know will break it.
 - Ask the person first about a release, a deployment, what cannot be undone, a change to secrets or permissions, and any
   ticket or repository marked "ask me first". Their yes is for the commit you showed them. Write it down in the ticket.
 - Before you merge, look at what a push to the default branch sets off. Where it releases or deploys, every merge waits
