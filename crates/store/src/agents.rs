@@ -2,7 +2,7 @@
 //! only the machine it runs on knows.
 
 use crate::tickets::{refs, release_held, withdraw_all};
-use crate::{Result, Store, changes, fleet, news, places, sessions, unreadable};
+use crate::{Result, Store, changes, fleet, news, places, sessions, stored, unreadable};
 use crate::{people, plans};
 use boathouse_domain::deliveries::News;
 use boathouse_domain::fleet::{
@@ -88,7 +88,7 @@ fn run(r: &Row<'_>) -> Result<Run> {
     }
     if let Some(session) = r.get::<_, Option<String>>(9)? {
         return Ok(Run::Running {
-            session: SessionId::parse(&session).map_err(|_| unreadable("a session"))?,
+            session: stored::session_id(&session)?,
             started_at: r.get(10)?,
             opened: r.get(11)?,
         });
@@ -108,11 +108,11 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Agent
     let mut found = Vec::new();
     while let Some(r) = rows.next()? {
         let raw: String = r.get(0)?;
-        let id = AgentId::parse(&raw).map_err(|_| unreadable("an agent"))?;
+        let id = stored::agent_id(&raw)?;
         let place: String = r.get(1)?;
         found.push(AgentRecord {
             person: people::find(db, &id)?.ok_or_else(|| unreadable("an agent"))?,
-            place: PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?,
+            place: stored::place_key(&place)?,
             conversation_id: r.get(2)?,
             copy: copy(r)?,
             run: run(r)?,
@@ -150,12 +150,7 @@ fn open_dock_of(db: &Connection, place: &PlaceKey) -> Result<Option<(DockId, Age
         .query_row([place.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
     found
-        .map(|(dock, agent)| {
-            Ok((
-                DockId::parse(&dock).map_err(|_| unreadable("a dock"))?,
-                AgentId::parse(&agent).map_err(|_| unreadable("an agent"))?,
-            ))
-        })
+        .map(|(dock, agent)| Ok((stored::dock_id(&dock)?, stored::agent_id(&agent)?)))
         .transpose()
 }
 

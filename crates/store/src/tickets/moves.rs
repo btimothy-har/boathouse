@@ -2,7 +2,7 @@ use super::{Row, load, read};
 use crate::{
     Result, Store, changes,
     conversations::{self, Audience, NewPost},
-    people, plans, unreadable,
+    people, plans, stored,
 };
 use boathouse_domain::deliveries::Origin;
 use boathouse_domain::tickets::{
@@ -77,7 +77,8 @@ impl Store {
         })
     }
 
-    /// Lets go of everything an agent holds, because its session ended. Answers with what was released.
+    /// Lets go of everything an agent holds and leaves its boat open, for tests. Closing its work does this too. Answers
+    /// with what was released.
     pub fn release_held_by(
         &self,
         agent: &AgentId,
@@ -100,7 +101,7 @@ pub(crate) fn release_held(
         .collect::<rusqlite::Result<_>>()?;
     let mut released = Vec::with_capacity(held.len());
     for (place, number) in held {
-        let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+        let place = stored::place_key(&place)?;
         let row = load(tx, &place, TicketNumber(number))?;
         if let Some(change) = release_at_session_end(&row.ticket) {
             apply(tx, &row, &change, &Actor::Program, "", None, now)?;

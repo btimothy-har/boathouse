@@ -1,4 +1,4 @@
-use crate::{Result, Store, unreadable};
+use crate::{Result, Store, stored, unreadable};
 use boathouse_domain::PlaceKey;
 use boathouse_protocol::{Change, ChangeBody};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -91,7 +91,7 @@ impl Store {
                 changes.push(Change {
                     id,
                     at,
-                    place: PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?,
+                    place: stored::place_key(&place)?,
                     body: serde_json::from_str(&body).map_err(|_| unreadable("a change"))?,
                 });
             }

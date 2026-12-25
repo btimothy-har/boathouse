@@ -1,4 +1,4 @@
-use crate::{Result, Store, changes, conversations, unreadable};
+use crate::{Result, Store, changes, conversations, stored, unreadable};
 use boathouse_domain::conversations::GENERAL;
 use boathouse_domain::{Caller, PlaceKey, Refusal, printable_line};
 use boathouse_protocol::{AddPlace, ChangeBody, Place};
@@ -14,7 +14,7 @@ fn row(r: &Row<'_>) -> rusqlite::Result<(String, String)> {
 
 fn place((key, label): (String, String)) -> Result<Place> {
     Ok(Place {
-        key: PlaceKey::parse(&key).map_err(|_| unreadable("a place"))?,
+        key: stored::place_key(&key)?,
         label,
     })
 }

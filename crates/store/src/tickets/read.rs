@@ -1,10 +1,10 @@
-use super::{closed_as, load, state};
+use super::{closed_as, load};
 use crate::people::{Named, People};
-use crate::{Result, Store, places, unreadable};
+use crate::{Result, Store, places, stored, unreadable};
 use boathouse_domain::tickets::{
     LinkKind, TicketNumber, TicketState, check_place, label, list_limit,
 };
-use boathouse_domain::{BoatId, Caller, PlaceKey};
+use boathouse_domain::{Caller, PlaceKey};
 use boathouse_protocol::{
     BoatRef, ChildCount, Link, Ticket, TicketDetail, TicketRef, TicketsResponse,
 };
@@ -129,7 +129,7 @@ pub(crate) fn refs(
         Ok(TicketRef {
             number: TicketNumber(number),
             title,
-            state: state(&raw)?,
+            state: stored::ticket_state(&raw)?,
             closed_as: closed_as(closed.as_deref())?,
         })
     })
@@ -220,18 +220,18 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Ticke
 fn raw(r: &Row<'_>) -> Result<Raw> {
     let assigned_to = match r.get::<_, Option<String>>(12)? {
         Some(id) => Some(BoatRef {
-            id: BoatId::parse(&id).map_err(|_| unreadable("a boat"))?,
+            id: stored::boat_id(&id)?,
             name: r.get(13)?,
         }),
         None => None,
     };
     let ticket = Ticket {
-        place: PlaceKey::parse(&r.get::<_, String>(0)?).map_err(|_| unreadable("a place"))?,
+        place: stored::place_key(&r.get::<_, String>(0)?)?,
         number: TicketNumber(r.get(1)?),
         conversation_id: r.get(2)?,
         title: r.get(3)?,
         body: r.get(4)?,
-        state: state(&r.get::<_, String>(5)?)?,
+        state: stored::ticket_state(&r.get::<_, String>(5)?)?,
         rank: r.get(6)?,
         holder: None,
         held_since: r.get(7)?,

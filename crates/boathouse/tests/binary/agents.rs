@@ -1,7 +1,7 @@
 //! Agents on the built server. The fake engine runs as it would for real, except that a pipe stands in for its terminal.
 
 use crate::machine::{Answer, Home, Server, example, send, until};
-use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey, SessionId, TokenId};
+use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, SessionId, TokenId};
 use boathouse_engine::wire::{Key, Reference};
 use boathouse_engine::{Engine, Launch, Role};
 use boathouse_fake_engine::{Fake, Script, Step};
@@ -98,9 +98,7 @@ impl Crew {
     fn enlist(&mut self, agent: &AgentId) -> SessionId {
         let store = self.store();
         if self.runs > 0 {
-            store
-                .end_session(&SessionId::mint(self.runs), 50)
-                .expect("end");
+            store.run_again(&Caller::Human, agent, 50).expect("end");
         }
         self.runs += 1;
         let session = SessionId::mint(self.runs);
@@ -490,7 +488,7 @@ fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
     assert!(!log.contains(&crew.secret()), "{log}");
 
     crew.store()
-        .end_session(&SessionId::mint(1), 70)
+        .agent_ended(&skipper(), "it stopped", 70)
         .expect("end");
     crew.ask(&server, "/agent/v1/next", &ask)
         .refused(401, "unauthorized");

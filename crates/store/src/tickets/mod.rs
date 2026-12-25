@@ -14,11 +14,11 @@ pub(crate) use read::refs;
 pub use assign::Assigned;
 pub use read::TicketFilter;
 
-use crate::{Result, conversations, people, unreadable};
+use crate::{Result, conversations, people, stored, unreadable};
 use boathouse_domain::tickets::{
     Assignment, CloseReason, Hold, Standing, Ticket, TicketNumber, TicketState,
 };
-use boathouse_domain::{Actor, AgentId, BoatId, Holder, PlaceKey, Refusal};
+use boathouse_domain::{Actor, AgentId, Holder, PlaceKey, Refusal};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// A ticket's row id. Never leaves the store: everybody else says a place and a number.
@@ -85,7 +85,7 @@ fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> 
             since,
         })
     };
-    let standing = match state(&raw.state)? {
+    let standing = match stored::ticket_state(&raw.state)? {
         TicketState::New => Standing::New,
         TicketState::Ready => Standing::Ready,
         TicketState::Claimed => Standing::Claimed(hold()?),
@@ -97,7 +97,7 @@ fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> 
     };
     let assignment = match (raw.boat, raw.serial) {
         (Some(boat), Some(serial)) => Some(Assignment {
-            boat: BoatId::parse(&boat).map_err(|_| unreadable("a boat"))?,
+            boat: stored::boat_id(&boat)?,
             serial,
         }),
         _ => None,
@@ -119,10 +119,6 @@ fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> 
 
 fn no_ticket(number: TicketNumber) -> Refusal {
     Refusal::not_found(format!("there is no ticket {number} in this place"))
-}
-
-fn state(raw: &str) -> Result<TicketState> {
-    TicketState::parse(raw).ok_or_else(|| unreadable("a ticket state"))
 }
 
 fn closed_as(raw: Option<&str>) -> Result<Option<CloseReason>> {

@@ -1,11 +1,12 @@
 //! Docks, boats and their agents: only the records that tickets and conversations need to say who somebody is.
 
-use crate::{Result, Store, conversations, people, places, unreadable};
+use crate::{Result, Store, conversations, people, places, stored, unreadable};
 use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 impl Store {
-    /// Records a dock and its dockmaster.
+    /// Records a dock and its dockmaster as they are given, for tests that need more docks than [`Store::open_dock`]
+    /// allows in one place.
     pub fn record_dock(
         &self,
         dock: &DockId,
@@ -19,7 +20,7 @@ impl Store {
         })
     }
 
-    /// Records a boat and its skipper.
+    /// Records a boat of a certain dock and its skipper, for the same tests.
     pub fn record_boat(
         &self,
         boat: &BoatId,
@@ -29,16 +30,6 @@ impl Store {
         now: i64,
     ) -> Result<()> {
         self.write(|tx| insert_boat(tx, boat, dock, name, skipper, now))
-    }
-
-    pub fn close_boat(&self, boat: &BoatId, now: i64) -> Result<()> {
-        self.write(|tx| {
-            tx.execute(
-                "UPDATE boats SET closed_at = ?2 WHERE id = ?1 AND closed_at IS NULL",
-                params![boat.as_str(), now],
-            )?;
-            Ok(())
-        })
     }
 
     /// The place an agent works in. The person works in none.
@@ -114,7 +105,7 @@ pub(crate) fn caller(db: &rusqlite::Connection, agent: &AgentId) -> Result<Calle
             agent,
             boat,
             dock,
-            place: PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?,
+            place: stored::place_key(&place)?,
         }),
     }
 }
@@ -123,7 +114,7 @@ pub(crate) fn skipper_of(db: &rusqlite::Connection, boat: &BoatId) -> Result<Age
     let agent: String = db
         .prepare_cached("SELECT id FROM agents WHERE boat_id = ?1")?
         .query_row([boat.as_str()], |r| r.get(0))?;
-    AgentId::parse(&agent).map_err(|_| unreadable("an agent"))
+    stored::agent_id(&agent)
 }
 
 /// The dockmaster of a skipper.
@@ -138,9 +129,7 @@ pub(crate) fn dockmaster_over(
         )?
         .query_row([skipper.as_str()], |r| r.get(0))
         .optional()?;
-    agent
-        .map(|raw| AgentId::parse(&raw).map_err(|_| unreadable("an agent")))
-        .transpose()
+    agent.map(|raw| stored::agent_id(&raw)).transpose()
 }
 
 pub(crate) fn is_dockmaster(db: &rusqlite::Connection, agent: &AgentId) -> Result<bool> {
@@ -158,9 +147,7 @@ pub(crate) fn dockmaster_of(db: &rusqlite::Connection, place: &str) -> Result<Op
         )?
         .query_row([place], |r| r.get(0))
         .optional()?;
-    agent
-        .map(|raw| AgentId::parse(&raw).map_err(|_| unreadable("an agent")))
-        .transpose()
+    agent.map(|raw| stored::agent_id(&raw)).transpose()
 }
 
 /// The place a dock works in.
@@ -170,5 +157,5 @@ pub(crate) fn place_of(db: &rusqlite::Connection, dock: &DockId) -> Result<Place
         .query_row([dock.as_str()], |r| r.get(0))
         .optional()?
         .ok_or_else(|| Refusal::not_found("there is no such dock"))?;
-    PlaceKey::parse(&place).map_err(|_| unreadable("a place"))
+    stored::place_key(&place)
 }

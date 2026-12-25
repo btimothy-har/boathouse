@@ -1,5 +1,5 @@
-use crate::{Result, unreadable};
-use boathouse_domain::{Actor, AgentId, BoatId, DockId, Holder};
+use crate::{Result, stored, unreadable};
+use boathouse_domain::{Actor, AgentId, Holder};
 use boathouse_protocol::{BoatRef, Person};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashMap;
@@ -47,15 +47,15 @@ fn agent(row: &Row<'_>) -> rusqlite::Result<AgentRow> {
 
 fn person(raw: AgentRow) -> Result<(String, Person)> {
     let (id, kind, dock, boat) = raw;
-    let agent_id = AgentId::parse(&id).map_err(|_| unreadable("an agent"))?;
-    let dock_id = DockId::parse(&dock).map_err(|_| unreadable("a dock"))?;
+    let agent_id = stored::agent_id(&id)?;
+    let dock_id = stored::dock_id(&dock)?;
     let person = match (kind.as_str(), boat) {
         ("dockmaster", None) => Person::Dockmaster { agent_id, dock_id },
         ("skipper", Some((boat, name))) => Person::Skipper {
             agent_id,
             dock_id,
             boat: BoatRef {
-                id: BoatId::parse(&boat).map_err(|_| unreadable("a boat"))?,
+                id: stored::boat_id(&boat)?,
                 name,
             },
         },
