@@ -44,8 +44,9 @@ impl World {
 fn a_session_is_told_where_to_record_what_it_does() {
     let world = World::new();
     let dock = world.dock();
+    let first = world.session(&dock);
     let boat = world.boat("one");
-    let (first, second) = (world.session(&dock), world.session(&boat));
+    let second = world.session(&boat);
     let recording = world.memory().recording.clone();
     let place = world.place();
     let who = world.crew.agent(&boat).expect("an agent").person;
