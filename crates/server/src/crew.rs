@@ -153,16 +153,25 @@ impl Crew {
     pub fn engines(&self) -> Vec<EngineState> {
         let look = |name: String| {
             let ready = self.machine.engine(&name);
-            let offers = ready.as_ref().ok().map(|ready| {
+            let installed = match &ready {
+                Ok(ready) => ready.engine.installed().map_err(|e| e.to_string()),
+                Err(why) => Err(why.clone()),
+            };
+            let offers = ready.ok().map(|ready| {
                 let can = ready.engine.can();
+                // One that cannot work has said why already.
+                let models = match installed {
+                    Ok(_) => ready.engine.models().map_err(|why| why.to_string()),
+                    Err(_) => Ok(Vec::new()),
+                };
                 ModelsOffered {
+                    models_problem: models.as_ref().err().cloned(),
+                    models: models.unwrap_or_default(),
                     efforts: can.efforts.iter().map(|&word| word.to_owned()).collect(),
                     subagent_model: can.subagent_model,
                     subagent_effort: can.subagent_effort,
                 }
             });
-            let installed =
-                ready.and_then(|ready| ready.engine.installed().map_err(|e| e.to_string()));
             EngineState {
                 name,
                 version: installed.clone().ok(),

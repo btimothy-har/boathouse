@@ -553,3 +553,30 @@ fn an_agent_its_subagents_and_a_check_work_with_what_is_set_for_them() {
         assert_eq!(all, [own, expected, own, expected, own]);
     }
 }
+
+#[test]
+fn the_models_are_listed_without_asking_one() {
+    let Some((rig, model)) = support::set_up("") else {
+        return;
+    };
+    let listed = rig.engine.models().expect("a list");
+    let find = |name: &str| {
+        let one = listed.iter().find(|one| one.name == name);
+        one.unwrap_or_else(|| panic!("no {name} in {listed:?}"))
+    };
+    let deep = find("standin/deep:free");
+    assert_eq!(
+        (deep.label.as_str(), deep.group.as_deref()),
+        ("deep", Some("standin"))
+    );
+    assert!(deep.efforts.iter().any(|word| word == "high"), "{deep:?}");
+    let known = rig.engine.can().efforts;
+    assert!(
+        deep.efforts
+            .iter()
+            .all(|word| known.contains(&word.as_str()))
+    );
+    // This one does not think, so there is nothing to set.
+    assert!(find("standin/flat").efforts.is_empty());
+    assert_eq!(model.requests().len(), 0);
+}

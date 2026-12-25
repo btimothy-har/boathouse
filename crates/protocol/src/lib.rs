@@ -27,7 +27,7 @@ pub use plans::{ActOnPlan, Plan, PlansResponse};
 pub use scratchpad::{EntriesResponse, Entry};
 pub use settings::{
     CopiesChoice, EditSettings, EngineChoice, EngineState, EnginesResponse, ModelChoice,
-    ModelsChoice, ModelsOffered, SettingsResponse,
+    ModelsChoice, ModelsOffered, OfferedModel, SettingsResponse,
 };
 pub use sign_in::{LinkResponse, Me};
 pub use tickets::{

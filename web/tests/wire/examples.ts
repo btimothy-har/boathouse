@@ -357,6 +357,17 @@ export const engines = {
       "version": "1.2",
       "problem": null,
       "offers": {
+        "models": [
+          {
+            "name": "maker/a-model",
+            "label": "A model",
+            "group": "maker",
+            "efforts": [
+              "low"
+            ]
+          }
+        ],
+        "models_problem": "the list could not be read",
         "efforts": [
           "low",
           "high"

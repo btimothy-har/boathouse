@@ -71,6 +71,18 @@ fn each_engine_says_whether_it_can_work() {
         (first.version.as_deref(), &first.problem),
         (Some("1"), &None)
     );
+    let offers = |engines: &[EngineState], name: &str| {
+        let engine = engines.iter().find(|one| one.name == name);
+        let offers = engine.and_then(|engine| engine.offers.clone());
+        let offers = offers.expect("it says");
+        let names = offers.models.into_iter().map(|model| model.name).collect();
+        (names, offers.models_problem.is_some())
+    };
+    assert_eq!(offers(&engines, "first"), (vec!["plain".to_owned()], false));
+    // One that cannot work has said why, and one that can says why its list is missing.
+    assert_eq!(offers(&engines, "second"), (vec![], false));
+    world.memory().unusable.clear();
+    assert_eq!(offers(&world.crew.engines(), "second"), (vec![], true));
     let second = engines.iter().find(|one| one.name == "second");
     let second = second.expect("second");
     assert_eq!(

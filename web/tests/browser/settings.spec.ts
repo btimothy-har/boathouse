@@ -7,13 +7,29 @@ const TWO = [
     name: "one",
     version: "1.2",
     problem: null,
-    offers: { efforts: ["low", "high"], subagent_model: true, subagent_effort: true },
+    offers: {
+      models: [
+        { name: "a/model:x", label: "Model X", group: "a", efforts: ["low", "high"] },
+        { name: "a/tiny", label: "Tiny", group: "a", efforts: ["low"] },
+        { name: "b/big", label: "Big", group: "b", efforts: [] },
+      ],
+      models_problem: null,
+      efforts: ["low", "high"],
+      subagent_model: true,
+      subagent_effort: true,
+    },
   },
   {
     name: "two",
     version: null,
     problem: "two is signed out: sign in on the machine",
-    offers: { efforts: ["some", "all"], subagent_model: true, subagent_effort: false },
+    offers: {
+      models: [],
+      models_problem: "two did not list its models",
+      efforts: ["some", "all"],
+      subagent_model: true,
+      subagent_effort: false,
+    },
   },
 ];
 const save = (page: Page | Locator) => page.getByRole("button", { name: "Save", exact: true });
@@ -104,37 +120,49 @@ test("each engine has a model and an effort for each role", async ({ page, serve
     checker: unset,
     subagents: unset,
   };
-  const old = { ...none, foreman: { model: null, effort: "odd" } };
+  const old = { ...none, foreman: { model: "gone", effort: "odd" } };
   workspace.setSettings({ models: { two: old } });
   await page.goto("/#/settings");
   const one = page.getByRole("group", { name: "Models for one" });
   const two = page.getByRole("group", { name: "Models for two" });
   const chosen = (label: string) => one.getByLabel(label).locator("option:checked");
-  await expect(one.getByLabel("Job high model")).toHaveAttribute("placeholder", "Not set");
+  await expect(chosen("Job high model")).toHaveText("Not set");
   // What an engine cannot do is said, and has no field.
   await expect(two).toContainText("two cannot give subagents their own effort.");
   await expect(two.getByLabel("Subagents model")).toBeVisible();
   await expect(two.getByLabel("Subagents effort")).toHaveCount(0);
   await expect(two.getByLabel("Foreman effort").locator("option:checked")).toHaveText(
-    "odd (not known to two)",
+    "odd (not for this model)",
   );
 
-  await one.getByLabel("Job default model").fill("a/model:x");
+  // What the file names and the engine does not list stays, and so does the reason for an empty list.
+  await expect(two.getByLabel("Foreman model").locator("option:checked")).toHaveText(
+    "gone (not in the list)",
+  );
+  await expect(two).toContainText("two did not list its models");
+
+  await expect(one.getByLabel("Job default model").locator("optgroup")).toHaveCount(2);
+  await one.getByLabel("Job default model").selectOption("Model X");
   await one.getByLabel("Job default effort").selectOption("low");
   await one.getByLabel("Job high effort").selectOption("high");
   // A level that sets nothing takes what the default one has. The other roles do not.
-  await expect(one.getByLabel("Job low model")).toHaveAttribute(
-    "placeholder",
-    "Not set: a/model:x",
-  );
+  await expect(chosen("Job low model")).toHaveText("Not set: Model X");
   await expect(chosen("Job low effort")).toHaveText("Not set: low");
   await expect(chosen("Checker effort")).toHaveText("Not set");
+  // Only what the model takes can be chosen, also when the model comes from Job default.
+  const efforts = (role: string) => one.getByLabel(`${role} effort`).locator("option");
+  await one.getByLabel("Checker model").selectOption("Tiny");
+  await expect(efforts("Checker")).toHaveText(["Not set", "low"]);
+  await one.getByLabel("Checker model").selectOption("Big");
+  await expect(efforts("Checker")).toHaveText(["Not set"]);
+  await expect(efforts("Job low")).toHaveText(["Not set: low", "low", "high"]);
   const sent = page.waitForRequest((request) => request.method() === "PATCH");
   await save(page).click();
   const mine = {
     ...none,
     job_high: { model: null, effort: "high" },
     job_default: { model: "a/model:x", effort: "low" },
+    checker: { model: "b/big", effort: null },
   };
   expect((await sent).postDataJSON()).toEqual({
     version: "2",
@@ -152,7 +180,7 @@ test("a place has its own models, and shows what holds without them", async ({ p
   await page
     .getByRole("group", { name: "Models for one" })
     .getByLabel("Job low model")
-    .fill("tiny");
+    .selectOption("Tiny");
   await save(page).click();
   await expect(page.getByText("Saved.")).toBeVisible();
 
@@ -160,16 +188,16 @@ test("a place has its own models, and shows what holds without them", async ({ p
   const dialog = page.getByRole("dialog", { name: "repo" });
   await dialog.getByText("Models for one").click();
   const model = (who: string) => dialog.getByLabel(`${who} model`).first();
-  await model("Job default").fill("big");
-  await expect(model("Job high")).toHaveAttribute("placeholder", "Not set: big");
-  await expect(model("Job low")).toHaveAttribute("placeholder", "Not set: tiny");
+  await model("Job default").selectOption("Model X");
+  await expect(model("Job high").locator("option:checked")).toHaveText("Not set: Model X");
+  await expect(model("Job low").locator("option:checked")).toHaveText("Not set: Tiny");
   await dialog.getByLabel("Job default effort").first().selectOption("high");
   await save(dialog).click();
   await expect(dialog).toHaveCount(0);
   await expect(card(page, "repo")).toContainText("Job default on one");
-  await expect(card(page, "repo")).toContainText("big, effort high");
+  await expect(card(page, "repo")).toContainText("a/model:x, effort high");
   expect(workspace.settings.place_models[REPO]?.one?.job_default).toEqual({
-    model: "big",
+    model: "a/model:x",
     effort: "high",
   });
 });

@@ -8,7 +8,9 @@ use hopper_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Unsaved};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::plans::Used;
 use hopper_domain::tickets::CloseReason;
-use hopper_engine::{Answered, Can, Command, Engine, Entry, File, ModelChoice, Once, Page};
+use hopper_engine::{
+    Answered, Can, Command, Engine, Entry, File, ModelChoice, OfferedModel, Once, Page,
+};
 use hopper_host::git::{Cleared, Removed};
 use hopper_host::terminals::News;
 use hopper_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
@@ -60,6 +62,18 @@ impl Engine for Scripted {
             Some(why) => Err(EngineError::NotInstalled(why.clone())),
             None => Ok("1".into()),
         }
+    }
+
+    fn models(&self) -> Result<Vec<OfferedModel>, EngineError> {
+        if self.1 != "first" {
+            return Err(EngineError::Failed("it kept its list".into()));
+        }
+        Ok(vec![OfferedModel {
+            name: "plain".into(),
+            label: "Plain".into(),
+            group: None,
+            efforts: vec!["little".into()],
+        }])
     }
 
     fn files(&self) -> Vec<File> {

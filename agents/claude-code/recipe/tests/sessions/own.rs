@@ -532,3 +532,23 @@ fn a_person_who_is_signed_out_is_told_before_a_session_starts() {
     let why = signed_out.installed().expect_err("signed out").to_string();
     assert!(why.contains("claude auth login"), "{why}");
 }
+
+#[test]
+fn the_models_are_listed_without_asking_one() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let listed = rig.engine.models().expect("a list");
+    assert!(!listed.is_empty());
+    let efforts = rig.engine.can().efforts;
+    for one in &listed {
+        assert!(one.name != "default" && !one.label.is_empty(), "{one:?}");
+        let mut words = one.efforts.iter();
+        assert!(
+            words.all(|word| efforts.contains(&word.as_str())),
+            "{one:?}"
+        );
+    }
+    assert!(listed.iter().any(|one| !one.efforts.is_empty()));
+    assert_eq!(model.requests().len(), 0);
+}

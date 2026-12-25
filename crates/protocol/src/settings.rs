@@ -109,11 +109,27 @@ pub struct EngineState {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelsOffered {
+    /// What this person can choose from, in the engine's order.
+    pub models: Vec<OfferedModel>,
+    /// Why the engine did not say which models there are, in words for the person.
+    pub models_problem: Option<String>,
     /// Its words for how hard a model thinks, the least first.
     pub efforts: Vec<String>,
     /// Whether subagents can have a model of their own.
     pub subagent_model: bool,
     pub subagent_effort: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OfferedModel {
+    /// What the settings say to choose it.
+    pub name: String,
+    /// What a person calls it.
+    pub label: String,
+    /// Who provides it, where the engine has several.
+    pub group: Option<String>,
+    /// The engine's words that this model takes. Empty when it cannot be told how hard to think.
+    pub efforts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
