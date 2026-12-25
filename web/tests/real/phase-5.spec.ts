@@ -98,7 +98,8 @@ test("a plan with a planted bug is held, and goes on when the person has it fixe
   await tell(page, "kestrel", play([answerB1("declined", "I like 5."), endStep("It is 5.")]));
 
   await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });
-  await expect(card(page)).toContainText("2 + 2 is not 5");
+  // The link counts the Skipper that has stopped until the plan is held.
+  await expect(card(page)).toContainText("2 + 2 is not 5", { timeout: 30_000 });
   await expect(card(page)).toContainText("I like 5.");
   // What the person says is the script for the Skipper's fix, and that one for the Checker's second look.
   const holds = finds({ fixes: [{ item: "B1", holds: true, remark: "It is 4 now" }] });
