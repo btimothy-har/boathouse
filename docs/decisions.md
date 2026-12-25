@@ -270,7 +270,7 @@ server the rules have to do: the name is taken, or the Boat is closed.
 
 ## 47. A Dockmaster changes no files
 
-It works in the person's own folder, where a change would surprise them. The engine's own tools for changing files are
+Work belongs in a Boat, where it is planned and checked. The engine's own tools for changing files are
 refused outside the temporary folders, and a Skipper's outside its working copy. A shell command gets around both, so
 this only catches mistakes.
 
@@ -501,6 +501,21 @@ changes none (decision 47).
 - omp gives a subagent a copy only when it is asked to. One without a copy works in the Dockmaster's folder, so there
   the guard refuses its writes as it does the Dockmaster's. Like every guard, it holds omp's own file tools and not the
   shell.
+
+## 69. A Dockmaster has a checkout of its own
+
+The person's folder has whatever branch and unfinished work they left there, and nobody may change it. So a Dockmaster
+works in a worktree of the default branch, as in airport, or in the folder in it that matches its place.
+
+- It is on no branch, and is named after its Dock. So a restart finds it again without the store keeping its path.
+- Closing the Dock removes it like a Boat's copy: what was not committed is saved as a patch, and commits that nothing
+  else holds get a branch.
+- When the remote cannot be asked, it starts from what was fetched last. A Boat is refused then, since
+  its work would be behind from the start.
+- The repository's set-up command does not run in it. A Dockmaster reads, and does not build.
+- Outside git it works in the place itself, as before.
+- omp goes back to the folder that a conversation began in, whatever folder it is started in. A conversation from
+  another folder is therefore forked into the agent's own.
 
 ## Open
 

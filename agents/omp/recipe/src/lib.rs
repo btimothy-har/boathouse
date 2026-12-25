@@ -9,7 +9,7 @@ use boathouse_engine::{
 use boathouse_host::run::{CommandRunner, RunOptions, SystemRunner};
 use serde_json::Value;
 use std::fs::OpenOptions;
-use std::io::{self, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -79,6 +79,21 @@ fn version(said: &str) -> Option<[u32; 3]> {
     let digits = digits.split('-').next()?;
     let mut parts = digits.split('.').map(|part| part.parse().ok());
     Some([parts.next()??, parts.next()??, parts.next()??])
+}
+
+fn real(folder: &Path) -> PathBuf {
+    folder.canonicalize().unwrap_or_else(|_| folder.to_owned())
+}
+
+/// The folder that a conversation belongs to.
+fn began_in(conversation: &Path) -> Option<PathBuf> {
+    let lines = BufReader::new(std::fs::File::open(conversation).ok()?).lines();
+    // It stands at the top, below a title.
+    let start = lines.take(5).find_map(|line| {
+        let entry: Value = serde_json::from_str(&line.ok()?).ok()?;
+        (entry["type"] == "session").then_some(entry)
+    })?;
+    Some(real(Path::new(start["cwd"].as_str()?)))
 }
 
 /// A file that only this person can read, and that is gone when this is.
@@ -192,7 +207,12 @@ impl Engine for Recipe {
             if !Path::new(&conversation.0).is_file() {
                 return Err(EngineError::NoConversation);
             }
-            args.extend(["--resume".to_owned(), conversation.0.clone()]);
+            // omp works where a conversation began, whatever folder it is started in. A fork begins here.
+            let goes_on = match began_in(Path::new(&conversation.0)) {
+                Some(folder) if folder == real(&launch.cwd) => "--resume",
+                _ => "--fork",
+            };
+            args.extend([goes_on.to_owned(), conversation.0.clone()]);
         }
         let mut env = QUIET
             .map(|(name, value)| (name.to_owned(), value.to_owned()))
@@ -274,9 +294,14 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("boathouse-path-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let program = folder.join("omp");
-        std::fs::write(&program, "#!/bin/sh\necho omp/99.1.2\n").unwrap();
-        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-        std::fs::set_permissions(&program, mode).unwrap();
+        // Written by another process: Linux runs no file that is open for writing, and a program that another test starts
+        // at that moment would hold it open.
+        let script = "printf '#!/bin/sh\\necho omp/99.1.2\\n' >\"$0\" && chmod 755 \"$0\"";
+        let written = std::process::Command::new("/bin/sh")
+            .args(["-c", script])
+            .arg(&program)
+            .status();
+        assert!(written.unwrap().success());
         let env = |path: &Path| [("PATH".to_owned(), path.display().to_string())];
         let found = Recipe::from_env(&env(&folder)).installed();
         let missing = Recipe::from_env(&env(&folder.join("none"))).installed();

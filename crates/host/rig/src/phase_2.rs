@@ -83,8 +83,16 @@ pub fn phase_2(rig: &Rig) {
     for boat in &boats[1..] {
         assert_eq!(boat.act("/close")["state"], "closed");
     }
-    server.agent(&dock_id(&server)).act("/close");
-    for folder in folders.iter().chain([&rig.repository]) {
+    let of_the_dock = rig.dock_folder().expect("the dock's checkout");
+    assert!(!programs_in(&of_the_dock).is_empty(), "it works there");
+    let dock = server.agent(&dock_id(&server));
+    dock.act("/restart");
+    dock.reaches(READY);
+    assert_eq!(rig.dock_folder().as_ref(), Some(&of_the_dock));
+    dock.answers("in the same folder");
+    dock.act("/close");
+    assert_eq!(rig.dock_folder(), None);
+    for folder in folders.iter().chain([&rig.repository, &of_the_dock]) {
         assert_eq!(programs_in(folder), Vec::<u32>::new());
     }
 }

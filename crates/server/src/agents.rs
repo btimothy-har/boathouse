@@ -151,8 +151,8 @@ fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
         reason: match role {
             Role::Skipper => "You change files only in your own working copy, or in the temporary folder.",
             Role::Dockmaster => {
-                "A dockmaster changes no files, because this folder is the person's own. File a ticket and assign it \
-                 to a boat."
+                "A dockmaster changes no files. File a ticket and assign it to a boat, or give small work to a \
+                 subagent in an isolated copy."
             }
         }
         .to_owned(),

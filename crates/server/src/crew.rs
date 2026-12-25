@@ -327,7 +327,11 @@ impl Crew {
                     copy.subfolder.map_or(path.clone(), |sub| path.join(sub)),
                 )
             }
-            _ => (Role::Dockmaster, PathBuf::from(record.place.as_str())),
+            Person::Dockmaster { dock_id, .. } => (
+                Role::Dockmaster,
+                self.machine.dock_folder(&record.place, dock_id)?,
+            ),
+            Person::Human | Person::Program => return Err("Only an agent can be started".into()),
         };
         if !cwd.is_dir() {
             return Err(format!("Its folder {} is not there", cwd.display()));
@@ -481,10 +485,14 @@ impl Crew {
             }
             self.store.check_may_close(who, agent)?;
             self.end_last(agent)?;
-            let note = record
-                .copy
-                .as_ref()
-                .map(|copy| self.machine.remove_copy(&record.place, copy));
+            let note = match (&record.person, &record.copy) {
+                (Person::Dockmaster { dock_id, .. }, _) => {
+                    self.machine.remove_dock_folder(&record.place, dock_id)
+                }
+                (_, copy) => copy
+                    .as_ref()
+                    .map(|copy| self.machine.remove_copy(&record.place, copy)),
+            };
             Ok(self.store.close_agent(who, agent, note.as_deref(), now())?)
         })?;
         Ok(self.view(record))

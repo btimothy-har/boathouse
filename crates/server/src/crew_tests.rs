@@ -155,6 +155,14 @@ impl Machine for Shared {
         "removed".into()
     }
 
+    fn dock_folder(&self, place: &PlaceKey, _: &DockId) -> Result<PathBuf, String> {
+        Ok(PathBuf::from(place.as_str()))
+    }
+
+    fn remove_dock_folder(&self, _: &PlaceKey, _: &DockId) -> Option<String> {
+        Some("the dock's checkout was removed".into())
+    }
+
     fn tree(&self, _: &CopyRecord) -> Result<String, String> {
         Ok(lock(&self.0.0).files.clone())
     }

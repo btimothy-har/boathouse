@@ -22,6 +22,23 @@ pub(super) fn start_point(ctx: &Context<'_>, repository: &Repository) -> Result<
     })
 }
 
+/// The same, but from what was fetched last when the remote cannot be asked now.
+pub(super) fn known_start_point(
+    ctx: &Context<'_>,
+    repository: &Repository,
+) -> Result<String, GitError> {
+    start_point(ctx, repository).or_else(|error| {
+        let git = Git {
+            ctx,
+            dir: &repository.main,
+        };
+        let known = recorded_default_branch(&git).map(|name| format!("refs/remotes/origin/{name}"));
+        known
+            .filter(|name| git.run(&["show-ref", "--verify", "--quiet", name]).code == 0)
+            .ok_or(error)
+    })
+}
+
 fn local_default_branch(git: &Git<'_>, repository: &Repository) -> Result<String, GitError> {
     ["refs/heads/main", "refs/heads/master"]
         .into_iter()

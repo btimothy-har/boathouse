@@ -66,8 +66,8 @@ is phase 7 and comes last: the workflow, the first release, and installing from 
 Lane 1: runs on a real model. Three tickets went through, the last one typed in a terminal.
 Lane 2: the web app in the style of Slack. The sidebar, Stop in a channel, open posts and
 leaving direct lines out are done (decisions 65 to 67). Next: what the owner finds when they use it.
-Lane 3: step 8 of [terminal.md](terminal.md). Settings for each role are done (decision 68). Next, the Dockmaster's own
-copy of the repository, keeping it current, and a line about it in the prompt.
+Lane 3: step 8 of [terminal.md](terminal.md). Settings for each role are done (decision 68), and so is the Dockmaster's own
+checkout (decision 69). Next, keeping that current, and what the prompt says about subagents.
 
 Open on the checklist: a planted bug on a real model (2), the night (3), the guesses (4), a real phone (5), the same Mac
 as airport (7), the README (9) and the owner's try (10). Item 6 passes with trial versions.
