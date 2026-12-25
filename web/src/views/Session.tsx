@@ -1,27 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { agentMoved, api, mayBeLost, queries, useQuery } from "../data";
-import { Markdown } from "../markdown";
 import { hrefTo } from "../route";
-import { type Item, itemsOf, withMore } from "../transcript";
 import { AgentBadge, Fact, PlanBadge, StateBadge, TicketLink, Time } from "../ui/bits";
-import { ActionButton, Failure, FormDialog } from "../ui/Dialog";
+import { ActionButton, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
-import type { Agent, AgentId, PlaceKey, TerminalKey, TranscriptEntry } from "../wire";
+import type { Agent, AgentId } from "../wire";
 import {
   type AgentOffer,
   agentLine,
   agentOffers,
-  clock,
   fullTime,
   personName,
   terminalCommand,
 } from "../words";
-import { FromTheEnd } from "./Conversation";
+import { Scratchpad } from "./Scratchpad";
+import { Terminal } from "./Terminal";
+import { Transcript } from "./Transcript";
 
 const LIST = hrefTo({ view: "agents", agent: null });
-const POLL = 1500;
-const SHOWN = 200;
 
 export function SessionPage({ id }: { id: AgentId }) {
   const answer = useQuery(queries.agent(id));
@@ -199,259 +196,5 @@ function SureDialog({
         <p>The dock ends with its Dockmaster. Its boats have to be closed first.</p>
       )}
     </FormDialog>
-  );
-}
-
-/** Runs `read` over and over while the page is looked at. It answers with how long to wait until the next time. */
-function usePolling(read: (stopped: () => boolean) => Promise<number>): string | null {
-  const [failure, setFailure] = useState<string | null>(null);
-  useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    async function turn() {
-      let wait = POLL;
-      if (document.visibilityState === "visible") {
-        try {
-          wait = await read(() => stopped);
-          if (!stopped) setFailure(null);
-        } catch (error) {
-          if (!stopped) setFailure(error instanceof Error ? error.message : "That did not work.");
-        }
-      }
-      if (!stopped) timer = setTimeout(turn, wait);
-    }
-    void turn();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [read]);
-  return failure;
-}
-
-function Transcript({ id, agent }: { id: AgentId; agent: Agent }) {
-  const [entries, setEntries] = useState<readonly TranscriptEntry[] | null>(null);
-  const [shown, setShown] = useState(SHOWN);
-  const read = useMemo(() => {
-    let next: string | null = null;
-    let caughtUp = false;
-    return async (stopped: () => boolean) => {
-      const answer = await api.transcript(id, next);
-      if (stopped()) return POLL;
-      next = answer.next;
-      setEntries((held) => withMore(held ?? [], answer));
-      // Page after page up to the end, and calmly from then on, however much the agent writes.
-      if (answer.fresh) caughtUp = false;
-      if (answer.entries.length === 0) caughtUp = true;
-      return caughtUp ? POLL : 0;
-    };
-  }, [id]);
-  const failure = usePolling(read);
-  const items = useMemo(() => itemsOf(entries ?? []), [entries]);
-  const from = Math.max(0, items.length - shown);
-
-  return (
-    <div class="session-body">
-      <Failure message={failure} />
-      {entries === null && !failure && <p class="loading">Loading…</p>}
-      <FromTheEnd>
-        {from > 0 && (
-          <div class="older">
-            <button type="button" class="button" onClick={() => setShown(shown + SHOWN)}>
-              Show earlier entries
-            </button>
-          </div>
-        )}
-        {entries !== null && items.length === 0 && (
-          <p class="quiet session-empty">Nothing has happened in this session yet.</p>
-        )}
-        <ol class="transcript" aria-label="Session">
-          {items.slice(from).map((item, index) => (
-            // Entries are only ever added at the end, so a place in the list is a name.
-            <li key={from + index} class={`entry entry-${item.kind}`}>
-              <Entry item={item} agent={agent} />
-            </li>
-          ))}
-        </ol>
-      </FromTheEnd>
-    </div>
-  );
-}
-
-const At = ({ at }: { at: number | null }) =>
-  at === null ? null : <Time at={at}>{clock(at)}</Time>;
-
-function Entry({ item, agent }: { item: Item; agent: Agent }) {
-  switch (item.kind) {
-    case "told":
-    case "said":
-      return (
-        <>
-          <p class="post-head">
-            <strong>{item.kind === "told" ? "Told" : personName(agent.person)}</strong>{" "}
-            <At at={item.at} />
-          </p>
-          <Markdown text={item.text} place={agent.place} />
-        </>
-      );
-    case "thought":
-      return (
-        <details>
-          <summary>
-            Thought <At at={item.at} />
-          </summary>
-          <Markdown text={item.text} place={agent.place} />
-        </details>
-      );
-    case "shortened":
-      return (
-        <details>
-          <summary>
-            The conversation was shortened <At at={item.at} />
-          </summary>
-          <Markdown text={item.summary} place={agent.place} />
-        </details>
-      );
-    case "called":
-      return (
-        <details>
-          <summary>
-            <code>{item.tool}</code>{" "}
-            <span class={item.result?.failed ? "failure" : "quiet"}>
-              {item.result ? (item.result.failed ? "failed" : "done") : "no answer yet"}
-            </span>{" "}
-            <At at={item.at} />
-          </summary>
-          <pre>{JSON.stringify(item.arguments, null, 2)}</pre>
-          {item.result && <pre>{item.result.text}</pre>}
-        </details>
-      );
-    case "returned":
-      return (
-        <details>
-          <summary>
-            An answer to an earlier call <At at={item.at} />
-          </summary>
-          <pre>{item.text}</pre>
-        </details>
-      );
-    case "failed":
-      return (
-        <p class="failure">
-          {item.text} <At at={item.at} />
-        </p>
-      );
-  }
-}
-
-/** What the Dockmasters of a place wrote down, newest first. The person reads it and changes nothing. */
-function Scratchpad({ id, place }: { id: AgentId; place: PlaceKey }) {
-  const answer = useQuery(queries.scratchpad(id, place));
-  const [struck, setStruck] = useState(false);
-  return (
-    <div class="session-body notes">
-      <Loaded answer={answer}>
-        {({ entries }) => {
-          const shown = entries.filter((one) => struck || one.struck_at === null).reverse();
-          return (
-            <>
-              {entries.some((one) => one.struck_at !== null) && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={struck}
-                    onChange={(event) => setStruck(event.currentTarget.checked)}
-                  />{" "}
-                  Show struck notes
-                </label>
-              )}
-              {shown.length === 0 && <p class="quiet">There are no notes here.</p>}
-              <ul class="transcript" aria-label="Notes">
-                {shown.map((note) => (
-                  <li key={note.id} class={note.struck_at === null ? "note" : "note struck"}>
-                    <p class="post-head">
-                      <strong>S{note.id}</strong>{" "}
-                      {note.standing_rule && <span class="state">Standing rule</span>}{" "}
-                      <Time at={note.at}>{fullTime(note.at)}</Time>
-                    </p>
-                    <Markdown text={note.text} place={place} />
-                    {note.evidence && (
-                      <details>
-                        <summary>Evidence</summary>
-                        <Markdown text={note.evidence} place={place} />
-                      </details>
-                    )}
-                    {note.struck_at !== null && (
-                      <p class="quiet">
-                        Struck <Time at={note.struck_at}>{fullTime(note.struck_at)}</Time>
-                        {note.struck_reason && `: ${note.struck_reason}`}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          );
-        }}
-      </Loaded>
-    </div>
-  );
-}
-
-const KEYS: [TerminalKey, string, string][] = [
-  ["enter", "Enter", "Enter"],
-  ["escape", "Esc", "Escape"],
-  ["up", "↑", "Up"],
-  ["down", "↓", "Down"],
-  ["left", "←", "Left"],
-  ["right", "→", "Right"],
-];
-
-function Terminal({ id }: { id: AgentId }) {
-  const [text, setText] = useState<string | null>(null);
-  const read = useCallback(
-    async (stopped: () => boolean) => {
-      const screen = await api.screen(id);
-      if (!stopped()) setText(screen.text);
-      return POLL;
-    },
-    [id],
-  );
-  const failure = usePolling(read);
-  const [refused, setRefused] = useState<string | null>(null);
-
-  async function press(wanted: TerminalKey) {
-    setRefused(null);
-    try {
-      await api.pressKey(id, { key: wanted });
-      setText((await api.screen(id)).text);
-    } catch (error) {
-      setRefused(error instanceof Error ? error.message : "That key was not pressed.");
-    }
-  }
-
-  return (
-    <div class="session-body">
-      <Failure message={failure} />
-      {text === null && !failure && <p class="loading">Loading…</p>}
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls, so a keyboard has to reach it */}
-      <section class="screen" aria-label="Terminal screen" tabIndex={0}>
-        <pre>{text}</pre>
-      </section>
-      <div class="buttons keys">
-        {KEYS.map(([name, label, spoken]) => (
-          <button
-            key={name}
-            type="button"
-            class="button"
-            aria-label={`Press ${spoken}`}
-            onClick={() => void press(name)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <Failure message={refused} />
-    </div>
   );
 }
