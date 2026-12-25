@@ -47,6 +47,13 @@ interface Context {
     getEntries(): { type: string; message?: Message }[];
   };
   isIdle(): boolean;
+  /** What `/model` chose last. */
+  model: object | undefined;
+  ui: {
+    notify(message: string, kind: "error"): void;
+    getEditorText(): string;
+    setEditorText(text: string): void;
+  };
   resolveToolApproval(id: string, answer: "once" | "deny"): boolean;
 }
 
@@ -100,7 +107,8 @@ const ADDRESS = process.env.BOATHOUSE_SERVER;
 const KEY = process.env.BOATHOUSE_KEY;
 // The agent's own commands have no use for it, and `env` would print it into the conversation. omp's shell runs inside
 // omp and starts from the environment omp was started with, so only a value laid over it hides the key there. Deleting
-// the variable does not.
+// the variable does not. It is put back when the session shuts down, since omp's own `/restart` passes this environment
+// on.
 process.env.BOATHOUSE_KEY = "";
 
 /** Longer than the server keeps a request open. */
@@ -145,15 +153,21 @@ function tell<T>(path: string, body: object): Promise<T | undefined> {
 }
 
 /**
- * omp cannot start a turn, for example with no model or no sign-in, and would sit there as if it had nothing to do. An
- * ended session shows, and the posts it never took go to the next one.
+ * omp cannot start a turn, for example with no model or no sign-in, and would sit there as if it had nothing to do. Its
+ * state says so instead, in the way that the host reads (docs/headless-proof.md). omp stays, since a person at the
+ * terminal can put it right there. Waits until `isRight`.
  */
-function giveUp(error: unknown): never {
+async function waitStuck(error: unknown, ctx: Context, isRight: () => boolean): Promise<void> {
   const why = String(error instanceof Error ? error.message : error).split("\n", 1)[0];
-  const line = `omp cannot start a turn: ${why} Put that right in omp on this machine, then restart the agent.`;
-  // Last, below whatever omp draws while it goes.
-  process.on("exit", () => writeSync(1, `\r\n\x1b[J${line}\r\n`));
-  process.exit(1);
+  const line = `omp cannot start a turn: ${why} Put that right here with /model or /login and type something, or restart the agent.`;
+  const state = `\x1b]7501;state=error:app=omp:msg=${Buffer.from(line).toString("base64")}\x1b\\`;
+  ctx.ui.notify(line, "error");
+  for (let waited = 0; !isRight() && !ended; waited += 1) {
+    // Again and again, because omp says that it is idle when it has started, and after whatever the person tries.
+    // By the input's descriptor, which is the same terminal: omp sends what others write to its output to a file.
+    if (waited % 10 === 0) writeSync(0, state);
+    await pause(500);
+  }
 }
 
 // ---- The session ----
@@ -246,6 +260,8 @@ export default function boathouse(omp: Omp): void {
   /** The turn that runs, from its first message until omp has nothing left to go on with. */
   let turn: Turn | undefined;
   let fetching = false;
+  /** How many turns came to a good end. */
+  let finished = 0;
 
   const isKnown = (mark: string, ctx: Context): boolean =>
     ctx.sessionManager
@@ -262,19 +278,27 @@ export default function boathouse(omp: Omp): void {
         continue;
       }
       holding.set(next.mark, next.text);
-      hand(next.mark, next.text);
+      hand(next.mark, next.text, ctx);
     }
   }
 
   /** Joins the turn that runs, at its next step, or starts one. */
-  async function hand(mark: string, text: string): Promise<void> {
-    for (let left = 3; ; ) {
+  async function hand(mark: string, text: string, ctx: Context): Promise<void> {
+    if (!ctx.model) await waitStuck("No model selected.", ctx, () => ctx.model !== undefined);
+    for (let left = 3; !ended; ) {
+      const before = finished;
       try {
         return await omp.sendUserMessage(text, { deliverAs: "aside", attribution: "agent" });
       } catch (error) {
+        // omp puts what it could not send where the person types.
+        if (ctx.ui.getEditorText().includes(mark)) ctx.ui.setEditorText("");
         left -= 1;
-        if (left === 0) giveUp(error);
         await pause(1000);
+        if (left === 0) {
+          // Whoever puts it right tries it, and then there is no reason left to fail.
+          await waitStuck(error, ctx, () => finished > before);
+          left = 3;
+        }
         // It got into a turn all the same.
         if (!holding.has(mark)) return;
       }
@@ -333,6 +357,7 @@ export default function boathouse(omp: Omp): void {
         : last?.stopReason === "error"
           ? "failed"
           : "finished";
+    if (how === "finished") finished += 1;
     const answer = how === "finished" ? textOf(last).trim() : "";
     tell("turn-ended", {
       turn: turn.id,
@@ -383,5 +408,9 @@ export default function boathouse(omp: Omp): void {
   });
 
   // omp waits two seconds for this at most.
-  omp.on("session_shutdown", (_event, ctx) => (ctx.agent.kind === "main" ? telling : undefined));
+  omp.on("session_shutdown", (_event, ctx) => {
+    if (ctx.agent.kind !== "main") return undefined;
+    process.env.BOATHOUSE_KEY = KEY;
+    return telling;
+  });
 }

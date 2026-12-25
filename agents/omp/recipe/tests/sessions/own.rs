@@ -108,9 +108,7 @@ fn a_new_conversation_is_told_to_the_server() {
     };
     let (mut run, _, _) = play(rig, &Script::say("One."));
     let first = run.conversation();
-    run.terminal.press("/new");
-    std::thread::sleep(std::time::Duration::from_millis(300));
-    run.terminal.press("\r");
+    run.types("/new");
     let second = run.until("another conversation", |heard| {
         heard.iter().find_map(|heard| match heard {
             Heard::Opened(opened) if opened.conversation != first => {
@@ -160,4 +158,68 @@ fn an_agent_works_in_the_home_folder_when_its_place_is_there() {
     let (_run, ..) = play(rig, &Script::then_say([shell("touch told")], "Done."));
     let made = ["asked", "told"].map(|name| work.join(name).is_file());
     assert_eq!(made, [true, true], "a question, and a session");
+}
+
+fn openings(run: &Run) -> usize {
+    let heard = run.server.heard();
+    let opened = |heard: &&Heard| matches!(heard, Heard::Opened(_));
+    heard.iter().filter(opened).count()
+}
+
+/// omp's own command keeps the environment that omp had at its end.
+#[test]
+fn an_agent_that_the_person_restarts_goes_on_taking_posts() {
+    let Some((rig, _model)) = support::set_up("") else {
+        return;
+    };
+    let (mut run, ..) = play(rig, &Script::say("One."));
+    assert_eq!(openings(&run), 1);
+    run.types("/restart");
+    run.until("another start", |heard| {
+        let opened = heard.iter().filter(|h| matches!(h, Heard::Opened(_)));
+        (opened.count() == 2).then_some(())
+    });
+    let script = Script::then_say([shell("echo \"key=[$BOATHOUSE_KEY]\"")], "Two.");
+    let post = run.server.post(&script.words());
+    assert_eq!(run.end_of(&post).answer.as_deref(), Some("Two."));
+    let results = returned(&run.entries(|kind| matches!(kind, EntryKind::Returned { .. })));
+    assert!(results[0].0.contains("key=[]"), "{results:?}");
+}
+
+#[test]
+fn a_person_can_put_right_what_keeps_omp_from_working() {
+    let Some((rig, _model)) = support::set_up("") else {
+        return;
+    };
+    let models = rig.folder.join("home/.omp/agent/models.yml");
+    let away = models.with_extension("away");
+    std::fs::rename(&models, &away).expect("no model");
+    let mut run = rig.start();
+    let post = run.server.post(&Script::say("At last.").words());
+    let patience = std::time::Instant::now() + run.rig.patience;
+    while !run.terminal.output().contains("cannot start a turn") {
+        assert!(std::time::Instant::now() < patience, "it says nothing");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert!(run.terminal.is_running(), "the person was thrown out");
+    std::fs::rename(&away, &models).expect("a model");
+    run.types("/restart");
+    assert_eq!(run.end_of(&post).answer.as_deref(), Some("At last."));
+}
+
+#[test]
+fn open_to_dos_start_no_turn() {
+    let Some((rig, model)) = support::set_up("") else {
+        return;
+    };
+    let to_do = Step::Call {
+        tool: "todo".to_owned(),
+        arguments: json!({"op": "init", "items": ["Wait for the skipper"]}),
+    };
+    let (_run, _, entries) = play(rig, &Script::then_say([to_do], "Done."));
+    let results = returned(&entries);
+    assert!(!results[0].1, "{results:?}");
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    assert_eq!(turns(&model).len(), 2, "a call, and the answer");
 }

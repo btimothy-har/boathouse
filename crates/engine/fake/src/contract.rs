@@ -97,6 +97,14 @@ impl Rig {
 }
 
 impl Run {
+    /// Types a line and presses Enter, as a person at the terminal does.
+    pub fn types(&mut self, line: &str) {
+        self.terminal.press(line);
+        // Keys that come all at once are taken for something pasted.
+        std::thread::sleep(Duration::from_millis(300));
+        self.terminal.press("\r");
+    }
+
     /// Waits for something to be heard.
     pub fn until<T>(&mut self, what: &str, look: impl Fn(&[Heard]) -> Option<T>) -> T {
         if let Some(found) = self.server.until(self.rig.patience, look) {
@@ -531,9 +539,7 @@ pub fn a_shortened_conversation_gets_its_reminder(rig: Rig) {
             .post(&Script::say(&format!("Answer {n}.")).words());
         run.end_of(&post);
     }
-    run.terminal.press("/compact");
-    std::thread::sleep(Duration::from_millis(300));
-    run.terminal.press("\r");
+    run.types("/compact");
     run.until("a shortened conversation", |heard| {
         heard.contains(&Heard::Compacted).then_some(())
     });
@@ -558,9 +564,7 @@ pub fn a_person_can_type_at_the_terminal(rig: Rig) {
     // Ready to be typed at, which it is not while it starts.
     let post = run.server.post(&Script::say("Ready.").words());
     run.end_of(&post);
-    run.terminal.press(&Script::say("Typed.").words());
-    std::thread::sleep(Duration::from_millis(300));
-    run.terminal.press("\r");
+    run.types(&Script::say("Typed.").words());
     let end = run.until("a turn that no post started", |heard| {
         ends(heard).into_iter().find(|end| end.started_by.is_none())
     });

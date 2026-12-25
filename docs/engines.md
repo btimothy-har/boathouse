@@ -35,8 +35,9 @@ agent runs as the same user and could find it, so the server lets a key do only 
   have written the mark into them.
 - **`turn-ended` names the post that started the turn.** Posts that joined it later have a `taken` of their own.
 
-- **A session that cannot start turns ends itself,** for example with no model, and says why as the last line on its
-  terminal. The post it could not take was never reported as taken, so the next session gets it.
+- **A session that cannot start turns says so and stays,** for example with no model. Its state is an error with the
+  reason, since the person may be at its terminal and can put it right there. The post it could not take goes in as soon
+  as turns work again, or to the next session, because it was never reported as taken.
 - **A tool call may take four minutes.** After that it is sent again with the same id, also while the first is still
   being worked on.
 

@@ -51,15 +51,15 @@ whoever was attached. They should go along to the new one. There is no tab, layo
 
 ## What assumes that nobody is there
 
-The first five are faults as soon as somebody types.
+The first five are faults as soon as somebody types. Those marked *fixed* are described as they were.
 
 | Where | What happens | Seen |
 | --- | --- | --- |
-| Adapter, the session's key | omp's own `/restart` keeps the process's environment, where the adapter has blanked the key. The agent looks idle and never takes a post again | Tried |
+| Adapter, the session's key | omp's own `/restart` keeps the process's environment, where the adapter has blanked the key. The agent looks idle and never takes a post again | Tried, *fixed* |
 | Adapter and store, the end of a turn | A post that joins a turn you typed is taken and never answered by it. The next answer to something else is credited to it. A Dockmaster can wait for ever for a Skipper you were talking to | Tried, but for the wait |
 | Store, asks | What you type answers no `ask_person`. The ask stays open where only the web app shows it | Tried |
 | Adapter, after Escape | When a post had joined the turn, Escape starts another turn for that post at once, although you stopped it to say something | Read |
-| Adapter, `giveUp` | When no turn can start, for example with no model chosen, omp is ended. You are thrown out where you could have put it right | Read |
+| Adapter, `giveUp` | When no turn can start, for example with no model chosen, omp is ended. You are thrown out where you could have put it right | Tried, *fixed* |
 | Adapter, approvals | Every approval is given at once | Read |
 | `session.yml`, recipe | No approvals, `ask` tool, plan mode, MCP servers, extensions, session title or guess at your next message | Read |
 | Launcher | No controlling terminal, so `sudo` or an SSH password fails at once. That holds for commands you start inside omp too | Read |
