@@ -16,31 +16,55 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { test as base, type Page } from "@playwright/test";
-import type { AgentsResponse } from "../../src/wire";
+import type { AgentsResponse, Plan, PlansResponse } from "../../src/wire";
 
 export { expect, type Page } from "@playwright/test";
 
+/** Asks the server as the open page would, for what the app has no place for. */
+export const ask = <T>(page: Page, path: string, body?: object): Promise<T> =>
+  page.evaluate(
+    async ([path, body]) => {
+      const answer = await fetch(`/api/v1/${path}`, {
+        ...(body && { method: "POST", body: JSON.stringify(body) }),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!answer.ok) throw new Error(`${path}: ${await answer.text()}`);
+      return answer.json();
+    },
+    [path, body] as const,
+  );
+
 /** Says something to an agent as its terminal would. The app has no such place, and typing needs a terminal. */
 export async function tell(page: Page, name: string, text: string): Promise<void> {
-  await page.evaluate(
-    async ([name, text]) => {
-      const ask = async (path: string, body?: object) => {
-        const answer = await fetch(`/api/v1/${path}`, {
-          ...(body && { method: "POST", body: JSON.stringify(body) }),
-          headers: { "Content-Type": "application/json" },
-        });
-        if (!answer.ok) throw new Error(`${path}: ${await answer.text()}`);
-        return answer.json();
-      };
-      const { agents }: AgentsResponse = await ask("agents");
-      const agent = agents.find(({ person }) =>
-        person.kind === "operator" ? person.job.name === name : name === "Foreman",
-      );
-      if (!agent) throw new Error(`there is no ${name}`);
-      await ask(`conversations/${agent.conversation_id}/posts`, { text });
-    },
-    [name, text] as const,
+  const { agents } = await ask<AgentsResponse>(page, "agents");
+  const agent = agents.find(({ person }) =>
+    person.kind === "operator" ? person.job.name === name : name === "Foreman",
   );
+  if (!agent) throw new Error(`there is no ${name}`);
+  await ask(page, `conversations/${agent.conversation_id}/posts`, { text });
+}
+
+/** The newest plan there is. The app does not show plans: they are between an Operator and its Foreman. */
+export async function newestPlan(page: Page): Promise<Plan | undefined> {
+  return (await ask<PlansResponse>(page, "plans?over=true")).plans[0];
+}
+
+/** Signs in and adds a worksite, as a person does it. */
+export async function addWorksite(page: Page, hopper: Hopper, folder: string): Promise<void> {
+  await page.goto(await hopper.run("link"));
+  await page.getByRole("button", { name: "Add a worksite" }).click();
+  await page.getByLabel(/^Folder/).fill(folder);
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await base.expect(page.getByRole("dialog")).toHaveCount(0);
+}
+
+/** Writes in `general`, which is what brings a Foreman online. */
+export async function write(page: Page, text: string): Promise<void> {
+  await page.goto("/#/channels");
+  await page.getByRole("link", { name: /general/ }).click();
+  await page.getByRole("textbox", { name: "Write in #general" }).fill(text);
+  await page.getByRole("button", { name: "Send" }).click();
+  await base.expect(page.getByRole("textbox", { name: "Write in #general" })).toHaveValue("");
 }
 
 const BINARY = resolve(

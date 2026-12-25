@@ -7,25 +7,22 @@ const about = (page: Page) => page.getByRole("region", { name: "About this agent
 const entries = (page: Page) =>
   page.getByRole("list", { name: "Session", exact: true }).locator(":scope > li");
 
-test("a floor is opened, and then a job", async ({ page, server }) => {
-  server.workspace.addPlace(REPO);
-  await page.goto("/#/agents");
-  await page.getByRole("button", { name: "Start a Foreman" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Start a Foreman in ");
-  await page.getByRole("button", { name: "Open", exact: true }).click();
+test("each worksite shows whether its Foreman is there", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.addPlace("/work/other");
+  workspace.addAgent(REPO, FOREMAN);
+  await page.goto("/#/channels");
+  const site = (name: string) => page.getByRole("region", { name, exact: true });
+  await expect(site("repo")).toContainText("Foreman · Idle");
+  await expect(site("other")).toContainText("Foreman · Offline");
+  await expect.poll(() => server.feeds.size).toBe(1);
+  workspace.setState("ag_2", { state: "working" });
+  await expect(site("repo")).toContainText("Foreman · Working");
+  await site("repo")
+    .getByRole("link", { name: /Foreman/ })
+    .click();
   await expect(heading(page)).toHaveText("Foreman");
-  await expect(about(page)).toContainText("Starting");
-  await page.goto("/#/agents");
-  await expect(page.getByRole("button", { name: "Start a Foreman" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Open a job" }).click();
-  await page.getByLabel("Name").fill("heron");
-  await page.getByLabel("Level").selectOption("high");
-  await page.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(heading(page)).toHaveText("heron");
-  await about(page).getByText("Tickets and working copy").click();
-  await expect(about(page)).toContainText("job/heron");
-  await page.goto("/#/agents");
-  await expect(page.getByRole("link", { name: "heron" })).toContainText("high");
 });
 
 test("a session is read as it happens, with what a call gave folded into it", async ({
@@ -54,30 +51,38 @@ test("a session is read as it happens, with what a call gave folded into it", as
   await expect(page.getByText("README.md")).toBeVisible();
 });
 
-test("a channel shows what its Foreman does, and stops it", async ({ page, server }) => {
+test("a message brings a Foreman online, and wakes nobody who is there", async ({
+  page,
+  server,
+}) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
   await page.goto("/#/channels/1");
-  await page.getByRole("button", { name: "Start a Foreman" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  const floor = page.getByRole("region", { name: "Floor", exact: true });
-  await expect(floor).toContainText("Starting");
+  const write = async (text: string) => {
+    await page.getByRole("textbox", { name: "Write in #general" }).fill(text);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByText(text)).toBeVisible();
+  };
+  const foremen = () => workspace.agents.filter((one) => one.agent.person.kind === "foreman");
+  await expect(page.getByText("Offline").first()).toBeAttached();
+  await write("Is anybody there?");
+  await expect.poll(() => foremen().length).toBe(1);
+  await expect(page.getByText("Starting").first()).toBeAttached();
   await expect(page).toHaveURL(/channels\/1$/);
-  const stop = page.getByRole("button", { name: "Stop", exact: true });
-  await expect(stop).toHaveCount(0);
 
   await expect.poll(() => server.feeds.size).toBe(1);
   workspace.setState("ag_1", { state: "working" });
-  await expect(floor).toContainText("Working");
-  await page.getByRole("textbox", { name: "Write in #general" }).fill("Later is fine.");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByRole("list", { name: "Posts" })).toContainText("Later is fine.");
+  await expect(page.getByText("Working").first()).toBeAttached();
+  await write("Later is fine.");
+  expect(foremen()).toHaveLength(1);
   expect(workspace.agent("ag_1").asked).toEqual([]);
-  await stop.click();
-  await expect(floor).toContainText("Turn ended");
-  await expect(stop).toHaveCount(0);
-  expect(workspace.agent("ag_1").asked).toEqual(["stop"]);
+
+  // One that ended goes on where it was.
+  workspace.setState("ag_1", { state: "ended", why: "It was closed." });
+  await expect(page.getByText("Offline").first()).toBeAttached();
+  await write("And now?");
+  await expect.poll(() => workspace.agent("ag_1").asked).toEqual(["restart"]);
+  expect(foremen()).toHaveLength(1);
 });
 
 test("an agent is stopped, restarted and closed", async ({ page, server }) => {
@@ -90,7 +95,7 @@ test("an agent is stopped, restarted and closed", async ({ page, server }) => {
   await expect(about(page).getByText("hopper open kestrel", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(about(page)).toContainText("Turn ended");
+  await expect(about(page)).toContainText("Done");
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Restart" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Restart" }).click();
@@ -122,7 +127,7 @@ test("a stop whose answer got lost is no trouble once the turn has ended", async
   const lost = page.waitForEvent("requestfailed");
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await lost;
-  await expect(about(page)).toContainText("Turn ended");
+  await expect(about(page)).toContainText("Done");
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
@@ -134,7 +139,7 @@ test("an agent that waits at its terminal is seen and answered there", async ({ 
   await expect.poll(() => server.feeds.size).toBe(1);
   workspace.setState("ag_1", { state: "blocked", on: "permission", line: "Run make?" });
   const row = page.getByRole("link", { name: /kestrel/ });
-  await expect(row).toContainText("Waits for you");
+  await expect(row).toContainText("Blocked");
   await row.click();
   await expect(about(page)).toContainText("It asks for permission at its terminal. Run make?");
   workspace.agent("ag_1").screen = "Run make?\n> Yes\n  No";
@@ -145,17 +150,19 @@ test("an agent that waits at its terminal is seen and answered there", async ({ 
   await expect.poll(() => workspace.agent("ag_1").asked).toEqual(["down", "enter"]);
 });
 
-test("an agent that stopped with a ticket in hand says so", async ({ page, server }) => {
+test("an agent shows its state and the ticket it holds", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
   workspace.addAgent(REPO, OPERATOR);
   workspace.file({ place: REPO, title: "Fix it", body: "Why." });
   workspace.act(REPO, 1, { action: "promote" });
   workspace.act(REPO, 1, { action: "claim" }, OPERATOR);
+  workspace.setState("ag_1", { state: "done" });
   await page.goto("/#/agents");
   const row = page.getByRole("link", { name: /kestrel/ });
   await expect(row).toContainText("#1");
-  await expect(row).toContainText("Stopped with open work");
+  // In the words of what keeps the terminals. Going after it is the Foreman's part.
+  await expect(row).toContainText("Done");
 });
 
 test("a ticket is assigned to a job, unless somebody took it meanwhile", async ({
@@ -168,7 +175,7 @@ test("a ticket is assigned to a job, unless somebody took it meanwhile", async (
   workspace.addAgent(REPO, OPERATOR);
   workspace.file({ place: REPO, title: "Fix it", body: "Why." });
   await page.goto(`/#/tickets/1?place=${encodeURIComponent(REPO)}`);
-  await expect(page.getByRole("button", { name: "Make ready" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make ready", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Assign" })).toHaveCount(0);
   workspace.act(REPO, 1, { action: "promote" });
   await page.getByRole("button", { name: "Assign" }).click();

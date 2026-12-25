@@ -17,12 +17,6 @@ function Icon({ children }: { children: ComponentChildren }) {
   );
 }
 
-export const WaitingIcon = () => (
-  <Icon>
-    <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9M10 20a2.2 2.2 0 0 0 4 0" />
-  </Icon>
-);
-
 export const ChannelsIcon = () => (
   <Icon>
     <path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h16M3.5 15h16" />
@@ -64,5 +58,11 @@ export const BackIcon = () => (
 export const FoldIcon = () => (
   <Icon>
     <path d="m6 9 6 6 6-6" />
+  </Icon>
+);
+
+export const TicksIcon = ({ double }: { double: boolean }) => (
+  <Icon>
+    <path d={double ? "m2 12.5 4.5 4.5L16 7.5M11.5 16l1 1L22 7.5" : "m5 12.5 4.5 4.5L19 7.5"} />
   </Icon>
 );

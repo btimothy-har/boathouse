@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { agentMoved, api, mayBeLost, queries, useQuery } from "../data";
 import { hrefTo } from "../route";
-import { AgentBadge, Fact, PlanBadge, StateBadge, TicketLink, Time } from "../ui/bits";
+import { AgentBadge, Fact, StateBadge, TicketLink, Time } from "../ui/bits";
 import { ActionButton, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
@@ -14,6 +14,8 @@ import {
   personName,
   terminalCommand,
 } from "../words";
+import { Asks } from "./Asks";
+import { Worksite } from "./places";
 import { Scratchpad } from "./Scratchpad";
 import { Terminal } from "./Terminal";
 import { Transcript } from "./Transcript";
@@ -32,6 +34,7 @@ export function SessionPage({ id }: { id: AgentId }) {
   return (
     <Page
       title={name}
+      lead={agent && <Worksite place={agent.place} />}
       back={LIST}
       scrolls={false}
       tools={
@@ -46,6 +49,7 @@ export function SessionPage({ id }: { id: AgentId }) {
     >
       <div class="session">
         <Loaded answer={answer}>{(held) => <About id={id} agent={held} />}</Loaded>
+        {agent && <Asks agent={id} name={name} />}
         {agent && tab === "Session" && <Transcript id={id} agent={agent} />}
         {agent && tab === "Terminal" && <Terminal id={id} />}
         {agent && tab === "Notes" && <Scratchpad id={id} place={agent.place} />}
@@ -59,8 +63,6 @@ type Tab = "Session" | "Terminal" | "Notes";
 function About({ id, agent }: { id: AgentId; agent: Agent }) {
   const [asking, setAsking] = useState<"restart" | "close" | null>(null);
   const line = agentLine(agent);
-  // It is no trouble of this page when there are none to show.
-  const [plan, ...earlier] = useQuery(queries.plansOf(id, agent.place)).data?.plans ?? [];
 
   return (
     <section class="session-about" aria-label="About this agent">
@@ -93,13 +95,8 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
             </button>
           ),
         )}
-        {plan && (
-          <a class="button" href={hrefTo({ view: "plan", plan: plan.id })}>
-            Plan <PlanBadge plan={plan} />
-          </a>
-        )}
       </div>
-      {(agent.holds.length > 0 || agent.copy || earlier.length > 0) && (
+      {(agent.holds.length > 0 || agent.copy) && (
         <details class="ticket-more">
           <summary>Tickets and working copy</summary>
           <dl>
@@ -109,18 +106,6 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
                   <p key={ticket.number}>
                     <TicketLink place={agent.place} ticket={ticket} />{" "}
                     <StateBadge state={ticket.state} />
-                  </p>
-                ))}
-              </Fact>
-            )}
-            {earlier.length > 0 && (
-              <Fact name="Earlier plans">
-                {earlier.map((one) => (
-                  <p key={one.id}>
-                    <a href={hrefTo({ view: "plan", plan: one.id })}>
-                      {one.goals[0] ?? `Plan ${one.id}`}
-                    </a>{" "}
-                    <PlanBadge plan={one} />
                   </p>
                 ))}
               </Fact>
@@ -191,7 +176,9 @@ function SureDialog({
         </p>
       )}
       {offer === "close" && !job && (
-        <p>The floor ends with its Foreman. Its jobs have to be closed first.</p>
+        <p>
+          Nobody hands out tickets here until you start another. Its jobs have to be closed first.
+        </p>
       )}
     </FormDialog>
   );

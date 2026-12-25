@@ -229,6 +229,8 @@ releases what it holds and takes back what is assigned to it.
 
 ## 41. The app learns who can be told of a post from the direct lines
 
+*The app has no composer on a ticket any more, so it offers nobody to tell (decision 84).*
+
 Every agent has a direct line from its start, so the list of conversations already says which agents a place has. The
 composer of a ticket offers them as boxes to tick. A channel needs none: its Dockmaster gets every post (decision 67).
 Typing `@kestrel` tells nobody: the text is only text (decision 34).
@@ -276,6 +278,8 @@ this only catches mistakes.
 
 ## 48. Questions are answered where they are listed, one card for each conversation
 
+*A question in a channel is answered in the channel now, and this holds on an agent's page (decision 84).*
+
 An answer goes to every open ask in its conversation (decision 44), so asks from one conversation stand together over
 one place to write. The draft there is the conversation's own, and shows in both views.
 
@@ -309,6 +313,8 @@ Other goals, or other criteria for the open step, hold the plan until somebody a
 declined. Airport's third answer, duplicate, is a fix that names the other item.
 
 ## 52. A Float plan has a page of its own, and an agent's page leads to it
+
+*The app shows no plans any more (decision 84).*
 
 A plan is too long for the head of the session page. Its answers open a form that keeps the number of the hold it was
 opened for. When the plan is held for something else meanwhile, the server refuses the answer and the words stay.
@@ -458,6 +464,8 @@ In the middle of a turn omp waits for no extension, and would hand the words ove
 them. So the adapter adds them to what the model reads instead, at one place, until the next compaction.
 
 ## 65. A place is a category in the sidebar
+
+*Tickets are on the Board only, and the line above the composer is gone (decision 84).*
 
 A place has one Dock at a time, and its channels and tickets outlive that Dock. So the category is the place, and a new
 Dock finds everything where the last one left it.
@@ -774,6 +782,32 @@ model.
 - **omp stays first,** so nothing changes for a person who sets nothing (decision 74).
 - **The binary calls the crate `hopper-second-recipe`.** So `main.rs` names no engine, as with omp, and the root
   `Cargo.toml` has the one line that says which it is. `make layout` holds that line to its exact words.
+
+## 84. The person talks in channels, and the rest of the app is for looking
+
+The owner tried a prototype and settled this design, one change after another.
+
+- **There is no page of what waits for the person.** The Foreman asks in a channel, as a message like any other, and the
+  channel has an amber mark until it is answered. Agents that are blocked or have failed are counted under Agents.
+- **Tickets are where agents talk to each other.** The person reads them, and can file, edit, assign, close and drag
+  them, but the app has no place to write on one. Nothing on a ticket counts as unread.
+- **The app shows no plans.** They are between an Operator and its Foreman, who could answer a held one already. The
+  server and the tools keep them, and the API still lets the person answer. A plan for the person to read is a message.
+- **A message brings a Foreman online.** Each worksite shows how its Foreman is. When none runs, sending a message opens
+  a Floor, or restarts the Foreman that is there. It then hears of the message, since it gets what nobody has read
+  (decision 67). The message is kept when the start fails, and the page says so.
+- **One tick is sent, two are seen.** The receipts say no more than that, and an answer is just the next message.
+- **The Board shows the tickets that are under no other one.** A card says how many of its own are closed and leads to a
+  board of those. A label finds tickets at every depth. Dragging a card names the action that leads to that state, asks
+  for words where the action needs them, and never takes work from an agent. A phone and the keyboard have buttons.
+- **A ticket opens beside what it was opened from,** the Board or a channel, which stays as it was.
+- **An agent's state is in the words of Herdr,** with those that Hopper adds. Jobs are opened by the Foreman, so the app
+  has no button for it.
+- **A place is called a worksite on the screen.** Each has a tile in a colour of its own wherever it is named.
+
+`pnpm prototype` in `web` opens the app on made-up data, with a Foreman that answers from a script, to try a design on.
+
+Files with a message were tried there too and are parked: the server would have to keep them, and agents to open them.
 
 ## Open
 

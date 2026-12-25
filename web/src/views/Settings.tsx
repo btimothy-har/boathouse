@@ -306,8 +306,8 @@ function Places({
   const [open, setOpen] = useState<{ key: PlaceKey; label: string } | null>(null);
   return (
     <section class="settings-group" aria-labelledby="settings-places">
-      <h2 id="settings-places">Places</h2>
-      <p class="quiet">What is set for one place goes before what is set for all.</p>
+      <h2 id="settings-places">Worksites</h2>
+      <p class="quiet">What is set for one worksite goes before what is set for all.</p>
       <Loaded answer={places}>
         {({ places }) => {
           const named = new Map(places.map(({ key, label }) => [key, label]));
@@ -316,7 +316,7 @@ function Places({
           for (const map of [place_engines, place_models, copies, setup]) {
             for (const key of Object.keys(map)) if (!named.has(key)) named.set(key, key);
           }
-          if (named.size === 0) return <p class="quiet">There is no place yet.</p>;
+          if (named.size === 0) return <p class="quiet">There is no worksite yet.</p>;
           return [...named].map(([key, label]) => (
             <section key={key} class="waiting-card" aria-label={label}>
               <h3>{label}</h3>
@@ -357,8 +357,8 @@ function PlaceFacts({ settings, place }: { settings: SettingsResponse; place: Pl
   facts.push(...placeModels(settings, place));
   if (folder) facts.push(["Working copies in", <code>{folder}</code>]);
   if (only) {
-    const folders = only.length > 0 ? `the place's own folder, ${only.join(", ")}` : "";
-    facts.push(["They have only", folders || "the place's own folder"]);
+    const folders = only.length > 0 ? `the worksite's own folder, ${only.join(", ")}` : "";
+    facts.push(["They have only", folders || "the worksite's own folder"]);
   }
   if (setup) facts.push(["Set up with", <code>{setup}</code>]);
   if (facts.length === 0) return <p>Nothing is set for it alone.</p>;
@@ -462,7 +462,7 @@ function PlaceDialog({
       </label>
       {some && (
         <Field
-          label="Folders besides the place's own"
+          label="Folders besides the worksite's own"
           hint="One on each line, by its path in the repository, such as libs/shared."
         >
           <textarea
@@ -510,7 +510,7 @@ function OnlyInTheFile({ settings }: { settings: SettingsResponse }) {
           </dt>
           <dd>
             {Object.keys(settings.setup).length > 0
-              ? "Shown with their places. A change counts for the next working copy"
+              ? "Shown with their worksites. A change counts for the next working copy"
               : "None"}
           </dd>
         </div>

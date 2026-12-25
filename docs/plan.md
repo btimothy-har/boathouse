@@ -26,8 +26,8 @@ the server mints, only the agent's own side can say that a post was taken, and a
 | 1. Foundation | One `hopper` binary that serves the web app: sign-in, Board, tickets and channels | File a ticket and post in it from a phone-sized screen. Kill the server in the middle of a write, start it again, and nothing is lost. Restore yesterday's backup |
 | 2. Headless agents | The Herdr module, the engine contract, the fake engine and the omp adapter. Start, stop and close from the Agents view, and the terminal screen with its keys | On Linux with only Herdr's core and nothing attached: start five agents at once in one repository, kill one, restart the server and take the rest back, and close one with unsaved work. Then cause, on purpose, every stop under "Where an agent can stop for a person" that Linux can have |
 | 3. Conversations and sessions | Ticket conversations, channels and direct lines reach agents, with receipts and captured answers. A session can be read in the browser | Post to an idle agent, a busy one and a restarted one: each post arrives once. Stop ends a long turn, and the next post still lands. A plain answer appears in the ticket. The same tests pass on the fake engine and omp |
-| 4. Foreman | It opens on a folder, files tickets, sends Operators and asks the person things. Waiting on you is complete | One ticket goes from filed to merged in a throwaway repository, with a person using only the browser |
-| 5. Plans | Plans with checks run by the server, and the Plan view | A plan with a planted bug is held, and the person answers it from a phone. A checker that crashes or runs too long never counts as a pass |
+| 4. Foreman | It opens on a folder, files tickets, sends Operators and asks the person things in a channel | One ticket goes from filed to merged in a throwaway repository, with a person using only the browser |
+| 5. Plans | Plans with checks run by the server | A plan with a planted bug is held, and the Foreman answers it. A checker that crashes or runs too long never counts as a pass |
 | 6. Acceptance | Everything but the release is ready, tried from local builds. Installing, upgrading and uninstalling from one are part of it | The acceptance checklist below, which ends with the owner trying a local build |
 | 7. Release | A workflow that builds the files for macOS on Apple silicon and Linux, the first release, and installing from it | The release checklist below. It starts with the owner's go-ahead |
 
@@ -135,13 +135,13 @@ those that a command, a setting, a sign-in or a missing model can cause, on macO
 | --- | --- |
 | Tool approval | `tools.approvalMode` is `yolo` for the role, and no folder is restricted. The adapter allows, once, what the person's own settings still ask about. What they forbid stays forbidden |
 | A question to the person | The `ask` tool is off, since an open dialog holds back every post. The agent asks in a post, answered in the browser or by typing (decision 44) |
-| Plan approval | Built-in plan mode is off. Approval is in the Plan view |
+| Plan approval | Built-in plan mode is off. The Foreman approves (decision 84) |
 | A command that wants a password or a yes | omp starts with no controlling terminal, so nothing can ask there. `PI_NO_PTY=1` removes the interactive option, and git and SSH are told never to prompt. The command fails and the agent says why |
 | The agent changes an omp setting | Cannot be turned off. `ask.timeout` refuses it after a second |
 | Consent to report a tool problem | `dev.autoqa` is off |
 | A form from an MCP server | MCP servers are off. No setting limits the wait |
 | A dialog from the person's own extensions | Only the adapter is loaded |
-| Sign-in expired, or a usage limit | The turn ends as `error`, with the reason, and shows under Waiting on you. Signing in again happens on the machine |
+| Sign-in expired, or a usage limit | The turn ends as `error`, with the reason, and its agent counts under Agents. Signing in again happens on the machine |
 | No model chosen, or no sign-in for it | omp would sit at `idle` with the post unsent. The adapter reports an error with the reason, and the post goes in once turns work |
 | First start | `startup.setupWizard` and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it |
 | Resuming when the folder is gone | Resume by the session file's path, never by its id |
@@ -183,24 +183,21 @@ anew. Left out on purpose:
 - **Answers come back by themselves:** when a post starts a turn and the agent posts nothing, its final answer is added
   to that conversation.
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
-- **Asks:** a Foreman's post can ask the person something, and stays under Waiting on you until it is answered. An
+- **Asks:** a Foreman's post in a channel can ask the person something, and marks the channel until it is answered. An
   Operator asks its Foreman.
 
 ## The web app
 
 | View | Shows | Can do |
 | --- | --- | --- |
-| Waiting on you | Asks, held plans, blocked or failed agents, and agents that stopped with open work, in every place | Answer, approve, refuse, open the conversation |
-| Channels | Places with their channels and tickets, with unread counts and what waits for an answer | Read, post, mention, open a channel, stop the Foreman's turn |
-| Ticket | Text, state, holder, links and conversation | Edit, post, assign, change state |
-| Board | Tickets by state, filtered by place, label or agent | File, move, assign |
-| Agents | State, tickets, branch and working copy | Start one, open its session |
+| Channels | Worksites with their channels, how each one's Foreman is, unread counts and which channel has a question | Read, write, add a worksite, open a channel, read a ticket beside it |
+| Ticket | Text, state, holder, links and what the agents said, beside the board or the channel it was opened from | Edit, assign, change state |
+| Board | Tickets by state, filtered by worksite and label. One with others under it has a board of those | File, drag to another state or place in the queue |
+| Agents | State, tickets, branch and working copy | Open its session |
 | Session | One agent's conversation as it happens, with tool calls folded, its terminal screen as plain text, and a Foreman's notes | Stop, restart, close, press Enter, Escape or arrow keys |
-| Plan | Steps, criteria, check results and holds | Continue, approve, refuse, stop |
 | Settings | What `settings.json` says and which engines are ready | Change it, but for set-up commands, the port and the host names (decision 78) |
 
-- On a phone, the same pages in one column with five tabs at the bottom: Waiting, Channels, Board, Agents,
-  Settings.
+- On a phone, the same pages in one column with four tabs at the bottom: Board, Channels, Agents and Settings.
 - Airport refuses any address that is not local. Hopper has a list of allowed host names from phase 1, so that it can
   be reached over a private network such as Tailscale.
 - The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.

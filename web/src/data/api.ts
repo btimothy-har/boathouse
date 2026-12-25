@@ -1,5 +1,4 @@
 import type {
-  ActOnPlan,
   ActOnTicket,
   AddPlace,
   Agent,
@@ -26,8 +25,6 @@ import type {
   Place,
   PlaceKey,
   PlacesResponse,
-  Plan,
-  PlansResponse,
   Post,
   PostsResponse,
   PressKey,
@@ -202,24 +199,10 @@ export const queries = {
     touchedBy: (change) => change.type === "scratchpad_changed" && change.place === place,
   }),
 
-  /** Every plan of one agent, also those that are over. */
-  plansOf: (agent: AgentId, place: PlaceKey): Query<PlansResponse> => ({
-    path: withQuery("/api/v1/plans", { agent, over: true }),
-    touchedBy: (change) => change.type === "plan_changed" && change.place === place,
-  }),
-
-  plan: (id: number): Query<Plan> => ({
-    path: `/api/v1/plans/${id}`,
-    touchedBy: (change) => change.type === "plan_changed" && change.plan_id === id,
-  }),
-
   waiting: (): Query<WaitingResponse> => ({
     path: "/api/v1/waiting",
     touchedBy: (change) =>
-      change.type === "posted" ||
-      change.type === "agent_changed" ||
-      change.type === "plan_changed" ||
-      aboutTickets(change),
+      change.type === "posted" || change.type === "agent_changed" || aboutTickets(change),
   }),
 
   posts: (conversation: number): Query<PostsResponse> => ({
@@ -273,8 +256,6 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     /** Without `from`, the transcript from its beginning. */
     transcript: (id: AgentId, from: string | null) =>
       request<TranscriptResponse>("GET", withQuery(`/api/v1/agents/${id}/transcript`, { from })),
-    actOnPlan: (id: number, body: ActOnPlan) =>
-      request<Plan>("POST", `/api/v1/plans/${id}/act`, body),
     openChannel: (body: OpenChannel) => request<Conversation>("POST", "/api/v1/channels", body),
     editChannel: (id: number, body: EditChannel) =>
       request<Conversation>("PATCH", `/api/v1/channels/${id}`, body),

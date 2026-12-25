@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { api, queries, ticketsMoved, useQuery } from "../data";
 import { Markdown, safeHref } from "../markdown";
-import { Fact, Labels, StateBadge, TicketLink, Time } from "../ui/bits";
+import { BOARD, hrefTo } from "../route";
+import { Fact, Labels, Progress, StateBadge, TicketLink, Time } from "../ui/bits";
 import { ActionButton } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type { Link, PlaceKey, TicketDetail, TicketNumber, TicketRef } from "../wire";
 import { fullTime, offersFor, personName, reasonNames, type TicketOffer } from "../words";
-import { PostComposer, Posts } from "./Conversation";
+import { Posts } from "./Conversation";
 import { ActionDialog, AssignDialog, EditDialog } from "./ticket-dialogs";
 
 export function TicketPage({
@@ -17,46 +18,25 @@ export function TicketPage({
 }: {
   place: PlaceKey;
   number: TicketNumber;
-  /** Where the back button of a phone goes. */
+  /** The board without it. */
   back: string;
 }) {
   const answer = useQuery(queries.ticket(place, number));
-  const body = useRef<HTMLDivElement>(null);
-  const [posted, setPosted] = useState(0);
   const title = answer.data?.title;
-
-  // A post of one's own comes into view once the page holds it.
-  useEffect(() => {
-    if (posted === 0 || !body.current) return;
-    const page = body.current;
-    const down = () => page.lastElementChild?.scrollIntoView({ block: "end" });
-    const watch = new MutationObserver(down);
-    watch.observe(page, { childList: true, subtree: true });
-    const timer = setTimeout(() => watch.disconnect(), 2000);
-    return () => {
-      clearTimeout(timer);
-      watch.disconnect();
-    };
-  }, [posted]);
 
   return (
     <Page
       title={title ? `#${number} ${title}` : `#${number}`}
       back={back}
-      foot={
-        answer.data && (
-          <PostComposer
-            id={answer.data.conversation_id}
-            label={`Write in #${number}`}
-            mentions={place}
-            onPosted={() => setPosted((count) => count + 1)}
-          />
-        )
+      tools={
+        <a class="page-close" href={back} aria-label="Close the ticket">
+          ×
+        </a>
       }
     >
       <Loaded answer={answer}>
         {(ticket) => (
-          <div class="ticket" ref={body}>
+          <div class="ticket">
             <Facts ticket={ticket} />
             <div class="ticket-main">
               <Markdown text={ticket.body} place={place} />
@@ -96,7 +76,8 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
           Edit
         </button>
       </div>
-      <details class="ticket-more" open={matchMedia("(min-width: 48rem)").matches}>
+      {ticket.child_tickets.length > 0 && <Children ticket={ticket} />}
+      <details class="ticket-more">
         <summary>Details</summary>
         <dl>
           {ticket.holder && (
@@ -123,19 +104,13 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
               />
             </Fact>
           )}
-          {ticket.done_by && <Fact name="Finished by">{personName(ticket.done_by)}</Fact>}
-          <Fact name="Filed by">
-            {personName(ticket.filed_by)} on{" "}
+          <Fact name="Filed by">{personName(ticket.filed_by)}</Fact>
+          <Fact name="Filed on">
             <Time at={ticket.created_at}>{fullTime(ticket.created_at)}</Time>
           </Fact>
           {ticket.parent_ticket && (
-            <Fact name="Under">
+            <Fact name="Parent">
               <Refs place={place} tickets={[ticket.parent_ticket]} />
-            </Fact>
-          )}
-          {ticket.child_tickets.length > 0 && (
-            <Fact name="Under it">
-              <Refs place={place} tickets={ticket.child_tickets} />
             </Fact>
           )}
           {ticket.waits_for.length > 0 && (
@@ -144,7 +119,7 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
             </Fact>
           )}
           {ticket.links.length > 0 && (
-            <Fact name="Branches and pull requests">
+            <Fact name="Links">
               <ul>
                 {ticket.links.map((link) => (
                   <li key={`${link.kind} ${link.at} ${link.value}`}>
@@ -162,6 +137,17 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
         <ActionDialog ticket={ticket} offer={open} onClose={() => setOpen(null)} />
       )}
     </aside>
+  );
+}
+
+function Children({ ticket }: { ticket: TicketDetail }) {
+  const { place, number, children } = ticket;
+  return (
+    <section class="children" aria-label="Tickets under it">
+      <Progress {...children} />
+      <Refs place={place} tickets={ticket.child_tickets} />
+      <a href={hrefTo({ ...BOARD, place, under: number, closed: true })}>Show them on a board</a>
+    </section>
   );
 }
 

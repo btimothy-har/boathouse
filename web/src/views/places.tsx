@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { type Answer, api, cache, queries, useQuery } from "../data";
 import { Field, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
-import type { Place } from "../wire";
+import type { Place, PlaceKey } from "../wire";
 
 /** Something from every place, in a group for each. */
 export function ByPlace<T>({
@@ -33,12 +33,31 @@ export function ByPlace<T>({
   );
 }
 
+const HUES = 6;
+
+/** The mark of a worksite and its name, the same wherever it is shown. */
+export function Worksite({ place, size = "" }: { place: PlaceKey; size?: "" | "small" | "large" }) {
+  const places = useQuery(queries.places()).data?.places ?? [];
+  // By its position, so that the first few never look alike. A new one comes last and changes no other.
+  const index = places.findIndex((one) => one.key === place);
+  const label = places[index]?.label;
+  if (!label) return null;
+  return (
+    <span class={`worksite ${size}`} title={place}>
+      <span class={`worksite-tile hue-${index % HUES}`} aria-hidden="true">
+        {label.charAt(0).toUpperCase()}
+      </span>
+      <span class="worksite-name">{label}</span>
+    </span>
+  );
+}
+
 export function AddPlaceDialog({ onClose }: { onClose: () => void }) {
   const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
   return (
     <FormDialog
-      title="Add a place"
+      title="Add a worksite"
       submit="Add"
       onClose={onClose}
       onSubmit={async () => {
@@ -47,6 +66,10 @@ export function AddPlaceDialog({ onClose }: { onClose: () => void }) {
         cache.again(queries.conversations().path);
       }}
     >
+      <p>
+        A worksite is a repository, or a folder in one. It has its own tickets, channels and
+        Foreman, which comes online with your first message.
+      </p>
       <Field label="Folder" hint="The full path on the machine that Hopper runs on.">
         <input
           required

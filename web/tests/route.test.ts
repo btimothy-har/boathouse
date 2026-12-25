@@ -2,17 +2,23 @@ import { expect, test } from "vitest";
 import { BOARD, hrefTo, type KnownRoute, parseRoute } from "../src/route";
 
 test.each<KnownRoute>([
-  { view: "waiting" },
   { view: "channels", conversation: null },
   { view: "channels", conversation: 12 },
   BOARD,
-  { view: "board", place: "/work/a b&c", label: "web", agent: "ag_1", closed: true },
+  {
+    view: "board",
+    place: "/work/a b&c",
+    labels: ["web", "bug"],
+    under: 4,
+
+    closed: true,
+  },
   { view: "ticket", place: "/work/ré#po?", number: 4 },
   { view: "file", place: null },
   { view: "file", place: "/work/repo" },
   { view: "agents", agent: null },
   { view: "agents", agent: "ag_1" },
-  { view: "plan", plan: 6 },
+  { view: "channels", conversation: 12, ticket: { place: "/work/a b&c", number: 4 } },
   { view: "settings" },
 ])("an address leads back to its view: %o", (route) => {
   expect(parseRoute(hrefTo(route))).toEqual(route);
@@ -32,7 +38,7 @@ test.each([
   "#/tickets/4",
   "#/agents/1",
   "#/plans",
-  "#/plans/x",
+  "#/plans/6",
   "#/tickets?place=%2Fa",
 ])("%s is no address", (hash) => {
   expect(parseRoute(hash)).toEqual({ view: "unknown" });

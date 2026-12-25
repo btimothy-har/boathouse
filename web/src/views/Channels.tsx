@@ -1,32 +1,65 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
 import { useFolded } from "../folded";
-import { go, hrefTo } from "../route";
+import { needsOf } from "../needs";
+import { go, hrefTo, parseRoute, type Route } from "../route";
 import { Unread } from "../ui/bits";
 import { Failure, Field, FormDialog, useSending } from "../ui/Dialog";
+import { useEscape } from "../ui/escape";
 import { FoldIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
 import { Page, Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
-import type { Conversation, Place } from "../wire";
-import { agentId, GENERAL, inCategory } from "../words";
+import type { Conversation, Place, PlaceKey } from "../wire";
+import { agentId, channelsIn, GENERAL } from "../words";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
-import { FloorLine } from "./FloorLine";
-import { AddPlaceDialog, ByPlace } from "./places";
+import { bringOnline, isOffline, Presence, useForeman } from "./Foreman";
+import { AddPlaceDialog, ByPlace, Worksite } from "./places";
 import { SessionPage } from "./Session";
 import { TicketPage } from "./Ticket";
 
 const LIST = hrefTo({ view: "channels", conversation: null });
-const SHOWN_TICKETS = 8;
 
-type Shown = Exclude<Conversation, { kind: "direct" }>;
+type OpenTicket = NonNullable<Extract<Route, { view: "channels" }>["ticket"]>;
 
-export function ChannelsView({ conversation }: { conversation: number | null }) {
+export function ChannelsView({
+  conversation,
+  ticket = null,
+}: {
+  conversation: number | null;
+  ticket?: OpenTicket | null;
+}) {
   useTitle(conversation ? null : "Channels");
+  const back = hrefTo({ view: "channels", conversation });
+  useEscape(ticket && back);
+
+  /** A link to a ticket opens it beside the conversation, which stays as it is. In a new tab it is on the board. */
+  const beside = (event: MouseEvent) => {
+    if (!conversation || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) {
+      return;
+    }
+    const link = event.target instanceof Element && event.target.closest("a");
+    if (!link) return;
+    const route = parseRoute(link.hash);
+    if (route.view !== "ticket" || link.origin !== location.origin) return;
+    event.preventDefault();
+    const { place, number } = route;
+    go({ view: "channels", conversation, ticket: { place, number } });
+  };
+
   return (
-    <Split name="Conversations" list={<Sidebar open={conversation} />}>
-      {conversation && <OpenConversation key={conversation} id={conversation} />}
-    </Split>
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only changes where the links inside lead
+    // biome-ignore lint/a11y/useKeyWithClickEvents: a key on a link is a click
+    <div class={ticket ? "channels-split open" : "channels-split"} onClick={beside}>
+      <Split name="Conversations" list={<Sidebar open={conversation} />}>
+        {conversation && <OpenConversation key={conversation} id={conversation} />}
+      </Split>
+      {ticket && (
+        <div class="board-ticket">
+          <TicketPage key={`${ticket.number} ${ticket.place}`} {...ticket} back={back} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -38,10 +71,15 @@ function Sidebar({ open }: { open: number | null }) {
 
   return (
     <div class="sidebar">
-      <h1 class="sidebar-title">Channels</h1>
+      <div class="sidebar-head">
+        <h1 class="sidebar-title">Channels</h1>
+        <button type="button" class="button small" onClick={() => setAdding(true)}>
+          Add a worksite
+        </button>
+      </div>
       <ByPlace
         answer={conversations}
-        none="Add a place to start: a repository, or a folder in one."
+        none="Add a worksite to start: a repository, or a folder in one."
       >
         {(place, all) => (
           <PlaceGroup
@@ -53,9 +91,6 @@ function Sidebar({ open }: { open: number | null }) {
         )}
       </ByPlace>
       <div class="sidebar-foot">
-        <button type="button" class="link" onClick={() => setAdding(true)}>
-          Add a place
-        </button>
         <label>
           <input
             type="checkbox"
@@ -84,15 +119,13 @@ function PlaceGroup({
   open: number | null;
 }) {
   const [opening, setOpening] = useState(false);
-  const [everything, setEverything] = useState(false);
   const [folded, setFolded] = useFolded(place.key);
-  const { channels, tickets } = inCategory(conversations);
-  const short = tickets.filter(
-    (one, index) => everything || index < SHOWN_TICKETS || one.unread > 0 || one.id === open,
-  );
+  const foreman = useForeman(place.key);
+  const needs = needsOf(useQuery(queries.waiting()).data).channels;
   // What is new or open stays in sight, also in a folded category.
-  const shown = (all: Shown[]) =>
-    folded ? all.filter((one) => one.unread > 0 || one.id === open) : all;
+  const shown = channelsIn(conversations).filter(
+    (one) => !folded || one.unread > 0 || needs.has(one.id) || one.id === open,
+  );
 
   return (
     <section class="place-group" aria-label={place.label}>
@@ -105,9 +138,10 @@ function PlaceGroup({
             onClick={() => setFolded(!folded)}
           >
             <FoldIcon />
-            <span>{place.label}</span>
+            <Worksite place={place.key} size="large" />
           </button>
         </h2>
+        {foreman !== undefined && <Presence foreman={foreman} />}
         <button
           type="button"
           class="icon-button"
@@ -117,63 +151,25 @@ function PlaceGroup({
           +
         </button>
       </header>
-      <Rows name="Channels" conversations={shown(channels)} open={open} />
-      <Rows name="Tickets" titled conversations={shown(short)} open={open} />
-      {!folded && short.length < tickets.length && (
-        <button type="button" class="link" onClick={() => setEverything(true)}>
-          Show {tickets.length - short.length} more tickets
-        </button>
-      )}
-      {opening && <OpenChannelDialog place={place} onClose={() => setOpening(false)} />}
-    </section>
-  );
-}
-
-function Rows({
-  name,
-  titled = false,
-  conversations,
-  open,
-}: {
-  name: string;
-  /** Whether the name stands above them. The channels need none. */
-  titled?: boolean;
-  conversations: Shown[];
-  open: number | null;
-}) {
-  if (conversations.length === 0) return null;
-  return (
-    <>
-      {titled && <h3>{name}</h3>}
-      <ul aria-label={name}>
-        {conversations.map((one) => (
+      <ul aria-label="Channels">
+        {shown.map((one) => (
           <li key={one.id}>
             <a
               href={hrefTo({ view: "channels", conversation: one.id })}
               class={one.unread > 0 ? "row has-unread" : "row"}
               aria-current={one.id === open ? "page" : undefined}
             >
-              <span class="row-mark">{rowMark(one)}</span>
-              <span class="row-name">{rowName(one)}</span>
-              {one.kind === "channel" && one.archived_at !== null && (
-                <span class="quiet">archived</span>
-              )}
-              {one.unanswered > 0 && <span class="open-count">{one.unanswered} open</span>}
-              <Unread count={one.unread} />
+              <span class="row-mark">#</span>
+              <span class="row-name">{one.name}</span>
+              {one.archived_at !== null && <span class="quiet">archived</span>}
+              <Unread count={one.unread} needsYou={needs.has(one.id)} />
             </a>
           </li>
         ))}
       </ul>
-    </>
+      {opening && <OpenChannelDialog place={place} onClose={() => setOpening(false)} />}
+    </section>
   );
-}
-
-function rowMark(one: Shown): string {
-  return one.kind === "ticket" ? `#${one.number}` : "#";
-}
-
-function rowName(one: Shown): string {
-  return one.kind === "ticket" ? one.title : one.name;
 }
 
 function OpenChannelDialog({ place, onClose }: { place: Place; onClose: () => void }) {
@@ -204,7 +200,7 @@ function OpenConversation({ id }: { id: number }) {
   const answer = useQuery(queries.posts(id));
   const conversation = answer.data?.conversation;
   if (conversation?.kind === "ticket") {
-    return <TicketPage place={conversation.place} number={conversation.number} back={LIST} />;
+    return <ToTicket place={conversation.place} number={conversation.number} />;
   }
   if (conversation?.kind === "channel") return <Channel conversation={conversation} />;
   if (conversation?.kind === "direct") return <AgentOf conversation={conversation} />;
@@ -215,20 +211,31 @@ function OpenConversation({ id }: { id: number }) {
   );
 }
 
+/** A ticket is talked about on its own page, whatever address led here. */
+function ToTicket({ place, number }: { place: PlaceKey; number: number }) {
+  useEffect(() => {
+    location.replace(hrefTo({ view: "ticket", place, number }));
+  }, [place, number]);
+  return null;
+}
+
 /** The app has no page for what Hopper and an agent tell each other. Its session shows all of it. */
 function AgentOf({ conversation }: { conversation: Extract<Conversation, { kind: "direct" }> }) {
   const id = agentId(conversation.agent);
   return id && <SessionPage id={id} />;
 }
 
-type ChannelConversation = Extract<Conversation, { kind: "channel" }>;
-
-function Channel({ conversation }: { conversation: ChannelConversation }) {
+function Channel({ conversation }: { conversation: Extract<Conversation, { kind: "channel" }> }) {
   const { id, name } = conversation;
   const archived = conversation.archived_at !== null;
   const archiving = useSending(async () => {
     await api.editChannel(id, { archived: !archived });
     cache.again(queries.posts(id).path);
+  });
+
+  const foreman = useForeman(conversation.place);
+  const starting = useSending(async () => {
+    if (foreman !== undefined && isOffline(foreman)) await bringOnline(conversation.place, foreman);
   });
 
   const button = (words: string) => (
@@ -245,9 +252,15 @@ function Channel({ conversation }: { conversation: ChannelConversation }) {
   return (
     <Page
       title={`#${name}`}
+      lead={<Worksite place={conversation.place} />}
       back={LIST}
       // Every place keeps its general channel.
-      tools={!archived && name !== GENERAL && button("Archive")}
+      tools={
+        <div class="channel-tools">
+          {foreman !== undefined && <Presence foreman={foreman} />}
+          {!archived && name !== GENERAL && button("Archive")}
+        </div>
+      }
       scrolls={false}
       foot={
         <>
@@ -258,8 +271,17 @@ function Channel({ conversation }: { conversation: ChannelConversation }) {
             </p>
           ) : (
             <>
-              <FloorLine place={conversation.place} />
-              <PostComposer id={id} label={`Write in #${name}`} />
+              <PostComposer
+                id={id}
+                label={`Write in #${name}`}
+                onPosted={() => void starting.send()}
+              />
+              <Failure
+                message={
+                  starting.failure &&
+                  `Your message is kept, but the Foreman did not start: ${starting.failure}`
+                }
+              />
             </>
           )}
         </>

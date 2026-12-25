@@ -1,13 +1,12 @@
 import type { ComponentChildren, ComponentType } from "preact";
 import { BOARD, hrefTo, type Section } from "../route";
 import { Unread } from "./bits";
-import { AgentsIcon, BackIcon, BoardIcon, ChannelsIcon, SettingsIcon, WaitingIcon } from "./icons";
+import { AgentsIcon, BackIcon, BoardIcon, ChannelsIcon, SettingsIcon } from "./icons";
 import { useTitle } from "./title";
 
 const SECTIONS: [Section, string, string, ComponentType][] = [
-  ["waiting", "Waiting", hrefTo({ view: "waiting" }), WaitingIcon],
-  ["channels", "Channels", hrefTo({ view: "channels", conversation: null }), ChannelsIcon],
   ["board", "Board", hrefTo(BOARD), BoardIcon],
+  ["channels", "Channels", hrefTo({ view: "channels", conversation: null }), ChannelsIcon],
   ["agents", "Agents", hrefTo({ view: "agents", agent: null }), AgentsIcon],
   ["settings", "Settings", hrefTo({ view: "settings" }), SettingsIcon],
 ];
@@ -15,16 +14,13 @@ const SECTIONS: [Section, string, string, ComponentType][] = [
 /** The sections, down the side on a wide screen and along the bottom on a phone, around the open one. */
 export function Shell({
   section,
-  unread = 0,
-  waiting = 0,
+  counts = {},
   notice,
   children,
 }: {
   section: Section | null;
-  /** Posts in the channels and tickets that the person has not read. */
-  unread?: number;
-  /** What does not go on without the person. */
-  waiting?: number;
+  /** How much there is in a section that the person should look at. */
+  counts?: Partial<Record<Section, number>>;
   /** Something about the whole app that the person has to know. */
   notice?: string | null;
   children: ComponentChildren;
@@ -36,8 +32,10 @@ export function Shell({
           <a key={id} href={href} aria-current={id === section ? "page" : undefined}>
             <SectionIcon />
             <span>{name}</span>
-            {id === "waiting" && <Unread count={waiting} what="waiting for you" />}
-            {id === "channels" && <Unread count={unread} />}
+            <Unread
+              count={counts[id] ?? 0}
+              what={id === "channels" ? "unread" : "waiting for you"}
+            />
           </a>
         ))}
       </nav>
@@ -77,6 +75,7 @@ export function Split({
 /** One page: a heading that stays in place, what scrolls under it, and a foot such as a composer. */
 export function Page({
   title,
+  lead,
   back,
   tools,
   scrolls = true,
@@ -86,6 +85,8 @@ export function Page({
   title: string;
   /** Where the back button of a phone goes. */
   back?: string;
+  /** Stands before the title. */
+  lead?: ComponentChildren;
   /** Buttons beside the title. */
   tools?: ComponentChildren;
   /** Off when something inside scrolls by itself. */
@@ -102,6 +103,7 @@ export function Page({
             <BackIcon />
           </a>
         )}
+        {lead}
         <h1>{title}</h1>
         {tools && <div class="page-tools">{tools}</div>}
       </header>
