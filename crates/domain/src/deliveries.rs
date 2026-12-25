@@ -35,8 +35,9 @@ pub enum Origin {
 
 /// The agents an entry is for, each once.
 ///
-/// Last words are for nobody: two agents would answer each other for ever. What Boathouse itself records wakes nobody
-/// either, unless it was written to tell them, and nobody hears of what they wrote themselves.
+/// Last words are for nobody: two agents would answer each other for ever. [`dockmaster_hears_answer`] is the
+/// exception. What Boathouse itself records wakes nobody either, unless it was written to tell them, and nobody hears of
+/// what they wrote themselves.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
     let records = *said.author == Actor::Program && said.origin != Origin::Told;
     if said.origin == Origin::Captured || records {
@@ -66,6 +67,21 @@ pub fn dockmaster_hears(change: UpdateKind) -> bool {
         | UpdateKind::Return
         | UpdateKind::Close => false,
     }
+}
+
+/// What a skipper did since it took a post of its dockmaster, when its turn answers that post.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SinceAsked {
+    /// It moved a ticket. The dockmaster hears of that already, or of how the work ends.
+    pub moved: bool,
+    /// It wrote something that is for the dockmaster.
+    pub told: bool,
+}
+
+/// Whether a dockmaster has to hear the answer of its skipper, which is otherwise for nobody. Nothing goes the other way
+/// by itself, so the two never go on for ever.
+pub fn dockmaster_hears_answer(since: SinceAsked) -> bool {
+    !since.moved && !since.told
 }
 
 /// Whether an entry answers the asks that are open in its conversation: whatever the person says there next does. They
@@ -183,6 +199,14 @@ mod tests {
             ..said(&Actor::Program, &[])
         };
         assert!(recipients(recorded).is_empty());
+    }
+
+    #[test]
+    fn an_answer_reaches_a_dockmaster_once() {
+        for (moved, told) in [(false, false), (true, false), (false, true), (true, true)] {
+            let hears = dockmaster_hears_answer(SinceAsked { moved, told });
+            assert_eq!(hears, !moved && !told);
+        }
     }
 
     #[test]
