@@ -114,12 +114,13 @@ omp is the first engine, a scripted fake engine is the second, and Claude Code c
 | `typed` | Adapter to server | What a person typed at the terminal, which answers what the agent asked them |
 | `turn_ended` | Adapter to server | Which posts the agent read in the turn, and the final answer |
 | `compacted` | Adapter to server | The conversation was shortened, so say where the agent stands |
-| `can` | Declared once | Delivery while busy, tool guards, telling subagents apart, applied-back subagents, structured results |
+| `can` | Declared once | Delivery while busy, tool guards, telling subagents apart |
 
 - There is no call for state or for stopping a turn: Herdr does both.
 - The session reference is opaque. The server stores it and never reads it.
-- When an engine lacks something in `can`, the server uses a fallback instead of failing part-way. If it cannot take a
-  delivery, Herdr types one short line that tells the agent to read its posts.
+- The contract's tests ask of an engine only what its `can` offers. An engine that lacks something needs a fallback in
+  the server, such as a short line typed by Herdr that tells the agent to read its posts. None is built, since omp
+  offers everything.
 - Tool names, schemas, texts and handlers live once, in the server. An adapter registers that list the native way of its
   engine. MCP stays a spare door for an engine with no extension system, and nobody builds it before one turns up.
 - Whatever must hold is enforced in the server. A guard inside a session only catches mistakes early.

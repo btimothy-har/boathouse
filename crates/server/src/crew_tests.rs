@@ -20,17 +20,11 @@ const LIMIT: Duration = Duration::from_secs(77);
 struct Scripted(Arc<Pretend>);
 
 impl Engine for Scripted {
-    fn name(&self) -> &'static str {
-        "Scripted"
-    }
-
     fn can(&self) -> Can {
         Can {
             deliver_while_busy: true,
             guards: true,
             tell_subagents_apart: true,
-            apply_subagents_back: true,
-            structured_results: true,
         }
     }
 

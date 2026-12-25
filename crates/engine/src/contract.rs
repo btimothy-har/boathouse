@@ -8,9 +8,6 @@ use std::time::Duration;
 
 /// What the server needs from an engine outside a running session.
 pub trait Engine: Send + Sync {
-    /// What people call it. Never used to decide anything.
-    fn name(&self) -> &'static str;
-
     fn can(&self) -> Can;
 
     /// The version on this machine, or why it cannot be used, in words for the person who has to fix it.
@@ -30,7 +27,8 @@ pub trait Engine: Send + Sync {
     fn run_once(&self, once: &Once) -> Result<Value, EngineError>;
 }
 
-/// What an engine offers. The server falls back where something is missing, instead of failing part-way.
+/// What an engine offers. The contract's tests ask of it only what it offers. The server does
+/// not, so an engine that lacks something needs a fallback there first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Can {
     /// A post can join a turn that is running. Otherwise it waits for the turn to end.
@@ -39,10 +37,6 @@ pub struct Can {
     pub guards: bool,
     /// A tool call says whether a subagent made it.
     pub tell_subagents_apart: bool,
-    /// What a subagent changed in a copy of its own is put back into the agent's working copy.
-    pub apply_subagents_back: bool,
-    /// `run_once` holds the engine to the schema. Otherwise the answer may fail to fit.
-    pub structured_results: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
