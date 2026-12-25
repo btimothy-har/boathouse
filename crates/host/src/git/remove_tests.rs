@@ -436,3 +436,51 @@ fn remove_copy_skips_backup_branch_when_detached_head_is_reachable_from_a_ref() 
         "unexpected backup branch created for reachable detached HEAD: {branches}"
     );
 }
+
+#[test]
+fn a_copy_stays_while_a_repository_inside_it_holds_work_that_is_nowhere_else() {
+    let s = Scratch::new("rm-nested");
+    let ctx = s.ctx(&SandboxRunner);
+    let origin = s.origin.to_str().unwrap();
+    // A submodule and a clone that was put there by hand are the same to git here.
+    let clone_into = |copy: &WorkingCopy| {
+        run_git(&copy.path, &["clone", "-q", origin, "vendor/inner"]);
+        copy.path.join("vendor/inner")
+    };
+    for (work, why) in [
+        ("edited", "not committed"),
+        ("untracked", "not committed"),
+        ("committed", "not pushed"),
+        ("stashed", "not pushed"),
+    ] {
+        let copy = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap();
+        let inner = clone_into(&copy);
+        match work {
+            "edited" => fs::write(inner.join("a.txt"), "two").unwrap(),
+            "untracked" => fs::write(inner.join("new.txt"), "new").unwrap(),
+            "committed" => drop(commit_file(&inner, "c.txt", "committed")),
+            _ => {
+                fs::write(inner.join("a.txt"), "two").unwrap();
+                run_git(&inner, &["stash", "-q"]);
+            }
+        }
+        let res = remove_copy(&ctx, &s.repository("alpha"), &copy);
+        assert!(res.kept, "{work}: {}", res.line);
+        assert!(inner.exists(), "{work}");
+        assert!(
+            res.line.contains("vendor/inner") && res.line.contains(why),
+            "{}",
+            res.line
+        );
+
+        // Once that is dealt with, the copy goes like any other.
+        fs::remove_dir_all(&inner).unwrap();
+        let res = remove_copy(&ctx, &s.repository("alpha"), &copy);
+        assert!(!res.kept, "{work}: {}", res.line);
+    }
+
+    let copy = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap();
+    clone_into(&copy);
+    let res = remove_copy(&ctx, &s.repository("alpha"), &copy);
+    assert!(!res.kept, "{}", res.line);
+}
