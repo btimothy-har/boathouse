@@ -69,6 +69,51 @@ fn places_tickets_and_labels() {
 }
 
 #[test]
+fn settings_are_changed_in_a_browser_but_for_what_runs_a_command_or_locks_out() {
+    let home = Home::new();
+    let server = home.serve();
+    let path = "/api/v1/settings";
+    let first = server.get(path);
+    assert_eq!(
+        (&first["backups"], &first["problem"]),
+        (&json!(7), &Value::Null)
+    );
+    let version = &first["version"];
+    let change = json!({"version": version, "backups": 2, "engines": {"skipper": "other"}});
+    let changed = server.good("PATCH", path, Some(&change));
+    assert_eq!(changed["backups"], 2);
+    assert_eq!(changed["engines"]["skipper"], "other");
+    assert_eq!(server.get(path), changed);
+    assert_eq!(server.ask("PATCH", path, Some(&change)).status, 409);
+
+    let version = &changed["version"];
+    for (name, value) in [
+        ("setup", json!({"/work/repo": "make"})),
+        ("port", json!(1)),
+        ("hosts", json!([])),
+    ] {
+        let change = json!({"version": version, name: value});
+        assert_eq!(
+            server.ask("PATCH", path, Some(&change)).status,
+            400,
+            "{name}"
+        );
+    }
+    assert_eq!(server.get(path), changed);
+
+    let engines = server.get("/api/v1/engines");
+    let engines = engines["engines"].as_array().expect("a list").clone();
+    assert!(!engines.is_empty());
+    for engine in engines {
+        assert_ne!(
+            engine["version"].is_null(),
+            engine["problem"].is_null(),
+            "{engine}"
+        );
+    }
+}
+
+#[test]
 fn conversations_and_posts() {
     let home = Home::new();
     let server = home.serve();

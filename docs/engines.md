@@ -12,7 +12,7 @@ How the server works with an engine, and what a running session says to the serv
 ## More than one
 
 A server can hold several engines, each under a name. `main.rs` lists them, and the first does whatever nobody set.
-`settings.json` says who works on which, and is read when the server starts:
+`settings.json` says who works on which. The web app's settings page changes it too, and either counts at once:
 
 ```json
 {

@@ -149,7 +149,7 @@ impl Crew {
                 .subfolder
                 .as_ref()
                 .map_or(path.into(), |sub| path.join(sub)),
-            limit: self.check_limit,
+            limit: self.machine.check_limit(),
         };
         let name = self.machine.engine_for(&due.plan.place, Work::Checker);
         let engine = self.machine.engine(&name)?.check()?.engine;

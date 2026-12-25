@@ -1,8 +1,9 @@
 //! What the crew needs from the machine: working copies, terminals, the person's environment and an engine. A trait, so
 //! that the crew's own rules can be tested without any of them.
 
+use crate::Folders;
 use crate::engines::{Engines, Work};
-use crate::{Folders, Settings};
+use crate::settings::SettingsFile;
 use boathouse_domain::fleet::LeftBehind;
 use boathouse_domain::leftovers::{Thing, Touch};
 use boathouse_domain::{BoatId, DockId, PlaceKey, SessionId};
@@ -40,6 +41,10 @@ pub(crate) type Watching = Box<dyn FnMut(Duration) -> Option<News> + Send>;
 pub(crate) trait Machine: Send + Sync {
     /// The name of the engine that does whatever nobody set.
     fn first_engine(&self) -> String;
+    /// The names of all engines there are, the first one first.
+    fn engines(&self) -> Vec<String>;
+    /// How long the check of a plan's step may take.
+    fn check_limit(&self) -> Duration;
     /// The name of the engine that is to do this work in a place.
     fn engine_for(&self, place: &PlaceKey, work: Work) -> String;
     /// An engine by its name. Whether it is installed is another question, and reading a transcript does not need it.
@@ -123,11 +128,15 @@ pub(crate) struct RealMachine {
     records: PathBuf,
     /// Held while the records are read, so that they are handed over once.
     taking: Mutex<()>,
-    settings: Settings,
+    settings: Arc<SettingsFile>,
 }
 
 impl RealMachine {
-    pub fn new(folders: &Folders, settings: &Settings, engines: Engines) -> Result<Self, String> {
+    pub fn new(
+        folders: &Folders,
+        settings: Arc<SettingsFile>,
+        engines: Engines,
+    ) -> Result<Self, String> {
         let program = std::env::current_exe().map_err(|e| format!("find this program: {e}"))?;
         let socket = core_socket(|name| std::env::var_os(name)).ok_or("set HOME")?;
         let owner = folders.state().display().to_string();
@@ -142,7 +151,7 @@ impl RealMachine {
             recorder,
             records: folders.state().join("touched.log"),
             taking: Mutex::new(()),
-            settings: settings.clone(),
+            settings,
         })
     }
 
@@ -152,10 +161,10 @@ impl RealMachine {
 
     /// For what makes or finds the checkouts of a place.
     fn at_place<T>(&self, place: &PlaceKey, work: impl FnOnce(&Context<'_>, &Path) -> T) -> T {
-        let set = self.settings.copies.get(place);
+        let set = self.settings.now().copies.remove(place);
         let checkout = set.map_or_else(Checkout::default, |set| Checkout {
-            folder: set.folder.clone(),
-            only: set.only.clone(),
+            folder: set.folder.map(PathBuf::from),
+            only: set.only,
         });
         self.with_checkout(checkout, |ctx| work(ctx, Path::new(place.as_str())))
     }
@@ -218,8 +227,17 @@ impl Machine for RealMachine {
     }
 
     fn engine_for(&self, place: &PlaceKey, work: Work) -> String {
-        let set = self.settings.engine_for(place, work);
+        let settings = self.settings.now();
+        let set = settings.engine_for(place, work);
         set.unwrap_or(self.engines.first()).to_owned()
+    }
+
+    fn engines(&self) -> Vec<String> {
+        self.engines.names().map(str::to_owned).collect()
+    }
+
+    fn check_limit(&self) -> Duration {
+        Duration::from_secs(self.settings.now().check_minutes.saturating_mul(60))
     }
 
     fn engine(&self, name: &str) -> Result<Ready, String> {
@@ -236,17 +254,14 @@ impl Machine for RealMachine {
     }
 
     fn has_only_some_folders(&self, place: &PlaceKey) -> bool {
-        let set = self.settings.copies.get(place);
+        let set = self.settings.now().copies.remove(place);
         set.is_some_and(|set| set.only.is_some())
     }
 
     fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String> {
         let env = self.env()?;
-        let setup = self
-            .settings
-            .setup
-            .get(place)
-            .map(|command| Setup { command, env: &env });
+        let command = self.settings.now().setup.remove(place);
+        let setup = command.as_ref().map(|command| Setup { command, env: &env });
         self.at_place(place, |ctx, folder| {
             let repository = git::find_repository(ctx, folder)?;
             git::make_copy(ctx, &repository, folder, setup)

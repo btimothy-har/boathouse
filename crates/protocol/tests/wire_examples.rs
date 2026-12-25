@@ -15,7 +15,7 @@ use boathouse_protocol::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{Debug, Write};
 use std::path::Path;
 
@@ -525,6 +525,67 @@ fn examples() -> String {
         AddPlace {
             key: place(),
             label: Some("Main".into()),
+        },
+    );
+
+    let engines = EngineChoice {
+        skipper: Some("one".into()),
+        ..EngineChoice::default()
+    };
+    let copies = CopiesChoice {
+        folder: Some("/big/copies".into()),
+        only: Some(vec!["libs/shared".into()]),
+    };
+    out.one(
+        "settings",
+        "SettingsResponse",
+        SettingsResponse {
+            file: "/home/me/.config/boathouse/settings.json".into(),
+            version: "00".into(),
+            problem: None,
+            engines: engines.clone(),
+            place_engines: BTreeMap::from([(place(), engines.clone())]),
+            copies: BTreeMap::from([(place(), copies.clone())]),
+            check_minutes: 60,
+            leftover_days: 30,
+            backups: 7,
+            log_days: 7,
+            port: 7430,
+            hosts: vec!["boat.example.net".into()],
+            setup: BTreeMap::from([(place(), "make".into())]),
+            waits_for_restart: vec!["port".into()],
+        },
+    );
+    out.one(
+        "editSettings",
+        "EditSettings",
+        EditSettings {
+            version: "00".into(),
+            engines: Some(engines.clone()),
+            place_engines: Some(BTreeMap::from([(place(), engines)])),
+            copies: Some(BTreeMap::from([(place(), copies)])),
+            check_minutes: Some(90),
+            leftover_days: Some(0),
+            backups: Some(3),
+            log_days: None,
+        },
+    );
+    out.one(
+        "engines",
+        "EnginesResponse",
+        EnginesResponse {
+            engines: vec![
+                EngineState {
+                    name: "one".into(),
+                    version: Some("1.2".into()),
+                    problem: None,
+                },
+                EngineState {
+                    name: "two".into(),
+                    version: None,
+                    problem: Some("two is not installed".into()),
+                },
+            ],
         },
     );
 

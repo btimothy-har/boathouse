@@ -4,6 +4,7 @@
 use crate::clock::{DAY, day, is_day, now};
 use crate::folders::make_folder;
 use crate::log::Log;
+use crate::settings::SettingsFile;
 use boathouse_store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -42,10 +43,11 @@ pub fn kept(folder: &Path) -> Vec<Kept> {
 }
 
 /// Writes today's backup if there is none, and removes the oldest beyond `most`.
-fn back_up(store: &Store, folder: &Path, most: usize, at: i64) -> Result<(), String> {
+fn back_up(store: &Store, folder: &Path, most: u32, at: i64) -> Result<(), String> {
     if most == 0 {
         return Ok(());
     }
+    let most = usize::try_from(most).unwrap_or(usize::MAX);
     make_folder(folder)?;
     let today = day(at);
     let known = kept(folder);
@@ -66,16 +68,20 @@ fn back_up(store: &Store, folder: &Path, most: usize, at: i64) -> Result<(), Str
 pub(crate) async fn keep_up(
     store: Arc<Store>,
     folder: PathBuf,
-    most: usize,
+    settings: Arc<SettingsFile>,
     log: Arc<Log>,
     mut stopping: watch::Receiver<bool>,
 ) {
     loop {
         let (store, folder) = (Arc::clone(&store), folder.clone());
+        let settings = Arc::clone(&settings);
         let done = tokio::task::spawn_blocking(move || {
             let at = now();
             [
-                ("backup", back_up(&store, &folder, most, at)),
+                (
+                    "backup",
+                    back_up(&store, &folder, settings.now().backups, at),
+                ),
                 (
                     "upkeep",
                     store

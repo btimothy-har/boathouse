@@ -8,6 +8,7 @@ mod people;
 mod places;
 mod plans;
 mod scratchpad;
+mod settings;
 mod sign_in;
 mod tickets;
 
@@ -24,6 +25,9 @@ pub use people::{BoatRef, Person};
 pub use places::{AddPlace, Place, PlacesResponse};
 pub use plans::{ActOnPlan, Plan, PlansResponse};
 pub use scratchpad::{EntriesResponse, Entry};
+pub use settings::{
+    CopiesChoice, EditSettings, EngineChoice, EngineState, EnginesResponse, SettingsResponse,
+};
 pub use sign_in::{LinkResponse, Me};
 pub use tickets::{
     ActOnTicket, AssignResponse, AssignTicket, ChildCount, EditTicket, FileTicket, LabelsResponse,

@@ -1,9 +1,14 @@
-use crate::engines::Choice;
-use boathouse_domain::PlaceKey;
+use crate::answer::ApiError;
+use crate::folders::replace_file;
+use boathouse_domain::{PlaceKey, Refusal};
+use boathouse_protocol::{CopiesChoice, EditSettings, EngineChoice, SettingsResponse};
 use serde::Deserialize;
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// What a person can set, in `settings.json`. Every field may be left out.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -14,50 +19,38 @@ pub struct Settings {
     /// network.
     pub hosts: Vec<String>,
     /// How many daily backups to keep. 0 makes none.
-    pub backups: usize,
+    pub backups: u32,
     /// How many days of the request log to keep.
-    pub log_days: usize,
+    pub log_days: u32,
     /// What to run in every new working copy of a place, such as `pnpm install`.
     pub setup: BTreeMap<PlaceKey, String>,
     /// Where a place's working copies go and what is in them, such as
     /// `{"/work/shop": {"folder": "/big/copies", "only": ["libs/shared"]}}`.
-    pub copies: BTreeMap<PlaceKey, Copies>,
+    pub copies: BTreeMap<PlaceKey, CopiesChoice>,
     /// How long the check of a Float plan's step may take, in minutes.
     pub check_minutes: u64,
     /// Which engine works as a dockmaster, as a skipper and as a checker, such as `{"skipper": "NAME"}`. The first
     /// engine that Boathouse has does the rest. An agent that has begun stays with its engine.
-    pub engines: Choice,
+    pub engines: EngineChoice,
     /// The same for single places, which goes before what is set for all.
-    pub place_engines: BTreeMap<PlaceKey, Choice>,
+    pub place_engines: BTreeMap<PlaceKey, EngineChoice>,
     /// How many days a branch or worktree that an agent made stays after it was last used. 0 keeps them all.
     pub leftover_days: u32,
 }
 
-/// What is set about the working copies of one place, for its boats and its dockmasters.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Copies {
-    /// The folder they are made in. Without it they are with Boathouse's own files.
-    pub folder: Option<PathBuf>,
-    /// The only folders of the repository that a copy has, besides the place's own. Without it a copy has everything.
-    pub only: Option<Vec<String>>,
-}
-
-impl Copies {
-    fn wrong(&self) -> Option<String> {
-        if let Some(folder) = self.folder.iter().find(|folder| !folder.is_absolute()) {
-            let folder = folder.display();
-            return Some(format!("\"{folder}\" has to be a full path, from / on"));
-        }
-        let plain = |path: &str| {
-            let mut parts = path.trim_end_matches('/').split('/');
-            !path.starts_with('-') && parts.all(|part| !matches!(part, "" | "." | ".."))
-        };
-        let bad = self.only.iter().flatten().find(|path| !plain(path))?;
-        Some(format!(
-            "\"{bad}\" has to be a folder by its path in the repository, such as \"libs/shared\""
-        ))
+/// Why this cannot be what is set about the copies of a place.
+fn wrong_copies(set: &CopiesChoice) -> Option<String> {
+    if let Some(folder) = set.folder.iter().find(|folder| !folder.starts_with('/')) {
+        return Some(format!("\"{folder}\" has to be a full path, from / on"));
     }
+    let plain = |path: &str| {
+        let mut parts = path.trim_end_matches('/').split('/');
+        !path.starts_with('-') && parts.all(|part| !matches!(part, "" | "." | ".."))
+    };
+    let bad = set.only.iter().flatten().find(|path| !plain(path))?;
+    Some(format!(
+        "\"{bad}\" has to be a folder by its path in the repository, such as \"libs/shared\""
+    ))
 }
 
 impl Default for Settings {
@@ -70,7 +63,7 @@ impl Default for Settings {
             setup: BTreeMap::new(),
             copies: BTreeMap::new(),
             check_minutes: 60,
-            engines: Choice::default(),
+            engines: EngineChoice::default(),
             place_engines: BTreeMap::new(),
             leftover_days: 30,
         }
@@ -79,44 +72,193 @@ impl Default for Settings {
 
 impl Settings {
     pub fn read(path: &Path) -> Result<Self, String> {
+        Self::parse(path, raw(path)?.as_deref())
+    }
+
+    /// `raw` is `None` while there is no file.
+    fn parse(path: &Path, raw: Option<&str>) -> Result<Self, String> {
         let wrong = |e: &dyn std::fmt::Display| format!("read {}: {e}", path.display());
-        let raw = match std::fs::read_to_string(path) {
-            Ok(raw) => raw,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Self::default()),
-            Err(e) => return Err(wrong(&e)),
+        let Some(raw) = raw else {
+            return Ok(Self::default());
         };
-        let settings: Self = serde_json::from_str(&raw).map_err(|e| wrong(&e))?;
+        let settings: Self = serde_json::from_str(raw).map_err(|e| wrong(&e))?;
         if let Some(bad) = settings.hosts.iter().find(|h| !crate::hosts::is_name(h)) {
             return Err(wrong(&format!(
                 "\"{bad}\" is not a host name: leave out the scheme, the port and the path"
             )));
         }
-        if let Some(why) = settings.copies.values().find_map(Copies::wrong) {
+        if let Some(why) = settings.copies.values().find_map(wrong_copies) {
             return Err(wrong(&format!("copies: {why}")));
         }
         Ok(settings)
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::Copies;
-    use std::path::PathBuf;
-
-    #[test]
-    fn a_folder_for_copies_is_named_in_full_and_the_ones_in_them_are_not() {
-        let wrong = |folder: &str, only: &str| {
-            let set = Copies {
-                folder: Some(PathBuf::from(folder)),
-                only: Some(vec![only.to_owned()]),
-            };
-            set.wrong().is_some()
-        };
-        assert!(!wrong("/big/copies", "libs/shared") && !wrong("/big", "libs/"));
-        assert!(wrong("copies", "libs") && wrong("~/copies", "libs"));
-        for only in ["", "/libs", "../libs", "libs/../..", "--stdin", "a//b"] {
-            assert!(wrong("/big", only), "{only}");
-        }
-        assert!(Copies::default().wrong().is_none());
+fn raw(path: &Path) -> Result<Option<String>, String> {
+    match std::fs::read_to_string(path) {
+        Ok(raw) => Ok(Some(raw)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("read {}: {e}", path.display())),
     }
 }
+
+/// The person's file, which is the one place where settings are. It is read whenever one is needed, so a change counts
+/// from then on, whoever made it. Only the port and the names of the server are what they were at its start.
+pub(crate) struct SettingsFile {
+    path: PathBuf,
+    started: Settings,
+    /// What it said when it could last be read. Held while the file is changed.
+    last: Mutex<Settings>,
+}
+
+impl SettingsFile {
+    pub fn new(path: PathBuf, started: Settings) -> Self {
+        Self {
+            path,
+            last: Mutex::new(started.clone()),
+            started,
+        }
+    }
+
+    /// What holds now. A file that cannot be read, such as one that somebody is writing, changes nothing.
+    pub fn now(&self) -> Settings {
+        let mut last = self.lock();
+        if let Ok(settings) = Settings::read(&self.path) {
+            *last = settings;
+        }
+        last.clone()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Settings> {
+        self.last.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn show(&self) -> SettingsResponse {
+        self.look(&mut self.lock())
+    }
+
+    fn look(&self, last: &mut Settings) -> SettingsResponse {
+        let raw = raw(&self.path);
+        let version = version(raw.as_ref().ok().and_then(Option::as_deref));
+        let read = raw.and_then(|raw| Settings::parse(&self.path, raw.as_deref()));
+        let problem = match read {
+            Ok(settings) => {
+                *last = settings;
+                None
+            }
+            Err(why) => Some(why),
+        };
+        let now = last.clone();
+        let waits = [
+            ("port", now.port != self.started.port),
+            ("hosts", now.hosts != self.started.hosts),
+        ];
+        let waits = waits.into_iter().filter(|(_, differs)| *differs);
+        SettingsResponse {
+            file: self.path.display().to_string(),
+            version,
+            problem,
+            waits_for_restart: waits.map(|(name, _)| name.to_owned()).collect(),
+            engines: now.engines,
+            place_engines: now.place_engines,
+            copies: now.copies,
+            check_minutes: now.check_minutes,
+            leftover_days: now.leftover_days,
+            backups: now.backups,
+            log_days: now.log_days,
+            port: now.port,
+            hosts: now.hosts,
+            setup: now.setup,
+        }
+    }
+
+    /// Writes what the person changed in a browser, and leaves everything else in the file as it is.
+    pub fn edit(&self, edit: EditSettings) -> Result<SettingsResponse, ApiError> {
+        let mut last = self.lock();
+        let raw = raw(&self.path).map_err(ApiError::unavailable)?;
+        if version(raw.as_deref()) != edit.version {
+            return Err(Refusal::conflict(
+                "the settings were changed meanwhile: look at them again, then make your change",
+            )
+            .into());
+        }
+        let fix_first = |why| Refusal::conflict(format!("{why}. Put that right in the file first"));
+        let before = Settings::parse(&self.path, raw.as_deref()).map_err(fix_first)?;
+        if edit.check_minutes == Some(0) {
+            return Err(ApiError::invalid("a check needs at least one minute"));
+        }
+        let mut all: Map<String, Value> = match raw.as_deref() {
+            Some(raw) => serde_json::from_str(raw).map_err(|e| fix_first(e.to_string()))?,
+            None => Map::new(),
+        };
+        let mut put = |name: &str, value: Option<Value>, before: Value| {
+            if let Some(value) = value.map(tidy).filter(|value| *value != tidy(before)) {
+                all.insert(name.to_owned(), value);
+            }
+        };
+        put(
+            "engines",
+            edit.engines.map(|v| json!(v)),
+            json!(before.engines),
+        );
+        put(
+            "place_engines",
+            edit.place_engines.map(|v| json!(v)),
+            json!(before.place_engines),
+        );
+        put(
+            "copies",
+            edit.copies.map(|v| json!(v)),
+            json!(before.copies),
+        );
+        put(
+            "check_minutes",
+            edit.check_minutes.map(|v| json!(v)),
+            json!(before.check_minutes),
+        );
+        put(
+            "leftover_days",
+            edit.leftover_days.map(|v| json!(v)),
+            json!(before.leftover_days),
+        );
+        put(
+            "backups",
+            edit.backups.map(|v| json!(v)),
+            json!(before.backups),
+        );
+        put(
+            "log_days",
+            edit.log_days.map(|v| json!(v)),
+            json!(before.log_days),
+        );
+
+        let mut text = serde_json::to_string_pretty(&all)
+            .map_err(|e| ApiError::internal(format!("write the settings: {e}")))?;
+        text.push('\n');
+        // What the server would not start with never gets into the file.
+        Settings::parse(&self.path, Some(&text)).map_err(ApiError::invalid)?;
+        replace_file(&self.path, &text).map_err(ApiError::unavailable)?;
+        Ok(self.look(&mut last))
+    }
+}
+
+fn version(raw: Option<&str>) -> String {
+    let mut hasher = DefaultHasher::new();
+    raw.hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+/// Leaves out what says nothing: what is not set, and a place with nothing set.
+fn tidy(value: Value) -> Value {
+    let Value::Object(all) = value else {
+        return value;
+    };
+    let kept = all.into_iter().map(|(name, value)| (name, tidy(value)));
+    let says_nothing =
+        |value: &Value| value.is_null() || value.as_object().is_some_and(Map::is_empty);
+    Value::Object(kept.filter(|(_, value)| !says_nothing(value)).collect())
+}
+
+#[cfg(test)]
+#[path = "settings_tests.rs"]
+mod tests;
