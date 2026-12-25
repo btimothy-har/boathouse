@@ -489,6 +489,18 @@ wants to interrupt has Stop, or the terminal.
 - A new Dock gets the channel posts of the person that no Dockmaster there has read, and so does the open one when an
   archived channel comes back. What was typed at a Dockmaster's terminal is not among them: it was for that one alone.
 
+## 68. A Dockmaster's subagents may change files, each in a copy of its own
+
+The owner said so: they can change and mutate files, but do not necessarily bring them back. The Dockmaster itself still
+changes none (decision 47).
+
+- omp gets fixed settings for each role, as in airport. `session.yml` holds for everybody, and `dockmaster.yml` is read
+  after it. Both win over the person's own settings.
+- What a Dockmaster's subagent changes stays in its copy. A Skipper's comes back into the Skipper's.
+- omp gives a subagent a copy only when it is asked to. One without a copy works in the Dockmaster's folder, so there
+  the guard refuses its writes as it does the Dockmaster's. Like every guard, it holds omp's own file tools and not the
+  shell.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

@@ -2,8 +2,8 @@
 
 use crate::support;
 use crate::support::model::{Model, words};
-use boathouse_engine::wire::{Ending, TurnEnded};
-use boathouse_engine::{Entry, EntryKind, Once, Position};
+use boathouse_engine::wire::{Ending, Guard, TurnEnded};
+use boathouse_engine::{Entry, EntryKind, Once, Position, Role};
 use boathouse_fake_engine::contract::{Rig, Run};
 use boathouse_fake_engine::stand_in::{Heard, RULES, StandIn};
 use boathouse_fake_engine::{Script, Step};
@@ -270,4 +270,87 @@ fn open_to_dos_start_no_turn() {
     assert!(!results[0].1, "{results:?}");
     std::thread::sleep(std::time::Duration::from_secs(3));
     assert_eq!(turns(&model).len(), 2, "a call, and the answer");
+}
+
+/// Has a subagent write `probe.txt` with omp's own tool, under settings of the person's that say the opposite of ours.
+/// Answers with whether the file is in the agent's folder afterwards, and everything the model read.
+fn a_subagent_writes(role: Role, isolated: bool) -> Option<(bool, String)> {
+    let settings = match role {
+        Role::Dockmaster => "task: {isolation: {enabled: false, apply: true}}",
+        Role::Skipper => "task: {isolation: {enabled: false, apply: false}}",
+    };
+    let settings = format!("{settings}\nbash: {{enabled: false}}");
+    let (mut rig, model) = support::set_up(&settings)?;
+    rig.role = role;
+    let work = rig.folder.join("work");
+    // A copy is made of a commit.
+    let git = std::process::Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(["commit", "-q", "--allow-empty", "-m", "Start"])
+        .current_dir(&work)
+        .status();
+    assert!(git.expect("git").success());
+
+    let look = shell("echo \"at=[$(pwd -P)] file=[$(cat probe.txt)]\"");
+    let worker = Script::then_say([Step::Write("probe.txt".into()), look], "Done.");
+    let mut task = json!({
+        "agent": "task",
+        "name": "Work",
+        "task": worker.words(),
+        "solutionSpace": "none",
+    });
+    if isolated {
+        task["isolated"] = json!(true);
+    }
+    let server = StandIn::start();
+    server.guard(Guard::WritesOnlyIn {
+        folders: match role {
+            Role::Dockmaster => vec![],
+            Role::Skipper => vec![work.clone()],
+        },
+        reason: "File a ticket instead.".to_owned(),
+    });
+    let mut run = rig.run(server, None);
+    let spawn = Step::Call {
+        tool: "task".to_owned(),
+        arguments: json!({"context": "A test.", "tasks": [task]}),
+    };
+    // Long enough for a subagent that runs in the background.
+    let post = run
+        .server
+        .post(&Script::then_say([spawn, Step::Wait(8000)], "Done.").words());
+    run.end_of(&post);
+    let read = json!(model.requests()).to_string();
+    // The script says `at=[$(pwd`, and only its answer has a path there.
+    assert!(read.contains("at=[/"), "no subagent ran: {read}");
+    let at_home = read.contains(&format!("at=[{}]", work.display()));
+    assert_eq!(at_home, !isolated, "{read}");
+    Some((work.join("probe.txt").exists(), read))
+}
+
+#[test]
+fn what_a_dockmasters_subagent_changes_stays_in_its_own_copy() {
+    let Some((came_back, read)) = a_subagent_writes(Role::Dockmaster, true) else {
+        return;
+    };
+    assert!(read.contains("file=[written]"), "{read}");
+    assert!(!came_back);
+}
+
+#[test]
+fn a_dockmasters_subagent_without_a_copy_changes_nothing() {
+    let Some((written, read)) = a_subagent_writes(Role::Dockmaster, false) else {
+        return;
+    };
+    assert!(read.contains("File a ticket instead."), "{read}");
+    assert!(!written);
+}
+
+#[test]
+fn what_a_skippers_subagent_changes_comes_back() {
+    let Some((came_back, read)) = a_subagent_writes(Role::Skipper, true) else {
+        return;
+    };
+    assert!(read.contains("file=[written]"), "{read}");
+    assert!(came_back);
 }

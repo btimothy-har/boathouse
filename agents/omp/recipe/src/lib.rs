@@ -3,7 +3,9 @@
 mod transcript;
 
 use boathouse_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
-use boathouse_engine::{Can, Command, Engine, EngineError, File, Launch, Once, Page, Position};
+use boathouse_engine::{
+    Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role,
+};
 use boathouse_host::run::{CommandRunner, RunOptions, SystemRunner};
 use serde_json::Value;
 use std::fs::OpenOptions;
@@ -14,7 +16,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const ADAPTER: &str = "omp/adapter.ts";
 const SESSION: &str = "omp/session.yml";
+const DOCKMASTER: &str = "omp/dockmaster.yml";
 const SESSION_SETTINGS: &str = include_str!("../session.yml");
+const DOCKMASTER_SETTINGS: &str = include_str!("../dockmaster.yml");
 const ONCE_SETTINGS: &str = include_str!("../once.yml");
 
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
@@ -157,6 +161,10 @@ impl Engine for Recipe {
                 path: SESSION,
                 contents: SESSION_SETTINGS.as_bytes(),
             },
+            File {
+                path: DOCKMASTER,
+                contents: DOCKMASTER_SETTINGS.as_bytes(),
+            },
         ]
     }
 
@@ -174,6 +182,11 @@ impl Engine for Recipe {
             // It would move to a temporary folder when the place is the person's home.
             "--allow-home".to_owned(),
         ];
+        // The last one wins.
+        match launch.role {
+            Role::Dockmaster => args.extend(["--config".to_owned(), file(DOCKMASTER)]),
+            Role::Skipper => {}
+        }
         if let Some(conversation) = &launch.resume {
             // By the file and never by its id: omp asks a question when the id's folder is gone.
             if !Path::new(&conversation.0).is_file() {

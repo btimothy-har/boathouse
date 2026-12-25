@@ -214,6 +214,8 @@ const newTurn = (): Turn => ({ id: randomUUID(), posts: [] });
 
 // A subagent binds this module again, in the same process, and finds what the main session was told.
 let brief: Brief | undefined;
+/** Where the main session works. */
+let mainFolder: string | undefined;
 
 const textOf = (message: Message | undefined): string => {
   const content = message?.content;
@@ -240,8 +242,9 @@ function refusal(tool: string, input: Record<string, unknown>, ctx: Context): st
   const paths = [input.path, ...(Array.isArray(input.paths) ? input.paths : [])].filter(
     (path): path is string => typeof path === "string",
   );
-  // A subagent may work in a copy of its own, which omp puts back afterwards.
-  const own = ctx.agent.kind === "sub" ? [ctx.cwd] : [];
+  // A subagent may write in a copy of its own. Without one it works in the main session's folder, by the same rules.
+  const isolated = ctx.agent.kind === "sub" && ctx.cwd !== mainFolder;
+  const own = isolated ? [ctx.cwd] : [];
   for (const guard of brief?.guards ?? []) {
     const folders = [...guard.folders, ...own].map((folder) => realPath(resolve(folder)));
     for (const path of paths) {
@@ -347,6 +350,7 @@ export default function boathouse(omp: Omp): void {
 
   async function open(ctx: Context): Promise<void> {
     if (ctx.agent.kind !== "main") return;
+    mainFolder = ctx.cwd;
     const conversation = ctx.sessionManager.getSessionFile();
     if (conversation === undefined) return;
     try {
