@@ -1443,7 +1443,10 @@ a.button {
     border-bottom: 1px solid var(--border);
   }
 
-  .button,
+  .button {
+    min-height: 2.75rem;
+  }
+
   .composer-send {
     width: 2.75rem;
     height: 2.75rem;
