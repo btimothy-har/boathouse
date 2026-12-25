@@ -1,7 +1,7 @@
 use super::locks::with_worktree_lock;
 use super::{
-    Context, Git, GitError, PATCH_FLAGS, Repository, TREE_TIMEOUT, WorkingCopy, first_line,
-    io_error_code, private_dir, real,
+    Context, Git, Repository, TREE_TIMEOUT, WorkingCopy, first_line, io_error_code, private_dir,
+    real,
 };
 use boathouse_domain::printable_line;
 use std::fs;
@@ -11,6 +11,17 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const PATCH_DAYS: u64 = 30;
 const PATCH_EXPIRY: Duration = Duration::from_secs(PATCH_DAYS * 86_400);
+
+/// Makes a patch that applies anywhere, whatever the person's own git settings say.
+const PATCH_FLAGS: &[&str] = &[
+    "--binary",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--no-relative",
+];
 
 /// What became of a working copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -343,26 +354,6 @@ fn expire_patches(ctx: &Context<'_>, dir: &Path) -> usize {
                 && fs::remove_file(&p).is_ok()
         })
         .count()
-}
-
-/// Removes a copy that was made for work that then could not start. The answer is `error`, with a word on the copy if it
-/// had to stay. A copy that something still runs in is left alone.
-pub fn undo_copy(
-    ctx: &Context<'_>,
-    repository: &Repository,
-    copy: &WorkingCopy,
-    error: GitError,
-    still_running: bool,
-) -> GitError {
-    if still_running {
-        return error;
-    }
-    let removed = remove_copy(ctx, repository, copy);
-    if removed.kept {
-        GitError::new(format!("{}; {}", error.message, removed.line))
-    } else {
-        error
-    }
 }
 
 #[cfg(test)]

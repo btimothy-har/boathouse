@@ -185,21 +185,19 @@ impl Machine for RealMachine {
     }
 
     fn tree(&self, copy: &CopyRecord) -> Result<String, String> {
-        git::patch::capture_tree(Path::new(&copy.path), &SystemRunner).map_err(|e| e.message)
+        git::capture_tree(Path::new(&copy.path), &SystemRunner).map_err(|e| e.message)
     }
 
     fn put_back(&self, copy: &CopyRecord, tree: &str) -> Result<(), String> {
-        git::patch::put_back(Path::new(&copy.path), tree, &SystemRunner).map_err(|e| e.message)
+        git::put_back(Path::new(&copy.path), tree, &SystemRunner).map_err(|e| e.message)
     }
 
     fn base(&self, copy: &CopyRecord) -> Result<String, String> {
-        git::patch::base_commit(Path::new(&copy.path), &copy.base, &SystemRunner)
-            .map_err(|e| e.message)
+        git::base_commit(Path::new(&copy.path), &copy.base, &SystemRunner).map_err(|e| e.message)
     }
 
     fn changed(&self, copy: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String> {
-        git::patch::changed_paths(Path::new(&copy.path), from, to, &SystemRunner)
-            .map_err(|e| e.message)
+        git::changed_paths(Path::new(&copy.path), from, to, &SystemRunner).map_err(|e| e.message)
     }
 
     fn wake(&self) -> Result<(), String> {

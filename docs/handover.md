@@ -43,7 +43,8 @@ Stop stays a button. **The terminal is the direct line to an agent,** so the app
 change, and starts with six questions for the owner. Steps 1 to 6 of its list are done: lane 3 did steps 1 and 2
 (decisions 60 and 62), and lane 1 step 3, how a Dockmaster hears of its tickets (decision 59), and steps 4 (decisions 44
 and 50), 5 (decision 61) and 6 (decision 63).
-What an agent hears after a compaction is decision 64. Step 7 went through on Sonnet 5.6 at medium effort on
+Who merges, and when, is decision 71. It was tried on DeepSeek in throwaway repositories without GitHub, so with no real
+pull request, build or protected branch. What an agent hears after a compaction is decision 64. Step 7 went through on Sonnet 5.6 at medium effort on
 25 December 2026, on macOS and without a remote: a question, a held plan and two changes typed to the Skipper. Step 8,
 the Dockmaster's own checkout, waits for the owner.
 
