@@ -1,3 +1,5 @@
+use super::branches::{Standing, delete_branch, standing};
+use super::leftovers::worktree_inside;
 use super::locks::with_worktree_lock;
 use super::{
     Context, Git, Repository, TREE_TIMEOUT, WorkingCopy, first_line, io_error_code, private_dir,
@@ -13,7 +15,7 @@ pub const PATCH_DAYS: u64 = 30;
 const PATCH_EXPIRY: Duration = Duration::from_secs(PATCH_DAYS * 86_400);
 
 /// Makes a patch that applies anywhere, whatever the person's own git settings say.
-const PATCH_FLAGS: &[&str] = &[
+pub(super) const PATCH_FLAGS: &[&str] = &[
     "--binary",
     "--no-ext-diff",
     "--no-textconv",
@@ -26,11 +28,16 @@ const PATCH_FLAGS: &[&str] = &[
 /// What became of a working copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Removed {
+    pub path: PathBuf,
     /// One sentence for the person or the dockmaster.
     pub line: String,
     /// Whether the copy is still there.
     pub kept: bool,
     pub patch_path: Option<PathBuf>,
+    /// The branch the copy was on, which stays in the repository.
+    pub branch: Option<String>,
+    /// The branch that was made for commits which no other had.
+    pub new_branch: Option<String>,
 }
 
 fn unix_ms(now: SystemTime) -> u128 {
@@ -144,13 +151,61 @@ fn work_inside(ctx: &Context<'_>, copy_path: &Path) -> Result<(), String> {
 }
 
 /// Removes a working copy, after saving what was not committed as a patch beside it. It keeps the copy, and says why,
-/// whenever a step fails. It never deletes a branch, and it gives commits that no branch holds a branch of their own.
+/// whenever a step fails. It leaves the branch, and it gives commits that no branch holds a branch of their own.
 ///
 /// Patches older than [`PATCH_DAYS`] days are deleted along the way.
 pub fn remove_copy(ctx: &Context<'_>, repository: &Repository, copy: &WorkingCopy) -> Removed {
     let patch_dir = ctx.folder_for(repository);
     let mut done = save_and_remove(ctx, repository, copy, &patch_dir);
-    let expired = expire_patches(ctx, &patch_dir);
+    if let Some(branch) = &done.branch {
+        let stays = format!("; its branch {branch} stays in the repository");
+        done.line.push_str(&stays);
+    }
+    expire(ctx, &patch_dir, done)
+}
+
+/// Removes the copy of a boat that closes, as [`remove_copy`] does. Its branch goes too when all of its work is on the
+/// default branch. `is_ours` says whether Boathouse or an agent made a branch, since the copy may be on another.
+///
+/// Answers with the refs that keep the last commit of each deleted branch, by the branch.
+pub fn close_copy(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    copy: &WorkingCopy,
+    is_ours: &dyn Fn(&str) -> bool,
+) -> (Removed, Vec<(String, String)>) {
+    let patch_dir = ctx.folder_for(repository);
+    let mut done = save_and_remove(ctx, repository, copy, &patch_dir);
+    let mut deleted = Vec::new();
+    if !done.kept {
+        let on = done.branch.iter().filter(|on| **on != copy.branch);
+        let on = on.filter(|on| is_ours(on)).cloned();
+        for branch in std::iter::once(copy.branch.clone()).chain(on) {
+            // Without an answer from the remote it stays, until its days are over.
+            if let Ok(Standing::Landed { tip }) = standing(ctx, repository, &branch)
+                && let Ok(kept) = delete_branch(ctx, repository, &branch, &tip)
+            {
+                deleted.push((branch, kept));
+            }
+        }
+        let gone = |name: &String| deleted.iter().any(|(branch, _)| branch == name);
+        let stays = done.branch.iter().filter(|name| !gone(name));
+        let names: Vec<&String> = deleted.iter().map(|(name, _)| name).chain(stays).collect();
+        let mut said = String::new();
+        for name in names {
+            said.push_str(&if gone(name) {
+                format!("; its branch {name} was deleted, since its work has landed")
+            } else {
+                format!("; its branch {name} stays in the repository")
+            });
+        }
+        done.line.push_str(&said);
+    }
+    (expire(ctx, &patch_dir, done), deleted)
+}
+
+fn expire(ctx: &Context<'_>, patch_dir: &Path, mut done: Removed) -> Removed {
+    let expired = expire_patches(ctx, patch_dir);
     if expired > 0 {
         done.line.push_str(&format!(
             "; {expired} patch file(s) older than {PATCH_DAYS} days were deleted"
@@ -167,23 +222,34 @@ fn save_and_remove(
 ) -> Removed {
     if !copy.path.exists() {
         return Removed {
-            line: format!(
-                "Its working copy {} was gone already; its branches stay in the repository",
-                copy.path.display()
-            ),
+            path: copy.path.clone(),
+            line: format!("Its working copy {} was gone already", copy.path.display()),
             kept: false,
             patch_path: None,
+            branch: None,
+            new_branch: None,
         };
     }
     let stays = |why: String| Removed {
+        path: copy.path.clone(),
         line: format!("Its working copy stays at {}: {why}", copy.path.display()),
         kept: true,
         patch_path: None,
+        branch: None,
+        new_branch: None,
     };
     match is_linked_worktree(ctx, repository, &copy.path) {
         Ok(true) => {}
         Ok(false) => return stays("it is not a linked working copy of this repository".into()),
         Err(why) => return stays(why),
+    }
+    match worktree_inside(ctx, repository, &copy.path) {
+        Ok(None) => {}
+        Ok(Some(other)) => {
+            let other = printable_line(&other.to_string_lossy());
+            return stays(format!("the worktree {other} is inside it"));
+        }
+        Err(why) => return stays(why.message),
     }
     let inside = Git {
         ctx,
@@ -206,6 +272,7 @@ fn save_and_remove(
         .stdout
         .trim()
         .to_string();
+    let mut new_branch = None;
     if branch.is_empty() {
         let reachable = inside.timed(
             &[
@@ -228,17 +295,22 @@ fn save_and_remove(
             if let Err(why) = step(&["branch", &branch, "HEAD"]) {
                 return stays(why);
             }
+            new_branch = Some(branch.clone());
         }
     }
     if let Err(why) = step(&["add", "-A"]).and_then(|()| work_inside(ctx, &copy.path)) {
         return stays(why);
     }
     let _ = private_dir(patch_dir);
-    let base_name = copy
+    let mut base_name = copy
         .path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "copy".into());
+    // An agent may give several worktrees the same name, one after the other.
+    if copy.path.parent().map(real) != Some(real(patch_dir)) {
+        base_name.push_str(&format!("-{}", unix_ms(ctx.now)));
+    }
     let patch_file = patch_dir.join(format!("{base_name}.patch"));
     match fs::symlink_metadata(&patch_file) {
         Ok(_) => {
@@ -320,18 +392,16 @@ fn save_and_remove(
     } else {
         String::new()
     };
-    let branch_part = if branch.is_empty() {
-        String::new()
-    } else {
-        format!("; its branch {branch} stays in the repository")
-    };
     Removed {
+        path: copy.path.clone(),
         line: format!(
-            "Its working copy {} was removed{branch_part}{patched}{ignored_part}",
+            "Its working copy {} was removed{patched}{ignored_part}",
             copy.path.display()
         ),
         kept: false,
         patch_path: saving.then_some(patch_file),
+        branch: (!branch.is_empty()).then_some(branch),
+        new_branch,
     }
 }
 

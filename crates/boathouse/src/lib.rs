@@ -7,7 +7,7 @@ mod terminal;
 pub use install::{UpgradeStore, upgrade_store};
 
 use boathouse_protocol::LinkResponse;
-use boathouse_server::{Folders, HOLD, MakeEngine, Settings, kept, now, serve};
+use boathouse_server::{Folders, HOLD, MakeEngine, RECORD, Settings, kept, now, serve};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
@@ -49,6 +49,11 @@ pub fn run_with(make_engine: MakeEngine, upgrade_store: UpgradeStore) -> ExitCod
     let mut raw = std::env::args_os().skip(1);
     if raw.next().is_some_and(|first| first == HOLD) {
         return boathouse_host::hold::hold(&raw.collect::<Vec<_>>());
+    }
+    let mut raw = std::env::args_os().skip(1);
+    if raw.next().is_some_and(|first| first == RECORD) {
+        boathouse_host::git::record(&raw.collect::<Vec<_>>());
+        return ExitCode::SUCCESS;
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();

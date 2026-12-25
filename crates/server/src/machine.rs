@@ -3,9 +3,12 @@
 
 use crate::{Folders, Settings};
 use boathouse_domain::fleet::LeftBehind;
-use boathouse_domain::{DockId, PlaceKey, SessionId};
+use boathouse_domain::leftovers::{Thing, Touch};
+use boathouse_domain::{BoatId, DockId, PlaceKey, SessionId};
 use boathouse_engine::Engine;
-use boathouse_host::git::{self, Context, Setup, WorkingCopy};
+use boathouse_host::git::{
+    self, Cleared, Context, GitError, Recording, Removed, Repository, Setup, WorkingCopy,
+};
 use boathouse_host::run::SystemRunner;
 use boathouse_host::terminals::{Key, News, Session, Start, TerminalError, Terminals, core_socket};
 use boathouse_host::{SystemRandom, shell, unpack};
@@ -13,7 +16,7 @@ use boathouse_store::CopyRecord;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Makes the engine, given the environment that the person's login shell sets up.
 pub type MakeEngine = Box<dyn Fn(&[(String, String)]) -> Arc<dyn Engine> + Send + Sync>;
@@ -36,6 +39,35 @@ pub(crate) trait Machine: Send + Sync {
     fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String>;
     /// Says what became of it.
     fn remove_copy(&self, place: &PlaceKey, copy: &CopyRecord) -> String;
+    /// Removes the copy of a boat that closes, and its branch when that has landed. `is_ours` is asked about any other
+    /// branch the copy is on. Answers also with the ref that keeps each deleted branch, by the branch.
+    fn close_copy(
+        &self,
+        place: &PlaceKey,
+        copy: &CopyRecord,
+        is_ours: &dyn Fn(&str) -> bool,
+    ) -> Result<(Removed, Vec<(String, String)>), String>;
+    /// The main checkout of the repository a place is in, which names the repository from then on.
+    fn repository(&self, place: &PlaceKey) -> Result<String, String>;
+    /// What a session's environment needs so that git records what it does to that repository. `count` is the
+    /// `GIT_CONFIG_COUNT` that the environment has.
+    fn recording(
+        &self,
+        repository: &str,
+        boat: Option<&BoatId>,
+        session: &SessionId,
+        count: Option<&str>,
+    ) -> Result<Vec<(String, String)>, String>;
+    /// Hands over what was recorded since the last time. It is handed over again when `keep` fails.
+    fn take_records(&self, keep: &dyn Fn(Vec<Touch>) -> Result<(), String>) -> Result<(), String>;
+    /// The new name of a branch that was renamed.
+    fn renamed(&self, repository: &str, branch: &str) -> Option<String>;
+    /// Which of these are not there any more, given when each was made.
+    fn missing(&self, repository: &str, things: &[(Thing, i64)]) -> Result<Vec<Thing>, String>;
+    /// Clears a branch or worktree away, unless it is in use or was used after `since`.
+    fn clear(&self, repository: &str, thing: &Thing, since: i64) -> Result<Cleared, String>;
+    /// Lets go of the last commit of a deleted branch.
+    fn forget_kept(&self, repository: &str, kept: &str) -> Result<(), String>;
     /// The folder a dockmaster works in, made when it is not there: a checkout of its own, or the place outside git.
     fn dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Result<PathBuf, String>;
     /// Brings that checkout up to date, unless it would lose something. `may_move` is asked right before.
@@ -46,7 +78,7 @@ pub(crate) trait Machine: Send + Sync {
         may_move: &dyn Fn() -> bool,
     ) -> Result<Option<LeftBehind>, String>;
     /// Says what became of that checkout, when there was one.
-    fn remove_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<String>;
+    fn remove_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<Removed>;
     /// The files of a working copy as they are now, as a git tree.
     fn tree(&self, copy: &CopyRecord) -> Result<String, String>;
     /// Makes the files of a working copy what they were when that tree was taken.
@@ -73,6 +105,11 @@ pub(crate) struct RealMachine {
     ready: Mutex<Option<Ready>>,
     engines: PathBuf,
     copies: PathBuf,
+    /// Calls this program from git's hooks.
+    recorder: Vec<String>,
+    records: PathBuf,
+    /// Held while the records are read, so that they are handed over once.
+    taking: Mutex<()>,
     setup: BTreeMap<PlaceKey, String>,
 }
 
@@ -86,12 +123,16 @@ impl RealMachine {
         let socket = core_socket(|name| std::env::var_os(name)).ok_or("set HOME")?;
         let owner = folders.state().display().to_string();
         let launcher = vec![program.display().to_string(), crate::HOLD.to_owned()];
+        let recorder = vec![program.display().to_string(), crate::RECORD.to_owned()];
         Ok(Self {
             terminals: Terminals::new(socket, &owner, launcher),
             make_engine,
             ready: Mutex::new(None),
             engines: folders.state().join("engines"),
             copies: folders.state().join("copies"),
+            recorder,
+            records: folders.state().join("touched.log"),
+            taking: Mutex::new(()),
             setup: settings.setup.clone(),
         })
     }
@@ -104,6 +145,35 @@ impl RealMachine {
             copies: self.copies.clone(),
             ssh_command: std::env::var("GIT_SSH_COMMAND").ok(),
         })
+    }
+}
+
+fn copy_of(copy: &CopyRecord) -> WorkingCopy {
+    WorkingCopy {
+        path: PathBuf::from(&copy.path),
+        branch: copy.branch.clone(),
+        base: copy.base.clone(),
+        subfolder: copy.subfolder.clone(),
+    }
+}
+
+fn time(ms: i64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_millis(u64::try_from(ms).unwrap_or(0))
+}
+
+impl RealMachine {
+    /// By the name that [`Machine::repository`] gave it. A folder that is not there now may be on a disk that is not
+    /// plugged in.
+    fn in_repository<T>(
+        &self,
+        repository: &str,
+        work: impl FnOnce(&Context<'_>, &Repository) -> Result<T, GitError>,
+    ) -> Result<T, String> {
+        self.with_git(|ctx| {
+            let found = git::find_repository(ctx, Path::new(repository))?;
+            work(ctx, &found)
+        })
+        .map_err(|e| e.message)
     }
 }
 
@@ -148,18 +218,91 @@ impl Machine for RealMachine {
     }
 
     fn remove_copy(&self, place: &PlaceKey, copy: &CopyRecord) -> String {
-        let record = WorkingCopy {
-            path: PathBuf::from(&copy.path),
-            branch: copy.branch.clone(),
-            base: copy.base.clone(),
-            subfolder: copy.subfolder.clone(),
-        };
+        let record = copy_of(copy);
         self.with_git(
             |ctx| match git::find_repository(ctx, Path::new(place.as_str())) {
                 Ok(repository) => git::remove_copy(ctx, &repository, &record).line,
                 Err(e) => format!("Its working copy stays at {}: {}", copy.path, e.message),
             },
         )
+    }
+
+    fn close_copy(
+        &self,
+        place: &PlaceKey,
+        copy: &CopyRecord,
+        is_ours: &dyn Fn(&str) -> bool,
+    ) -> Result<(Removed, Vec<(String, String)>), String> {
+        self.in_repository(place.as_str(), |ctx, repository| {
+            Ok(git::close_copy(ctx, repository, &copy_of(copy), is_ours))
+        })
+        .map_err(|why| format!("Its working copy stays at {}: {why}", copy.path))
+    }
+
+    fn repository(&self, place: &PlaceKey) -> Result<String, String> {
+        self.in_repository(place.as_str(), |_, repository| {
+            Ok(repository.main.display().to_string())
+        })
+    }
+
+    fn recording(
+        &self,
+        repository: &str,
+        boat: Option<&BoatId>,
+        session: &SessionId,
+        count: Option<&str>,
+    ) -> Result<Vec<(String, String)>, String> {
+        let recording = Recording {
+            program: &self.recorder,
+            file: &self.records,
+            boat,
+            session,
+        };
+        self.in_repository(repository, |ctx, repository| {
+            git::recording_env(ctx, repository, &recording, count)
+        })
+    }
+
+    fn take_records(&self, keep: &dyn Fn(Vec<Touch>) -> Result<(), String>) -> Result<(), String> {
+        let _taking = self.taking.lock().unwrap_or_else(PoisonError::into_inner);
+        git::take_records(&self.records, |touches| {
+            keep(touches).map_err(GitError::new)
+        })
+        .map_err(|e| e.message)
+    }
+
+    fn renamed(&self, repository: &str, branch: &str) -> Option<String> {
+        self.in_repository(repository, |ctx, repository| {
+            Ok(git::renamed(ctx, repository, branch))
+        })
+        .ok()?
+    }
+
+    fn missing(&self, repository: &str, things: &[(Thing, i64)]) -> Result<Vec<Thing>, String> {
+        let present = self.in_repository(repository, git::present)?;
+        let is_missing = |(thing, made): &&(Thing, i64)| match thing {
+            Thing::Branch(name) => !present.has_branch(name),
+            Thing::Worktree(path) => !present.has_worktree(Path::new(path), time(*made)),
+            Thing::Kept(_) => false,
+        };
+        let missing = things.iter().filter(is_missing);
+        Ok(missing.map(|(thing, _)| thing.clone()).collect())
+    }
+
+    fn clear(&self, repository: &str, thing: &Thing, since: i64) -> Result<Cleared, String> {
+        self.in_repository(repository, |ctx, repository| match thing {
+            Thing::Branch(name) => git::clear_branch(ctx, repository, name, time(since)),
+            Thing::Worktree(path) => {
+                git::clear_worktree(ctx, repository, Path::new(path), time(since))
+            }
+            Thing::Kept(_) => Err(GitError::new("what is kept is let go, not cleared")),
+        })
+    }
+
+    fn forget_kept(&self, repository: &str, kept: &str) -> Result<(), String> {
+        self.in_repository(repository, |ctx, repository| {
+            git::forget_kept(ctx, repository, kept)
+        })
     }
 
     fn dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Result<PathBuf, String> {
@@ -179,9 +322,8 @@ impl Machine for RealMachine {
         .map_err(|e| e.message)
     }
 
-    fn remove_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<String> {
+    fn remove_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<Removed> {
         self.with_git(|ctx| git::remove_dock_folder(ctx, Path::new(place.as_str()), dock))
-            .map(|removed| removed.line)
     }
 
     fn tree(&self, copy: &CopyRecord) -> Result<String, String> {

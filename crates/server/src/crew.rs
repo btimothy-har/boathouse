@@ -307,6 +307,7 @@ impl Crew {
                             let gone = self.machine.remove_copy(&record.place, &copy);
                             format!("{}. {gone}", words(&e))
                         })?;
+                        self.note_copy(&record.place, &boat.id, &copy);
                         copy
                     }
                 };
@@ -354,7 +355,14 @@ impl Crew {
         let program: Vec<String> = std::iter::once(command.program)
             .chain(command.args)
             .collect();
-        let env: BTreeMap<String, String> = ready.env.into_iter().chain(command.env).collect();
+        let mut env: BTreeMap<String, String> = ready.env.into_iter().chain(command.env).collect();
+        let boat = match &record.person {
+            Person::Skipper { boat, .. } => Some(boat),
+            _ => None,
+        };
+        let count = env.get("GIT_CONFIG_COUNT").map(String::as_str);
+        let recording = self.recording(&record.place, boat.map(|boat| &boat.id), &session, count);
+        env.extend(recording);
         // Known to the store before it runs, so that no session is ever a stranger.
         let token = NewToken {
             id: TokenId::mint(random()),
@@ -363,11 +371,7 @@ impl Crew {
         self.store
             .start_session(&session, agent, &token, now())
             .map_err(store)?;
-        let boat = match &record.person {
-            Person::Skipper { boat, .. } => Some(boat.name.as_str()),
-            _ => None,
-        };
-        let name = terminal_name(&record.place, boat);
+        let name = terminal_name(&record.place, boat.map(|boat| boat.name.as_str()));
         let start = Start {
             name: &name,
             session: &session,
@@ -476,11 +480,12 @@ impl Crew {
             self.end_last(agent)?;
             let note = match (&record.person, &record.copy) {
                 (Person::Dockmaster { dock_id, .. }, _) => {
-                    self.machine.remove_dock_folder(&record.place, dock_id)
+                    self.close_dock_folder(&record.place, dock_id)
                 }
-                (_, copy) => copy
-                    .as_ref()
-                    .map(|copy| self.machine.remove_copy(&record.place, copy)),
+                (Person::Skipper { boat, .. }, Some(copy)) => {
+                    Some(self.close_copy(&record.place, &boat.id, copy))
+                }
+                _ => None,
             };
             Ok(self.store.close_agent(who, agent, note.as_deref(), now())?)
         })?;

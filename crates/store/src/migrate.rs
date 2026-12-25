@@ -7,7 +7,10 @@ use std::time::Duration;
 
 /// Applied in order, each in one transaction with the number it brings the file to. Once a version has shipped, its
 /// entries here never change again.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_start.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_start.sql"),
+    include_str!("../migrations/0002_leftovers.sql"),
+];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
     let broken = |what: &str, e: &dyn std::fmt::Display| {

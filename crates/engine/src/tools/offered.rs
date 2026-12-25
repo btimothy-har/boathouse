@@ -220,7 +220,7 @@ fn boats() -> [Tool; 7] {
         tool(
             CLOSE_BOAT,
             "Closes a boat for good. Its tickets go back to the queue and its working copy is removed, after what was \
-             not committed is saved as a patch. Its branch stays.",
+             not committed is saved as a patch. Its branch stays until its work has landed.",
             json!({"boat": boat}),
             &["boat"],
             false,

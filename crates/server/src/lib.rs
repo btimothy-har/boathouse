@@ -12,6 +12,7 @@ mod crew;
 mod feed;
 mod folders;
 mod hosts;
+mod leftovers;
 mod log;
 mod machine;
 mod routes;
@@ -40,6 +41,8 @@ const GRACE: Duration = Duration::from_secs(5);
 
 /// The first argument that makes the binary hold an engine in its terminal, instead of doing anything else.
 pub const HOLD: &str = "hold-engine";
+/// The subcommand that git's hooks call in a session, with the words for [`boathouse_host::git::record`].
+pub const RECORD: &str = "record-git";
 
 /// What every handler can reach.
 #[derive(Clone)]
@@ -140,6 +143,7 @@ pub async fn serve(
         let (crew, stopped) = (Arc::clone(&crew), stopped.clone());
         move || crew.follow(&stopped)
     });
+    let clearing = Arc::downgrade(&crew);
     let app = App {
         crew,
         calls: Arc::default(),
@@ -157,6 +161,13 @@ pub async fn serve(
         Arc::clone(&log),
         stopped.clone(),
     ));
+
+    leftovers::keep_clearing(
+        clearing,
+        settings.leftover_days,
+        Arc::clone(&log),
+        stopped.clone(),
+    );
 
     let mut told = stopped;
     let serving = axum::serve(listener, routes::router(app)).with_graceful_shutdown(async move {

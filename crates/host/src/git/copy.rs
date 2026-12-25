@@ -11,7 +11,7 @@ use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Branches that Boathouse makes start with this, so that nobody mistakes one for the person's.
-const BRANCH_PREFIX: &str = "boat/";
+pub(super) const BRANCH_PREFIX: &str = "boat/";
 
 /// A boat's own checkout of the whole repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,7 +80,7 @@ fn make_copy_within(
     finished.map_err(|error| give_up(ctx, repository, &path, error))
 }
 
-/// On no branch yet: a branch is never deleted, so it comes last, when nothing can fail any more.
+/// On no branch yet: a branch outlives its copy, so it comes last, when nothing can fail any more.
 fn check_out(
     ctx: &Context<'_>,
     repository: &Repository,

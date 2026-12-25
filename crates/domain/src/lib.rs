@@ -8,6 +8,7 @@ pub mod conversations;
 pub mod deliveries;
 pub mod fleet;
 mod id;
+pub mod leftovers;
 mod people;
 mod place;
 pub mod plans;

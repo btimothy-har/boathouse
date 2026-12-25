@@ -1,20 +1,28 @@
 //! git working copies: one per boat and one per dock, cut from the freshly fetched default branch, and never removed
 //! before what was not committed is saved.
 
+mod branches;
 mod copy;
 mod dock;
 mod fetch;
 mod find;
+mod leftovers;
 mod locks;
+mod record;
 mod remove;
 #[cfg(test)]
 mod test_support;
 mod trees;
 
+pub use branches::{Standing, delete_branch, standing};
 pub use copy::{Setup, WorkingCopy, make_copy, subfolder_of};
 pub use dock::{dock_folder, refresh_dock_folder, remove_dock_folder};
 pub use find::find_repository;
-pub use remove::{PATCH_DAYS, Removed, remove_copy};
+pub use leftovers::{
+    Cleared, Present, clear_branch, clear_worktree, forget_kept, present, renamed,
+};
+pub use record::{Recording, record, recording_env, take_records};
+pub use remove::{PATCH_DAYS, Removed, close_copy, remove_copy};
 pub use trees::{base_commit, capture_tree, changed_paths, put_back};
 
 use crate::Random;
