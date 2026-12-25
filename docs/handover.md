@@ -15,6 +15,10 @@ Phases 1 to 5 are built, and so are install, upgrade and uninstall. Phase 6, acc
 | An upgrade from release files while a ticket is worked on | A clean Linux container on arm64, and a Mac that was not clean |
 | Tickets from filed to merged on a real model, the last one typed in a terminal | macOS, on DeepSeek V4.1 Flash and Sonnet 5.6, in repositories without GitHub |
 
+Claude Code is being built as a second engine, in `agents/claude-code` (decision 77). It passes the engine's tests on a
+stand-in model and is not in the binary yet. Left for it: its tests on the built server, a word that tells an adapter to
+stop a turn, and a ticket from filed to merged.
+
 Nobody has seen an agent merge a real pull request yet, with a build and a protected branch.
 
 ## Next step
@@ -60,13 +64,14 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 
 ## Tests that skip themselves
 
-CI has no omp and no Herdr core, and maybe no login service. The tests that need one skip themselves there, so run them
+CI has no omp, no Claude Code and no Herdr core, and maybe no login service. The tests that need one skip themselves there, so run them
 by hand. These settings turn a skip into a failure:
 
 | Needs | Run |
 | --- | --- |
 | Herdr's core | `BOATHOUSE_REQUIRE_CORE=1 make test` |
 | omp | `BOATHOUSE_REQUIRE_OMP=1 make test`, with the one above for omp in the built server |
+| Claude Code | `BOATHOUSE_REQUIRE_CLAUDE_CODE=1 cargo test -p boathouse-claude-code` |
 | launchd, or systemd that runs for the user | `BOATHOUSE_REQUIRE_SERVICE=1 make test`. On Linux it needs `XDG_RUNTIME_DIR` |
 | Herdr's core, in a browser | `BOATHOUSE_TEST_CORE=$(which herdr-core) pnpm check:real` in `web` |
 
@@ -108,4 +113,6 @@ there already are left alone.
   next turn, whoever starts it.
 - **Deleting a variable inside omp does not hide it from omp's shell,** which starts from the environment omp was given.
   Setting it to nothing does.
+- **Claude Code puts a post that joins a turn in a message of the role `system`,** with a frame around it, and keeps it
+  as an `attachment` in its file. A `queue-operation` there has the post too, before any agent read it.
 - **The text in a program's state report is base64.** Herdr's core drops the whole report when it is anything else.

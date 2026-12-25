@@ -1,0 +1,191 @@
+//! Stands in for a model: speaks as Anthropic's Messages API does, and plays the script in the newest post.
+
+use boathouse_fake_engine::{Script, Step, http};
+use serde_json::{Value, json};
+use std::net::{TcpListener, TcpStream};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+
+#[derive(Clone, Default)]
+pub struct Model {
+    requests: Arc<Mutex<Vec<Value>>>,
+}
+
+impl Model {
+    /// Answers with the model and the port it listens on.
+    pub fn start() -> (Self, u16) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let port = listener.local_addr().expect("an address").port();
+        let model = Self::default();
+        let accepting = model.clone();
+        thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let model = accepting.clone();
+                thread::spawn(move || model.serve(&stream));
+            }
+        });
+        (model, port)
+    }
+
+    /// Everything it was asked, oldest first.
+    pub fn requests(&self) -> Vec<Value> {
+        self.requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn serve(&self, stream: &TcpStream) {
+        let Ok(request) = http::receive(stream) else {
+            return;
+        };
+        let body = serde_json::from_str::<Value>(&request.body).unwrap_or_default();
+        if !request.path.starts_with("/v1/messages?") || !body["messages"].is_array() {
+            let _ = http::answer(stream, 404, "application/json", "{}");
+            return;
+        }
+        let mut requests = self.requests.lock().unwrap_or_else(PoisonError::into_inner);
+        let number = requests.len();
+        requests.push(body.clone());
+        drop(requests);
+        let (block, reason) = match play(&body) {
+            Play::Call(name, input) => (
+                json!({"type": "tool_use", "id": format!("toolu_{number}"), "name": name, "input": input}),
+                "tool_use",
+            ),
+            Play::Say(words) => (json!({"type": "text", "text": words}), "end_turn"),
+        };
+        let usage = json!({"input_tokens": 100, "output_tokens": 10});
+        let mut message = json!({
+            "id": format!("msg_{number}"), "type": "message", "role": "assistant",
+            "model": body["model"], "content": [block], "stop_reason": reason,
+            "stop_sequence": null, "usage": usage,
+        });
+        if body["stream"] != true {
+            let _ = http::answer(stream, 200, "application/json", &message.to_string());
+            return;
+        }
+        let (empty, delta) = if reason == "tool_use" {
+            let mut empty = block.clone();
+            empty["input"] = json!({});
+            let input = block["input"].to_string();
+            (
+                empty,
+                json!({"type": "input_json_delta", "partial_json": input}),
+            )
+        } else {
+            (
+                json!({"type": "text", "text": ""}),
+                json!({"type": "text_delta", "text": block["text"]}),
+            )
+        };
+        message["content"] = json!([]);
+        message["stop_reason"] = Value::Null;
+        let events: String = [
+            json!({"type": "message_start", "message": message}),
+            json!({"type": "content_block_start", "index": 0, "content_block": empty}),
+            json!({"type": "content_block_delta", "index": 0, "delta": delta}),
+            json!({"type": "content_block_stop", "index": 0}),
+            json!({
+                "type": "message_delta",
+                "delta": {"stop_reason": reason, "stop_sequence": null}, "usage": usage,
+            }),
+            json!({"type": "message_stop"}),
+        ]
+        .iter()
+        .map(|event| {
+            let name = event["type"].as_str().unwrap_or_default();
+            format!("event: {name}\ndata: {event}\n\n")
+        })
+        .collect();
+        let _ = http::answer(stream, 200, "text/event-stream", &events);
+    }
+}
+
+enum Play {
+    Call(String, Value),
+    Say(String),
+}
+
+/// The words of a message, and of what the tools in it returned.
+pub fn words(message: &Value) -> String {
+    match &message["content"] {
+        Value::String(text) => text.clone(),
+        Value::Array(blocks) => blocks
+            .iter()
+            .map(|block| match &block["text"] {
+                Value::String(text) => text.clone(),
+                _ => words(block),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+fn newest_in(text: &str) -> Option<Script> {
+    text.lines().rev().find_map(Script::find)
+}
+
+/// The newest script counts, from where the calls since then have come. Of several that came together the last does.
+fn play(body: &Value) -> Play {
+    let messages = body["messages"].as_array().cloned().unwrap_or_default();
+    let newest = messages.iter().enumerate().rev().find_map(|(at, message)| {
+        let script = (message["role"] != "assistant").then(|| newest_in(&words(message)))??;
+        Some((at, script))
+    });
+    let Some((at, script)) = newest else {
+        return Play::Say("There is no script.".to_owned());
+    };
+    let calls = |message: &Value| {
+        let blocks = message["content"].as_array().into_iter().flatten();
+        blocks
+            .filter(|block| block["type"] == "tool_use")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let done: Vec<Value> = messages[at..].iter().flat_map(calls).collect();
+    let said = script.say.unwrap_or_default();
+    let offered = |name: &str| {
+        let tools = body["tools"].as_array().into_iter().flatten();
+        tools.into_iter().any(|tool| tool["name"] == name)
+    };
+    match script.steps.get(done.len()) {
+        Some(Step::Wait(ms)) => {
+            let command = format!("perl -e 'select(undef, undef, undef, {ms} / 1000)'");
+            Play::Call("Bash".to_owned(), json!({"command": command}))
+        }
+        Some(Step::Call { tool, arguments }) => {
+            let ours = format!("mcp__boathouse__{tool}");
+            let name = if offered(&ours) { ours } else { tool.clone() };
+            Play::Call(name, arguments.clone())
+        }
+        Some(Step::Write(path)) => Play::Call(
+            "Write".to_owned(),
+            json!({"file_path": path, "content": "written\n"}),
+        ),
+        Some(Step::Delegate { tool, arguments }) => {
+            let step = Step::Call {
+                tool: tool.clone(),
+                arguments: arguments.clone(),
+            };
+            let task = json!({
+                "description": "A test",
+                "prompt": Script::then_say([step], "Done.").words(),
+                "subagent_type": "general-purpose",
+            });
+            Play::Call("Agent".to_owned(), task)
+        }
+        // A run that owes an answer in a schema hands it over with a tool.
+        None if offered("StructuredOutput") && done.len() < script.steps.len() + 9 => {
+            let data = serde_json::from_str(&said).unwrap_or(Value::Null);
+            let is_in = done.iter().any(|call| call["name"] == "StructuredOutput");
+            if is_in && !words(&messages[messages.len() - 1]).contains("schema") {
+                Play::Say("Done.".to_owned())
+            } else {
+                Play::Call("StructuredOutput".to_owned(), data)
+            }
+        }
+        None => Play::Say(said),
+    }
+}

@@ -114,6 +114,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "boathouse-claude-code"
+version = "0.1.0"
+dependencies = [
+ "boathouse-domain",
+ "boathouse-engine",
+ "boathouse-fake-engine",
+ "boathouse-host",
+ "boathouse-rig",
+ "serde_json",
+]
+
+[[package]]
 name = "boathouse-domain"
 version = "0.1.0"
 dependencies = [

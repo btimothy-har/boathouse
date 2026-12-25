@@ -642,6 +642,32 @@ no script, and the server keeps its promise that nothing is lost, because it sti
 - **The agent is told** that folders may be missing and how to bring one in, or it would take them for deleted.
 - What an agent writes outside those folders is saved and put back like everything else.
 
+## 77. How Claude Code runs as an engine
+
+By the owner's decision it is an isolated adapter, with settings per role. Its session starts with no permission
+prompts, no plan mode and no questions, and without the person's MCP servers. What the person's settings deny stays
+denied, and what they want to be asked about is refused, since nobody is there to ask. Everybody runs on Sonnet 5.6.
+
+- **It runs on the person's plan.** The recipe empties `ANTHROPIC_API_KEY`, which would be billed for every request.
+- **After Escape it takes no post until somebody has typed.** Claude Code does that itself, and the adapter does not get
+  around it. A post that comes meanwhile stays waiting in the server and goes in with what the person types. The server
+  stops a turn with Escape too, so its Stop has the same effect until an adapter can be told to stop.
+- **Something counts as said when it is on disk.** Claude Code writes its conversation a moment late. The adapter waits
+  for that before it reports a post as taken or a turn as ended, or a crash could lose what the server counts on.
+- **A subagent changes files only in a copy of its own,** a git worktree from its agent's last commit. The same guard as
+  in omp refuses a Dockmaster's own writes.
+- **Nothing is put back by itself.** Claude Code tells the agent where the copy is and names its branch, and does not
+  say that somebody has to merge it. The adapter adds that line. It first commits what the subagent left, on that branch,
+  and takes the copy away: it lies inside the agent's folder, where it would pass for a change and keep a Boat from
+  closing. It does the same when the turn was stopped. The branch goes like any other (decision 73).
+- **Background tasks are off,** for commands too. Otherwise Claude Code runs subagents beside the turn, which then ends
+  without their work.
+
+omp could work the same way. It would take `apply: false` for Skippers too, a line of the adapter's after the `task`
+tool that names what to merge, and a branch in the agent's own repository, since omp's copies are repositories of their
+own. A Skipper would then choose what it takes, and two subagents could no longer collide when their changes are put
+back. It would also have to remember to, where omp now does it by itself.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
