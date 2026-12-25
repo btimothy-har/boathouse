@@ -38,9 +38,7 @@ import type {
   PressKey,
   Screen,
   SeenHolder,
-  ServerInfo,
   StepKind,
-  StrikeEntry,
   TerminalKey,
   TicketDetail,
   TicketState,
@@ -50,7 +48,6 @@ import type {
   UpdateKind,
   WaitingResponse,
   WaitsFor,
-  WriteEntry,
   WritePost,
 } from "../../src/wire";
 
@@ -149,23 +146,14 @@ export const me = {
 } satisfies Me;
 
 export const link = {
-  "path": "/sign-in?t=0123456789abcdef",
-  "expires_at": 1800000600000
+  "path": "/sign-in?t=0123456789abcdef"
 } satisfies LinkResponse;
-
-export const server = {
-  "version": "0.1.0",
-  "schema": 1
-} satisfies ServerInfo;
 
 export const places = {
   "places": [
     {
       "key": "/work/repo",
-      "label": "repo",
-      "added_at": 1800000000000,
-      "open_tickets": 3,
-      "unread": 2
+      "label": "repo"
     }
   ]
 } satisfies PlacesResponse;
@@ -565,7 +553,6 @@ export const assignTicket = {
 
 export const assigned = {
   "assigned": true,
-  "sent_back": false,
   "ticket": {
     "place": "/work/repo",
     "number": 7,
@@ -620,8 +607,7 @@ export const labels = {
   "labels": [
     {
       "name": "web",
-      "colour": "cyan",
-      "open": 1
+      "colour": "cyan"
     }
   ]
 } satisfies LabelsResponse;
@@ -635,8 +621,7 @@ export const conversations = [
     "archived_at": null,
     "unread": 2,
     "unanswered": 1,
-    "read_through": 0,
-    "last_post_at": 1800000000000
+    "read_through": 0
   },
   {
     "id": 9,
@@ -647,8 +632,7 @@ export const conversations = [
     "state": "new",
     "unread": 2,
     "unanswered": 1,
-    "read_through": 0,
-    "last_post_at": 1800000000000
+    "read_through": 0
   },
   {
     "id": 12,
@@ -665,8 +649,7 @@ export const conversations = [
     },
     "unread": 2,
     "unanswered": 1,
-    "read_through": 0,
-    "last_post_at": 1800000000000
+    "read_through": 0
   }
 ] satisfies Conversation[];
 
@@ -686,8 +669,7 @@ export const conversationList = {
       "archived_at": null,
       "unread": 2,
       "unanswered": 1,
-      "read_through": 0,
-      "last_post_at": 1800000000000
+      "read_through": 0
     },
     {
       "id": 9,
@@ -698,8 +680,7 @@ export const conversationList = {
       "state": "new",
       "unread": 2,
       "unanswered": 1,
-      "read_through": 0,
-      "last_post_at": 1800000000000
+      "read_through": 0
     },
     {
       "id": 12,
@@ -716,8 +697,7 @@ export const conversationList = {
       },
       "unread": 2,
       "unanswered": 1,
-      "read_through": 0,
-      "last_post_at": 1800000000000
+      "read_through": 0
     }
   ]
 } satisfies ConversationsResponse;
@@ -732,8 +712,7 @@ export const posts = {
     "state": "new",
     "unread": 2,
     "unanswered": 1,
-    "read_through": 0,
-    "last_post_at": 1800000000000
+    "read_through": 0
   },
   "posts": [
     {
@@ -884,8 +863,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -912,8 +890,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -940,8 +917,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -968,8 +944,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -998,8 +973,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -1027,8 +1001,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -1055,8 +1028,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -1084,8 +1056,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -1113,8 +1084,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -1142,8 +1112,7 @@ export const agents = [
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   {
     "person": {
@@ -1156,8 +1125,7 @@ export const agents = [
     "state": "idle",
     "since": null,
     "holds": [],
-    "copy": null,
-    "created_at": 1800000000000
+    "copy": null
   }
 ] satisfies Agent[];
 
@@ -1185,8 +1153,7 @@ export const waiting = {
         "state": "new",
         "unread": 2,
         "unanswered": 1,
-        "read_through": 0,
-        "last_post_at": 1800000000000
+        "read_through": 0
       },
       "post": {
         "id": 23,
@@ -1774,8 +1741,7 @@ export const waiting = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     }
   ]
 } satisfies WaitingResponse;
@@ -3042,8 +3008,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3070,8 +3035,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3098,8 +3062,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3126,8 +3089,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3156,8 +3118,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3185,8 +3146,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3213,8 +3173,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3242,8 +3201,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3271,8 +3229,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3300,8 +3257,7 @@ export const agentList = {
       "copy": {
         "path": "/work/copies/repo/kestrel",
         "branch": "boat/kestrel"
-      },
-      "created_at": 1800000000000
+      }
     },
     {
       "person": {
@@ -3314,8 +3270,7 @@ export const agentList = {
       "state": "idle",
       "since": null,
       "holds": [],
-      "copy": null,
-      "created_at": 1800000000000
+      "copy": null
     }
   ]
 } satisfies AgentsResponse;
@@ -3355,8 +3310,7 @@ export const agentTerminal = {
     "copy": {
       "path": "/work/copies/repo/kestrel",
       "branch": "boat/kestrel"
-    },
-    "created_at": 1800000000000
+    }
   },
   "session": "run_0000000000000001",
   "socket": "/run/core.sock"
@@ -3631,14 +3585,3 @@ export const entries = {
   ],
   "more": 0
 } satisfies EntriesResponse;
-
-export const writeEntry = {
-  "text": "Merge only on a green check",
-  "evidence": null,
-  "standing_rule": true,
-  "key": "a-key-of-its-own"
-} satisfies WriteEntry;
-
-export const strikeEntry = {
-  "reason": "CI does it now"
-} satisfies StrikeEntry;

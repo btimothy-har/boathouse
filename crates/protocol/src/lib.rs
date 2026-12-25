@@ -23,12 +23,11 @@ pub use conversations::{
 pub use people::{BoatRef, Person};
 pub use places::{AddPlace, Place, PlacesResponse};
 pub use plans::{ActOnPlan, Plan, PlansResponse};
-pub use scratchpad::{EntriesResponse, Entry, StrikeEntry, WriteEntry};
-pub use sign_in::{LinkResponse, Me, ServerInfo};
+pub use scratchpad::{EntriesResponse, Entry};
+pub use sign_in::{LinkResponse, Me};
 pub use tickets::{
-    ActOnTicket, AssignResponse, AssignTicket, ChildCount, EditTicket, FileTicket, LabelInUse,
-    LabelsResponse, Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel, TicketRef,
-    TicketsResponse,
+    ActOnTicket, AssignResponse, AssignTicket, ChildCount, EditTicket, FileTicket, LabelsResponse,
+    Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel, TicketRef, TicketsResponse,
 };
 
 use serde::{Deserialize, Serialize};

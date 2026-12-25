@@ -26,8 +26,7 @@ fn a_link_signs_one_browser_in_once() {
     let folder = Folder::new();
     let store = folder.open();
     store.set_key(&token(1, "key"), 0).expect("key");
-    let until = store.add_link(&token(2, "link"), 0).expect("link");
-    assert_eq!(until, LINK_LIFE);
+    store.add_link(&token(2, "link"), 0).expect("link");
     assert_eq!(kind(&store, "link", 1), None, "a link is not a sign-in");
     store
         .use_link("link", &token(3, "browser"), 1)

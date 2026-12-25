@@ -2,28 +2,24 @@ use super::RowId;
 use crate::{Result, Store, places, unreadable};
 use boathouse_domain::tickets::{LabelColour, check_place};
 use boathouse_domain::{Caller, PlaceKey};
-use boathouse_protocol::LabelInUse;
+use boathouse_protocol::TicketLabel;
 use rusqlite::{Transaction, params};
 
 impl Store {
     /// The place's labels by name. A label nobody uses any more keeps its colour and stays.
-    pub fn labels(&self, caller: &Caller, place: &PlaceKey) -> Result<Vec<LabelInUse>> {
+    pub fn labels(&self, caller: &Caller, place: &PlaceKey) -> Result<Vec<TicketLabel>> {
         check_place(caller, place)?;
         self.read(|db| {
             places::check_exists(db, place)?;
-            let mut query = db.prepare_cached(
-                "SELECT l.name, l.colour,
-                    (SELECT COUNT(*) FROM ticket_labels tl JOIN tickets t ON t.id = tl.ticket_id
-                     WHERE tl.name = l.name AND t.place = l.place AND t.state <> 'closed')
-                 FROM labels l WHERE l.place = ?1 ORDER BY l.name",
-            )?;
+            let mut query = db
+                .prepare_cached("SELECT name, colour FROM labels WHERE place = ?1 ORDER BY name")?;
             let rows = query.query_map([place.as_str()], |r| {
-                Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?))
+                Ok((r.get(0)?, r.get::<_, String>(1)?))
             })?;
             rows.map(|row| {
-                let (name, colour, open) = row?;
+                let (name, colour) = row?;
                 let colour = LabelColour::parse(&colour).ok_or_else(|| unreadable("a colour"))?;
-                Ok(LabelInUse { name, colour, open })
+                Ok(TicketLabel { name, colour })
             })
             .collect()
         })

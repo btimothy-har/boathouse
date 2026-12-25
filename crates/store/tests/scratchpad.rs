@@ -5,8 +5,7 @@ mod common;
 use boathouse_domain::Caller::Human;
 use boathouse_domain::DockId;
 use boathouse_domain::RefusalKind::{Conflict, Forbidden, NotFound};
-use boathouse_protocol::{StrikeEntry, WriteEntry};
-use boathouse_store::{EntrySearch, Store};
+use boathouse_store::{EntrySearch, Store, WriteEntry};
 use common::*;
 
 fn note(text: &str, standing_rule: bool) -> WriteEntry {
@@ -86,10 +85,7 @@ fn a_struck_entry_stays_and_makes_room() {
         .collect();
     let more = store.write_entry(&dockmaster(2), &DockId::mint(2), &note("x", false), 6);
     assert_eq!(refused(more), Conflict);
-    let why = StrikeEntry {
-        reason: " merged\nin #3 ".into(),
-    };
-    let strike = |id| store.strike_entry(&dockmaster(1), &dock, id, &why, 7);
+    let strike = |id| store.strike_entry(&dockmaster(1), &dock, id, " merged\nin #3 ", 7);
     let struck = strike(ids[0]).expect("strike");
     assert_eq!(
         (struck.struck_at, struck.struck_reason.as_deref()),

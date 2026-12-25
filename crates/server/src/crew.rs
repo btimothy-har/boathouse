@@ -228,7 +228,6 @@ impl Crew {
                 path: copy.path,
                 branch: copy.branch,
             }),
-            created_at: record.created_at,
         }
     }
 

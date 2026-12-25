@@ -52,11 +52,10 @@ pub struct AgentRecord {
     pub run: Run,
     pub holds: Vec<TicketRef>,
     pub copy: Option<CopyRecord>,
-    pub created_at: i64,
 }
 
 const RECORD: &str = "
-SELECT a.id, d.place, c.id, a.created_at,
+SELECT a.id, d.place, c.id,
     b.copy_path, b.copy_branch, b.copy_base, b.copy_subfolder,
     COALESCE(b.closed_at, d.ended_at), a.closed_note,
     s.id, s.started_at, s.opened_at IS NOT NULL,
@@ -69,35 +68,35 @@ LEFT JOIN sessions s ON s.agent_id = a.id AND s.ended_at IS NULL
 ";
 
 fn copy(r: &Row<'_>) -> rusqlite::Result<Option<CopyRecord>> {
-    let Some(path) = r.get(4)? else {
+    let Some(path) = r.get(3)? else {
         return Ok(None);
     };
     Ok(Some(CopyRecord {
         path,
-        branch: r.get(5)?,
-        base: r.get(6)?,
-        subfolder: r.get(7)?,
+        branch: r.get(4)?,
+        base: r.get(5)?,
+        subfolder: r.get(6)?,
     }))
 }
 
 fn run(r: &Row<'_>) -> Result<Run> {
-    if let Some(at) = r.get(8)? {
+    if let Some(at) = r.get(7)? {
         return Ok(Run::Closed {
-            note: r.get(9)?,
+            note: r.get(8)?,
             at,
         });
     }
-    if let Some(session) = r.get::<_, Option<String>>(10)? {
+    if let Some(session) = r.get::<_, Option<String>>(9)? {
         return Ok(Run::Running {
             session: SessionId::parse(&session).map_err(|_| unreadable("a session"))?,
-            started_at: r.get(11)?,
-            opened: r.get(12)?,
+            started_at: r.get(10)?,
+            opened: r.get(11)?,
         });
     }
-    match r.get(13)? {
+    match r.get(12)? {
         Some(why) => Ok(Run::Ended {
             why,
-            at: r.get(14)?,
+            at: r.get(13)?,
         }),
         None => Ok(Run::Preparing),
     }
@@ -115,7 +114,6 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Agent
             person: people::find(db, &id)?.ok_or_else(|| unreadable("an agent"))?,
             place: PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?,
             conversation_id: r.get(2)?,
-            created_at: r.get(3)?,
             copy: copy(r)?,
             run: run(r)?,
             holds: refs(db, "WHERE t.holder_agent = ?1", [id.as_str()])?,

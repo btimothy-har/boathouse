@@ -31,7 +31,6 @@ pub struct Conversation {
     pub unanswered: u32,
     /// The newest post the person has read, or 0.
     pub read_through: i64,
-    pub last_post_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

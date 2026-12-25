@@ -92,7 +92,6 @@ fn a_conversation_says_what_it_is_about() {
         unread: 2,
         unanswered: 1,
         read_through: 0,
-        last_post_at: Some(1000),
     };
     let written = serde_json::to_value(&conversation).expect("writes");
     assert_eq!(

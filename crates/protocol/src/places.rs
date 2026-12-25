@@ -6,11 +6,6 @@ pub struct Place {
     pub key: PlaceKey,
     /// What to call it on screen. The folder's own name unless the person chose another.
     pub label: String,
-    pub added_at: i64,
-    /// Tickets that are not closed.
-    pub open_tickets: u32,
-    /// Posts the person has not read, in all its conversations that are not archived.
-    pub unread: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

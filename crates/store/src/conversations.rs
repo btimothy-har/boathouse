@@ -55,7 +55,6 @@ const CONVERSATION: &str = "
 SELECT c.id, c.place, c.channel, c.archived_at, c.read_through, t.number, t.title, t.state,
     (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.id > c.read_through AND s.author_kind <> 'human')
         AS unread,
-    (SELECT s.at FROM posts s WHERE s.conversation_id = c.id ORDER BY s.id DESC LIMIT 1),
     (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id) AS newest,
     CASE WHEN c.agent_id IS NOT NULL THEN 'agent' END, c.agent_id,
     (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.author_kind = 'human' AND s.change IS NULL
@@ -70,7 +69,7 @@ fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
         r.get::<_, Option<String>>(2)?,
         r.get::<_, Option<u32>>(5)?,
         r.get::<_, Option<String>>(7)?,
-        Named::from_row(r, 11)?,
+        Named::from_row(r, 10)?,
     ) {
         (Some(name), None, None, None) => ConversationKind::Channel {
             name,
@@ -92,8 +91,7 @@ fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
         about,
         read_through: r.get(4)?,
         unread: r.get(8)?,
-        unanswered: r.get(13)?,
-        last_post_at: r.get(9)?,
+        unanswered: r.get(12)?,
     })
 }
 

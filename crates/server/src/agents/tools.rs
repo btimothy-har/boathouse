@@ -11,9 +11,9 @@ use boathouse_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply
 use boathouse_engine::wire::ToolResult;
 use boathouse_protocol::{
     ActOnPlan, Agent, AssignTicket, ConversationKind, FileTicket, OpenBoat, Person, Plan,
-    StrikeEntry, TicketAction, WriteEntry, WritePost,
+    TicketAction, WritePost,
 };
-use boathouse_store::{AgentRecord, EntrySearch, Store, TicketFilter, call_key};
+use boathouse_store::{AgentRecord, EntrySearch, Store, TicketFilter, WriteEntry, call_key};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::VecDeque;
@@ -327,13 +327,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             &numbers,
         )?)),
         Call::StrikeNote(offered::StrikeNote { number, reason }) => {
-            store.strike_entry(
-                caller,
-                dock(caller)?,
-                number,
-                &StrikeEntry { reason },
-                now(),
-            )?;
+            store.strike_entry(caller, dock(caller)?, number, &reason, now())?;
             Ok(format!("Note {number} is struck."))
         }
         Call::ReadPlan(name) => {

@@ -53,7 +53,6 @@ which scripts cannot read. With that cookie, a write must come from the same ori
 | `GET /sign-in?t=…` | | Uses the link up, sets the cookie and redirects to `/`. A bad link redirects to `/?sign-in=failed` |
 | `GET /api/v1/me` | | `Me` |
 | `POST /api/v1/sign-out` | Nothing | `204`. Ends this browser's sign-in and its live feeds |
-| `GET /api/v1/server` | | `ServerInfo` |
 | `GET /api/v1/health` | Needs no sign-in | `204` once the server can answer |
 
 ## Places

@@ -49,7 +49,6 @@ struct Row {
     /// The rank it had when it last left the queue.
     remembered: Option<u32>,
     kinds: Vec<UpdateKind>,
-    last_finished_by: Option<BoatId>,
 }
 
 #[derive(Default)]
@@ -95,7 +94,6 @@ impl Board {
             parent,
             remembered: None,
             kinds: vec![UpdateKind::Filed],
-            last_finished_by: None,
         };
         self.rows.insert(number, row);
         number
@@ -142,10 +140,6 @@ impl Board {
         match decide(ticket, &facts, caller, action, &words, self.clock)? {
             Decision::Unchanged => {}
             Decision::Change(change) => {
-                let row = self.rows.get_mut(&number).expect("exists");
-                if change.kind == UpdateKind::Done {
-                    row.last_finished_by = caller.boat().cloned();
-                }
                 self.apply(number, change);
             }
         }
@@ -195,7 +189,6 @@ impl Board {
         let request = AssignRequest {
             boat: &target,
             seen_holder: seen,
-            last_finished_by: row.last_finished_by.as_ref(),
             withdrawn_at: self.withdrawals.get(&key).copied(),
         };
         let outcome = assign(&row.ticket, caller, request)?;

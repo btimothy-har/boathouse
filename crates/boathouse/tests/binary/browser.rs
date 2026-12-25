@@ -60,7 +60,7 @@ fn nothing_is_told_without_a_credential() {
     let wrong = format!("Authorization: Bearer {}", "0".repeat(64));
     for path in [
         "me",
-        "server",
+        "agents",
         "places",
         "tickets",
         "conversations",

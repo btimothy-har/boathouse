@@ -23,7 +23,7 @@ fn a_place_is_added_once_and_outlives_the_process() {
     let place = store
         .add_place(&Caller::Human, &wanted("/work/repo"), 10)
         .expect("add");
-    assert_eq!((place.label.as_str(), place.open_tickets), ("repo", 0));
+    assert_eq!(place.label, "repo");
     let again = store.add_place(&Caller::Human, &wanted("/work/repo"), 99);
     assert_eq!(again.as_ref(), Ok(&place));
     drop(store);

@@ -51,12 +51,6 @@ export interface Me {
 export interface LinkResponse {
   /** Starts with `/`. Put the address you reach the server at in front. */
   path: string;
-  expires_at: Millis;
-}
-
-export interface ServerInfo {
-  version: string;
-  schema: number;
 }
 
 // Places
@@ -64,11 +58,6 @@ export interface ServerInfo {
 export interface Place {
   key: PlaceKey;
   label: string;
-  added_at: Millis;
-  /** Tickets that are not closed. */
-  open_tickets: number;
-  /** Posts the person has not read, in all its conversations that are not archived. */
-  unread: number;
 }
 
 export interface PlacesResponse {
@@ -227,20 +216,11 @@ export interface AssignTicket {
 export interface AssignResponse {
   /** `false` when somebody other than `seen_holder` holds the ticket. Nothing was changed. */
   assigned: boolean;
-  /** The boat finished this ticket before. */
-  sent_back: boolean;
   ticket: Ticket;
 }
 
-export interface LabelInUse {
-  name: string;
-  colour: LabelColour;
-  /** How many tickets with it are not closed. */
-  open: number;
-}
-
 export interface LabelsResponse {
-  labels: LabelInUse[];
+  labels: TicketLabel[];
 }
 
 // Conversations
@@ -260,7 +240,6 @@ export type Conversation = ConversationKind & {
   unanswered: number;
   /** The newest post the person has read, or 0. */
   read_through: number;
-  last_post_at: Millis | null;
 };
 
 export interface ConversationsResponse {
@@ -360,7 +339,6 @@ export type Agent = AgentState & {
   holds: TicketRef[];
   /** A skipper's own checkout, once there is one. */
   copy: { path: string; branch: string } | null;
-  created_at: Millis;
 };
 
 export interface AgentsResponse {
@@ -582,18 +560,6 @@ export interface EntriesResponse {
   entries: Entry[];
   /** How many more matched than the limit allowed. */
   more: number;
-}
-
-export interface WriteEntry {
-  text: string;
-  evidence?: string | null;
-  standing_rule?: boolean;
-  /** As in `FileTicket`. */
-  key?: string | null;
-}
-
-export interface StrikeEntry {
-  reason: string;
 }
 
 /** Everything that does not go on without the person, in every place. */
