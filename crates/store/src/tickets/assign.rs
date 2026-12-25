@@ -2,7 +2,7 @@ use super::{Row, load, read};
 use crate::{
     Result, Store, changes,
     conversations::{Audience, NewPost, find_key, key_taken},
-    fleet, unreadable,
+    fleet, stored,
 };
 use boathouse_domain::conversations;
 use boathouse_domain::deliveries::Origin;
@@ -10,7 +10,7 @@ use boathouse_domain::tickets::{
     self, AssignOutcome, AssignRequest, Assignment, BoatFacts, Seen, TicketNumber, Undo,
     assignment_text, check_place, undo_assignment, withdraw_assignment,
 };
-use boathouse_domain::{BoatId, Caller, DockId, PlaceKey, Refusal};
+use boathouse_domain::{BoatId, Caller, PlaceKey, Refusal};
 use boathouse_protocol::{AssignResponse, AssignTicket, ChangeBody, Ticket};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -176,7 +176,7 @@ pub(crate) fn withdraw_all(tx: &Transaction<'_>, boat: &BoatId, now: i64) -> Res
         .query_map([boat.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     for (place, number) in assigned {
-        let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+        let place = stored::place_key(&place)?;
         let row = load(tx, &place, TicketNumber(number))?;
         set(tx, &row, None, now)?;
     }
@@ -196,7 +196,7 @@ fn boat(db: &Connection, id: &BoatId, place: &PlaceKey) -> Result<BoatFacts> {
         .ok_or_else(|| Refusal::not_found("there is no such boat"))?;
     Ok(BoatFacts {
         id: id.clone(),
-        dock: DockId::parse(&dock).map_err(|_| unreadable("a dock"))?,
+        dock: stored::dock_id(&dock)?,
         open,
         in_place,
     })

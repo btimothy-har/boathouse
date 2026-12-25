@@ -88,7 +88,9 @@ fn an_agent_is_who_the_records_say_until_its_boat_closes() {
         store.add_place(&caller, &wanted("/work/other"), 4),
         Err(StoreError::Refused(r)) if r.kind == RefusalKind::Forbidden
     ));
-    store.close_boat(&boat, 5).expect("close");
+    store
+        .close_agent(&Caller::Human, &skipper, None, 5)
+        .expect("close");
     assert!(store.caller_for_agent(&skipper).is_err());
     assert!(store.caller_for_agent(&lead).is_ok());
 }

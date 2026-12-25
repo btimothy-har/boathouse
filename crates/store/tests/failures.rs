@@ -135,7 +135,6 @@ const WRITES: &[Work] = &[
     ("type an answer", |s| {
         s.typed(&SessionId::mint(1), "typed", "yes", 50)
     }),
-    ("end a session", |s| s.end_session(&SessionId::mint(1), 50)),
     ("open a dock", |s| {
         let ids = (&boathouse_domain::DockId::mint(9), &dock_agent(9));
         s.open_dock(&Human, &key("/work/empty"), ids, 50).map(drop)

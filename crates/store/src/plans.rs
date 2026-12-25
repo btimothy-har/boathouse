@@ -1,7 +1,9 @@
 //! Float plans. Every change loads the whole plan, lets `boathouse-domain` make the next one, writes that, and tells
 //! whoever could not know.
 
-use crate::{CopyRecord, Result, Store, agents, changes, fleet, news, people, places, unreadable};
+use crate::{
+    CopyRecord, Result, Store, agents, changes, fleet, news, people, places, stored, unreadable,
+};
 use boathouse_domain::deliveries::News;
 use boathouse_domain::plans::{
     self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Verdict,
@@ -47,11 +49,11 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>>
     let mut found = Vec::new();
     while let Some(r) = rows.next()? {
         let (body, place, agent): (String, String, String) = (r.get(1)?, r.get(5)?, r.get(6)?);
-        let skipper = AgentId::parse(&agent).map_err(|_| unreadable("an agent"))?;
+        let skipper = stored::agent_id(&agent)?;
         found.push(Row {
             plan: Plan {
                 id: r.get(0)?,
-                place: PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?,
+                place: stored::place_key(&place)?,
                 skipper: people::find(db, &skipper)?.ok_or_else(|| unreadable("an agent"))?,
                 plan: serde_json::from_str(&body).map_err(|_| unreadable("a plan"))?,
                 created_at: r.get(3)?,

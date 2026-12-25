@@ -15,6 +15,7 @@ mod places;
 mod plans;
 mod scratchpad;
 mod sessions;
+mod stored;
 mod tickets;
 mod tokens;
 

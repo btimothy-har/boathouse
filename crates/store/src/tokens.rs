@@ -1,7 +1,7 @@
 //! Credentials. A secret is drawn by the caller and given out once. Only its hash is kept.
 
-use crate::{Result, Store, fleet, unreadable};
-use boathouse_domain::{AgentId, Caller, Refusal, SessionId, TokenId};
+use crate::{Result, Store, fleet, stored, unreadable};
+use boathouse_domain::{Caller, Refusal, SessionId, TokenId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use sha2::{Digest, Sha256};
 
@@ -158,11 +158,10 @@ fn credential(db: &Connection, by: &str, value: &str, now: i64) -> Result<Option
         ("key", None, None) => (TokenKind::Key, Caller::Human),
         ("browser", None, None) => (TokenKind::Browser, Caller::Human),
         ("session", Some(session), Some(agent)) => {
-            let agent = AgentId::parse(&agent).map_err(|_| unreadable("an agent"))?;
+            let agent = stored::agent_id(&agent)?;
             match fleet::caller(db, &agent) {
                 Ok(caller) => {
-                    let session =
-                        SessionId::parse(&session).map_err(|_| unreadable("a session"))?;
+                    let session = stored::session_id(&session)?;
                     (TokenKind::Session(session), caller)
                 }
                 Err(crate::StoreError::Refused(_)) => return Ok(None),

@@ -1,14 +1,14 @@
 //! Conversations and their posts. A ticket's changes are posts too, so one id sequence orders everything.
 
 use crate::people::{self, Named, People};
-use crate::{Result, Store, changes, fleet, news, places, sessions, unreadable};
+use crate::{Result, Store, changes, fleet, news, places, sessions, stored, unreadable};
 use boathouse_domain::conversations::{
     self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_ask,
     may_change_channels, may_mark_read, may_take_part, page,
 };
 use boathouse_domain::deliveries::{News, Origin, Said, Way, answers, judge_of, recipients, way};
 use boathouse_domain::plans::Judge;
-use boathouse_domain::tickets::{TicketNumber, TicketState, UpdateKind};
+use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Actor, AgentId, Caller, PlaceKey, Refusal};
 use boathouse_protocol::{
     Ask, ChangeBody, Conversation, ConversationKind, OpenAsk, OpenChannel, Person, Post,
@@ -64,7 +64,7 @@ SELECT c.id, c.place, c.channel, c.archived_at, c.read_through, t.number, t.titl
 FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id";
 
 fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
-    let place = PlaceKey::parse(&r.get::<_, String>(1)?).map_err(|_| unreadable("a place"))?;
+    let place = stored::place_key(&r.get::<_, String>(1)?)?;
     let about = match (
         r.get::<_, Option<String>>(2)?,
         r.get::<_, Option<u32>>(5)?,
@@ -81,7 +81,7 @@ fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
         (None, Some(number), Some(state), None) => ConversationKind::Ticket {
             number: TicketNumber(number),
             title: r.get(6)?,
-            state: TicketState::parse(&state).ok_or_else(|| unreadable("a ticket state"))?,
+            state: stored::ticket_state(&state)?,
         },
         _ => return Err(unreadable("a conversation")),
     };
@@ -273,7 +273,7 @@ pub(crate) fn say(
     {
         answer_updates(tx, conversation, agent, post_id, now)?;
     }
-    let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+    let place = stored::place_key(&place)?;
     let body = ChangeBody::Posted {
         conversation_id: conversation,
         post_id,
@@ -328,7 +328,7 @@ fn answer_asks(
         .map(|(ask, agent, _)| {
             tx.prepare_cached("UPDATE posts SET answered_by = ?2 WHERE id = ?1")?
                 .execute([ask, answer])?;
-            AgentId::parse(&agent).map_err(|_| unreadable("an agent"))
+            stored::agent_id(&agent)
         })
         .collect()
 }
@@ -382,14 +382,12 @@ pub(crate) fn find_key(db: &Connection, key: &str) -> Result<Option<UsedKey>> {
             Ok(UsedKey {
                 post,
                 conversation,
-                place: PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?,
+                place: stored::place_key(&place)?,
                 ticket: ticket.map(TicketNumber),
                 author: match (kind.as_str(), agent) {
                     ("human", None) => Actor::Human,
                     ("program", None) => Actor::Program,
-                    ("agent", Some(id)) => {
-                        Actor::Agent(AgentId::parse(&id).map_err(|_| unreadable("an agent"))?)
-                    }
+                    ("agent", Some(id)) => Actor::Agent(stored::agent_id(&id)?),
                     _ => return Err(unreadable("a person")),
                 },
                 change: change.as_deref().map(update_kind).transpose()?,
@@ -506,9 +504,7 @@ pub(crate) fn holder(db: &Connection, conversation: i64) -> Result<Option<AgentI
              FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ?1",
         )?
         .query_row([conversation], |r| r.get(0))?;
-    agent
-        .map(|raw| AgentId::parse(&raw).map_err(|_| unreadable("an agent")))
-        .transpose()
+    agent.map(|raw| stored::agent_id(&raw)).transpose()
 }
 
 fn post(db: &Connection, conversation: i64, id: i64) -> Result<Post> {

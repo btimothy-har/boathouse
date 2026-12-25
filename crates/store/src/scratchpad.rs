@@ -1,7 +1,7 @@
 //! The dockmaster's notes. They belong to a place, so the next dock there reads what the last one wrote.
 
 use crate::conversations::key_taken;
-use crate::{Result, Store, changes, fleet, unreadable};
+use crate::{Result, Store, changes, fleet, stored};
 use boathouse_domain::conversations;
 use boathouse_domain::scratchpad::{
     NewEntry, check_not_struck, check_room, check_search, entries_to_read, may_read_all, may_use,
@@ -63,7 +63,7 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Entry
         let (id, dock, text, evidence, standing_rule, at, struck_at, struck_reason) = row?;
         Ok(Entry {
             id,
-            dock_id: DockId::parse(&dock).map_err(|_| unreadable("a dock"))?,
+            dock_id: stored::dock_id(&dock)?,
             text,
             evidence,
             standing_rule,

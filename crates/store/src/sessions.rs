@@ -4,7 +4,7 @@
 use crate::conversations::{self, Audience, NewPost};
 use crate::people::{Named, People};
 use crate::tokens::{self, NewToken};
-use crate::{Result, Store, agents, changes, fleet, news, unreadable};
+use crate::{Result, Store, agents, changes, fleet, news, stored, unreadable};
 use boathouse_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer, fitting};
 use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Actor, AgentId, PlaceKey, Refusal, SessionId};
@@ -89,22 +89,6 @@ impl Store {
         })
     }
 
-    /// Ends a run and its credential. Ending it again changes nothing.
-    pub fn end_session(&self, session: &SessionId, now: i64) -> Result<()> {
-        self.write(|tx| {
-            let agent: Option<String> = tx
-                .prepare_cached("SELECT agent_id FROM sessions WHERE id = ?1 AND ended_at IS NULL")?
-                .query_row([session.as_str()], |r| r.get(0))
-                .optional()?;
-            let Some(agent) = agent else { return Ok(()) };
-            end_of(
-                tx,
-                &AgentId::parse(&agent).map_err(|_| unreadable("an agent"))?,
-                now,
-            )
-        })
-    }
-
     /// The newest run of an agent, ended or not.
     pub fn last_session(&self, agent: &AgentId) -> Result<Option<SessionId>> {
         self.read(|db| {
@@ -115,7 +99,7 @@ impl Store {
                 .query_row([agent.as_str()], |r| r.get(0))
                 .optional()?;
             found
-                .map(|id| SessionId::parse(&id).map_err(|_| unreadable("a session")))
+                .map(|id| stored::session_id(&id))
                 .transpose()
         })
     }
@@ -309,7 +293,7 @@ impl Store {
             })?
             .map(|row| {
                 let (place, number) = row?;
-                let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+                let place = stored::place_key(&place)?;
                 Ok((place, TicketNumber(number)))
             })
             .collect()
@@ -340,12 +324,7 @@ impl Store {
 
     /// The direct line of the agent that this session runs.
     pub fn own_line(&self, session: &SessionId) -> Result<i64> {
-        self.read(|db| {
-            let agent = agent_of(db, session)?;
-            Ok(db
-                .prepare_cached("SELECT id FROM conversations WHERE agent_id = ?1")?
-                .query_row([agent.as_str()], |r| r.get(0))?)
-        })
+        self.read(|db| conversations::direct_line(db, &agent_of(db, session)?))
     }
 
     /// Takes the end of a turn. What the agent said answers each post that it read in it.
@@ -464,7 +443,7 @@ fn agent_of(db: &Connection, session: &SessionId) -> Result<AgentId> {
         .query_row([session.as_str()], |r| r.get(0))
         .optional()?
         .ok_or_else(|| Refusal::forbidden("that session was ended"))?;
-    AgentId::parse(&agent).map_err(|_| unreadable("an agent"))
+    stored::agent_id(&agent)
 }
 
 fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
@@ -500,7 +479,7 @@ pub(crate) fn announce(tx: &Transaction<'_>, post_id: i64, now: i64) -> Result<(
             "SELECT c.id, c.place FROM posts s JOIN conversations c ON c.id = s.conversation_id WHERE s.id = ?1",
         )?
         .query_row([post_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
+    let place = stored::place_key(&place)?;
     let body = ChangeBody::Receipt {
         conversation_id,
         post_id,
