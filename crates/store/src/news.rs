@@ -1,0 +1,103 @@
+//! The posts that an agent is only told the number of, until it reads them.
+
+use crate::{Result, unreadable};
+use boathouse_domain::deliveries::{CountDue, Counted, Landed, News, Way, count_due};
+use boathouse_domain::{AgentId, SessionId};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+
+/// Puts a post before an agent.
+pub(crate) fn deliver(tx: &Transaction<'_>, post: i64, agent: &AgentId, way: Way) -> Result<()> {
+    let news = match way {
+        Way::Whole => None,
+        Way::Counted(news) => Some(news.as_str()),
+    };
+    tx.prepare_cached("INSERT INTO deliveries (post_id, agent_id, news) VALUES (?1, ?2, ?3)")?
+        .execute(params![post, agent.as_str(), news])?;
+    Ok(())
+}
+
+/// What a session is to be told of the posts that wait to be read.
+pub(crate) enum Due {
+    Line {
+        mark: String,
+        waiting: Vec<News>,
+    },
+    /// Nothing before this time.
+    At(i64),
+    Nothing,
+}
+
+/// `holding` is a JSON list of the marks that the session has and that entered no turn yet.
+pub(crate) fn due(
+    tx: &Transaction<'_>,
+    (session, agent): (&SessionId, &AgentId),
+    holding: &str,
+    mark: &str,
+    now: i64,
+) -> Result<Due> {
+    let (newest, waiting) = waiting(tx, agent)?;
+    let last: Option<(i64, String, Counted)> = tx
+        .prepare_cached(
+            "SELECT id, mark, at, through, taken_at IS NOT NULL,
+                 mark IN (SELECT value FROM json_each(?2))
+             FROM counts WHERE session_id = ?1 ORDER BY id DESC LIMIT 1",
+        )?
+        .query_row(params![session.as_str(), holding], |r| {
+            let landed = match (r.get(4)?, r.get(5)?) {
+                (true, _) => Landed::Taken,
+                (false, true) => Landed::Held,
+                (false, false) => Landed::Lost,
+            };
+            let counted = Counted {
+                at: r.get(2)?,
+                through: r.get(3)?,
+                landed,
+            };
+            Ok((r.get(0)?, r.get(1)?, counted))
+        })
+        .optional()?;
+    let mark = match (
+        count_due(newest, last.as_ref().map(|last| last.2), now),
+        last,
+    ) {
+        (CountDue::No, _) => return Ok(Due::Nothing),
+        (CountDue::At(at), _) => return Ok(Due::At(at)),
+        (CountDue::Again, Some((id, known, _))) => {
+            tx.prepare_cached("UPDATE counts SET through = ?2 WHERE id = ?1")?
+                .execute(params![id, newest])?;
+            known
+        }
+        (CountDue::Now | CountDue::Again, _) => {
+            tx.prepare_cached(
+                "INSERT INTO counts (session_id, mark, at, through) VALUES (?1, ?2, ?3, ?4)",
+            )?
+            .execute(params![session.as_str(), mark, now, newest])?;
+            mark.to_owned()
+        }
+    };
+    Ok(Due::Line { mark, waiting })
+}
+
+/// Notes that a line entered a turn. A mark that nobody knows is passed over.
+pub(crate) fn seen(tx: &Transaction<'_>, session: &SessionId, mark: &str, now: i64) -> Result<()> {
+    tx.prepare_cached(
+        "UPDATE counts SET taken_at = ?3 WHERE mark = ?2 AND session_id = ?1 AND taken_at IS NULL",
+    )?
+    .execute(params![session.as_str(), mark, now])?;
+    Ok(())
+}
+
+/// The newest post that waits to be read, and what each of them is about.
+fn waiting(db: &Connection, agent: &AgentId) -> Result<(Option<i64>, Vec<News>)> {
+    let found: Vec<(i64, String)> = db
+        .prepare_cached(
+            "SELECT post_id, news FROM deliveries
+             WHERE agent_id = ?1 AND taken_at IS NULL AND news IS NOT NULL ORDER BY post_id",
+        )?
+        .query_map([agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let newest = found.last().map(|(post, _)| *post);
+    let about = found.iter().map(|(_, news)| News::parse(news));
+    let about: Option<Vec<News>> = about.collect();
+    Ok((newest, about.ok_or_else(|| unreadable("an update"))?))
+}

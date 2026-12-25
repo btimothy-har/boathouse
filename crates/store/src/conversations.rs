@@ -1,12 +1,12 @@
 //! Conversations and their posts. A ticket's changes are posts too, so one id sequence orders everything.
 
 use crate::people::{self, Named, People};
-use crate::{Result, Store, changes, fleet, places, unreadable};
+use crate::{Result, Store, changes, fleet, news, places, unreadable};
 use boathouse_domain::conversations::{
     self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_ask,
     may_mark_read, may_take_part, page,
 };
-use boathouse_domain::deliveries::{Origin, Said, answers_asks, recipients};
+use boathouse_domain::deliveries::{Origin, Said, answers_asks, recipients, way};
 use boathouse_domain::tickets::{TicketNumber, TicketState, UpdateKind};
 use boathouse_domain::{Actor, AgentId, Caller, PlaceKey, Refusal};
 use boathouse_protocol::{
@@ -185,24 +185,30 @@ pub(crate) fn say(
     } else {
         Vec::new()
     };
-    let said = Said {
-        author,
-        origin: post.origin,
-        holder: post.audience.holder,
-        addressed: post.audience.addressed,
-        mentioned: post.audience.mentioned,
-        asked_by: &asked_by,
-    };
-    for agent in recipients(said) {
-        tx.prepare_cached("INSERT INTO deliveries (post_id, agent_id) VALUES (?1, ?2)")?
-            .execute(params![post_id, agent.as_str()])?;
-    }
     let (place, ticket): (String, Option<u32>) = tx
         .prepare_cached(
             "SELECT c.place, t.number FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id
              WHERE c.id = ?1",
         )?
         .query_row([conversation], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let over = match ticket {
+        Some(_) => fleet::dockmaster_of(tx, &place)?,
+        None => None,
+    };
+    let said = Said {
+        author,
+        origin: post.origin,
+        change: post.change,
+        over: over.as_ref(),
+        holder: post.audience.holder,
+        addressed: post.audience.addressed,
+        mentioned: post.audience.mentioned,
+        asked_by: &asked_by,
+    };
+    for agent in recipients(said) {
+        let way = way(said, &agent, fleet::is_dockmaster(tx, &agent)?);
+        news::deliver(tx, post_id, &agent, way)?;
+    }
     let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
     let body = ChangeBody::Posted {
         conversation_id: conversation,
@@ -379,11 +385,17 @@ fn receipts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<Receipt>>
     Ok(found)
 }
 
-/// The agent that holds the ticket this conversation belongs to.
+/// The agent that holds the ticket this conversation belongs to. A finished ticket nobody holds, but who finished it
+/// still hears of what is said there, as long as its boat is open.
 fn holder(db: &Connection, conversation: i64) -> Result<Option<AgentId>> {
     let agent: Option<String> = db
         .prepare_cached(
-            "SELECT t.holder_agent FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ?1",
+            "SELECT CASE WHEN t.state = 'done' THEN (
+                 SELECT CASE WHEN b.closed_at IS NULL THEN a.id END
+                 FROM posts s LEFT JOIN agents a ON a.id = s.author_agent LEFT JOIN boats b ON b.id = a.boat_id
+                 WHERE s.conversation_id = c.id AND s.change = 'done' ORDER BY s.id DESC LIMIT 1)
+             ELSE t.holder_agent END
+             FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ?1",
         )?
         .query_row([conversation], |r| r.get(0))?;
     agent

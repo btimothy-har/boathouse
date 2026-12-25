@@ -149,15 +149,18 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok(said)
         }
         Call::ReadPosts(ReadPosts::New) => {
-            let posts = store.take_new(session, call, now())?;
+            let (posts, left) = store.take_new(session, call, now())?;
             if posts.is_empty() {
                 return Ok("There are no new posts for you.".to_owned());
             }
-            let posts: Vec<String> = posts
+            let mut said: Vec<String> = posts
                 .iter()
                 .map(|post| format!("[{}]\n{}", heading(post), post.text))
                 .collect();
-            Ok(posts.join("\n\n"))
+            if left > 0 {
+                said.push(format!("{left} more: call read_posts again."));
+            }
+            Ok(said.join("\n\n"))
         }
         Call::ReadPosts(ReadPosts::In { at, before }) => {
             let id = conversation(store, caller, &place, &at)?;

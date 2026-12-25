@@ -22,7 +22,7 @@ use boathouse_engine::wire::{
 };
 use boathouse_engine::{Role, tools as offered};
 use boathouse_protocol::{ConversationKind, Person};
-use boathouse_store::{Ended, Handed, TokenKind};
+use boathouse_store::{Ended, Handed, Next as Due, TokenKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -124,6 +124,10 @@ fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
     }
 }
 
+/// Said with the number of updates that wait.
+const READ_LATER: &str =
+    "Finish with the person first, news can wait. Then read them with read_posts.";
+
 async fn next(
     State(app): State<App>,
     running: Running,
@@ -149,14 +153,25 @@ async fn next(
                     return Ok(None);
                 }
                 let mark = Mark::mint(random());
-                store.next_post(&session, &holding, mark.as_str()).map(Some)
+                store
+                    .next_post(&session, &holding, mark.as_str(), now())
+                    .map(Some)
             })
             .await?
             .ok_or_else(|| ApiError::unauthorized("this session was ended"))?;
-        if let Some(handed) = found {
-            return delivery(&handed).map(|post| Json(Next::Post(post)));
-        }
+        let look_again = match found {
+            Due::Post(handed) => return delivery(&handed).map(|post| Json(Next::Post(post))),
+            Due::Waiting { mark, about } => {
+                let mark = Mark::try_from(mark).map_err(ApiError::internal)?;
+                let line = format!("{}. {READ_LATER}", deliveries::count_line(&about));
+                let line = Delivery::new(mark, "from Boathouse", &line);
+                return Ok(Json(Next::Post(line)));
+            }
+            Due::At(at) => u64::try_from(at - now()).unwrap_or(0),
+            Due::Nothing => LONGEST_WAIT_SECONDS * 1000,
+        };
         let waited = tokio::select! {
+            () = tokio::time::sleep(Duration::from_millis(look_again)) => true,
             () = &mut deadline => false,
             _ = stopping.wait_for(|stop| *stop) => false,
             seen = changed.changed() => seen.is_ok(),

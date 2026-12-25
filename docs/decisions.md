@@ -179,9 +179,8 @@ What an agent says at the end of a turn joins the conversation by itself. If tha
 could answer each other for ever. An agent that wants another to act says so in a post. Entries that Boathouse writes
 itself wake nobody either.
 
-There is one exception, and it goes one way only: a Skipper's answer to its Dockmaster wakes the Dockmaster. In the first
-run on a real model the Skipper merged, said so, and the Dockmaster waited for ever. When the Skipper moved a ticket in
-that turn or wrote to the Dockmaster itself, its answer wakes nobody, since the Dockmaster hears anyway.
+A Dockmaster is the exception, and it goes one way only: it hears of everything in its tickets, last words too (decision
+59). In the first run on a real model the Skipper merged, said so, and the Dockmaster waited for ever.
 
 ## 33. A mark that nobody knows is passed over
 
@@ -253,10 +252,10 @@ Airport did the same. An answer that has to name its question needs a button for
 simply replies would leave the question open. The price is that "let me think" closes an ask too: the agent hears it and
 can ask again. Airport let only its lead agent ask. Here a Skipper may too, since it knows best what it is stuck on.
 
-## 45. A Dockmaster hears when a Skipper files, blocks, finishes or releases a ticket
+## 45. A Dockmaster hears of everything in the tickets of its place
 
-Each of those leaves something to decide, and a Dockmaster at rest would never learn of it. A claim or a plain post does
-not wake it. A Skipper that wants a word mentions `dockmaster`, which is why no Boat may have that name.
+At first it heard only when a Skipper filed, blocked, finished or released a ticket, and of posts that mentioned it. The
+tickets are the forum now, by the owner's decision, and nobody has to remember a mention. How it hears is decision 59.
 
 ## 46. Tool calls that start or end programs wait for each other
 
@@ -364,6 +363,20 @@ nor a check has its uncommitted files, and removing the copy deletes its commits
 - A Skipper cannot file a plan or end a step while such a repository has uncommitted files. The refusal names it.
 - A copy stays when closing it would lose such files, or commits that were not pushed. The Boat's page says why.
 - What the outer repository ignores is left out of both, as ignored files always were.
+
+## 59. A Dockmaster is told how many updates wait, and reads them when that suits it
+
+The person is talking to it. Five Skippers that post would each cut in, and fill its context with text it may not need
+yet. So it gets one line such as "6 updates: 2 tickets filed, 1 finished, 3 new messages", at most every ten seconds,
+and reads five at a time with `read_posts`. Airport did the same without the types.
+
+- The types are what the server recorded about each entry. Nothing is read out of a text.
+- What the person says to it goes straight in: its direct line, a mention, the answer to what it asked. A Skipper gets
+  every post whole, since it has one piece of work and a post is about that.
+- The line is a delivery with a mark of its own, so an engine needs nothing new. That it was seen says nothing about the
+  updates. They count as taken when they are read.
+- Without anything new there is no second line. The next session of a Dockmaster hears of what the last one left.
+- A post in a finished ticket still reaches the Skipper that finished it, until the ticket or its Boat is closed.
 
 ## Open
 

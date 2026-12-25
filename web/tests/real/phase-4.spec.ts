@@ -59,17 +59,19 @@ test("one ticket goes from filed to merged, and the person only uses the browser
   const copy = about(page).locator("dd code");
   const branch = await copy.nth(0).innerText();
   const folder = await copy.nth(1).innerText();
-  // What it says when it finishes wakes the Dockmaster, and is the script for what that does next.
   const asks = play([call("ask_person", { ticket: 1, text: "It is done. Shall I merge it?" })]);
   await page
     .getByRole("textbox", { name: "Write to kestrel" })
     .fill(
       play([
         { write: `${folder}/queue.txt` },
-        call("act_on_ticket", { number: 1, action: "finish", text: asks }),
+        call("act_on_ticket", { number: 1, action: "finish", text: "It is done." }),
       ]),
     );
   await page.getByRole("button", { name: "Send" }).click();
+  await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
+  // The Dockmaster is told only how many updates wait, and the fake engine follows nothing but a script.
+  await tellDockmaster(page, asks);
   await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });
   const card = page.getByRole("region", { name: "Asked in #1 Show the queue" });
   await expect(card).toContainText("Shall I merge it?");

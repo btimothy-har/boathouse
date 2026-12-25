@@ -200,7 +200,10 @@ fn progress(server: &Server, conversation: i64, post: i64, wanted: &str) -> Valu
     until(wanted, || {
         let all = posts(server, conversation);
         let post = all.into_iter().find(|p| p["id"] == post).expect("the post");
-        (post["receipts"][0]["progress"] == wanted).then(|| post["receipts"][0].clone())
+        let receipts = post["receipts"].as_array().expect("a list");
+        // A ticket's dockmaster has one too.
+        let own = receipts.iter().find(|r| r["agent"]["kind"] == "skipper");
+        own.filter(|r| r["progress"] == wanted).cloned()
     })
 }
 

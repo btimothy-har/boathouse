@@ -12,7 +12,11 @@ pub const MAX_LAST_WORDS: usize = 32_000;
 pub struct Said<'a> {
     pub author: &'a Actor,
     pub origin: Origin,
-    /// Who held the ticket before this entry, when an agent did.
+    /// What it did to its ticket, if anything.
+    pub change: Option<UpdateKind>,
+    /// The dockmaster of the ticket's place, when it is an entry in a ticket.
+    pub over: Option<&'a AgentId>,
+    /// Who held the ticket before this entry, when an agent did, or who finished it.
     pub holder: Option<&'a AgentId>,
     /// Whose direct line it is, or whose boat the ticket is being assigned to.
     pub addressed: Option<&'a AgentId>,
@@ -30,58 +34,186 @@ pub enum Origin {
     /// The last words of a turn, added by Boathouse.
     Captured,
     /// Boathouse tells an agent something that it waits for.
-    Told,
+    Told(News),
+}
+
+/// What an update to a dockmaster is about, from what was recorded and never from what it says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum News {
+    Ticket(UpdateKind),
+    /// A plan is held.
+    Plan,
+    Question,
+    Message,
+}
+
+impl News {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ticket(change) => change.as_str(),
+            Self::Plan => "plan",
+            Self::Question => "question",
+            Self::Message => "message",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "plan" => Some(Self::Plan),
+            "question" => Some(Self::Question),
+            "message" => Some(Self::Message),
+            change => UpdateKind::parse(change).map(Self::Ticket),
+        }
+    }
+}
+
+/// How a post reaches an agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// It is handed to the agent as it is, also in the middle of a turn.
+    Whole,
+    /// The agent is told how many of these wait, and reads them when that suits it.
+    Counted(News),
 }
 
 /// The agents an entry is for, each once.
 ///
-/// Last words are for nobody: two agents would answer each other for ever. [`dockmaster_hears_answer`] is the
-/// exception. What Boathouse itself records wakes nobody either, unless it was written to tell them, and nobody hears of
-/// what they wrote themselves.
+/// A dockmaster hears of everything in the tickets of its place. For everybody else last words are for nobody, since two
+/// agents would answer each other for ever. What Boathouse itself records wakes nobody else either, unless it was
+/// written to tell them, and nobody hears of what they wrote themselves.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
-    let records = *said.author == Actor::Program && said.origin != Origin::Told;
-    if said.origin == Origin::Captured || records {
-        return Vec::new();
-    }
+    let records = *said.author == Actor::Program && !matches!(said.origin, Origin::Told(_));
     let mut found: Vec<AgentId> = Vec::new();
-    let all = said.addressed.into_iter().chain(said.holder);
-    for agent in all.chain(said.mentioned).chain(said.asked_by) {
+    let mut add = |agent: &AgentId| {
         let is_author = matches!(said.author, Actor::Agent(author) if author == agent);
         if !is_author && !found.contains(agent) {
             found.push(agent.clone());
         }
+    };
+    if said.origin != Origin::Captured && !records {
+        let all = said.addressed.into_iter().chain(said.holder);
+        all.chain(said.mentioned)
+            .chain(said.asked_by)
+            .for_each(&mut add);
     }
+    said.over.into_iter().for_each(add);
     found
 }
 
-/// Whether a dockmaster has to hear that one of its skippers did this. Each of these leaves something to decide, and a
-/// dockmaster at rest would otherwise never know.
-pub fn dockmaster_hears(change: UpdateKind) -> bool {
-    match change {
-        UpdateKind::Filed | UpdateKind::Block | UpdateKind::Done | UpdateKind::Release => true,
-        UpdateKind::Promote
-        | UpdateKind::Rerank
-        | UpdateKind::Claim
-        | UpdateKind::Takeover
-        | UpdateKind::ReleaseSessionEnd
-        | UpdateKind::Return
-        | UpdateKind::Close => false,
+/// How an entry reaches one of its recipients. The person is talking to a dockmaster, and agents that post would each cut
+/// in. So it hears only what the person says to it at once. A skipper has one piece of work, and a post is about that.
+pub fn way(said: Said<'_>, to: &AgentId, is_dockmaster: bool) -> Way {
+    let named = said.addressed.into_iter().chain(said.mentioned);
+    let to_it = named.chain(said.asked_by).any(|agent| agent == to);
+    if !is_dockmaster || (*said.author == Actor::Human && to_it) {
+        return Way::Whole;
+    }
+    Way::Counted(match (said.change, said.origin) {
+        (Some(change), _) => News::Ticket(change),
+        (None, Origin::Told(news)) => news,
+        (None, Origin::Asked) => News::Question,
+        (None, Origin::Written | Origin::Captured) => News::Message,
+    })
+}
+
+/// How long a dockmaster is left alone after it was told how many updates wait.
+pub const COUNT_EVERY_MS: i64 = 10_000;
+
+/// How many updates an agent reads at a time.
+pub const READ_AT_ONCE: usize = 5;
+
+/// The last time that a session was told how many updates wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Counted {
+    pub at: i64,
+    /// The newest update it counted.
+    pub through: i64,
+    pub landed: Landed,
+}
+
+/// Where that line is now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Landed {
+    /// It entered a turn.
+    Taken,
+    /// The session has it, and waits for a turn that it can join.
+    Held,
+    /// Nobody has it: the answer that carried it was lost.
+    Lost,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountDue {
+    Now,
+    /// The last line again, under its own mark.
+    Again,
+    /// Look again at this time.
+    At(i64),
+    /// Not before something new comes.
+    No,
+}
+
+/// Whether to tell a session how many updates wait. `newest` is the newest one that was not read. Each line needs
+/// something new: an agent that leaves its updates for later has heard of them.
+pub fn count_due(newest: Option<i64>, last: Option<Counted>, now: i64) -> CountDue {
+    let (Some(newest), Some(last)) = (newest, last) else {
+        return if newest.is_some() {
+            CountDue::Now
+        } else {
+            CountDue::No
+        };
+    };
+    match last.landed {
+        Landed::Lost => CountDue::Again,
+        Landed::Held => CountDue::At(now + COUNT_EVERY_MS),
+        Landed::Taken if newest <= last.through => CountDue::No,
+        Landed::Taken if now - last.at >= COUNT_EVERY_MS => CountDue::Now,
+        Landed::Taken => CountDue::At(last.at + COUNT_EVERY_MS),
     }
 }
 
-/// What a skipper did since it took a post of its dockmaster, when its turn answers that post.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SinceAsked {
-    /// It moved a ticket. The dockmaster hears of that already, or of how the work ends.
-    pub moved: bool,
-    /// It wrote something that is for the dockmaster.
-    pub told: bool,
+/// How many updates wait, by what they are about: "6 updates: 2 tickets filed, 1 finished, 3 new messages".
+pub fn count_line(waiting: &[News]) -> String {
+    let s = |n: usize| if n == 1 { "" } else { "s" };
+    let mut kinds = waiting.to_vec();
+    kinds.sort_unstable();
+    let mut ticket_named = false;
+    let parts: Vec<String> = kinds
+        .chunk_by(|a, b| a == b)
+        .map(|same| {
+            let n = same.len();
+            match same[0] {
+                News::Ticket(change) => {
+                    let noun = match std::mem::replace(&mut ticket_named, true) {
+                        false => format!(" ticket{}", s(n)),
+                        true => String::new(),
+                    };
+                    format!("{n}{noun} {}", done_to_it(change))
+                }
+                News::Plan => format!("{n} plan{} held", s(n)),
+                News::Question => format!("{n} question{}", s(n)),
+                News::Message => format!("{n} new message{}", s(n)),
+            }
+        })
+        .collect();
+    let n = waiting.len();
+    format!("{n} update{}: {}", s(n), parts.join(", "))
 }
 
-/// Whether a dockmaster has to hear the answer of its skipper, which is otherwise for nobody. Nothing goes the other way
-/// by itself, so the two never go on for ever.
-pub fn dockmaster_hears_answer(since: SinceAsked) -> bool {
-    !since.moved && !since.told
+fn done_to_it(change: UpdateKind) -> &'static str {
+    match change {
+        UpdateKind::Filed => "filed",
+        UpdateKind::Promote => "put into the queue",
+        UpdateKind::Rerank => "moved in the queue",
+        UpdateKind::Claim => "claimed",
+        UpdateKind::Takeover => "claimed from the holder",
+        UpdateKind::Block => "blocked",
+        UpdateKind::Done => "finished",
+        UpdateKind::Release => "released",
+        UpdateKind::ReleaseSessionEnd => "released by a Boat's end",
+        UpdateKind::Return => "returned to the queue",
+        UpdateKind::Close => "closed",
+    }
 }
 
 /// Whether an entry answers the asks that are open in its conversation: whatever the person says there next does. They
@@ -135,6 +267,8 @@ mod tests {
         Said {
             author,
             origin: Origin::Written,
+            change: None,
+            over: None,
             holder: None,
             addressed: None,
             mentioned,
@@ -202,11 +336,101 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_reaches_a_dockmaster_once() {
-        for (moved, told) in [(false, false), (true, false), (false, true), (true, true)] {
-            let hears = dockmaster_hears_answer(SinceAsked { moved, told });
-            assert_eq!(hears, !moved && !told);
+    fn a_dockmaster_hears_of_every_entry_in_its_tickets_but_its_own() {
+        let [boss, skipper] = [1, 2].map(AgentId::mint);
+        let own = Actor::Agent(boss.clone());
+        let theirs = Actor::Agent(skipper.clone());
+        for (author, origin, hears) in [
+            (&Actor::Human, Origin::Written, true),
+            (&Actor::Program, Origin::Written, true),
+            (&theirs, Origin::Written, true),
+            (&theirs, Origin::Captured, true),
+            (&own, Origin::Written, false),
+            (&own, Origin::Captured, false),
+        ] {
+            let entry = Said {
+                origin,
+                over: Some(&boss),
+                ..said(author, &[])
+            };
+            assert_eq!(recipients(entry).contains(&boss), hears, "{entry:?}");
         }
+    }
+
+    #[test]
+    fn only_what_the_person_says_to_a_dockmaster_reaches_it_whole() {
+        let [boss, skipper] = [1, 2].map(AgentId::mint);
+        let theirs = Actor::Agent(skipper.clone());
+        let names_it = [boss.clone()];
+        let to_boss = |said| way(said, &boss, true);
+        let message = Way::Counted(News::Message);
+        assert_eq!(to_boss(said(&Actor::Human, &names_it)), Way::Whole);
+        assert_eq!(to_boss(said(&theirs, &names_it)), message);
+        assert_eq!(to_boss(said(&Actor::Human, &[])), message);
+        let answer = Said {
+            asked_by: &names_it,
+            ..said(&Actor::Human, &[])
+        };
+        assert_eq!(to_boss(answer), Way::Whole);
+        let filed = Said {
+            change: Some(UpdateKind::Filed),
+            ..said(&Actor::Human, &[])
+        };
+        let news = News::Ticket(UpdateKind::Filed);
+        assert_eq!(to_boss(filed), Way::Counted(news));
+        for (origin, news) in [
+            (Origin::Asked, News::Question),
+            (Origin::Told(News::Plan), News::Plan),
+        ] {
+            let entry = Said {
+                origin,
+                ..said(&theirs, &names_it)
+            };
+            assert_eq!(to_boss(entry), Way::Counted(news));
+            assert_eq!(way(entry, &skipper, false), Way::Whole);
+        }
+    }
+
+    #[test]
+    fn a_count_comes_at_most_once_in_its_window_and_only_for_something_new() {
+        let last = |landed| {
+            Some(Counted {
+                at: 100,
+                through: 7,
+                landed,
+            })
+        };
+        let end = 100 + COUNT_EVERY_MS;
+        let taken = last(Landed::Taken);
+        assert_eq!(count_due(None, None, 0), CountDue::No);
+        assert_eq!(count_due(Some(1), None, 0), CountDue::Now);
+        assert_eq!(count_due(Some(8), taken, 101), CountDue::At(end));
+        assert_eq!(count_due(Some(8), taken, end), CountDue::Now);
+        assert_eq!(count_due(Some(7), taken, end), CountDue::No);
+        assert_eq!(count_due(None, taken, end), CountDue::No);
+        assert_eq!(count_due(Some(8), last(Landed::Lost), 101), CountDue::Again);
+        let held = count_due(Some(8), last(Landed::Held), end);
+        assert_eq!(held, CountDue::At(end + COUNT_EVERY_MS));
+        assert_eq!(count_due(None, last(Landed::Lost), end), CountDue::No);
+    }
+
+    #[test]
+    fn a_count_says_what_waits_by_type() {
+        use News::{Message, Plan, Question, Ticket};
+        let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
+        for news in changes.chain([Plan, Question, Message]) {
+            assert_eq!(News::parse(news.as_str()), Some(news));
+        }
+        let (filed, done) = (Ticket(UpdateKind::Filed), Ticket(UpdateKind::Done));
+        assert_eq!(
+            count_line(&[Message, filed, Message, done, filed, Message]),
+            "6 updates: 2 tickets filed, 1 finished, 3 new messages"
+        );
+        assert_eq!(count_line(&[done]), "1 update: 1 ticket finished");
+        assert_eq!(
+            count_line(&[Question, Plan]),
+            "2 updates: 1 plan held, 1 question"
+        );
     }
 
     #[test]

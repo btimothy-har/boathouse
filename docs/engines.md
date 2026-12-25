@@ -33,6 +33,8 @@ agent runs as the same user and could find it, so the server lets a key do only 
   conversation before a crash, the adapter finds its mark there and reports it as taken, without another turn.
 - **A mark is minted when the post is first handed out,** and kept with it. The post's words are older, so nobody can
   have written the mark into them.
+- **A Dockmaster also gets a line that counts the updates that wait,** as a delivery like any other. It has a mark, and
+  `taken` says that the line was seen. It belongs to no conversation, so nothing answers it.
 - **`turn-ended` names the post that started the turn.** Posts that joined it later have a `taken` of their own.
 
 - **A session that cannot start turns says so and stays,** for example with no model. Its state is an error with the

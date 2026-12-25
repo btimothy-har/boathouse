@@ -31,7 +31,8 @@ with nobody attached on both. [headless-proof.md](headless-proof.md) is how that
 
 **The web app is parked,** and the person is taken to work in a terminal, by the owner's word on 25 December 2026. How
 they work there is to follow airport. [terminal.md](terminal.md) compares the two, lists what has to change, and starts
-with six questions for the owner. Lane 3 has taken steps 1 and 2 of its list. The rest waits for the answers.
+with six questions for the owner. Lane 3 has taken steps 1 and 2 of its list, and lane 1 steps 3 to 6. Step 3, how a
+Dockmaster hears of its tickets, is done (decision 59).
 
 Their latest answers:
 

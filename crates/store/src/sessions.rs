@@ -4,10 +4,8 @@
 use crate::conversations::{self, NewPost};
 use crate::people::{Named, People};
 use crate::tokens::{self, NewToken};
-use crate::{Result, Store, agents, changes, fleet, unreadable};
-use boathouse_domain::deliveries::{
-    Answer, Ending, Origin, SinceAsked, answer, dockmaster_hears_answer,
-};
+use crate::{Result, Store, agents, changes, fleet, news, unreadable};
+use boathouse_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer};
 use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Actor, AgentId, PlaceKey, Refusal, SessionId};
 use boathouse_protocol::{ChangeBody, ConversationKind, Person};
@@ -25,6 +23,20 @@ pub struct Handed {
     /// What the post did to its ticket, if anything. Then its text may be empty.
     pub change: Option<UpdateKind>,
     pub text: String,
+}
+
+/// What a session gets next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Next {
+    Post(Box<Handed>),
+    /// What the posts are about that wait to be read. The line that says so goes out under `mark`.
+    Waiting {
+        mark: String,
+        about: Vec<News>,
+    },
+    /// Nothing before this time, unless something comes.
+    At(i64),
+    Nothing,
 }
 
 /// The end of a turn, as the session reports it.
@@ -149,21 +161,22 @@ impl Store {
         })
     }
 
-    /// The oldest post for this session's agent that was neither taken nor is held. `mark` is used when the post has
-    /// none yet.
+    /// The oldest whole post for this session's agent that was neither taken nor is held, or else how many posts wait to
+    /// be read, when that is due. `mark` is used when what goes out has none yet.
     pub fn next_post(
         &self,
         session: &SessionId,
         holding: &[String],
         mark: &str,
-    ) -> Result<Option<Handed>> {
+        now: i64,
+    ) -> Result<Next> {
         let holding = serde_json::to_string(holding).map_err(|_| unreadable("a mark"))?;
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
             let found: Option<(i64, Option<String>)> = tx
                 .prepare_cached(
                     "SELECT post_id, mark FROM deliveries
-                     WHERE agent_id = ?1 AND taken_at IS NULL
+                     WHERE agent_id = ?1 AND taken_at IS NULL AND news IS NULL
                        AND (mark IS NULL OR mark NOT IN (SELECT value FROM json_each(?2)))
                      ORDER BY post_id LIMIT 1",
                 )?
@@ -172,7 +185,16 @@ impl Store {
                 })
                 .optional()?;
             let Some((post, known)) = found else {
-                return Ok(None);
+                return Ok(
+                    match news::due(tx, (session, &agent), &holding, mark, now)? {
+                        news::Due::Line { mark, waiting } => Next::Waiting {
+                            mark,
+                            about: waiting,
+                        },
+                        news::Due::At(at) => Next::At(at),
+                        news::Due::Nothing => Next::Nothing,
+                    },
+                );
             };
             if known.is_none() {
                 tx.prepare_cached(
@@ -180,13 +202,19 @@ impl Store {
                 )?
                 .execute(params![post, agent.as_str(), mark])?;
             }
-            handed(tx, post, known.unwrap_or_else(|| mark.to_owned())).map(Some)
+            handed(tx, post, known.unwrap_or_else(|| mark.to_owned()))
+                .map(|post| Next::Post(Box::new(post)))
         })
     }
 
-    /// Takes every post for this session's agent that was not handed out, oldest first. For an agent that reads its posts
-    /// with a tool. The same `call` again answers with the same posts.
-    pub fn take_new(&self, session: &SessionId, call: &str, now: i64) -> Result<Vec<Handed>> {
+    /// Takes the oldest posts for this session's agent that were not handed out, and says how many are left. For an agent
+    /// that reads its posts with a tool. The same `call` again answers with the same posts.
+    pub fn take_new(
+        &self,
+        session: &SessionId,
+        call: &str,
+        now: i64,
+    ) -> Result<(Vec<Handed>, usize)> {
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
             let find = |tx: &Transaction<'_>| -> Result<Vec<i64>> {
@@ -203,18 +231,32 @@ impl Store {
                 tx.prepare_cached(
                     "UPDATE deliveries SET taken_at = ?4, taken_by = ?2, taken_call = ?3,
                          taken_after = (SELECT MAX(id) FROM posts)
-                     WHERE agent_id = ?1 AND taken_at IS NULL AND mark IS NULL",
+                     WHERE agent_id = ?1 AND post_id IN (
+                         SELECT post_id FROM deliveries
+                         WHERE agent_id = ?1 AND taken_at IS NULL AND mark IS NULL ORDER BY post_id LIMIT ?5)",
                 )?
-                .execute(params![agent.as_str(), session.as_str(), call, now])?;
+                .execute(params![
+                    agent.as_str(),
+                    session.as_str(),
+                    call,
+                    now,
+                    READ_AT_ONCE
+                ])?;
                 found = find(tx)?;
                 for post in &found {
                     announce(tx, *post, now)?;
                 }
             }
-            found
+            let left = tx
+                .prepare_cached(
+                    "SELECT COUNT(*) FROM deliveries WHERE agent_id = ?1 AND taken_at IS NULL AND mark IS NULL",
+                )?
+                .query_row([agent.as_str()], |r| r.get(0))?;
+            let posts = found
                 .into_iter()
                 .map(|post| handed(tx, post, String::new()))
-                .collect()
+                .collect::<Result<_>>()?;
+            Ok((posts, left))
         })
     }
 
@@ -253,7 +295,7 @@ impl Store {
                 .optional()?;
             match taken {
                 Some(post) => announce(tx, post, now),
-                None => Ok(()),
+                None => news::seen(tx, session, mark, now),
             }
         })
     }
@@ -325,48 +367,9 @@ impl Store {
                     |r| r.get(0),
                 )?
                 .collect::<rusqlite::Result<_>>()?;
-            tell_who_asked(tx, &agent, &answered, (after, by))?;
             answered.into_iter().try_for_each(|post| announce(tx, post, now))
         })
     }
-}
-
-/// Puts a skipper's answer `by` before its dockmaster, when one of the posts it answers is the dockmaster's.
-fn tell_who_asked(
-    tx: &Transaction<'_>,
-    skipper: &AgentId,
-    answered: &[i64],
-    (after, by): (i64, i64),
-) -> Result<()> {
-    let Some(over) = fleet::dockmaster_over(tx, &Actor::Agent(skipper.clone()))? else {
-        return Ok(());
-    };
-    let mut wrote = tx.prepare_cached("SELECT author_agent = ?2 FROM posts WHERE id = ?1")?;
-    let mut asked = false;
-    for post in answered {
-        let by_it: Option<bool> = wrote.query_row(params![post, over.as_str()], |r| r.get(0))?;
-        asked |= by_it == Some(true);
-    }
-    if !asked {
-        return Ok(());
-    }
-    let since = tx
-        .prepare_cached(
-            "SELECT COALESCE(MAX(s.change IS NOT NULL), 0), COALESCE(MAX(d.post_id IS NOT NULL), 0)
-             FROM posts s LEFT JOIN deliveries d ON d.post_id = s.id AND d.agent_id = ?3
-             WHERE s.id > ?1 AND s.author_agent = ?2",
-        )?
-        .query_row(params![after, skipper.as_str(), over.as_str()], |r| {
-            Ok(SinceAsked {
-                moved: r.get(0)?,
-                told: r.get(1)?,
-            })
-        })?;
-    if dockmaster_hears_answer(since) {
-        tx.prepare_cached("INSERT INTO deliveries (post_id, agent_id) VALUES (?1, ?2)")?
-            .execute(params![by, over.as_str()])?;
-    }
-    Ok(())
 }
 
 fn agent_of(db: &Connection, session: &SessionId) -> Result<AgentId> {

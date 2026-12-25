@@ -1,10 +1,10 @@
 # Working from the terminal
 
 What Boathouse has to change for a person who types to the Dockmaster in a terminal and never opens the web app. The
-starting point is what airport does at `0631dae`. **This is a proposal.** Lane 3 has taken steps 1 and 2 of the list at
-the end. The rest waits for the owner.
+starting point is what airport does at `0631dae`. Lane 3 has taken steps 1 and 2 of the list at the end, and lane 1 has
+taken steps 3 to 6. Steps 7 and 8 wait.
 
-The owner has settled four things:
+The owner has settled these things:
 
 - **The web app is parked.** No more work goes into it, and its code and checks stay.
 - **A command attaches,** unless Herdr's window does it by itself. It does not, see below.
@@ -12,20 +12,28 @@ The owner has settled four things:
   where it can, and into a prompt as one line where it can't.
 - **Tickets are the forum.** The Dockmaster and the Skippers work things out in them. Airport kept a ticket as a record
   and sent messages beside it. Boathouse does not.
+- **The Dockmaster is told of all ticket updates,** in one line that counts them by type. The types come from what the
+  server recorded. What the person types does not queue.
+- **The Dockmaster decides about a step that no Checker could check,** without the person's yes. Its reason is kept on
+  the plan.
+- **Text published in the person's name needs no yes to its exact words.** It goes out with the footer "[posted by
+  <Name>'s AI agent, without human review]". It still waits for the person when it commits them to something, disagrees
+  with a reviewer or may hold private data.
+- **Otherwise as airport:** the Dockmaster merges on the person's yes, and a Skipper's question goes to it first.
 
 ## To decide
 
 1. **How the Dockmaster hears of posts.** Airport shows it one line with a count, and it reads when that suits your
-   conversation. Boathouse puts every post straight into its turn. Proposal: the count for the Dockmaster, and straight
-   into the turn for Skippers. See "The forum".
+   conversation. Boathouse puts every post straight into its turn. **Settled:** the count for the Dockmaster, and
+   straight into the turn for Skippers. See "The forum".
 2. **After a reboot.** In airport everything waits, and an ended Skipper starts only on your yes. In Boathouse an agent
    whose terminal was lost goes on by itself (decision 42). Proposal: keep that, and ask for your yes when an agent's
    own program ended or was killed.
 3. **Approvals.** Airport keeps your omp approval settings, so an agent can stop and ask at its terminal. Boathouse
    allows everything you did not forbid. Proposal: keep that, since a question asked while you are away holds
    everything up. MCP servers and extensions stay off, as you decided.
-4. **A step that no Checker could check.** Only you may let it pass, and only the web app can say so. Proposal: the
-   Dockmaster passes your yes on, with your words, and both are kept on the plan. That trusts it as far as a merge does.
+4. **A step that no Checker could check.** Only you may let it pass, and only the web app can say so. **Settled:** the
+   Dockmaster decides, and its reason is kept on the plan.
 5. **The Dockmaster's folder.** Airport gives it a checkout of its own at the default branch. In Boathouse it reads your
    folder, with whatever branch and unfinished work is there. Proposal: airport's, as the last step. The plan has it
    after launch.
@@ -72,8 +80,8 @@ too, and rightly: an open dialog holds back every later update.
 
 | | Airport | Boathouse today | Proposal |
 | --- | --- | --- | --- |
-| The Dockmaster hears of | Tickets filed, blocked, done or let go, and messages. Not of notes | The same ticket changes, posts that mention it, and answers to what it asked | Every post by a Skipper in a ticket. Nobody has to remember a mention |
-| How | One line with the number of unread updates, at most every 10 seconds, also inside a turn. A tool shows them, five at a time | Each post with its whole text, at the next step of a turn, or as a turn of its own | Airport's line and window, and `read_posts` to read. The line also says that you come first |
+| The Dockmaster hears of | Tickets filed, blocked, done or let go, and messages. Not of notes | The same ticket changes, posts that mention it, and answers to what it asked | Every entry in a ticket that is not its own. Nobody has to remember a mention |
+| How | One line with the number of unread updates, at most every 10 seconds, also inside a turn. A tool shows them, five at a time | Each post with its whole text, at the next step of a turn, or as a turn of its own | Airport's line and window, with the count broken down by type, and `read_posts` to read. The line also says that you come first |
 | Why | You are talking to it. Five Skippers posting would each cut in, and fill its context with text it may not need yet | | With a count, a talkative forum costs one line |
 | A Skipper hears of | Messages, handed in at its next step. A note reaches it only when it looks | Posts in the tickets it holds, posts that mention it, and assignments, handed in at its next step | Boathouse's. It has one piece of work, and a post there is about it |
 | After the ticket is finished | A message still reaches the Skipper | It no longer holds the ticket, so a post there reaches no Skipper without a mention | Posts go on reaching whoever finished it, until it is closed |

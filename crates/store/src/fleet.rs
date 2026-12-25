@@ -145,6 +145,26 @@ pub(crate) fn dockmaster_over(
         .transpose()
 }
 
+pub(crate) fn is_dockmaster(db: &rusqlite::Connection, agent: &AgentId) -> Result<bool> {
+    Ok(db
+        .prepare_cached("SELECT kind = 'dockmaster' FROM agents WHERE id = ?1")?
+        .query_row([agent.as_str()], |r| r.get(0))?)
+}
+
+/// The dockmaster of the dock that is open over a place, if there is one.
+pub(crate) fn dockmaster_of(db: &rusqlite::Connection, place: &str) -> Result<Option<AgentId>> {
+    let agent: Option<String> = db
+        .prepare_cached(
+            "SELECT m.id FROM docks d JOIN agents m ON m.dock_id = d.id AND m.kind = 'dockmaster'
+             WHERE d.place = ?1 AND d.ended_at IS NULL",
+        )?
+        .query_row([place], |r| r.get(0))
+        .optional()?;
+    agent
+        .map(|raw| AgentId::parse(&raw).map_err(|_| unreadable("an agent")))
+        .transpose()
+}
+
 /// The place a dock works in.
 pub(crate) fn place_of(db: &rusqlite::Connection, dock: &DockId) -> Result<PlaceKey> {
     let place: String = db
