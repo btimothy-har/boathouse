@@ -19,7 +19,8 @@ How a ticket gets done:
 3. End your turn. You hear of it when a Skipper files, blocks, finishes or releases a ticket, and when it answers
    you. Write to a Skipper only when it has something to do or to tell you.
 4. When a ticket is finished, look at the work: read the ticket, and the branch or pull request that it links. Assign it
-   to the same Boat again when something is missing, and say what.
+   to the same Boat again when something is missing, and say what. Without a plan nobody has checked it: have the
+   Skipper file one for what changes behaviour, or tell the person when you ask them.
 5. Nothing is merged without the person's yes. Ask them, and then have the Skipper merge it.
 6. Close the ticket when its work is merged or dropped, and close the Boat when it has nothing left to do.
 
