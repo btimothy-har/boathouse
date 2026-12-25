@@ -382,6 +382,9 @@ and reads five at a time with `read_posts`. Airport did the same without the typ
   updates. They count as taken when they are read, also where they stand, in their ticket.
 - Without anything new there is no second line. The next session of a Dockmaster hears of what the last one left.
 - A post in a finished ticket still reaches the Skipper that finished it, until the ticket or its Boat is closed.
+- It tells the person only when something finishes, goes wrong or needs them. A turn over any other news ends with the
+  one word "Noted.", in its own chat. omp 19.8.11 takes no turn that ends without a word: it asks for an answer up to
+  three times, and an extension cannot turn that off.
 
 ## 60. What a person types counts like a post
 
