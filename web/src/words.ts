@@ -266,8 +266,8 @@ const quoted = (word: string) =>
 /** What opens an agent in a terminal, on the machine that Boathouse runs on. */
 export function terminalCommand({ person, place }: Pick<Agent, "person" | "place">): string {
   return person.kind === "skipper"
-    ? `boathouse boat ${quoted(person.boat.name)}`
-    : `boathouse dock ${quoted(place)}`;
+    ? `boathouse open ${quoted(person.boat.name)}`
+    : `cd ${quoted(place)} && boathouse open`;
 }
 
 export type AgentOffer = "stop" | "restart" | "close";

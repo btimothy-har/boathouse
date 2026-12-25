@@ -146,13 +146,32 @@ pub fn terminal_name(place: &PlaceKey, boat: Option<&str>) -> String {
         Some(name) => ("boat", name),
         None => ("dock", place.folder_name()),
     };
-    let plain = |c: char| c.is_ascii_alphanumeric();
-    let words = what.split(|c| !plain(c)).filter(|word| !word.is_empty());
-    let mut name = words.fold(kind.to_owned(), |name, word| {
-        format!("{name}-{}", word.to_ascii_lowercase())
-    });
-    name.truncate(LONGEST_NAME);
-    name.trim_end_matches('-').to_owned()
+    short(&format!("{kind}-{}", plain_words(what)))
+}
+
+/// What a person's view of a boat is called, where it is listed below its dockmaster: the boat's name.
+pub fn view_name(boat: &str) -> String {
+    let name = plain_words(boat);
+    // A `t` and a number is an address of a terminal, and no name may look like one.
+    let after = name.strip_prefix('t').and_then(|rest| rest.chars().next());
+    if name.is_empty() || after.is_some_and(|c| c.is_ascii_digit()) {
+        return short(&format!("boat-{name}"));
+    }
+    short(&name)
+}
+
+fn plain_words(text: &str) -> String {
+    let words = text.split(|c: char| !c.is_ascii_alphanumeric());
+    let words: Vec<String> = words
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    words.join("-")
+}
+
+fn short(name: &str) -> String {
+    let end = name.len().min(LONGEST_NAME);
+    name[..end].trim_end_matches('-').to_owned()
 }
 
 #[cfg(test)]
@@ -177,6 +196,19 @@ mod tests {
         ] {
             assert_eq!(terminal_name(&place, Some(boat)), name);
             assert!(name.len() <= LONGEST_NAME);
+        }
+    }
+
+    #[test]
+    fn a_view_is_called_after_its_boat() {
+        for (boat, name) in [
+            ("swift", "swift"),
+            ("Fix the log-in", "fix-the-log-in"),
+            ("t7", "boat-t7"),
+            ("tern", "tern"),
+            ("船", "boat"),
+        ] {
+            assert_eq!(view_name(boat), name);
         }
     }
 

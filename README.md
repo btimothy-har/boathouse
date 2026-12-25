@@ -39,8 +39,8 @@ To try it without touching a real store:
 ```sh
 export BOATHOUSE_HOME=$(mktemp -d)
 target/release/boathouse serve    # in one terminal
-target/release/boathouse open     # in another with the same BOATHOUSE_HOME: signs your browser in
-target/release/boathouse dock     # there too: talks to this repository's Dockmaster
+target/release/boathouse web      # in another with the same BOATHOUSE_HOME: signs your browser in
+target/release/boathouse open     # there too: talks to this repository's Dockmaster
 ```
 
 `boathouse help` lists the other commands.

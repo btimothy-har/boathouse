@@ -1,7 +1,9 @@
-use crate::{Agent, Rig, kill, programs_in, until};
+use crate::{Agent, Rig, kill, programs_in, until, until_or};
 use boathouse_engine::Command;
 use boathouse_fake_engine::Script;
 use boathouse_fake_engine::terminal::Terminal;
+use serde_json::{Value, json};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::time::Duration;
 
@@ -68,7 +70,7 @@ pub fn by_hand(rig: &Rig) {
     };
 
     // Nothing is open yet, and this is somewhere inside the repository.
-    let mut terminal = types(rig, &inside, &["dock"]);
+    let mut terminal = types(rig, &inside, &["open"]);
     let id = until("the dock", || {
         Some(agents().first()?["person"]["agent_id"].as_str()?.to_owned())
     });
@@ -85,18 +87,18 @@ pub fn by_hand(rig: &Rig) {
     terminal.press("\x1c");
     let said = ends(&mut terminal);
     assert!(
-        said.contains("goes on. `boathouse dock` brings you back"),
+        said.contains("goes on. `boathouse open` brings you back"),
         "{said}"
     );
     assert_eq!(programs_in(&rig.repository), working);
-    let mut terminal = types(rig, &rig.repository, &["dock"]);
+    let mut terminal = types(rig, &rig.repository, &["open"]);
     has_it_say(&mut terminal, &dock, "typed three");
 
     // It ends by itself, which is said. The same command then starts it again, in the same conversation.
     kill(&working);
     let said = ends(&mut terminal);
-    assert!(said.contains("`boathouse dock` starts it again"), "{said}");
-    let mut terminal = types(rig, &rig.repository, &["dock"]);
+    assert!(said.contains("`boathouse open` starts it again"), "{said}");
+    let mut terminal = types(rig, &rig.repository, &["open"]);
     until("it starts again", || {
         (dock.now()["state"] != "ended").then_some(())
     });
@@ -110,15 +112,15 @@ pub fn by_hand(rig: &Rig) {
     ends(&mut terminal);
 
     let boat = server.open_boat(&rig.repository, "fix it");
-    let mut terminal = types(rig, &rig.folder, &["boat", "fix it"]);
+    let mut terminal = types(rig, &rig.folder, &["open", "fix it"]);
     has_it_say(&mut terminal, &boat, "typed to a skipper");
     terminal.press("\x1c");
     let said = ends(&mut terminal);
     assert!(
-        said.contains("`boathouse boat 'fix it'` brings you back"),
+        said.contains("`boathouse open 'fix it'` brings you back"),
         "{said}"
     );
-    let said = ends(&mut types(rig, &rig.folder, &["boat", "gone"]));
+    let said = ends(&mut types(rig, &rig.folder, &["open", "gone"]));
     assert!(said.contains("`boathouse boats` lists them"), "{said}");
     let said = ends(&mut types(rig, &rig.folder, &["boats"]));
     let line = said.lines().find(|line| line.starts_with("fix it"));
@@ -131,10 +133,10 @@ pub fn by_hand(rig: &Rig) {
         assert!(listed.contains(&format!("\"{name}\"")), "{listed}");
     }
 
-    // No repository, and named from somewhere else.
-    let plain = rig.repository.with_file_name("notes");
+    // No repository. The one with this code is around everything but the temporary folder.
+    let plain = rig.folder.join("notes");
     std::fs::create_dir_all(&plain).expect("a folder");
-    let mut terminal = types(rig, &rig.folder, &["dock", &plain.display().to_string()]);
+    let mut terminal = types(rig, &plain, &["open"]);
     let id = until("the other dock", || {
         let all = agents();
         let other = all
@@ -144,4 +146,144 @@ pub fn by_hand(rig: &Rig) {
     });
     has_it_say(&mut terminal, &server.agent(&id), "typed outside git");
     shows(&mut terminal, "typed outside git");
+}
+
+/// Stands in for Herdr's app. Every terminal has a tab in one workspace, and what it is told ends up in a file.
+const APP: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = ls ]; then cat "$here/shown.json"; else echo "$2 $3" >>"$here/told"; echo '{"ok":true}'; fi
+"#;
+
+/// In a workspace of Herdr's app, the Dockmaster gets a tab with its Skippers listed below it. The list follows the
+/// Boats, and closing the tab ends no agent.
+pub fn in_a_workspace(rig: &Rig) {
+    let server = rig.serve();
+    let bin = rig.folder.join("app");
+    std::fs::create_dir_all(&bin).expect("a folder");
+    let tab = |n: i32| {
+        let terminal = json!({ "terminal": format!("t{n}") });
+        json!({ "id": format!("tab{n}"), "terminals": [terminal] })
+    };
+    let tabs: Vec<Value> = (1..60).map(tab).collect();
+    let shown = json!({ "spaces": [{ "id": "work", "machine": null, "tabs": tabs }] });
+    std::fs::write(bin.join("shown.json"), shown.to_string()).expect("a file");
+    std::fs::write(bin.join("herdr-app"), APP).expect("a file");
+    let mode = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(bin.join("herdr-app"), mode).expect("a mode");
+    let core = |args: &[&str]| {
+        let path = format!("{}:{}", bin.display(), rig.env["PATH"]);
+        let mut command = rig.command("herdr-core");
+        let out = command.args(args).env("PATH", path).output();
+        let out = out.expect("run the core");
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).expect("text")
+    };
+    let live = || {
+        let all: Value = serde_json::from_str(&core(&["ls", "--json"])).expect("JSON");
+        all["terminals"].as_array().expect("a list").clone()
+    };
+    // The one view of a Dockmaster, and the names below it.
+    let views = || {
+        let all = live();
+        let mut tops = all.iter().filter(|t| {
+            let name = t["name"].as_str().unwrap_or_default();
+            name.starts_with("view-") && t["parent"].is_null()
+        });
+        let top = tops.next()?["address"].as_str()?.to_owned();
+        assert!(tops.next().is_none(), "{all:#?}");
+        let below = all.iter().filter(|t| t["parent"] == top.as_str());
+        let mut names: Vec<String> = below
+            .map(|t| t["name"].as_str().expect("a name").to_owned())
+            .collect();
+        names.sort_unstable();
+        Some((top, names))
+    };
+    let lists = |names: &[&str]| {
+        until_or(
+            &format!("a list of {names:?}"),
+            || {
+                views()
+                    .filter(|(_, found)| found == names)
+                    .map(|(top, _)| top)
+            },
+            || format!("{:#?}", live()),
+        )
+    };
+    let told = || std::fs::read_to_string(bin.join("told")).unwrap_or_default();
+
+    let folder = rig.repository.display().to_string();
+    let mut person = vec!["run", "--bg", "--no-parent", "--name", "person"];
+    person.extend(["--cwd", &folder, "--", "/bin/sh"]);
+    core(&person);
+    let open = format!(
+        "PATH='{}':$PATH '{}' open",
+        bin.display(),
+        rig.program.display()
+    );
+    let opens = || {
+        let before = told().matches("pane.focus").count();
+        core(&["send", "person", &open]);
+        until("the tab is shown", || {
+            (told().matches("pane.focus").count() > before).then_some(())
+        });
+    };
+
+    opens();
+    let first = lists(&[]);
+    assert!(
+        told().contains(&format!("{{\"terminal\":\"{first}\"}}")),
+        "{}",
+        told()
+    );
+    let all = server.get("/api/v1/agents");
+    let id = all["agents"][0]["person"]["agent_id"].as_str();
+    let dock = server.agent(id.expect("a dockmaster"));
+    dock.reaches(READY);
+    let swift = server.open_boat(&rig.repository, "swift");
+    let tern = server.open_boat(&rig.repository, "Red tern");
+    lists(&["red-tern", "swift"]);
+    // The same tab again, and no second one.
+    opens();
+    assert_eq!(lists(&["red-tern", "swift"]), first);
+
+    // The Dockmaster's new terminal, and the end of a Skipper, leave the list as it is.
+    dock.act("/restart");
+    dock.reaches(READY);
+    swift.reaches(READY);
+    kill(&programs_in(&swift.folder()));
+    until("the skipper has ended", || {
+        (swift.now()["state"] == "ended").then_some(())
+    });
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(lists(&["red-tern", "swift"]), first);
+    assert_eq!(
+        swift.now()["state"],
+        "ended",
+        "a view starts no skipper by itself"
+    );
+    let looks = |name: &str| {
+        let all = live();
+        let view = all.iter().find(|t| t["name"] == name).expect("a view");
+        view["status"].as_str().unwrap_or_default().to_owned()
+    };
+    assert_eq!(looks("swift"), "error");
+    // Enter in its view does.
+    core(&["keys", "swift", "enter"]);
+    until("the skipper is back", || {
+        (swift.now()["state"] != "ended").then_some(())
+    });
+    until("its view shows that", || {
+        (looks("swift") == "idle").then_some(())
+    });
+    tern.act("/close");
+    assert_eq!(lists(&["swift"]), first);
+
+    // A closed tab ends the views and nothing else, and the next one shows the same.
+    // The core says that it is gone, which is as it should be.
+    let _ = rig.command("herdr-core").args(["kill", &first]).output();
+    until("the views are gone", || views().is_none().then_some(()));
+    dock.reaches(READY);
+    swift.reaches(READY);
+    opens();
+    assert_ne!(lists(&["swift"]), first);
 }

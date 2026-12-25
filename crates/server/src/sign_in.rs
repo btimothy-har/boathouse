@@ -46,7 +46,7 @@ impl FromRequestParts<App> for SignedIn {
                 .ok_or_else(|| ApiError::unauthorized("send the key as Authorization: Bearer …"))?,
             None => {
                 let secret = cookie(&parts.headers).ok_or_else(|| {
-                    ApiError::unauthorized("sign in first: run `boathouse open` on the machine")
+                    ApiError::unauthorized("sign in first: run `boathouse web` on the machine")
                 })?;
                 if !matches!(parts.method, Method::GET | Method::HEAD) {
                     hosts::check_same_origin(&parts.headers)?;
@@ -59,7 +59,7 @@ impl FromRequestParts<App> for SignedIn {
             .await?
             .ok_or_else(|| {
                 ApiError::unauthorized(
-                    "you are not signed in any more: run `boathouse open` on the machine",
+                    "you are not signed in any more: run `boathouse web` on the machine",
                 )
             })?;
         if let Some(who) = parts.extensions.get::<Who>() {
@@ -95,7 +95,7 @@ pub(crate) async fn make_link(
 ) -> Result<Json<LinkResponse>, ApiError> {
     if credential.kind != TokenKind::Key {
         return Err(ApiError::forbidden(
-            "only the person's key makes sign-in links: run `boathouse open` on the machine",
+            "only the person's key makes sign-in links: run `boathouse web` on the machine",
         ));
     }
     let secret = secret();

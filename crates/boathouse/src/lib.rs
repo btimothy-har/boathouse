@@ -14,9 +14,9 @@ use std::process::{Command, ExitCode, Stdio};
 const HELP: &str = "\
 Boathouse runs a crew of coding agents on your repositories.
 
-  boathouse dock [FOLDER]      Talk to the Dockmaster of a folder, in this terminal. Without FOLDER it is
-                               the repository you are in, or this folder. Starts whatever is missing
-  boathouse boat NAME          Talk to the Skipper of a Boat, in this terminal
+  boathouse open [BOAT]        Talk to the Dockmaster of the repository you are in, or of this folder,
+                               or to the Skipper of a Boat. Starts whatever is missing. In the app
+                               that holds your terminals it opens a tab, with the Boats listed below
   boathouse boats              List the Boats
                                Ctrl+\\ leaves a Dockmaster or a Skipper, who goes on without you
   boathouse install            Put this program in place and keep its server running from login on.
@@ -26,7 +26,7 @@ Boathouse runs a crew of coding agents on your repositories.
                                you add --stop-agents
   boathouse on                 Start the installed server
   boathouse off                Stop it. Agents go on
-  boathouse open               Sign a browser on this machine in
+  boathouse web                Sign a browser on this machine in
   boathouse link [ADDRESS]     Print a sign-in link, for example for a phone. ADDRESS is what the
                                other device calls this server, such as https://box.example.net
   boathouse status             Say whether the server runs, and where
@@ -59,12 +59,12 @@ pub fn run_with(make_engine: MakeEngine, upgrade_store: UpgradeStore) -> ExitCod
         ["uninstall", "--stop-agents"] => install::uninstall(true),
         ["on"] => install::on(),
         ["off"] => install::off(),
-        ["dock"] => terminal::dock(None),
-        ["dock", folder] => terminal::dock(Some(folder)),
-        ["boat", name] => terminal::boat(name),
+        ["open"] => terminal::open(None),
+        ["open", boat] => terminal::open(Some(boat)),
+        [terminal::VIEW, agent] => terminal::view(agent),
         ["boats"] => terminal::boats(),
         ["serve"] => run_server(make_engine),
-        ["open"] => open(),
+        ["web"] => web(),
         ["link"] => link(None).map(|link| println!("{link}")),
         ["link", address] => link(Some(address)).map(|link| println!("{link}")),
         ["status"] => status(),
@@ -128,7 +128,7 @@ fn link(address: Option<&str>) -> Result<String, String> {
     Ok(format!("{address}{}", link.path))
 }
 
-fn open() -> Result<(), String> {
+fn web() -> Result<(), String> {
     let link = link(None)?;
     let opener = if cfg!(target_os = "macos") {
         "open"

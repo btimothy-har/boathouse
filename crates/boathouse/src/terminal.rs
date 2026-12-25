@@ -1,16 +1,18 @@
-//! The way to an agent's terminal: one command that does whatever is still missing.
+//! The way to the agents' terminals: one command that does whatever is still missing.
 
 use crate::client;
 use crate::install::Place as Installed;
-use boathouse_domain::{PlaceKey, SessionId};
+use boathouse_domain::fleet::view_name;
+use boathouse_domain::{AgentId, DockId, PlaceKey, SessionId};
 use boathouse_host::SystemRandom;
 use boathouse_host::git::{self, Context};
 use boathouse_host::run::SystemRunner;
-use boathouse_host::terminals::{After, TerminalError};
+use boathouse_host::terminals::{After, TerminalError, View, has_pressed_enter, mark_trouble};
 use boathouse_protocol::{
     AddPlace, Agent, AgentState, AgentTerminal, AgentsResponse, OpenDock, Person, PlacesResponse,
 };
 use serde::de::DeserializeOwned;
+use std::collections::BTreeMap;
 use std::io::{IsTerminal, stdin, stdout};
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
@@ -20,16 +22,24 @@ use std::time::{Duration, Instant, SystemTime};
 const SETTLING: Duration = Duration::from_secs(30);
 const LOOK_AGAIN: Duration = Duration::from_millis(200);
 
-/// Talks to the Dockmaster of a folder.
-pub fn dock(folder: Option<&str>) -> Result<(), String> {
-    needs_a_terminal()?;
-    let folder = folder.map(|given| real(Path::new(given))).transpose()?;
-    let here = real(Path::new("."));
+/// The command that a view runs. It is for this program alone, so the help leaves it out.
+pub const VIEW: &str = "view";
+/// How often the views below a Dockmaster's are compared with the open Boats.
+const IN_STEP: Duration = Duration::from_secs(1);
+
+/// The one way in. It opens the Dock of the current folder. In a workspace of the app the Dockmaster gets a tab there,
+/// with its Skippers listed below it. Any other terminal is put on the Dockmaster, or on the Skipper of `boat`.
+pub fn open(boat: Option<&str>) -> Result<(), String> {
+    let here = Path::new(".").canonicalize();
+    let here = here.map_err(|e| format!("this folder cannot be read: {e}"))?;
     let boathouse = Boathouse::reach()?;
-    let key = match &folder {
-        Some(folder) => place_key(folder)?,
-        None => boathouse.place_around(&here?)?,
-    };
+    if let Some(name) = boat.map(str::trim) {
+        needs_a_terminal()?;
+        let skipper = boathouse.skipper(name, &here)?;
+        let again = format!("boathouse open {}", quoted(name));
+        return boathouse.sit_with(&skipper, &again);
+    }
+    let key = boathouse.place_around(&here)?;
     // Both answer with what is there when there is one.
     let place = AddPlace {
         key: key.clone(),
@@ -37,40 +47,134 @@ pub fn dock(folder: Option<&str>) -> Result<(), String> {
     };
     boathouse.post::<serde_json::Value>("/api/v1/places", &place)?;
     let agent: Agent = boathouse.post("/api/v1/docks", &OpenDock { place: key.clone() })?;
-    let again = match folder {
-        Some(_) => format!("boathouse dock {}", quoted(key.as_str())),
-        None => "boathouse dock".to_owned(),
-    };
-    let who = format!("The Dockmaster of {}", key.folder_name());
-    boathouse.talk_to(&agent, &who, &again)
+    let id = agent_id(&agent)?;
+    if let Some(window) = boathouse.installed.window() {
+        let look = Look::new()?;
+        let program = look.program(id);
+        let view = View {
+            of: id.as_str(),
+            name: &format!("view-{}", &id.as_str()[id.as_str().len() - 8..]),
+            program: &program,
+            cwd: Path::new(key.as_str()),
+            env: &look.env,
+        };
+        let shown = window.show(&SystemRunner, &view, "dock");
+        if shown.map_err(|why| why.to_string())? {
+            return Ok(());
+        }
+    }
+    needs_a_terminal()?;
+    boathouse.sit_with(&agent, "boathouse open")
 }
 
-/// Talks to the Skipper of a Boat.
-pub fn boat(name: &str) -> Result<(), String> {
+/// What runs in a view: this terminal shows one agent for as long as that is open, also while it has ended. The view of
+/// a Dockmaster keeps those of its Skippers below it.
+pub fn view(id: &str) -> Result<(), String> {
     needs_a_terminal()?;
-    let boathouse = Boathouse::reach()?;
-    let mut found = boathouse.open_boats()?;
-    found.retain(|agent| boat_name(agent) == Some(name.trim()));
-    if found.len() > 1
-        && let Ok(here) = real(Path::new("."))
-        && found.iter().any(|agent| is_at(agent, &here))
-    {
-        found.retain(|agent| is_at(agent, &here));
+    let id = AgentId::parse(id).map_err(|refusal| refusal.message)?;
+    let mut keeps_in_step = false;
+    // Opening the Dockmaster starts it. A Skipper that ended is started when somebody asks for that.
+    let mut may_start = None;
+    loop {
+        let parted = Boathouse::reach().and_then(|boathouse| {
+            let now: AgentTerminal = boathouse.get(&format!("/api/v1/agents/{id}/terminal"))?;
+            if let Person::Dockmaster { dock_id, .. } = &now.agent.person
+                && !keeps_in_step
+            {
+                keeps_in_step = true;
+                let dock = dock_id.clone();
+                std::thread::spawn(move || keep_in_step(&dock));
+            }
+            let is_dockmaster = matches!(now.agent.person, Person::Dockmaster { .. });
+            boathouse.talk_to(&now.agent, may_start.unwrap_or(is_dockmaster))
+        });
+        match parted {
+            Ok(Parted::Left | Parted::Closed) => return Ok(()),
+            Ok(Parted::Ended { why }) => {
+                println!("It has ended. {why}. Press Enter to start it again");
+            }
+            Err(why) => println!("{why}. Press Enter to try again"),
+        }
+        mark_trouble(true);
+        may_start = Some(loop {
+            if has_pressed_enter(IN_STEP) {
+                break true;
+            }
+            if has_started(&id) {
+                break false;
+            }
+        });
+        mark_trouble(false);
     }
-    match found.as_slice() {
-        [] => Err("no open Boat has that name: `boathouse boats` lists them".to_owned()),
-        [agent] => {
-            let who = format!("The Skipper of {}", name.trim());
-            let again = format!("boathouse boat {}", quoted(name.trim()));
-            boathouse.talk_to(agent, &who, &again)
+}
+
+/// Whether an agent that had ended was started or closed by somebody else.
+fn has_started(id: &AgentId) -> bool {
+    let now = Boathouse::find().and_then(|boathouse| {
+        boathouse.get::<AgentTerminal>(&format!("/api/v1/agents/{id}/terminal"))
+    });
+    now.is_ok_and(|now| !matches!(now.agent.state, AgentState::Ended { .. }))
+}
+
+/// Lists every open Boat of a Dock below this terminal, for as long as this program runs. The view of a Boat that is
+/// closed ends by itself. While the server is away nothing changes.
+fn keep_in_step(dock: &DockId) {
+    let Ok(look) = Look::new() else { return };
+    loop {
+        if let Ok(boathouse) = Boathouse::find()
+            && let Some(window) = boathouse.installed.window()
+            && let Ok(mut boats) = boathouse.open_boats()
+        {
+            boats.retain(
+                |boat| matches!(&boat.person, Person::Skipper { dock_id, .. } if dock_id == dock),
+            );
+            let found: Vec<_> = boats
+                .iter()
+                .filter_map(|boat| {
+                    let id = agent_id(boat).ok()?;
+                    let name = view_name(boat_name(boat)?);
+                    Some((id, name, look.program(id), boat.place.as_str()))
+                })
+                .collect();
+            let views: Vec<View<'_>> = found
+                .iter()
+                .map(|(id, name, program, place)| View {
+                    of: id.as_str(),
+                    name,
+                    program,
+                    cwd: Path::new(*place),
+                    env: &look.env,
+                })
+                .collect();
+            // What is missing is tried again the next time.
+            let _ = window.nest(&views);
         }
-        several => {
-            let folders: Vec<&str> = several.iter().map(|agent| agent.place.as_str()).collect();
-            Err(format!(
-                "several Boats have that name: run this again in the folder of one of them ({})",
-                folders.join(", ")
-            ))
-        }
+        sleep(IN_STEP);
+    }
+}
+
+/// How a view is started: this very program, with what it needs of this environment to find the same server and app.
+struct Look {
+    program: String,
+    env: BTreeMap<String, String>,
+}
+
+impl Look {
+    fn new() -> Result<Self, String> {
+        let program = std::env::current_exe().map_err(|e| format!("find this program: {e}"))?;
+        let is_wanted = |name: &str| {
+            matches!(name, "PATH" | "HOME" | "BOATHOUSE_HOME") || name.starts_with("XDG_")
+        };
+        Ok(Self {
+            program: program.display().to_string(),
+            env: std::env::vars()
+                .filter(|(name, _)| is_wanted(name))
+                .collect(),
+        })
+    }
+
+    fn program(&self, id: &AgentId) -> Vec<String> {
+        vec![self.program.clone(), VIEW.to_owned(), id.to_string()]
     }
 }
 
@@ -78,7 +182,7 @@ pub fn boat(name: &str) -> Result<(), String> {
 pub fn boats() -> Result<(), String> {
     let boats = Boathouse::reach()?.open_boats()?;
     if boats.is_empty() {
-        println!("No Boat is open. The Dockmaster opens them: `boathouse dock`");
+        println!("No Boat is open. The Dockmaster opens them: `boathouse open`");
         return Ok(());
     }
     let rows: Vec<[String; 4]> = boats.iter().map(row).collect();
@@ -140,19 +244,35 @@ fn needs_a_terminal() -> Result<(), String> {
     }
 }
 
-fn real(folder: &Path) -> Result<PathBuf, String> {
-    match folder.canonicalize() {
-        Ok(real) if real.is_dir() => Ok(real),
-        _ => Err(format!(
-            "there is no folder {}: name one with `boathouse dock FOLDER`",
-            folder.display()
-        )),
+/// How a person and an agent's terminal parted.
+enum Parted {
+    /// The person left, and the agent goes on.
+    Left,
+    /// The agent is closed for good.
+    Closed,
+    Ended {
+        why: String,
+    },
+}
+
+fn agent_id(agent: &Agent) -> Result<&AgentId, String> {
+    match &agent.person {
+        Person::Dockmaster { agent_id, .. } | Person::Skipper { agent_id, .. } => Ok(agent_id),
+        Person::Human | Person::Program => Err("that is no agent".to_owned()),
+    }
+}
+
+/// What an agent is called in a sentence.
+fn who(agent: &Agent) -> String {
+    match boat_name(agent) {
+        Some(name) => format!("The Skipper of {name}"),
+        None => format!("The Dockmaster of {}", agent.place.folder_name()),
     }
 }
 
 fn place_key(folder: &Path) -> Result<PlaceKey, String> {
     if folder.parent().is_none() {
-        let why = "a Dockmaster needs a folder, and not the whole disk: `boathouse dock FOLDER`";
+        let why = "a Dockmaster needs a folder, and not the whole disk: go to one first";
         return Err(why.to_owned());
     }
     let text = folder.to_str().ok_or("that folder's name is not text")?;
@@ -177,6 +297,16 @@ struct Boathouse {
 }
 
 impl Boathouse {
+    /// The server that runs, if one does.
+    fn find() -> Result<Self, String> {
+        let installed = Installed::find()?;
+        Ok(Self {
+            address: installed.address()?,
+            key: installed.folders.read_key()?,
+            installed,
+        })
+    }
+
     /// Starts the server when it is installed and does not run.
     fn reach() -> Result<Self, String> {
         let installed = Installed::find()?;
@@ -250,13 +380,42 @@ impl Boathouse {
         }
     }
 
-    /// Puts this terminal on an agent, and on the next terminal it gets, until the person leaves. Starts the agent when
-    /// it has ended before that. `again` is the command that comes back here.
-    fn talk_to(&self, agent: &Agent, who: &str, again: &str) -> Result<(), String> {
-        let id = match &agent.person {
-            Person::Dockmaster { agent_id, .. } | Person::Skipper { agent_id, .. } => agent_id,
-            Person::Human | Person::Program => return Err("that is no agent".to_owned()),
-        };
+    /// The Skipper of an open Boat. When several have the name, it is the one whose folder this is.
+    fn skipper(&self, name: &str, here: &Path) -> Result<Agent, String> {
+        let mut found = self.open_boats()?;
+        found.retain(|agent| boat_name(agent) == Some(name));
+        if found.len() > 1 && found.iter().any(|agent| is_at(agent, here)) {
+            found.retain(|agent| is_at(agent, here));
+        }
+        match found.as_slice() {
+            [] => Err("no open Boat has that name: `boathouse boats` lists them".to_owned()),
+            [_] => Ok(found.remove(0)),
+            several => {
+                let folders: Vec<&str> = several.iter().map(|a| a.place.as_str()).collect();
+                Err(format!(
+                    "several Boats have that name: run this again in the folder of one of them ({})",
+                    folders.join(", ")
+                ))
+            }
+        }
+    }
+
+    /// Puts the person's own terminal on an agent until they leave. `again` is the command that comes back here.
+    fn sit_with(&self, agent: &Agent, again: &str) -> Result<(), String> {
+        let who = who(agent);
+        match self.talk_to(agent, true)? {
+            Parted::Left => println!("{who} goes on. `{again}` brings you back"),
+            Parted::Closed => return Err(format!("{who} was closed")),
+            Parted::Ended { why } => println!("{who} has ended. {why}. `{again}` starts it again"),
+        }
+        Ok(())
+    }
+
+    /// Puts this terminal on an agent, and on the next terminal it gets, until the person leaves or the agent ends.
+    /// `may_start` is about an agent that has ended before that.
+    fn talk_to(&self, agent: &Agent, may_start: bool) -> Result<Parted, String> {
+        let who = who(agent);
+        let id = agent_id(agent)?;
         let path = |what: &str| format!("/api/v1/agents/{id}/{what}");
         let mut left_behind: Option<SessionId> = None;
         let mut has_restarted = false;
@@ -273,16 +432,13 @@ impl Boathouse {
                 }
                 Err(why) => return Err(why),
             };
-            match (&now.agent.state, now.session) {
-                (AgentState::Closed { .. }, _) => return Err(format!("{who} was closed")),
-                (AgentState::Ended { why }, _) if left_behind.is_some() => {
-                    println!("{who} has ended. {why}. `{again}` starts it again");
-                    return Ok(());
+            match (now.agent.state, now.session) {
+                (AgentState::Closed { .. }, _) => return Ok(Parted::Closed),
+                (AgentState::Ended { why }, _) if has_restarted && left_behind.is_none() => {
+                    return Err(format!("{who} does not start. {why}"));
                 }
-                (AgentState::Ended { why }, _) if has_restarted => {
-                    return Err(format!(
-                        "{who} does not start. {why}. Put that right, then run `{again}`"
-                    ));
+                (AgentState::Ended { why }, _) if left_behind.is_some() || !may_start => {
+                    return Ok(Parted::Ended { why });
                 }
                 (AgentState::Ended { .. }, _) => {
                     self.ask::<Agent>("POST", &path("restart"), "")?;
@@ -293,10 +449,7 @@ impl Boathouse {
                 (state, Some(session)) if left_behind.as_ref() != Some(&session) => {
                     let terminals = self.installed.terminals_at(now.socket.into());
                     match terminals.attach(&session) {
-                        Ok(After::Left) => {
-                            println!("{who} goes on. `{again}` brings you back");
-                            return Ok(());
-                        }
+                        Ok(After::Left) => return Ok(Parted::Left),
                         Ok(After::Ended) => {
                             left_behind = Some(session);
                             since = Instant::now();
@@ -318,7 +471,7 @@ impl Boathouse {
                     }
                 }
                 (_, Some(_)) if !is_settling => {
-                    return Err(format!("{who} lost its terminal: run `{again}`"));
+                    return Err(format!("{who} lost its terminal"));
                 }
                 // It has no terminal yet. A working copy can take minutes to make.
                 _ => {}

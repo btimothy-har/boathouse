@@ -51,11 +51,10 @@ Boathouse does not need the app.
 arrived in omp, and the tab then showed omp and its state like any other. In a plain terminal, typing started turns,
 and the agent went on after detaching.
 
-So there are three commands: **`boathouse dock [FOLDER]`** for the Dockmaster of a folder, by default the repository you
-are in, **`boathouse boat NAME`** for a Skipper, and **`boathouse boats`** for a short list of Boats. The first two start
-the server, open the Dock and start the agent again, whichever is missing, and go along when a restart makes a new
-terminal (decision 62). There is no tab, layout or key. Opening, typing and leaving also worked in a tab of a scratch
-Herdr app, with the fake engine.
+So there is one command, **`boathouse open`**, which starts whatever is missing (decision 62). In a workspace of the
+Herdr app it opens a tab for the Dockmaster, with its Skippers listed below it, as airport does. In any other terminal it
+attaches, and `boathouse open BOAT` attaches to a Skipper. `boathouse boats` is a short list of Boats. Tried in a scratch
+Herdr app with the fake engine: the list follows the Boats, and closing the tab or the app ends no agent.
 
 **Terminals have readable names:** `dock-<folder>` and `boat-<name>`. A second one of the same name, for example for
 another folder called the same, has the end of its session's id behind it.
@@ -100,7 +99,7 @@ it fixes. *Settled* follows from the owner's words above. *Owner* is a question 
 
 | Moment | Airport | Boathouse | Verdict |
 | --- | --- | --- | --- |
-| Open the Dockmaster | A key or `airport open tower` gives a tab, and the conversation goes on | `boathouse dock` | *Settled*, and done |
+| Open the Dockmaster | A key or `airport open tower` gives a tab, and the conversation goes on | `boathouse open` | *Settled*, and done |
 | Type to it, and its answers | A session like any other | The same once attached, apart from the faults | *Airport's* |
 | Its questions | Plain text at the end of its turn, one at a time, with a recommendation | `ask_person`, seen only in the web app | *Airport's* |
 | Filing and promoting | `new` until the two of you settled it, then promoted without asking about each | The same | *Boathouse's* rules: two tickets could be first, and a late note could claim one |
@@ -111,7 +110,7 @@ it fixes. *Settled* follows from the owner's words above. *Owner* is a question 
 | A Skipper that ended, failed, waits at a dialog or sits idle with work | The Dockmaster is told | Only the web app shows it | *Airport's* |
 | A Skipper needs a decision | It tells the Dockmaster, which settles it or brings it to you | `ask_person`, past the Dockmaster | *Airport's*, in the ticket |
 | A held plan | The Dockmaster answers or brings it to you. You can type `/flightplan` in the Skipper's session | The Dockmaster answers. You can only in the web app | *Airport's* way through the Dockmaster, without the command. *Owner* (4) for one case |
-| Looking at a Skipper | You open it from Herdr's list. The Dockmaster reads its screen | `boathouse boat NAME`. The Dockmaster can't | *Settled* for you: `boathouse boat NAME`. *Airport's* for the Dockmaster |
+| Looking at a Skipper | You open it from Herdr's list. The Dockmaster reads its screen | From Herdr's list too, or `boathouse open BOAT`. The Dockmaster can't | *Settled* for you. *Airport's* for the Dockmaster |
 | Typing to a Skipper | Your word counts. It changes its plan, then tells the Dockmaster | It works, and nobody is told | *Airport's* |
 | Merging | On your yes to that pull request, the Dockmaster merges the commit it checked | On your yes, the Skipper merges | *Airport's*. Without a remote the Skipper still merges |
 | Closing a Boat | The Skipper wraps up first. A patch and the branch are kept | The same without wrapping up. Files in nested repositories are looked after | *Airport's* order, *Boathouse's* safety: nested files were lost |
@@ -157,7 +156,7 @@ Sizes: S is a small PR, M is a full one, L is several.
 | # | Change | Size | Lane and files |
 | --- | --- | --- | --- |
 | 1 | The faults above, each with a test that types | M | 3: `agents/omp/adapter`, `crates/engine/fake`. 1: `crates/store/src/sessions.rs` |
-| 2 | `boathouse dock`, `boathouse boat NAME` and a list of Boats | M | 1: `crates/boathouse`, `crates/server`. 3: `crates/host/src/terminals` |
+| 2 | `boathouse open`, and a list of Boats | M | 1: `crates/boathouse`, `crates/server`. 3: `crates/host/src/terminals` |
 | 3 | The forum: who hears of a post, the count and its window, `read_posts` as the receipt | M | 1: `crates/domain/src/deliveries.rs`, `crates/store`, `crates/server/src/agents.rs`. 3: `crates/engine`, adapter |
 | 4 | A Skipper's question goes to its Dockmaster, whose answer settles it. Also (4) under "To decide" | S | 1: `crates/domain`, `crates/store`. 3: `crates/engine/src/tools.rs` |
 | 5 | News of Skippers that ended, failed, wait or sit idle, and a tool that shows a Skipper's screen | M | 1: `crates/domain`, `crates/server/src/crew.rs`. 3: `crates/engine/src/tools.rs` |
