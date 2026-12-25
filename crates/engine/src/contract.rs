@@ -1,5 +1,6 @@
 use crate::wire::{Key, Reference};
 use hopper_domain::SessionId;
+use hopper_domain::plans::Used;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
@@ -26,7 +27,7 @@ pub trait Engine: Send + Sync {
     fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError>;
 
     /// Asks one question outside any session and waits for an answer that fits a schema.
-    fn run_once(&self, once: &Once) -> Result<Value, EngineError>;
+    fn run_once(&self, once: &Once) -> Answered;
 }
 
 /// What an engine offers. The contract's tests ask of it only what it offers. The server does
@@ -85,6 +86,23 @@ pub struct Once {
     pub schema: Value,
     pub cwd: PathBuf,
     pub limit: Duration,
+}
+
+/// What came of one question.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Answered {
+    pub answer: Result<Value, EngineError>,
+    /// What it took, with an answer or without. Empty when the engine cannot say.
+    pub used: Vec<Used>,
+}
+
+impl From<EngineError> for Answered {
+    fn from(why: EngineError) -> Self {
+        Self {
+            answer: Err(why),
+            used: Vec::new(),
+        }
+    }
 }
 
 /// Where a page of a transcript ended. Only the engine that made it knows what it means.

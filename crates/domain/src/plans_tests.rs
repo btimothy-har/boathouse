@@ -52,7 +52,7 @@ fn checked(plan: &Plan, outcome: &Outcome) -> Plan {
     let Stage::Checking { check } = plan.stage else {
         panic!("not being checked: {:?}", plan.stage);
     };
-    look(plan, check, outcome).expect("it waits for this check")
+    look(plan, check, outcome, &[]).expect("it waits for this check")
 }
 
 fn end(plan: &Plan) -> Plan {
@@ -296,7 +296,12 @@ fn a_second_look_has_to_speak_of_every_fix_once() {
             matches!(held(&after).1, Reason::CheckFailed { .. }),
             "{fixes:?}"
         );
-        assert_eq!(after.steps, plan.steps, "nothing of it is kept");
+        let mut steps = plan.steps.clone();
+        steps[0].checks.push(Check {
+            number: 2,
+            used: vec![],
+        });
+        assert_eq!(after.steps, steps, "only that it was run is kept");
     }
     let known = checked(&plan, &about(&[(1, true), (2, true), (7, false)], 0));
     assert_eq!(
@@ -307,6 +312,25 @@ fn a_second_look_has_to_speak_of_every_fix_once() {
 }
 
 #[test]
+fn every_check_says_what_it_took_whatever_came_of_it() {
+    let used = |model: &str| Used {
+        model: model.into(),
+        input: 100,
+        output: 10,
+        cache_read: 0,
+        cache_write: 0,
+    };
+    let first = end(&plan(&[StepKind::Build]));
+    let failed = Outcome::Failed("x".into());
+    let failed = look(&first, 1, &failed, &[used("a")]).expect("held");
+    let again = verdict(&failed, Verdict::Continue).expect("again");
+    let passed = look(&again, 3, &report(0, 0), &[used("b"), used("c")]).expect("passes");
+    let checks = [(1, vec![used("a")]), (3, vec![used("b"), used("c")])];
+    let checks = checks.map(|(number, used)| Check { number, used });
+    assert_eq!(passed.steps[0].checks, checks);
+}
+
+#[test]
 fn a_late_answer_meets_nothing() {
     let first = end(&plan(&[StepKind::Build]));
     let Stage::Checking { check } = first.stage else {
@@ -314,12 +338,13 @@ fn a_late_answer_meets_nothing() {
     };
     let failed = checked(&first, &Outcome::Failed("x".into()));
     let again = verdict(&failed, Verdict::Continue).expect("again");
-    assert_eq!(look(&again, check, &report(0, 0)), None);
+    assert_eq!(look(&again, check, &report(0, 0), &[]), None);
     assert_eq!(
         look(
             &stop(&again, "enough").expect("stops"),
             check + 2,
-            &report(0, 0)
+            &report(0, 0),
+            &[]
         ),
         None
     );
@@ -579,7 +604,8 @@ fn random_work_never_passes_a_step_unseen() {
                         _ => about(&fixes, new),
                     };
                     clean_report &= matches!(outcome, Outcome::Reported(_));
-                    look(&plan, plan.count, &outcome).ok_or_else(|| Refusal::conflict("no check"))
+                    look(&plan, plan.count, &outcome, &[])
+                        .ok_or_else(|| Refusal::conflict("no check"))
                 }
                 6 => {
                     let verdicts = [Verdict::Continue, Verdict::Approve, Verdict::Refuse];

@@ -5,8 +5,9 @@ use super::*;
 use crate::machine::{Ready, Watching};
 use hopper_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Unsaved};
 use hopper_domain::leftovers::{Thing, Touch};
+use hopper_domain::plans::Used;
 use hopper_domain::tickets::CloseReason;
-use hopper_engine::{Can, Command, Engine, Entry, File, Once, Page};
+use hopper_engine::{Answered, Can, Command, Engine, Entry, File, Once, Page};
 use hopper_host::git::{Cleared, Removed};
 use hopper_host::terminals::News;
 use hopper_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
@@ -26,6 +27,17 @@ mod engines;
 mod leftovers;
 
 const LIMIT: Duration = Duration::from_secs(77);
+
+/// What every question to the engine takes here.
+fn used() -> Used {
+    Used {
+        model: "m".into(),
+        input: 100,
+        output: 10,
+        cache_read: 0,
+        cache_write: 0,
+    }
+}
 
 /// Knows one conversation, `talk`, with two entries.
 struct Scripted(Arc<Pretend>, String);
@@ -81,11 +93,14 @@ impl Engine for Scripted {
     }
 
     /// Waits for an answer that a test puts there, and changes the files when the test says so.
-    fn run_once(&self, once: &Once) -> Result<serde_json::Value, EngineError> {
+    fn run_once(&self, once: &Once) -> Answered {
         lock(&self.0.0).asked.push(once.clone());
         lock(&self.0.0).worked.push(format!("{} checks", self.1));
         let play = until("an answer", || lock(&self.0.0).answers.pop_front());
-        play(&mut lock(&self.0.0))
+        Answered {
+            answer: play(&mut lock(&self.0.0)),
+            used: vec![used()],
+        }
     }
 }
 

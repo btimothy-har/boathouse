@@ -730,6 +730,17 @@ their phone. All of that costs room in every request and is of no use to an agen
 - **Tools of the plugins that Claude Code brings itself are refused by the adapter.** Claude Code does not list all of
   those plugins, so the settings cannot name them. Their names start with `cc-plugin-`.
 
+## 81. A check keeps which model it used, and how much
+
+- **It is on the step, in the plan itself,** beside what the Checker found. The rule that ends a check writes both, so
+  neither is ever there without the other, and no table is needed.
+- **A check that failed or took too long has it too,** as far as the engine still says. That is when somebody wants to
+  know. An engine that says nothing leaves the list empty.
+- **It counts tokens, not money.** What they cost depends on the person's plan and changes with time.
+- **Claude Code says it with its answer. omp says it only in its record of the conversation,** so a check's omp writes
+  one into a folder of its own, which is removed when the check is over.
+- **Agents do not get it.** `read_plan` leaves it out, since it would take room in every answer and help with nothing.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed, as in airport: an assignment is guidance, not a

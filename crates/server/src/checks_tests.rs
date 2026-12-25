@@ -228,6 +228,16 @@ fn a_check_without_a_result_holds_the_plan_whatever_went_wrong() {
         "itself failed",
     ];
     for (n, why) in whys.into_iter().enumerate() {
+        work.held();
+        let checks = work.plan().plan.steps.swap_remove(0).checks;
+        assert_eq!(checks.len(), n + 1);
+        // Hopper cannot say what the engine did when it failed itself.
+        let expected = if why == "itself failed" {
+            vec![]
+        } else {
+            vec![used()]
+        };
+        assert_eq!(checks[n].used, expected, "{why}");
         let (hold, because) = work.held();
         let Reason::CheckFailed { why: said } = because else {
             panic!("{because:?}");

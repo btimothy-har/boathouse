@@ -284,6 +284,7 @@ export class Workspace {
           looks: 0,
           look_due: true,
           items: [],
+          checks: [],
           ended: null,
         },
       ],

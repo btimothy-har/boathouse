@@ -19,6 +19,7 @@ import type {
   TicketAction,
   TicketState,
   UpdateKind,
+  Used,
   WaitsFor,
 } from "./wire";
 
@@ -328,6 +329,15 @@ export const evidenceWords: Record<Evidence["seen"], string> = {
   reproduced: "The Checker ran it and saw it",
   read: "The Checker only read it",
 };
+
+const short = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
+
+/** What one model used for a check. */
+export function usedWords({ model, input, output, cache_read, cache_write }: Used): string {
+  const read = short.format(input + cache_read + cache_write);
+  const again = cache_read > 0 ? ` (${short.format(cache_read)} from its cache)` : "";
+  return `${model} read ${read} tokens${again} and wrote ${short.format(output)}`;
+}
 
 /** What became of something that a Checker found. */
 export const itemStates: Record<PlanItem["state"], string> = {

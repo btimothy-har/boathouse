@@ -1,6 +1,8 @@
 use crate::script::{Script, Step};
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
-use hopper_engine::{Can, Command, Engine, EngineError, Entry, File, Launch, Once, Page, Position};
+use hopper_engine::{
+    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, Once, Page, Position, Used,
+};
 use serde_json::Value;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -87,7 +89,7 @@ impl Engine for Fake {
         })
     }
 
-    fn run_once(&self, once: &Once) -> Result<Value, EngineError> {
+    fn run_once(&self, once: &Once) -> Answered {
         let script = Script::find(&once.prompt).unwrap_or_default();
         let busy: u64 = script
             .steps
@@ -95,19 +97,30 @@ impl Engine for Fake {
             .map(|step| if let Step::Wait(ms) = step { *ms } else { 0 })
             .sum();
         if u128::from(busy) > once.limit.as_millis() {
-            return Err(EngineError::TimedOut);
+            return EngineError::TimedOut.into();
         }
         let answer: Option<Value> = script.say.and_then(|say| serde_json::from_str(&say).ok());
         let needed = once.schema["required"]
             .as_array()
             .cloned()
             .unwrap_or_default();
-        answer
+        let answer = answer
             .filter(|answer| {
                 needed
                     .iter()
                     .all(|name| name.as_str().is_some_and(|name| answer.get(name).is_some()))
             })
-            .ok_or_else(|| EngineError::Failed("the answer does not fit the schema".to_owned()))
+            .ok_or_else(|| EngineError::Failed("the answer does not fit the schema".to_owned()));
+        let used = Used {
+            model: "fake".to_owned(),
+            input: 100,
+            output: 10,
+            cache_read: 0,
+            cache_write: 0,
+        };
+        Answered {
+            answer,
+            used: vec![used],
+        }
     }
 }

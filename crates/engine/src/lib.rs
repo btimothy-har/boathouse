@@ -9,6 +9,10 @@ mod contract;
 pub mod tools;
 pub mod wire;
 
+/// What a model used for one question, which a check keeps.
+pub use hopper_domain::plans::Used;
+
 pub use contract::{
-    Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, Once, Page, Position, Role,
+    Answered, Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, Once, Page,
+    Position, Role,
 };

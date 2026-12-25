@@ -4,8 +4,8 @@
 //! `make wire` writes the file. Without it, this test fails when the file is out of date.
 
 use hopper_domain::plans::{
-    self, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage, Step,
-    StepKind,
+    self, Check, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage,
+    Step, StepKind, Used,
 };
 use hopper_domain::tickets::{
     CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
@@ -320,6 +320,7 @@ fn plan(stage: Stage) -> Plan {
         looks: 0,
         look_due: true,
         items: vec![],
+        checks: vec![],
         ended,
     };
     let evidence = |seen| {
@@ -357,6 +358,22 @@ fn plan(stage: Stage) -> Plan {
                     result: Some("The board reads the ranks".into()),
                     looks: 2,
                     look_due: false,
+                    checks: vec![
+                        Check {
+                            number: 1,
+                            used: vec![],
+                        },
+                        Check {
+                            number: 2,
+                            used: vec![Used {
+                                model: "a-model".into(),
+                                input: 12_000,
+                                output: 1_300,
+                                cache_read: 240_000,
+                                cache_write: 8_000,
+                            }],
+                        },
+                    ],
                     items: items
                         .map(|(id, state)| Item {
                             id,

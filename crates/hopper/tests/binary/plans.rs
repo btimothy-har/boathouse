@@ -149,6 +149,9 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     let read = job.good("operator", "read_plan", json!({}));
     let evidence = r#""evidence":{"seen":"reproduced","how":"cat sum.txt"}"#;
     assert!(read.contains(evidence), "{read}");
+    // What the check took is for the person.
+    assert_eq!(plan["steps"][0]["checks"][0]["used"][0]["output"], 10);
+    assert!(!read.contains("\"used\""), "{read}");
     let (failed, said) = job.call("operator", "end_step", json!({"result": "so?"}));
     assert!(failed && said.contains("B1"), "{said}");
     let finish = json!({"number": 1, "action": "finish", "text": "done"});

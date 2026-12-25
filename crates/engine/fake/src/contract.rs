@@ -764,14 +764,19 @@ pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
     };
     let good: Value = json!({"passed": true});
     assert_eq!(
-        ask(&Script::say(&good.to_string()), rig.patience),
+        ask(&Script::say(&good.to_string()), rig.patience).answer,
         Ok(good.clone())
     );
     let bad = ask(&Script::say(r#"{"other": 1}"#), rig.patience);
+    let [used] = &bad.used[..] else {
+        panic!("one model worked on it, whatever came of it: {bad:?}");
+    };
+    assert!(!used.model.is_empty() && used.input > 0 && used.output > 0);
+    let bad = bad.answer;
     assert!(matches!(bad, Err(EngineError::Failed(_))), "{bad:?}");
     let slow = Script::then_say([Step::Wait(60_000)], &good.to_string());
     assert_eq!(
-        ask(&slow, Duration::from_secs(4)),
+        ask(&slow, Duration::from_secs(4)).answer,
         Err(EngineError::TimedOut)
     );
 }

@@ -333,7 +333,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok(format!("Note {number} is struck."))
         }
         Call::ReadPlan(name) => {
-            let plan = match (name, caller) {
+            let mut plan = match (name, caller) {
                 (Some(name), _) => {
                     let job = operator(store, &place, &name)?;
                     store.plan_of(caller, &job.id)?
@@ -341,6 +341,10 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 (None, Caller::Operator { agent, .. }) => store.plan_of(caller, agent)?,
                 (None, _) => return Err(ApiError::internal("a plan of nobody")),
             };
+            // What the checks took is for the person.
+            for step in &mut plan.plan.steps {
+                step.checks.clear();
+            }
             Ok(text(&plan))
         }
         Call::FilePlan(wanted) => {

@@ -3,7 +3,9 @@
 mod transcript;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
-use hopper_engine::{Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role};
+use hopper_engine::{
+    Answered, Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role, Used,
+};
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
 use serde_json::{Value, json};
 use std::fs::OpenOptions;
@@ -118,6 +120,22 @@ impl Recipe {
         let said: Option<Value> = serde_json::from_str(&said.stdout).ok();
         said.is_some_and(|said| said["loggedIn"] == false)
     }
+}
+
+/// What each model used, its subagents' share in it.
+fn used(result: &Value) -> Vec<Used> {
+    let models = result["modelUsage"].as_object().into_iter().flatten();
+    let used = models.map(|(model, usage)| {
+        let tokens = |name: &str| usage[name].as_u64().unwrap_or(0);
+        Used {
+            model: model.clone(),
+            input: tokens("inputTokens"),
+            output: tokens("outputTokens"),
+            cache_read: tokens("cacheReadInputTokens"),
+            cache_write: tokens("cacheCreationInputTokens"),
+        }
+    });
+    used.collect()
 }
 
 /// Reads `2.1.355 (Claude Code)`.
@@ -252,11 +270,15 @@ impl Engine for Recipe {
         transcript::read(Path::new(&conversation.0), from)
     }
 
-    fn run_once(&self, once: &Once) -> Result<Value, EngineError> {
+    fn run_once(&self, once: &Once) -> Answered {
         // Through a file, since a prompt may be long and one that starts with `-` would mean something else.
-        let prompt = Private::write("prompt.md", &once.prompt).map_err(|error| {
-            EngineError::Failed(format!("the question could not be written down: {error}"))
-        })?;
+        let prompt = match Private::write("prompt.md", &once.prompt) {
+            Ok(prompt) => prompt,
+            Err(error) => {
+                let why = format!("the question could not be written down: {error}");
+                return EngineError::Failed(why).into();
+            }
+        };
         let said = self.run(
             &[
                 "--print",
@@ -285,11 +307,11 @@ impl Engine for Recipe {
             },
         );
         if said.code == TIMED_OUT {
-            return Err(EngineError::TimedOut);
+            return EngineError::TimedOut.into();
         }
         // It says what went wrong in the same form.
-        let answer: Value = serde_json::from_str(said.stdout.trim()).unwrap_or_default();
-        match &answer["structured_output"] {
+        let result: Value = serde_json::from_str(said.stdout.trim()).unwrap_or_default();
+        let answer = match &result["structured_output"] {
             Value::Null if said.code == 0 => Err(EngineError::Failed(
                 "Claude Code gave no answer that fits the schema".into(),
             )),
@@ -298,6 +320,10 @@ impl Engine for Recipe {
                 said.code
             ))),
             fits => Ok(fits.clone()),
+        };
+        Answered {
+            answer,
+            used: used(&result),
         }
     }
 }

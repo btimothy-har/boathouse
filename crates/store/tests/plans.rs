@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
 use hopper_domain::plans::{
-    Change, Evidence, Finding, ItemAnswer, ItemId, ItemState, Outcome, Report, Seen, Stage,
+    Change, Check, Evidence, Finding, ItemAnswer, ItemId, ItemState, Outcome, Report, Seen, Stage,
     StepKind,
 };
 use hopper_domain::tickets::{TicketNumber, TicketState};
@@ -38,7 +38,7 @@ fn checked(store: &Store, plan: &Plan, report: Report, tree: &str) -> Plan {
         panic!("not being checked: {:?}", plan.plan.stage);
     };
     let outcome = Outcome::Reported(report);
-    let after = store.plan_checked(plan.id, check, &outcome, tree, 50);
+    let after = store.plan_checked(plan.id, check, (&outcome, &[]), tree, 50);
     after.expect("takes it").expect("it waits for this check")
 }
 
@@ -185,10 +185,18 @@ fn a_held_plan_waits_for_the_person_or_its_own_foreman() {
     let plan = file_plan(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a plan");
     let checking = end(&store, "t");
     let failed = Outcome::Failed("it took too long".into());
-    let held = store.plan_checked(plan.id, 1, &failed, "t", 50);
+    let held = store.plan_checked(plan.id, 1, (&failed, &[]), "t", 50);
     let held = held.expect("takes it").expect("due");
-    assert_eq!(store.plan_checked(plan.id, 1, &failed, "t", 51), Ok(None));
-    assert_eq!(checking.plan.steps, held.plan.steps);
+    assert_eq!(
+        store.plan_checked(plan.id, 1, (&failed, &[]), "t", 51),
+        Ok(None)
+    );
+    let mut steps = checking.plan.steps;
+    steps[0].checks.push(Check {
+        number: 1,
+        used: vec![],
+    });
+    assert_eq!(steps, held.plan.steps);
     assert_eq!(told(&store, &AgentId::mint(1)), [""; 0]);
     let heard = told(&store, &floor_agent(1));
     assert!(
@@ -208,7 +216,10 @@ fn a_held_plan_waits_for_the_person_or_its_own_foreman() {
     let again = answer(&foreman(1), &go_on).expect("checked again");
     assert_eq!(again.plan.stage, Stage::Checking { check: 3 });
     // A result of the first check comes too late for the third.
-    assert_eq!(store.plan_checked(plan.id, 1, &failed, "t", 61), Ok(None));
+    assert_eq!(
+        store.plan_checked(plan.id, 1, (&failed, &[]), "t", 61),
+        Ok(None)
+    );
     assert_eq!(refused(answer(&Human, &go_on)), Conflict);
     let words = told(&store, &AgentId::mint(1));
     assert!(
@@ -222,7 +233,10 @@ fn a_held_plan_waits_for_the_person_or_its_own_foreman() {
     assert_eq!(refused(answer(&operator(1), &stop)), Forbidden);
     let stopped = answer(&Human, &stop).expect("stops");
     assert!(matches!(stopped.plan.stage, Stage::Stopped { .. }));
-    assert_eq!(store.plan_checked(plan.id, 3, &failed, "t", 70), Ok(None));
+    assert_eq!(
+        store.plan_checked(plan.id, 3, (&failed, &[]), "t", 70),
+        Ok(None)
+    );
     let words = told(&store, &AgentId::mint(1));
     assert!(words[1].contains("not needed"), "{words:?}");
     assert_eq!(refused(answer(&Human, &stop)), Conflict);

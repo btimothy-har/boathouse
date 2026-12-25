@@ -228,6 +228,8 @@ next one opens.
 - `hold` is the number from the plan that is on the screen. When the plan is held for something else by now, the answer
   is refused with `409`, so nobody approves what they have not seen.
 - `stop` ends a plan that is not over. What was done stays in the working copy.
+- `checks` on a step has one entry for each check that ended, with the tokens that each model `used`. `used` is empty
+  when the engine did not say.
 - A check may take an hour, or `check_minutes` in `settings.json`. A server that starts again runs open checks again.
 - While a plan is not over, its Operator cannot finish its tickets. Closing the Job stops the plan.
 - A step that was `approved` did not pass its check. Show the two differently.

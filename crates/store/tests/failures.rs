@@ -187,7 +187,7 @@ const WRITES: &[Work] = &[
     }),
     ("a check fails", |s| {
         let failed = Outcome::Failed("x".into());
-        s.plan_checked(2, 1, &failed, "tree", 50).map(drop)
+        s.plan_checked(2, 1, (&failed, &[]), "tree", 50).map(drop)
     }),
     ("use a link", |s| {
         let browser = NewToken {
