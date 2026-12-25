@@ -16,6 +16,7 @@ import {
   agentsToMention,
   dayName,
   holdOffers,
+  inCategory,
   isWith,
   offersFor,
   personName,
@@ -30,6 +31,22 @@ import { people, plans } from "./wire/examples";
 
 const HUMAN: Person = { kind: "human" };
 const SKIPPER = people[3] as Person;
+
+test("general comes first in its category, whatever the other channels are called", () => {
+  const held = { place: "/work/repo", unread: 0, read_through: 0, last_post_at: null };
+  const channel = (id: number, name: string): Conversation => ({
+    ...held,
+    id,
+    kind: "channel",
+    name,
+    archived_at: null,
+  });
+  const direct: Conversation = { ...held, id: 4, kind: "direct", agent: SKIPPER };
+  const parts = inCategory([channel(1, "alpha"), direct, channel(2, "general"), channel(3, "web")]);
+  expect(parts.channels.map((one) => one.id)).toEqual([2, 1, 3]);
+  expect(parts.directs).toEqual([direct]);
+  expect(parts.tickets).toEqual([]);
+});
 
 test("everybody has a name, and is only the same as themselves", () => {
   expect(people.map(personName)).toEqual(["You", "Boathouse", "Dockmaster", "kestrel"]);

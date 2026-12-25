@@ -269,6 +269,41 @@ test("a channel is opened, archived and opened again", async ({ page, server }) 
   await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
 });
 
+test("a place is a category: general, other channels, tickets, then direct lines", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  workspace.addPlace("/work/other");
+  workspace.addAgent(REPO, SKIPPER);
+  workspace.file(ticket("Talk"));
+  await page.goto("/#/channels");
+  await page.getByRole("button", { name: "Open a channel in repo" }).click();
+  await page.getByLabel("Name").fill("alpha");
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(heading(page).last()).toHaveText("#alpha");
+  await page.goto("/#/channels");
+  const rows = page.getByRole("region", { name: "repo", exact: true }).getByRole("link");
+  await expect(rows).toHaveText(["#general", "#alpha", "#1Talk", "@kestrel"]);
+
+  // Folded, it shows only what is new, and stays that way.
+  const category = page.getByRole("button", { name: "repo", exact: true });
+  await category.click();
+  await expect(rows).toHaveCount(0);
+  await expect.poll(() => server.feeds.size).toBe(1);
+  workspace.post(1, "Look here.", DOCKMASTER);
+  await expect(rows).toHaveText([/^#general/]);
+  await page.reload();
+  await expect(category).toHaveAttribute("aria-expanded", "false");
+  await expect(rows).toHaveCount(1);
+  await expect(
+    page.getByRole("region", { name: "other", exact: true }).getByRole("link"),
+  ).toHaveCount(1);
+  await category.click();
+  await expect(rows).toHaveCount(4);
+});
+
 test("a post written while the server is down is there once it is back", async ({
   page,
   server,

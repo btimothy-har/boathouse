@@ -69,7 +69,8 @@ test("one ticket goes from filed to merged, and the person only uses the browser
       ]),
     );
   await page.getByRole("button", { name: "Send" }).click();
-  await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
+  // Without the ticket in hand. Until then an ended turn reads "Stopped with open work".
+  await expect(about(page)).toContainText(/Idle|Turn ended/, { timeout: 30_000 });
   // The Dockmaster is told only how many updates wait, and the fake engine follows nothing but a script.
   await tellDockmaster(page, asks);
   await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });

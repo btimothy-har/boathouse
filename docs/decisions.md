@@ -415,6 +415,15 @@ the second call. The standing rules in the scratchpad follow the Dockmaster's ru
 Text that an agent publishes in the person's name needs no yes to its words, by the owner's decision. It carries a
 footer that says so. The Dockmaster merges a pull request itself, on the person's yes to that commit.
 
+## 65. A place is a category in the sidebar
+
+A place has one Dock at a time, and its channels and tickets outlive that Dock. So the category is the place, and a new
+Dock finds everything where the last one left it.
+
+- In it stand `general`, the other channels, the open tickets, and the direct lines, in that order. `general` is always
+  first, since it is where anything may go.
+- A category folds, and this browser remembers it. What has something new still shows, so folding hides no post.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

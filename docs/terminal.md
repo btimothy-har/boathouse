@@ -6,7 +6,7 @@ taken steps 3 to 6. Steps 7 and 8 wait.
 
 The owner has settled these things:
 
-- **The web app is parked.** No more work goes into it, and its code and checks stay.
+- **The web app was parked** while this was written. It is built out again since, see [handover.md](handover.md).
 - **A command attaches,** unless Herdr's window does it by itself. It does not, see below.
 - **Few instructions.** Airport's long prompts and skills stay behind. A rule goes into the server or a tool's answer
   where it can, and into a prompt as one line where it can't.

@@ -52,3 +52,9 @@ export const BackIcon = () => (
     <path d="m15 5-7 7 7 7" />
   </Icon>
 );
+
+export const FoldIcon = () => (
+  <Icon>
+    <path d="m6 9 6 6 6-6" />
+  </Icon>
+);
