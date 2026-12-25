@@ -522,9 +522,9 @@ pub fn of(role: Role) -> Vec<Tool> {
     if runs_the_board {
         tools.push(tool(
             ASK_PERSON,
-            "Asks the person something that you cannot go on without. They see it at once, wherever they are. Ask in \
-             the ticket it is about, or without one in your direct line. End your turn after it: the answer starts \
-             the next one.",
+            "Notes in a ticket what you ask the person, or without one in your direct line. What they say next, here \
+             or there, is added as the answer, and whoever asked you hears it too. They do not see it in this chat, so \
+             ask here as well, and then end your turn.",
             ask,
             &["text"],
             false,
@@ -580,7 +580,7 @@ fn boats() -> [Tool; 7] {
         tool(
             RESTART_BOAT,
             "Starts a boat's skipper again, in the same conversation and working copy. A turn that runs is cut off, so \
-             use it for one that ended, failed, hangs or has to stop.",
+             use it for one that failed, hangs or has to stop. Ask the person first about one that ended.",
             json!({"boat": boat}),
             &["boat"],
             false,

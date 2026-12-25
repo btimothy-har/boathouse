@@ -5,7 +5,7 @@ use super::heading;
 use crate::answer::ApiError;
 use crate::{App, now, random};
 use boathouse_domain::plans::{ItemAnswer, Stage};
-use boathouse_domain::tickets::TicketNumber;
+use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Caller, DockId, PlaceKey, Refusal, SessionId};
 use boathouse_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use boathouse_engine::wire::ToolResult;
@@ -94,6 +94,9 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
     }
 }
 
+/// Added to the news that a ticket is finished. A report is what somebody else says about their own work.
+const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this report.)";
+
 fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
     let From {
         session,
@@ -155,7 +158,14 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             }
             let mut said: Vec<String> = posts
                 .iter()
-                .map(|post| format!("[{}]\n{}", heading(post), post.text))
+                .map(|post| {
+                    let is_finished = post.change == Some(UpdateKind::Done);
+                    let look = match caller {
+                        Caller::Dockmaster { .. } if is_finished => LOOK_YOURSELF,
+                        _ => "",
+                    };
+                    format!("[{}]\n{}{look}", heading(post), post.text)
+                })
                 .collect();
             if left > 0 {
                 said.push(format!("{left} more: call read_posts again."));
@@ -240,7 +250,9 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok("It is being started again.".to_owned())
         }
         Call::CloseBoat(name) => {
-            let closed = crew.close(caller, &skipper(store, &place, &name)?.id)?;
+            let boat = skipper(store, &place, &name)?.id;
+            crew.check_wrapped_up(&boat)?;
+            let closed = crew.close(caller, &boat)?;
             Ok(text(&closed.state))
         }
         Call::AssignTicket(wanted) => {

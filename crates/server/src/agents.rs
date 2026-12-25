@@ -14,15 +14,16 @@ use axum::Json;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::routing::{MethodRouter, post};
+use boathouse_domain::scratchpad::MAX_STANDING;
 use boathouse_domain::tickets::UpdateKind;
-use boathouse_domain::{Caller, SessionId, TokenId, deliveries};
+use boathouse_domain::{Caller, DockId, SessionId, TokenId, deliveries};
 use boathouse_engine::wire::{
     self, Ask, Brief, Delivery, Ending, Guard, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder,
     Taken, ToolCall, ToolResult, TurnEnded, Typed,
 };
 use boathouse_engine::{Role, tools as offered};
 use boathouse_protocol::{ConversationKind, Person};
-use boathouse_store::{Ended, Handed, Next as Due, TokenKind};
+use boathouse_store::{Ended, EntrySearch, Handed, Next as Due, Store, StoreError, TokenKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -90,23 +91,47 @@ fn rules(role: Role) -> &'static str {
     }
 }
 
+/// What the person wants to hold from now on, to stand after the role's rules at every turn.
+fn standing_rules(store: &Store, caller: &Caller, dock: &DockId) -> Result<String, StoreError> {
+    let search = EntrySearch {
+        standing_rules_only: true,
+        limit: Some(MAX_STANDING),
+        ..EntrySearch::default()
+    };
+    let found = store.search_entries(caller, dock, &search)?.entries;
+    if found.is_empty() {
+        return Ok(String::new());
+    }
+    let mut said =
+        "\nThe standing rules of this place, by their number in the scratchpad:\n".to_owned();
+    for entry in found.iter().rev() {
+        let text = entry.text.replace('\n', "\n  ");
+        said.push_str(&format!("\n- [{}] {text}", entry.id));
+    }
+    said.push('\n');
+    Ok(said)
+}
+
 async fn session(
     State(app): State<App>,
     running: Running,
     Body(opened): Body<Opened>,
 ) -> Result<Json<Brief>, ApiError> {
     let role = running.role();
-    let copy = app
+    let (copy, standing) = app
         .store(move |store| {
             store.open_session(&running.session, &opened.conversation.0, now())?;
             match &running.caller {
-                Caller::Skipper { agent, .. } => Ok(store.agent(agent)?.copy),
-                Caller::Human | Caller::Dockmaster { .. } => Ok(None),
+                Caller::Skipper { agent, .. } => Ok((store.agent(agent)?.copy, String::new())),
+                Caller::Dockmaster { dock, .. } => {
+                    Ok((None, standing_rules(store, &running.caller, dock)?))
+                }
+                Caller::Human => Ok((None, String::new())),
             }
         })
         .await?;
     Ok(Json(Brief {
-        rules: rules(role).to_owned(),
+        rules: format!("{}{standing}", rules(role)),
         tools: offered::of(role),
         guards: vec![guard(role, copy.map(|copy| copy.path.into()))],
     }))

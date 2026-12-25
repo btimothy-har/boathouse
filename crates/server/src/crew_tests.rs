@@ -854,3 +854,52 @@ fn a_dockmaster_hears_once_of_a_skipper_that_does_not_go_on() {
         "{all:?}"
     );
 }
+
+#[test]
+fn a_boat_with_open_work_is_closed_at_the_second_call() {
+    let world = World::new();
+    world.dock();
+    let boat = world.boat("kestrel");
+    world.session(&boat);
+    let check = || world.crew.check_wrapped_up(&boat);
+    let said = |result: Result<(), ApiError>| result.unwrap_err().into_words().expect("words");
+    // On this machine every working copy has a file that is not committed.
+    let first = said(check());
+    assert!(
+        first.contains("1 of its files are not committed"),
+        "{first}"
+    );
+    assert!(first.contains("Call close_boat again"), "{first}");
+    assert!(check().is_ok());
+
+    // What came since then is said once too.
+    let ticket = FileTicket {
+        place: world.place(),
+        title: "Work".into(),
+        body: "Do it.".into(),
+        parent: None,
+        waits_for: vec![],
+        labels: vec![],
+        key: None,
+    };
+    let filed = world.store.file_ticket(&Caller::Human, &ticket, 0, 1);
+    let number = filed.expect("a ticket").number;
+    let skipper = world.store.caller_for_agent(&boat).expect("a caller");
+    for (who, action) in [
+        (&Caller::Human, TicketAction::Promote { rank: None }),
+        (&skipper, TicketAction::Claim),
+    ] {
+        let act = ActOnTicket {
+            action,
+            text: "x".into(),
+            branch: None,
+            pull: None,
+        };
+        let done = world
+            .store
+            .act_on_ticket(who, &world.place(), number, &act, 2);
+        done.expect("act");
+    }
+    assert!(said(check()).contains("it holds ticket #1"));
+    assert!(check().is_ok());
+}
