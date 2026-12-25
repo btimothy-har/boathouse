@@ -294,9 +294,14 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("boathouse-path-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let program = folder.join("omp");
-        std::fs::write(&program, "#!/bin/sh\necho omp/99.1.2\n").unwrap();
-        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-        std::fs::set_permissions(&program, mode).unwrap();
+        // Written by another process: Linux runs no file that is open for writing, and a program that another test starts
+        // at that moment would hold it open.
+        let script = "printf '#!/bin/sh\\necho omp/99.1.2\\n' >\"$0\" && chmod 755 \"$0\"";
+        let written = std::process::Command::new("/bin/sh")
+            .args(["-c", script])
+            .arg(&program)
+            .status();
+        assert!(written.unwrap().success());
         let env = |path: &Path| [("PATH".to_owned(), path.display().to_string())];
         let found = Recipe::from_env(&env(&folder)).installed();
         let missing = Recipe::from_env(&env(&folder.join("none"))).installed();
