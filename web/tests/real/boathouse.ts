@@ -86,6 +86,8 @@ export class Boathouse {
     await mkdir(join(home, "config"));
     // The fake engine keeps its conversations here.
     if (agents) await mkdir(join(home, "talks"));
+    // The server starts what keeps terminals from the login shell's `PATH`. Here there is only the system on it.
+    if (!core) await writeFile(join(home, ".profile"), "PATH=/usr/bin:/bin\n");
     await writeFile(join(home, "config/settings.json"), JSON.stringify({ port }));
     const program = agents ? WITH_FAKE_ENGINE : BINARY;
     return new Boathouse(home, `http://127.0.0.1:${port}`, program, core);

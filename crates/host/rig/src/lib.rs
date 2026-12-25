@@ -1,14 +1,16 @@
 //! The built server on a machine of its own: a private `herdr-core` that nobody is attached to, a home and a repository,
 //! all in folders of their own. The core that a person runs is never touched.
 //!
-//! An engine's crate runs [`phase_2`], [`phase_3`] and [`phase_6`] with a binary that has its engine inside.
+//! An engine's crate runs these with a binary that has its engine inside.
 
+mod comes_back;
 mod guards;
 mod phase_2;
 mod phase_3;
 mod phase_6;
 mod server;
 
+pub use comes_back::comes_back;
 pub use guards::guards;
 pub use phase_2::phase_2;
 pub use phase_3::phase_3;
@@ -143,6 +145,11 @@ impl Rig {
         std::fs::create_dir_all(home.join("config")).expect("a folder");
         std::fs::write(home.join("config/settings.json"), settings).expect("settings");
         all.insert("BOATHOUSE_HOME".to_owned(), home.display().to_string());
+        // The files of a login shell may set `PATH` afresh, and the server starts the core with what that shell knows.
+        let login = Path::new(&all["HOME"]);
+        std::fs::create_dir_all(login).expect("a folder");
+        let profile = login.join(".profile");
+        std::fs::write(profile, format!("PATH='{}'\n", all["PATH"])).expect("a file");
         let rig = Self {
             folder,
             home,
@@ -167,10 +174,14 @@ impl Rig {
         command
     }
 
-    fn core(&self, what: &str) {
-        let out = self.command("herdr-core").args(["server", what]).output();
+    fn core(&self, what: &str) -> serde_json::Value {
+        let out = self
+            .command("herdr-core")
+            .args(["server", what, "--json"])
+            .output();
         let out = out.expect("run the core");
         assert!(out.status.success(), "server {what}: {out:?}");
+        serde_json::from_slice(&out.stdout).expect("JSON")
     }
 
     pub fn git(&self, folder: &Path, args: &[&str]) -> String {

@@ -51,12 +51,12 @@ fn an_agent_that_cannot_start_says_why_and_can_be_tried_again() {
 
     let dock = server.post("/api/v1/docks", &place);
     assert_eq!(dock["person"]["kind"], "dockmaster");
-    assert!(ended(&server, &dock).contains("cannot be reached"));
+    assert!(ended(&server, &dock).ends_with("not in a test"));
     let same = server.post("/api/v1/docks", &place);
     assert_eq!(same["person"], dock["person"]);
 
     let boat = server.post("/api/v1/boats", &boat);
-    assert!(ended(&server, &boat).contains("cannot be reached"));
+    assert!(ended(&server, &boat).ends_with("not in a test"));
     let copy = server.get(&path(&boat, ""))["copy"].clone();
     let branch = copy["branch"].as_str().expect("a branch");
     assert!(branch.starts_with("boat/"), "{branch}");
@@ -75,16 +75,20 @@ fn an_agent_that_cannot_start_says_why_and_can_be_tried_again() {
     ask("POST", "/stop", None).refused(409, "conflict");
     ask("POST", "/keys", Some(&json!({"key": "up"}))).refused(409, "conflict");
     ask("POST", "/keys", Some(&json!({"key": "f1"}))).refused(400, "invalid");
-    ask("GET", "/screen", None).refused(503, "unavailable");
+    ask("GET", "/screen", None).refused(409, "conflict");
     let transcript = json!({"entries": [], "next": "", "fresh": true});
     assert_eq!(server.get(&path(&boat, "/transcript")), transcript);
 
-    // Its program could still run where the terminals are, so nothing is taken down either.
-    ask("POST", "/restart", None).refused(503, "unavailable");
-    ask("POST", "/close", None).refused(503, "unavailable");
+    // It is tried again for as often as the person likes, in the same working copy.
+    server.post(&path(&boat, "/restart"), &json!({}));
+    assert!(ended(&server, &boat).ends_with("not in a test"));
     assert!(folder.is_dir());
     let still = server.ask("POST", &path(&dock, "/close"), None);
     still.refused(409, "conflict");
+    // It never had a terminal, so closing it needs none.
+    let closed = server.post(&path(&boat, "/close"), &json!({}));
+    assert_eq!(closed["state"], "closed");
+    assert!(!folder.exists());
     let nobody = server.ask("GET", "/api/v1/agents/nobody", None);
     nobody.refused(404, "not_found");
     let stranger = server.plain("GET", "/api/v1/agents", &[]);

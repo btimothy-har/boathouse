@@ -1,6 +1,6 @@
 //! The rig's tests with the fake engine in the server.
 
-use boathouse_rig::{Binary, Rig, guards, phase_2, phase_3, phase_6};
+use boathouse_rig::{Binary, Rig, comes_back, guards, phase_2, phase_3, phase_6};
 
 #[test]
 fn five_agents_outlive_the_server_and_lose_nothing() {
@@ -20,6 +20,13 @@ fn every_post_arrives_once_and_a_stopped_agent_goes_on() {
 fn an_upgrade_leaves_the_agents_working() {
     if let Some(rig) = Rig::new(Binary::WithTheFake, &[]) {
         phase_6(&rig);
+    }
+}
+
+#[test]
+fn a_core_that_is_gone_is_started_and_the_agent_goes_on() {
+    if let Some(rig) = Rig::new(Binary::WithTheFake, &[]) {
+        comes_back(&rig);
     }
 }
 

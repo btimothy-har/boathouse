@@ -338,7 +338,7 @@ export type AgentState =
   | { state: "done" }
   /** It waits for a person at its terminal. `line` is the engine's own text for what it wants. */
   | { state: "blocked"; on: WaitsFor; line: string }
-  /** Its last turn failed, for example because a sign-in ran out. */
+  /** Its last turn failed, for example because a sign-in ran out. Or the terminals are gone and cannot be started. */
   | { state: "failed"; line: string }
   /** Nobody can tell right now. */
   | { state: "unknown" }

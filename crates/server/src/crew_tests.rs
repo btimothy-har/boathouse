@@ -91,6 +91,9 @@ struct Memory {
     /// Why the next copy cannot be made.
     no_copy: Option<String>,
     unreachable: bool,
+    /// Why what holds the terminals does not start, and how often it was seen to.
+    no_wake: Option<String>,
+    woken: usize,
     /// What the engine was asked outside a session, and what it does with the next questions.
     asked: Vec<Once>,
     answers: VecDeque<Play>,
@@ -159,6 +162,12 @@ impl Machine for Shared {
 
     fn changed(&self, _: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String> {
         Ok(vec![format!("{from}-{to}.rs")])
+    }
+
+    fn wake(&self) -> Result<(), String> {
+        let mut memory = lock(&self.0.0);
+        memory.woken += 1;
+        memory.no_wake.clone().map_or(Ok(()), Err)
     }
 
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
@@ -394,6 +403,52 @@ fn an_agent_starts_in_its_folder_with_a_key_and_shows_what_it_does() {
     world.reaches(&boat, &AgentState::Unknown);
     world.all();
     world.reaches(&boat, &AgentState::Working);
+}
+
+#[test]
+fn terminals_that_cannot_come_back_are_shown_until_they_do() {
+    let world = World::new();
+    world.follow();
+    world.news(News::Lost);
+    let waits = || world.crew.waiting().expect("a list").agents.len();
+    // Nobody needs the terminals yet, so they are left alone.
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(world.memory().woken, 0);
+
+    world.memory().no_wake = Some("no core\nhere".into());
+    let dock = world.dock();
+    assert_eq!(world.ended(&dock), "no core\u{fffd}here");
+    world.memory().no_wake = None;
+    world.crew.restart(&Caller::Human, &dock).expect("restart");
+    let session = world.opened(&dock, "talk");
+    world.becomes(&session, State::Working);
+    world.all();
+    world.reaches(&dock, &AgentState::Working);
+    assert_eq!(waits(), 0);
+
+    // What holds the terminals stops, and calls them lost before it is gone.
+    world.memory().no_wake = Some("no core".into());
+    world.becomes(&session, State::Gone(End::Lost));
+    std::thread::sleep(Duration::from_millis(50));
+    world.memory().unreachable = true;
+    world.news(News::Lost);
+    let line = "no core".to_owned();
+    world.reaches(&dock, &AgentState::Failed { line });
+    assert_eq!(waits(), 1);
+    std::thread::sleep(STOPPING * 2);
+    assert_eq!(waits(), 1);
+    assert!(matches!(world.state(&dock), AgentState::Failed { .. }));
+    // The terminals are back, without what ran in them. The agent goes on in a new session.
+    {
+        let mut memory = world.memory();
+        (memory.no_wake, memory.unreachable) = (None, false);
+        memory.sessions.clear();
+    }
+    world.all();
+    assert_ne!(world.session(&dock), session);
+    world.all();
+    world.reaches(&dock, &AgentState::Starting);
+    assert_eq!(waits(), 0);
 }
 
 #[test]

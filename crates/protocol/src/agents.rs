@@ -35,7 +35,8 @@ pub enum AgentState {
         on: WaitsFor,
         line: String,
     },
-    /// Its last turn failed, for example because a sign-in ran out. `line` is the engine's own text.
+    /// Its last turn failed, for example because a sign-in ran out, and `line` is the engine's own text. Or what holds
+    /// its terminal is gone and does not start, and `line` says why. That one goes on by itself once it does.
     Failed {
         line: String,
     },

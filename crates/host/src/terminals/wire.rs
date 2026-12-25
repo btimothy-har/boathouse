@@ -48,10 +48,14 @@ impl From<Failure> for TerminalError {
 }
 
 impl Line {
-    /// Connects to a core that runs. It never starts one: that is for the person to decide.
+    /// Connects to a core that runs. Only [`Terminals::wake`](super::Terminals::wake) starts one.
     pub(super) fn open(socket: &Path, limit: Duration) -> Result<Self, TerminalError> {
         let unreachable = |error: io::Error| TerminalError::CoreUnreachable(error.to_string());
-        let stream = UnixStream::connect(socket).map_err(unreachable)?;
+        let stream = UnixStream::connect(socket).map_err(|error| match error.kind() {
+            // Nobody listens: there is no socket, or only the file of one that has ended.
+            io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => TerminalError::NoCore,
+            _ => unreachable(error),
+        })?;
         stream.set_write_timeout(Some(limit)).map_err(unreachable)?;
         let mut line = Self {
             reader: BufReader::new(stream),

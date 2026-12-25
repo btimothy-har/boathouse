@@ -41,6 +41,8 @@ pub(crate) trait Machine: Send + Sync {
     fn base(&self, copy: &CopyRecord) -> Result<String, String>;
     /// The files that differ between two trees.
     fn changed(&self, copy: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String>;
+    /// Makes sure that something runs which can hold terminals. Never stops or restarts it.
+    fn wake(&self) -> Result<(), String>;
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError>;
     fn end(&self, session: &SessionId) -> Result<(), TerminalError>;
     fn list(&self) -> Result<Vec<Session>, TerminalError>;
@@ -156,6 +158,10 @@ impl Machine for RealMachine {
     fn changed(&self, copy: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String> {
         git::patch::changed_paths(Path::new(&copy.path), from, to, &SystemRunner)
             .map_err(|e| e.message)
+    }
+
+    fn wake(&self) -> Result<(), String> {
+        self.terminals.wake(&SystemRunner, || Ok(self.ready()?.env))
     }
 
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {

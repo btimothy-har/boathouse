@@ -40,20 +40,22 @@ test.describe("on a machine without terminals", () => {
     boathouse,
   }) => {
     await openBoth(page, boathouse);
-    await expect(about(page)).toContainText("cannot be reached", { timeout: 20_000 });
+    await expect(about(page)).toContainText("does not run and did not start", {
+      timeout: 20_000,
+    });
     await expect(about(page)).toContainText("Not running");
     await about(page).getByText("Tickets and working copy").click();
     await expect(about(page)).toContainText(/Branch\s*boat\/\d/);
     await about(page).getByRole("button", { name: "Restart" }).click();
     await dialog(page).getByRole("button", { name: "Restart" }).click();
-    await expect(dialog(page).getByRole("alert")).toContainText("cannot be reached");
-    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(about(page)).toContainText("Starting");
+    await expect(about(page)).toContainText("does not run and did not start", { timeout: 20_000 });
     await page.getByRole("button", { name: "Terminal" }).click();
-    await expect(page.getByRole("alert")).toContainText("cannot be reached");
+    await expect(page.getByRole("alert")).toContainText("has no terminal yet");
     await page.goto("/#/waiting");
     for (const name of ["Dockmaster", "kestrel"]) {
       const card = page.getByRole("region", { name: `${name} waits` });
-      await expect(card).toContainText("cannot be reached");
+      await expect(card).toContainText("does not run and did not start");
     }
   });
 });
