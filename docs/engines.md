@@ -95,8 +95,8 @@ hopper_fake_engine::contract_tests!(rig);
 there and omp in its own tests, which also cause every stop that a person's settings can. `phase_3` is phase 3's: a post
 to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket. `upgrade` works on a
 ticket while its server is upgraded, `comes_back` starts a core again, `two_engines` has two of them in one server,
-`own_folders` has a worksite with its own `copies` setting, and `by_hand` and `in_a_workspace` are a
-person at a terminal.
+`own_folders` has a worksite with its own `copies` setting, and `by_hand` and `in_a_workspace` are a person at
+a terminal.
 
 An engine that is not in the binary yet can have an example of its own that is the whole binary with it, and
 `Binary::Example` runs that. `AfterStop` says what the engine does with a post once its turn was stopped.

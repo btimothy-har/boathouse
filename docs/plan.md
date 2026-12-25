@@ -233,6 +233,5 @@ This ends phase 7. Nothing in it starts before the acceptance checklist is done 
 
 1. A GitHub workflow builds the release files for macOS on Apple silicon and for Linux on x86-64 and arm64.
 2. The first release is published from those files.
-3. On a clean Mac and a clean x86-64 Linux machine, with only the binary, Herdr's core and omp: install from the
-release,
+3. On a clean Mac and a clean x86-64 Linux machine, with only the binary, Herdr's core and omp: install from the release,
    run a ticket, upgrade to a test version while an agent works, lose nothing, then uninstall and leave only the data.
