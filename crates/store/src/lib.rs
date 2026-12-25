@@ -7,6 +7,7 @@ mod agents;
 mod backup;
 mod changes;
 mod conversations;
+mod deliveries;
 mod fleet;
 mod migrate;
 mod news;
@@ -22,9 +23,9 @@ mod tokens;
 pub use agents::{AgentRecord, CopyRecord, Run};
 pub use backup::{Restored, restore};
 pub use changes::Changes;
+pub use deliveries::{Ended, Handed, Next};
 pub use plans::DueCheck;
 pub use scratchpad::{EntrySearch, WriteEntry};
-pub use sessions::{Ended, Handed, Next};
 pub use tickets::{Assigned, TicketFilter};
 pub use tokens::{BROWSER_LIFE, Credential, LINK_LIFE, NewToken, TokenKind, call_key};
 
