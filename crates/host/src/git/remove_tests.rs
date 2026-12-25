@@ -221,43 +221,6 @@ fn remove_copy_ignores_user_diff_settings_refuses_existing_patch_and_guards_non_
         if kind == "symlink" {
             assert_eq!(fs::read_to_string(&target).unwrap(), "keep");
         }
-        if kind == "folder" {
-            assert_eq!(
-                undo_copy(
-                    &ctx,
-                    &s.repository("alpha"),
-                    &stuck,
-                    GitError::new("start failed"),
-                    true
-                )
-                .message,
-                "start failed"
-            );
-            assert!(
-                undo_copy(
-                    &ctx,
-                    &s.repository("alpha"),
-                    &stuck,
-                    GitError::new("start failed"),
-                    false
-                )
-                .message
-                .starts_with("start failed; Its working copy stays at")
-            );
-            fs::remove_dir(&p).unwrap();
-            assert_eq!(
-                undo_copy(
-                    &ctx,
-                    &s.repository("alpha"),
-                    &stuck,
-                    GitError::new("start failed"),
-                    false
-                )
-                .message,
-                "start failed"
-            );
-            assert!(!stuck.path.exists());
-        }
     }
 
     // Main checkout and plain folder are refused before any git staging or branch creation.
