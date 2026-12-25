@@ -1,0 +1,264 @@
+//! How Boathouse starts Claude Code, reads what it wrote, and asks it one question.
+
+mod transcript;
+
+use boathouse_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
+use boathouse_engine::{
+    Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role,
+};
+use boathouse_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
+use serde_json::Value;
+use std::fs::OpenOptions;
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+const ADAPTER: &str = "claude-code/adapter";
+const SESSION: &str = "claude-code/session.json";
+const SESSION_SETTINGS: &str = include_str!("../session.json");
+
+/// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
+const OLDEST: [u32; 3] = [2, 1, 355];
+/// What a program answers when it ran out of time, as the host's runner says it.
+const TIMED_OUT: i32 = 124;
+
+/// Kept out of the way of anything that would ask a person, or change it while it runs.
+const QUIET: [(&str, &str); 7] = [
+    // An agent runs on the person's plan. With a key it would be billed for every request instead.
+    ("ANTHROPIC_API_KEY", ""),
+    ("DISABLE_AUTOUPDATER", "1"),
+    // A title costs a request, and nobody sees it.
+    ("CLAUDE_CODE_DISABLE_TERMINAL_TITLE", "1"),
+    // A subagent in the background would let the turn end without its work.
+    ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
+    ("GIT_TERMINAL_PROMPT", "0"),
+    ("GIT_SSH_COMMAND", "ssh -oBatchMode=yes"),
+    ("SSH_ASKPASS_REQUIRE", "never"),
+];
+
+fn model(role: Role) -> &'static str {
+    match role {
+        Role::Dockmaster | Role::Skipper => "claude-sonnet-5-6",
+    }
+}
+const CHECKER_MODEL: &str = "claude-sonnet-5-6";
+const CHECKER_TOOLS: &str = "Bash,Read,Edit,Write";
+
+#[derive(Debug, Clone)]
+pub struct Recipe {
+    program: String,
+    env: Vec<(String, String)>,
+}
+
+impl Recipe {
+    /// The program under its usual name, wherever the `PATH` in `env` has it. For callers that may not name it.
+    pub fn from_env(env: &[(String, String)]) -> Self {
+        Self::new("claude", env.to_vec())
+    }
+
+    /// `env` is the person's environment as their login shell sets it. Claude Code runs in it when it answers one
+    /// question. The host gives the same to a session.
+    pub fn new(program: impl Into<String>, env: Vec<(String, String)>) -> Self {
+        Self {
+            program: program.into(),
+            env,
+        }
+    }
+
+    fn run(&self, args: &[&str], options: RunOptions<'_>) -> CommandOutput {
+        let mut env: Vec<(&str, String)> = self
+            .env
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.clone()))
+            .collect();
+        env.extend(QUIET.map(|(name, value)| (name, value.to_owned())));
+        SystemRunner.run(
+            &self.program,
+            args,
+            RunOptions {
+                env: &env,
+                ..options
+            },
+        )
+    }
+}
+
+/// Reads `2.1.355 (Claude Code)`.
+fn version(said: &str) -> Option<[u32; 3]> {
+    let digits = said.split_whitespace().next()?.split('-').next()?;
+    let mut parts = digits.split('.').map(|part| part.parse().ok());
+    Some([parts.next()??, parts.next()??, parts.next()??])
+}
+
+/// A file that only this person can read, and that is gone when this is.
+struct Private(PathBuf);
+
+impl Private {
+    fn write(what: &str, text: &str) -> io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("boathouse-{}-{number}-{what}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)?;
+        let file_is_ours = Self(path);
+        file.write_all(text.as_bytes())?;
+        Ok(file_is_ours)
+    }
+}
+
+impl Drop for Private {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+impl Engine for Recipe {
+    fn can(&self) -> Can {
+        Can {
+            deliver_while_busy: true,
+            guards: true,
+            tell_subagents_apart: true,
+        }
+    }
+
+    fn installed(&self) -> Result<String, EngineError> {
+        let said = self.run(&["--version"], RunOptions::default());
+        if said.code == 127 {
+            return Err(EngineError::NotInstalled(
+                "Claude Code was not found. Install it, or put `claude` on the PATH of your login \
+                 shell."
+                    .into(),
+            ));
+        }
+        let found = version(&said.stdout).filter(|_| said.code == 0);
+        let Some(found) = found else {
+            return Err(EngineError::NotInstalled(format!(
+                "Claude Code did not say its version (exit code {}). Run `claude --version` to \
+                 see why.",
+                said.code
+            )));
+        };
+        let dotted = |v: [u32; 3]| format!("{}.{}.{}", v[0], v[1], v[2]);
+        if found < OLDEST {
+            return Err(EngineError::NotInstalled(format!(
+                "Claude Code {} is too old. Boathouse needs {} or newer: run `claude update`.",
+                dotted(found),
+                dotted(OLDEST)
+            )));
+        }
+        Ok(dotted(found))
+    }
+
+    fn files(&self) -> Vec<File> {
+        vec![
+            File {
+                path: "claude-code/adapter/.claude-plugin/plugin.json",
+                contents: include_bytes!("../../adapter/.claude-plugin/plugin.json"),
+            },
+            File {
+                path: "claude-code/adapter/hooks/hooks.json",
+                contents: include_bytes!("../../adapter/hooks/hooks.json"),
+            },
+            File {
+                path: "claude-code/adapter/hooks/adapter.ts",
+                contents: include_bytes!("../../adapter/hooks/adapter.ts"),
+            },
+            File {
+                path: SESSION,
+                contents: SESSION_SETTINGS.as_bytes(),
+            },
+        ]
+    }
+
+    fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
+        let file = |path: &str| launch.files.join(path).display().to_string();
+        let mut args = vec![
+            "--plugin-dir".to_owned(),
+            file(ADAPTER),
+            "--settings".to_owned(),
+            file(SESSION),
+            "--permission-mode".to_owned(),
+            "dontAsk".to_owned(),
+            "--model".to_owned(),
+            model(launch.role).to_owned(),
+            // A form from a server waits for ever.
+            "--strict-mcp-config".to_owned(),
+            "--no-chrome".to_owned(),
+        ];
+        if let Some(conversation) = &launch.resume {
+            let path = Path::new(&conversation.0);
+            if !path.is_file() {
+                return Err(EngineError::NoConversation);
+            }
+            args.extend(["--resume".to_owned(), conversation.0.clone()]);
+        }
+        let mut env = QUIET
+            .map(|(name, value)| (name.to_owned(), value.to_owned()))
+            .to_vec();
+        env.push((SERVER_VARIABLE.to_owned(), launch.server.clone()));
+        env.push((KEY_VARIABLE.to_owned(), launch.key.reveal().to_owned()));
+        Ok(Command {
+            program: self.program.clone(),
+            args,
+            env,
+        })
+    }
+
+    fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
+        transcript::read(Path::new(&conversation.0), from)
+    }
+
+    fn run_once(&self, once: &Once) -> Result<Value, EngineError> {
+        // Through a file, since a prompt may be long and one that starts with `-` would mean something else.
+        let prompt = Private::write("prompt.md", &once.prompt).map_err(|error| {
+            EngineError::Failed(format!("the question could not be written down: {error}"))
+        })?;
+        let said = self.run(
+            &[
+                "--print",
+                "--output-format",
+                "json",
+                "--json-schema",
+                &once.schema.to_string(),
+                "--settings",
+                SESSION_SETTINGS,
+                "--permission-mode",
+                "dontAsk",
+                "--tools",
+                CHECKER_TOOLS,
+                "--model",
+                CHECKER_MODEL,
+                "--strict-mcp-config",
+                "--no-chrome",
+                "--no-session-persistence",
+            ],
+            RunOptions {
+                cwd: Some(&once.cwd),
+                timeout: Some(once.limit),
+                stdin_file: Some(&prompt.0),
+                ends_with_us: true,
+                ..RunOptions::default()
+            },
+        );
+        if said.code == TIMED_OUT {
+            return Err(EngineError::TimedOut);
+        }
+        // It says what went wrong in the same form.
+        let answer: Value = serde_json::from_str(said.stdout.trim()).unwrap_or_default();
+        match &answer["structured_output"] {
+            Value::Null if said.code == 0 => Err(EngineError::Failed(
+                "Claude Code gave no answer that fits the schema".into(),
+            )),
+            Value::Null => Err(EngineError::Failed(format!(
+                "Claude Code ended with exit code {}",
+                said.code
+            ))),
+            fits => Ok(fits.clone()),
+        }
+    }
+}

@@ -1,0 +1,2 @@
+# Claude Code lays its types there when it loads the adapter from here.
+.claude-plugin/types/

@@ -1,0 +1,587 @@
+// Boathouse's side of a Claude Code session. Claude Code loads this file as it is, in an environment of its own without
+// Node: everything outside is reached through `$`, which only functions at the top level of this file may be given.
+//
+// It only passes things along: posts into turns, answers and tool calls out. What it has to remember outlives it in the
+// conversation or in the server. docs/engines.md describes the requests, and crates/engine their shapes.
+
+// ---- What the server says and hears ----
+
+interface Tool {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  for_subagents: boolean;
+}
+
+interface Guard {
+  kind: "writes_only_in";
+  folders: string[];
+  reason: string;
+}
+
+interface Brief {
+  rules: string;
+  tools: Tool[];
+  guards: Guard[];
+  state: string | null;
+}
+
+type Next = { kind: "nothing" } | { kind: "post"; mark: string; text: string };
+
+// ---- The part of Claude Code that this uses ----
+
+interface Block {
+  type: string;
+  text?: string;
+}
+
+interface Row {
+  type: "user" | "assistant" | "attachment" | "system";
+  role?: "user" | "assistant";
+  content: Block[];
+}
+
+interface ToolAnswer {
+  deny?: string;
+  isError?: boolean;
+  result?: unknown;
+  context?: readonly string[];
+}
+
+/** Every event of a subagent carries its id. */
+interface Loop {
+  agentId?: string;
+}
+
+interface Events {
+  "session.start": [object, unknown];
+  "session.end": [{ reason: string }, unknown];
+  "session.append": [
+    Loop & { message: Row; door: string; origin: { kind: string }; uuid: string },
+    unknown,
+  ];
+  "session.compact": [Loop & { trigger: string }, { skip?: string }];
+  "prompt.submit": [
+    { text: string; context?: readonly string[]; origin: { kind: string } },
+    unknown,
+  ];
+  "prompt.compose": [object, { sections: readonly { id: string; text: string; scope: string }[] }];
+  "turn.start": [Loop & { turnId: string }, unknown];
+  "turn.complete": [Loop & { turnId: string; answer: string; reason: string }, unknown];
+  "tool.call": [
+    Loop & { tool: string; tool_use_id: string; [argument: string]: unknown },
+    ToolAnswer,
+  ];
+  "tool.offer": [Loop & { tool: string }, { isOffered: boolean }];
+  "tool.describe": [{ tool: string }, { description: string }];
+  "vcs.isolate": [{ agentId?: string }, { path?: string }];
+}
+
+type Hook<E extends keyof Events> = (
+  $: Claude,
+  event: Events[E][0],
+  next: ((event: Events[E][0]) => Promise<Events[E][1]>) & { signal: AbortSignal },
+) => Promise<Events[E][1]> | Events[E][1];
+
+type On = <E extends keyof Events>(event: E, hook: Hook<E>) => { catch(hook: Hook<E>): void };
+
+interface Claude {
+  env: {
+    get(name: string): Promise<string | undefined>;
+    set(name: string, value: string | undefined): Promise<unknown>;
+  };
+  http: {
+    fetch(
+      url: string,
+      init: { method: string; headers: Record<string, string>; body: string; timeoutMs: number },
+    ): Promise<{ status: number; ok: boolean; text: string }>;
+  };
+  clock: {
+    sleep(ms: number): Promise<void>;
+    after(ms: number, run: () => unknown): unknown;
+  };
+  session: {
+    info(): Promise<{ transcriptPath: string }>;
+    append(row: { message: { type: "user"; content: Block[] } }): Promise<unknown>;
+    cwd(): Promise<string>;
+  };
+  prompt: { submit(prompt: { text: string; wait: boolean }): Promise<{ drop?: string }> };
+  tool: {
+    register(tool: {
+      name: string;
+      description: string;
+      inputSchema: Record<string, unknown>;
+      isDeferred: false;
+    }): Promise<unknown>;
+  };
+  agent: { list(): Promise<{ id: string; cwd: string }[]> };
+  fs: {
+    read(path: string, range: { offset: number; length: number }): Promise<string>;
+    stat(path: string, how?: { resolve: true }): Promise<{ size: number; realPath?: string }>;
+    write(path: string, text: string): Promise<unknown>;
+  };
+  process: {
+    run(argv: string[], how: { cwd: string }): Promise<{ exitCode: number; stdout: string }>;
+  };
+}
+
+// ---- Asking the server ----
+
+/** The server said that this session was ended. */
+class Ended extends Error {}
+
+let address: string | undefined;
+let key: string | undefined;
+let ended = false;
+
+/** Longer than the server keeps a request open. */
+const PATIENCE = 30_000;
+/** A tool may work for a while, such as one that closes a boat. */
+const TOOL_PATIENCE = 240_000;
+
+/** Lets time pass without spending what a hook may take. */
+function pause($: Claude, ms: number): Promise<void> {
+  return new Promise((done) => {
+    $.clock.after(ms, done);
+  });
+}
+
+/** Asks until it is answered. A server that is restarting costs time and nothing else. */
+async function ask<T>($: Claude, path: string, body: object, signal?: AbortSignal): Promise<T> {
+  const request = JSON.stringify(body);
+  for (let wait = 200; ; wait = Math.min(wait * 2, 3000)) {
+    if (ended) throw new Ended();
+    signal?.throwIfAborted();
+    try {
+      const answer = await $.http.fetch(`${address}/agent/v1/${path}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: request,
+        timeoutMs: path === "tool" ? TOOL_PATIENCE : PATIENCE,
+      });
+      if (answer.ok) return JSON.parse(answer.text) as T;
+      if (answer.status === 401) ended = true;
+    } catch {
+      // Nobody is there, or the answer got lost. Both pass.
+    }
+    if (!ended) await pause($, wait);
+  }
+}
+
+/** What the server has to hear in order. Each waits for the one before it to be answered. */
+let telling: Promise<unknown> = Promise.resolve();
+
+/** `row` is what in the conversation it tells of. It has to outlive this session before the server counts on it. */
+function tell<T>($: Claude, path: string, body: object, row?: string): Promise<T | undefined> {
+  const told = telling
+    .then(() => (row === undefined ? undefined : written($, row)))
+    .then(() => ask<T>($, path, body))
+    .catch(() => undefined);
+  telling = told;
+  return told;
+}
+
+// ---- The session ----
+
+let brief: Brief | undefined;
+/** Where the main session works. */
+let folder = "";
+let conversation = "";
+let fetching = false;
+
+/** Posts that were handed to Claude Code and have not entered a turn. */
+const holding = new Map<string, string>();
+/** Those of them that it would not take, since somebody pressed Escape and has not typed yet. */
+const refused = new Set<string>();
+/** The turn that runs, and the posts that the model has read in it. */
+let turn: { id: string; posts: string[] } | undefined;
+/** Posts that entered the conversation and that the model has not answered to. The next turn reads them. */
+const unread: string[] = [];
+/** Posts of the last turn, if it was cut off. They are still open when the person types what to do instead. */
+let cutOff: string[] = [];
+/** The last thing that the agent said. */
+let said: string | undefined;
+
+const textOf = (row: Row): string =>
+  row.content
+    .filter((block) => block.type === "text")
+    .map((block) => block.text ?? "")
+    .join("\n");
+
+/** Puts words before the agent with its next request, without starting a turn. */
+async function write($: Claude, words: string): Promise<void> {
+  await $.session.append({ message: { type: "user", content: [{ type: "text", text: words }] } });
+}
+
+const PAGE = 1024 * 1024;
+
+/** Waits until a row is in the conversation's file, which Claude Code writes a moment late. */
+async function written($: Claude, row: string): Promise<void> {
+  for (let left = 40; left > 0; left -= 1) {
+    try {
+      const { size } = await $.fs.stat(conversation);
+      const offset = Math.max(size - PAGE, 0);
+      if ((await $.fs.read(conversation, { offset, length: PAGE })).includes(`"uuid":"${row}"`)) {
+        return;
+      }
+    } catch {
+      // It is made with the first turn.
+    }
+    await pause($, 50);
+  }
+}
+
+/** What of the conversation's file an agent reads. The queue that posts wait in is written down there too. */
+const READ = /"type":"(user|attachment)"/;
+
+/** Whether a post is in the conversation already. */
+async function isKnown($: Claude, mark: string): Promise<boolean> {
+  try {
+    const { size } = await $.fs.stat(conversation);
+    let rest = "";
+    for (let offset = 0; offset < size; offset += PAGE) {
+      const lines = (rest + (await $.fs.read(conversation, { offset, length: PAGE }))).split("\n");
+      rest = lines.pop() ?? "";
+      if (lines.some((line) => line.includes(mark) && READ.test(line))) {
+        return true;
+      }
+    }
+  } catch {
+    // It is written with the first turn.
+  }
+  return false;
+}
+
+async function fetchPosts($: Claude): Promise<void> {
+  while (!ended) {
+    const next = await ask<Next>($, "next", { holding: [...holding.keys()] });
+    if (next.kind !== "post") continue;
+    if (await isKnown($, next.mark)) {
+      // It entered a turn before, and the server never heard so.
+      await tell($, "taken", { mark: next.mark });
+      continue;
+    }
+    holding.set(next.mark, next.text);
+    hand($, next.mark, next.text).catch(() => {});
+  }
+}
+
+/** Joins the turn that runs, at its next step, or starts one. */
+async function hand($: Claude, mark: string, text: string): Promise<void> {
+  // After Escape it takes nothing until somebody has typed. The post then goes in with what they typed.
+  const { drop } = await $.prompt.submit({ text, wait: false });
+  if (drop !== undefined && holding.has(mark)) refused.add(mark);
+}
+
+/** Hands over what was refused just before somebody typed, and so did not go in with it. */
+function handAgain($: Claude): void {
+  const marks = [...refused];
+  refused.clear();
+  for (const mark of marks) hand($, mark, holding.get(mark) ?? "").catch(() => {});
+}
+
+/** Says which conversation this is, and takes on what the server answers. */
+async function open($: Claude): Promise<void> {
+  conversation = (await $.session.info()).transcriptPath;
+  folder = await $.session.cwd();
+  try {
+    brief = await ask<Brief>($, "session", { conversation });
+  } catch {
+    return;
+  }
+  const offer = ({ name, description, parameters }: Tool) =>
+    $.tool.register({ name, description, inputSchema: parameters, isDeferred: false });
+  await Promise.all(brief.tools.map(offer));
+  // Before a post can start a turn that would miss it.
+  if (brief.state) await write($, brief.state);
+  if (fetching) return;
+  fetching = true;
+  fetchPosts($).catch(() => {});
+}
+
+/** Waits for the conversation that follows one that was left, since nothing tells of its start. */
+async function openNext($: Claude): Promise<void> {
+  for (let left = 100; left > 0; left -= 1) {
+    await pause($, 100);
+    if ((await $.session.info()).transcriptPath !== conversation) return open($);
+  }
+}
+
+async function start($: Claude): Promise<void> {
+  address = await $.env.get("BOATHOUSE_SERVER");
+  key ??= await $.env.get("BOATHOUSE_KEY");
+  if (!address || !key) return;
+  // The agent's own commands have no use for it, and `env` would print it into the conversation.
+  await $.env.set("BOATHOUSE_KEY", undefined);
+  await open($);
+}
+
+/** Where the agent stands, since its conversation was shortened. A server that is away must not hold it up for long. */
+async function remind($: Claude): Promise<void> {
+  const reminded = tell<{ text: string | null }>($, "compacted", {}).then(async (reminder) => {
+    if (reminder?.text) await write($, reminder.text);
+  });
+  await Promise.race([reminded, pause($, 2000)]);
+}
+
+// ---- Guards ----
+
+const dirname = (path: string): string => path.slice(0, Math.max(path.lastIndexOf("/"), 1));
+
+/** An absolute path without `.` and `..`. */
+function resolve(from: string, path: string): string {
+  const parts: string[] = [];
+  for (const part of (path.startsWith("/") ? path : `${from}/${path}`).split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== "" && part !== ".") parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+}
+
+/** Where a path really leads, although its last parts may not exist yet. */
+async function realPath($: Claude, path: string): Promise<string> {
+  try {
+    const { realPath: real } = await $.fs.stat(path, { resolve: true });
+    if (real !== undefined) return real;
+  } catch {
+    // Not there yet.
+  }
+  if (path === "/") return path;
+  return resolve(await realPath($, dirname(path)), path.slice(path.lastIndexOf("/") + 1));
+}
+
+const isInside = (path: string, parent: string): boolean =>
+  path === parent || path.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
+
+const HOW_TO_DELEGATE =
+  'A subagent that changes files needs isolation "worktree". Its copy starts from your last commit, so commit first ' +
+  "what it has to know of. You are told which branch has its changes, and they reach yours only when you merge it.";
+
+const WRITES = ["Edit", "Write", "NotebookEdit"];
+
+/** The copies that subagents work in, by their ids. */
+const copies = new Map<string, string>();
+
+/** Where whoever calls a tool stands. Anybody may have changed to another folder since the start. */
+async function standsIn($: Claude, agentId: string | undefined): Promise<string> {
+  const agent = agentId && (await $.agent.list()).find((each) => each.id === agentId);
+  return agent ? agent.cwd : $.session.cwd();
+}
+
+/** Says why a call may not run, or nothing. */
+async function refusal($: Claude, event: Events["tool.call"][0]): Promise<string | undefined> {
+  if (!WRITES.includes(event.tool)) return undefined;
+  const path = event.file_path ?? event.notebook_path;
+  if (typeof path !== "string") return undefined;
+  const at = await standsIn($, event.agentId);
+  const real = await realPath($, resolve(at, path));
+  const copy = event.agentId && [...copies.values()].find((each) => isInside(at, each));
+  for (const guard of brief?.guards ?? []) {
+    const folders = [...guard.folders, ...(copy ? [copy] : [])];
+    const roots = await Promise.all(folders.map((each) => realPath($, resolve("/", each))));
+    if (!roots.some((root) => isInside(real, root))) return guard.reason;
+  }
+  // Two that change the same files at once would undo each other's work.
+  return event.agentId !== undefined && !copy ? ONLY_IN_A_COPY : undefined;
+}
+
+const ONLY_IN_A_COPY =
+  "A subagent changes files only in a copy of its own. Answer that you need one: whoever started you has to do it " +
+  'again with isolation "worktree".';
+
+// ---- What subagents leave ----
+
+async function git($: Claude, cwd: string, ...args: string[]): Promise<string> {
+  const { exitCode, stdout } = await $.process.run(["git", ...args], { cwd });
+  if (exitCode !== 0) throw new Error(`git ${args[0]} failed`);
+  return stdout.trim();
+}
+
+/** Claude Code makes the copies inside the agent's folder, where they would pass for changes of the agent's. */
+async function hide($: Claude, copy: string): Promise<void> {
+  if (dirname(copy).endsWith("/.claude/worktrees")) {
+    await $.fs.write(`${dirname(copy)}/.gitignore`, "*\n");
+  }
+}
+
+/** By copy, since its end is told in two places at once. */
+const keeping = new Map<string, Promise<void>>();
+
+/** Puts what a subagent did not commit on its branch, which outlives the copy. */
+function keep($: Claude, copy: string): Promise<void> {
+  const kept = keeping.get(copy) ?? commit($, copy).catch(() => {});
+  keeping.set(copy, kept);
+  return kept;
+}
+
+async function commit($: Claude, copy: string): Promise<void> {
+  if ((await git($, copy, "status", "--porcelain")) === "") return;
+  await git($, copy, "add", "-A");
+  await git($, copy, "commit", "-q", "-m", "What a subagent left");
+}
+
+/** Takes a copy away when a branch has all of it, and says where its work is. */
+async function put($: Claude, copy: string): Promise<string> {
+  await keep($, copy);
+  try {
+    const branch = await git($, copy, "symbolic-ref", "--short", "HEAD");
+    if ((await git($, copy, "status", "--porcelain")) !== "") throw new Error("not committed");
+    // Twice, since Claude Code may not have unlocked it yet.
+    await git($, folder, "worktree", "remove", "--force", "--force", copy);
+    return (
+      `What it changed is committed on the branch ${branch}, and is not in your folder. If it has not gone out in a ` +
+      `pull request, look at it and merge what you want to keep: git merge --squash ${branch}`
+    );
+  } catch {
+    return `What it changed is only in ${copy}. Commit it there, and merge what you want to keep.`;
+  }
+}
+
+/** Puts away the copies of subagents that were stopped with their agent, which nobody hears of any more. */
+async function putAll($: Claude): Promise<void> {
+  const left = [...copies.values()];
+  copies.clear();
+  for (const copy of left) await put($, copy);
+}
+
+/** Runs a subagent. Claude Code says where its copy is, and nothing of what to do with it. */
+async function delegate(
+  $: Claude,
+  event: Events["tool.call"][0],
+  next: (event: Events["tool.call"][0]) => Promise<ToolAnswer>,
+): Promise<ToolAnswer> {
+  const done = await next(event);
+  const { worktreePath: copy } = (done.result ?? {}) as { worktreePath?: string };
+  if (done.deny !== undefined || copy === undefined) return done;
+  for (const [agent, its] of copies) if (its === copy) copies.delete(agent);
+  return { ...done, context: [...(done.context ?? []), await put($, copy)] };
+}
+
+// ---- Tools ----
+
+const PREFIX = "mcp__boathouse__";
+
+async function callTool(
+  $: Claude,
+  event: Events["tool.call"][0],
+  signal: AbortSignal,
+): Promise<ToolAnswer> {
+  // What the person typed before this call must not count as the answer to what it asks them.
+  await telling;
+  const { tool, tool_use_id, agentId, requestMeta: _, ...input } = event;
+  const call = {
+    call: tool_use_id,
+    name: tool.slice(PREFIX.length),
+    arguments: input,
+    by_subagent: agentId !== undefined,
+  };
+  const result = await ask<{ text: string; failed: boolean }>($, "tool", call, signal);
+  return result.failed ? { deny: result.text } : { result: result.text };
+}
+
+export function register(on: On): void {
+  on("session.start", async ($, event, next) => {
+    const started = await next(event);
+    await start($);
+    return started;
+  });
+
+  on("session.end", async ($, event, next) => {
+    if (event.reason === "clear" || event.reason === "resume") openNext($).catch(() => {});
+    // It may start itself again, with this environment.
+    else await $.env.set("BOATHOUSE_KEY", key);
+    return next(event);
+  });
+
+  on("prompt.compose", async (_, event, next) => {
+    const { sections } = await next(event);
+    if (!brief) return { sections };
+    const rules = { id: "boathouse:rules", text: brief.rules, scope: "session" };
+    return { sections: [...sections, rules] };
+  });
+
+  on("prompt.submit", (_, event, next) => {
+    if (event.origin.kind !== "composer" || refused.size === 0) return next(event);
+    const words = [...refused].map((mark) => holding.get(mark) ?? "");
+    return next({ ...event, context: [...(event.context ?? []), ...words] });
+  });
+
+  on("turn.start", (_, event, next) => {
+    if (event.agentId === undefined) turn = { id: event.turnId, posts: [] };
+    return next(event);
+  });
+
+  on("session.append", ($, event, next) => {
+    if (event.agentId !== undefined || event.door === "queue") return next(event);
+    if (event.message.type === "assistant") {
+      turn?.posts.push(...unread.splice(0));
+      said = event.uuid;
+    } else {
+      const text = textOf(event.message);
+      const marks = [...holding.keys()].filter((mark) => text.includes(mark));
+      if (marks.length === 0 && event.origin.kind === "composer" && event.door !== "command") {
+        unread.push(...cutOff.splice(0));
+        if (text.trim() !== "") tell($, "typed", { key: crypto.randomUUID(), text });
+      }
+      unread.push(...marks);
+      for (const mark of marks) {
+        refused.delete(mark);
+        // Held until the server knows, or it would hand the post out again.
+        tell($, "taken", { mark }, event.uuid).then(() => holding.delete(mark));
+      }
+    }
+    return next(event);
+  });
+
+  on("turn.complete", async ($, event, next) => {
+    const copy = copies.get(event.agentId ?? "");
+    // Also when it was stopped, and nobody hears of its copy.
+    if (copy !== undefined) await keep($, copy);
+    if (event.agentId !== undefined || !turn) return next(event);
+    const how =
+      event.reason === "aborted" ? "stopped" : event.reason === "answer" ? "finished" : "failed";
+    const answer = how === "finished" ? event.answer.trim() : "";
+    const end = { turn: turn.id, posts: turn.posts, how, answer: answer === "" ? null : answer };
+    tell($, "turn-ended", end, said);
+    cutOff = how === "finished" ? [] : [...turn.posts];
+    turn = undefined;
+    if (how === "finished") handAgain($);
+    putAll($).catch(() => {});
+    return next(event);
+  });
+
+  on("session.compact", async ($, event, next) => {
+    const done = await next(event);
+    const isOurs = event.agentId === undefined && event.trigger !== "precompute";
+    if (isOurs && done.skip === undefined) await remind($);
+    return done;
+  });
+
+  on("tool.offer", (_, event, next) => {
+    const tool = brief?.tools.find((each) => PREFIX + each.name === event.tool);
+    if (event.agentId !== undefined && tool && !tool.for_subagents) return { isOffered: false };
+    return next(event);
+  });
+
+  on("tool.call", async ($, event, next) => {
+    if (event.tool.startsWith(PREFIX)) return callTool($, event, next.signal);
+    if (event.tool === "Agent") return delegate($, event, next);
+    const reason = await refusal($, event);
+    return reason === undefined ? next(event) : { deny: reason };
+  }).catch(() => ({ deny: "Boathouse could not check this call. Try it again." }));
+
+  on("tool.describe", async (_, event, next) => {
+    const said = await next(event);
+    if (event.tool !== "Agent") return said;
+    return { ...said, description: `${said.description}\n\n${HOW_TO_DELEGATE}` };
+  });
+
+  on("vcs.isolate", async ($, event, next) => {
+    const made = await next(event);
+    if (made.path !== undefined && event.agentId !== undefined) {
+      copies.set(event.agentId, made.path);
+      await hide($, made.path).catch(() => {});
+    }
+    return made;
+  });
+}

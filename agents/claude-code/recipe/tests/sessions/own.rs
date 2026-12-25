@@ -1,0 +1,327 @@
+//! What only Claude Code can get wrong. Everything that any engine has to do is in the contract.
+
+use crate::support;
+use crate::support::model::{Model, words};
+use boathouse_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
+use boathouse_engine::{Entry, EntryKind, Position, Role};
+use boathouse_fake_engine::contract::{Rig, Run};
+use boathouse_fake_engine::stand_in::{Heard, RULES, StandIn};
+use boathouse_fake_engine::{Script, Step};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+/// Plays one script to its end and answers with the end and the conversation.
+fn play(rig: Rig, script: &Script) -> (Run, TurnEnded, Vec<Entry>) {
+    let mut run = rig.start();
+    let post = run.server.post(&script.words());
+    let end = run.end_of(&post);
+    let entries = run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
+    (run, end, entries)
+}
+
+fn call(tool: &str, arguments: Value) -> Step {
+    Step::Call {
+        tool: tool.to_owned(),
+        arguments,
+    }
+}
+
+fn shell(command: &str) -> Step {
+    call(
+        "Bash",
+        json!({"command": command, "description": "Run a test"}),
+    )
+}
+
+fn returned(entries: &[Entry]) -> Vec<(String, bool)> {
+    let results = entries.iter().filter_map(|entry| match &entry.kind {
+        EntryKind::Returned { text, failed, .. } => Some((text.clone(), *failed)),
+        _ => None,
+    });
+    results.collect()
+}
+
+fn git(folder: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .expect("git");
+    assert!(out.status.success(), "{args:?}: {out:?}");
+    String::from_utf8(out.stdout)
+        .expect("text")
+        .trim()
+        .to_owned()
+}
+
+#[test]
+fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let (_run, end, _) = play(rig, &Script::say("Done."));
+    assert_eq!(end.how, Ending::Finished);
+    // A title or a guess at the next message would come right after the turn.
+    std::thread::sleep(Duration::from_secs(2));
+    let requests = model.requests();
+    assert_eq!(requests.len(), 1, "{requests:#?}");
+    assert!(words(&json!({"content": requests[0]["system"]})).contains(RULES));
+    let tools = requests[0]["tools"].as_array().expect("tools");
+    let has = |name: &str| tools.iter().any(|tool| tool["name"] == name);
+    assert!(has("Bash") && has("mcp__boathouse__read_ticket"));
+    for asks_or_wanders in ["AskUserQuestion", "EnterPlanMode", "EnterWorktree"] {
+        assert!(!has(asks_or_wanders), "{asks_or_wanders}");
+    }
+}
+
+/// Claude Code takes nothing from a program after Escape until somebody has typed.
+#[test]
+fn a_post_that_comes_after_escape_waits_for_the_person_to_type() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let mut run = rig.start();
+    let long = Script::then_say([Step::Wait(60_000)], "Never said.");
+    let long = run.server.post(&long.words());
+    run.entries(|kind| matches!(kind, EntryKind::Called { .. }));
+    run.terminal.press("\x1b");
+    let end = run.end_of(&long);
+    assert_eq!((end.how, end.answer), (Ending::Stopped, None));
+
+    let next = run.server.post(&Script::say("Two.").words());
+    std::thread::sleep(Duration::from_secs(3));
+    let taken = Heard::Taken(next.clone());
+    assert!(!run.server.heard().contains(&taken), "it went on by itself");
+    run.types(&Script::say("As you say.").words());
+    let end = run.end_of(&next);
+    assert_eq!(end.answer.as_deref(), Some("As you say."));
+    // From then on a post starts a turn again.
+    let last = run.server.post(&Script::say("Three.").words());
+    assert_eq!(run.end_of(&last).answer.as_deref(), Some("Three."));
+}
+
+#[test]
+fn a_shell_command_cannot_see_the_key() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let script = Script::then_say([shell("echo \"key=[$BOATHOUSE_KEY]\"")], "Done.");
+    let (_run, _, entries) = play(rig, &script);
+    let results = returned(&entries);
+    assert!(results[0].0.contains("key=[]"), "{results:?}");
+}
+
+#[test]
+fn nothing_asks_and_what_the_person_forbade_stays_forbidden() {
+    let settings = json!({
+        "permissions": {"defaultMode": "default", "deny": ["Bash(touch forbidden*)"]},
+    });
+    let Some((rig, _model)) = support::set_up(&settings) else {
+        return;
+    };
+    let steps = [shell("touch allowed"), shell("touch forbidden")];
+    let (run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
+    let results = returned(&entries);
+    assert_eq!((results[0].1, results[1].1), (false, true), "{results:?}");
+    let work = run.rig.folder.join("work");
+    let made = ["allowed", "forbidden"].map(|name| work.join(name).exists());
+    assert_eq!(made, [true, false]);
+}
+
+#[test]
+fn a_new_conversation_is_told_to_the_server() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let (mut run, _, _) = play(rig, &Script::say("One."));
+    let first = run.conversation();
+    run.types("/clear");
+    let second = run.until("another conversation", |heard| {
+        heard.iter().find_map(|heard| match heard {
+            Heard::Opened(opened) if opened.conversation != first => {
+                Some(opened.conversation.clone())
+            }
+            _ => None,
+        })
+    });
+    let post = run.server.post(&Script::say("Two.").words());
+    assert_eq!(run.end_of(&post).answer.as_deref(), Some("Two."));
+    let page = run
+        .rig
+        .engine
+        .transcript(&second, Position::default())
+        .expect("a page");
+    let two = EntryKind::Said {
+        text: "Two.".into(),
+    };
+    assert!(page.entries.iter().any(|entry| entry.kind == two));
+}
+
+/// As when a dockmaster gets a checkout of its own, and goes on with what it said in the person's folder.
+#[test]
+fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let (mut run, ..) = play(rig, &Script::say("One."));
+    let conversation = run.conversation();
+    run.terminal.kill();
+    let work = run.rig.folder.join("work");
+    std::fs::create_dir(run.rig.folder.join("before")).expect("a folder");
+    // It is kept in a folder that is named after where it began.
+    let there = conversation.0.replace("-work/", "-before/");
+    assert_ne!(there, conversation.0);
+    let text = std::fs::read_to_string(&conversation.0).expect("a conversation");
+    let text = text.replace(
+        &work.display().to_string(),
+        &run.rig.folder.join("before").display().to_string(),
+    );
+    std::fs::create_dir(Path::new(&there).parent().expect("a folder")).expect("a folder");
+    std::fs::write(&there, text).expect("a file");
+    std::fs::remove_file(&conversation.0).expect("a file");
+
+    let Run { server, rig, .. } = run;
+    let mut run = rig.run(server, Some(Reference(there)));
+    let post = run
+        .server
+        .post(&Script::then_say([shell("pwd -P")], "Two.").words());
+    assert_eq!(run.end_of(&post).answer.as_deref(), Some("Two."));
+    let entries = run.entries(|kind| matches!(kind, EntryKind::Returned { .. }));
+    let results = returned(&entries);
+    let here = work.display().to_string();
+    assert!(results[0].0.contains(&here), "{results:?}");
+    let one = EntryKind::Said {
+        text: "One.".into(),
+    };
+    assert!(entries.iter().any(|entry| entry.kind == one));
+}
+
+/// Starts an agent in a repository with one commit, and has it start a subagent that does these steps. The agent has
+/// changed to another folder by then.
+fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, Mark)> {
+    let (mut rig, model) = support::set_up(&json!({}))?;
+    rig.role = role;
+    let work = rig.folder.join("work");
+    for (key, value) in [("user.name", "Them"), ("user.email", "them@example.com")] {
+        git(&work, &["config", key, value]);
+    }
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let server = StandIn::start();
+    server.guard(Guard::WritesOnlyIn {
+        folders: match role {
+            Role::Dockmaster => vec![],
+            Role::Skipper => vec![work],
+        },
+        reason: "File a ticket instead.".to_owned(),
+    });
+    let mut task = json!({
+        "description": "A test",
+        "prompt": Script::then_say(steps, "Changed it.").words(),
+        "subagent_type": "general-purpose",
+    });
+    if isolated {
+        task["isolation"] = json!("worktree");
+    }
+    let run = rig.run(server, None);
+    let script = Script::then_say(
+        [shell("mkdir -p sub && cd sub"), call("Agent", task)],
+        "Done.",
+    );
+    let post = run.server.post(&script.words());
+    Some((run, model, post))
+}
+
+/// The branches that subagents left, with the files on them.
+fn left(work: &Path) -> Vec<(String, String)> {
+    let branches = git(work, &["branch", "--format=%(refname:short)"]);
+    branches
+        .lines()
+        .filter(|branch| *branch != "main")
+        .map(|branch| {
+            let files = git(work, &["ls-tree", "-r", "--name-only", branch]);
+            (branch.to_owned(), files)
+        })
+        .collect()
+}
+
+#[test]
+fn what_a_subagent_changes_waits_on_a_branch_and_the_agent_is_told_to_merge_it() {
+    for role in [Role::Dockmaster, Role::Skipper] {
+        let steps = [
+            shell("echo new > done.txt; git add -A; git commit -qm Done"),
+            // With Claude Code's own tool, and not committed.
+            Step::Write("left.txt".into()),
+        ];
+        let Some((mut run, model, post)) = delegate(role, true, &steps) else {
+            return;
+        };
+        run.end_of(&post);
+        let work = run.rig.folder.join("work");
+        let left = left(&work);
+        assert_eq!(left.len(), 1, "{left:?}");
+        let (branch, files) = &left[0];
+        assert_eq!(files, "done.txt\nleft.txt");
+        let read = json!(model.requests()).to_string();
+        assert!(read.contains(&format!("git merge --squash {branch}")));
+        // Nothing of it is in the agent's own folder, nor a copy that closing a Boat would trip over.
+        assert_eq!(git(&work, &["status", "--porcelain"]), "");
+        assert!(!work.join("done.txt").exists());
+        assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
+    }
+}
+
+#[test]
+fn a_subagent_without_a_copy_changes_nothing() {
+    for (role, reason) in [
+        (Role::Dockmaster, "File a ticket instead."),
+        (Role::Skipper, "only in a copy of its own"),
+    ] {
+        let write = [Step::Write("a.txt".into())];
+        let Some((mut run, model, post)) = delegate(role, false, &write) else {
+            return;
+        };
+        run.end_of(&post);
+        let read = json!(model.requests()).to_string();
+        assert!(read.contains(reason), "{read}");
+        for path in ["work/a.txt", "work/sub/a.txt"] {
+            assert!(!run.rig.folder.join(path).exists(), "{path}");
+        }
+    }
+}
+
+#[test]
+fn what_a_subagent_did_until_it_was_stopped_is_kept() {
+    let steps = [shell("echo half > half.txt"), Step::Wait(60_000)];
+    let Some((mut run, _model, post)) = delegate(Role::Skipper, true, &steps) else {
+        return;
+    };
+    let work = run.rig.folder.join("work");
+    let patience = Instant::now() + run.rig.patience;
+    let copies = work.join(".claude/worktrees");
+    let is_there = || {
+        let copies = std::fs::read_dir(&copies).into_iter().flatten().flatten();
+        copies
+            .into_iter()
+            .any(|copy| copy.path().join("half.txt").exists())
+    };
+    while !is_there() {
+        assert!(Instant::now() < patience, "it did nothing");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    run.terminal.press("\x1b");
+    assert_eq!(run.end_of(&post).how, Ending::Stopped);
+    while !left(&work).iter().any(|(_, files)| files == "half.txt") {
+        assert!(Instant::now() < patience, "it is on no branch");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(git(&work, &["status", "--porcelain"]), "");
+    // A Boat does not close while one is inside it.
+    while git(&work, &["worktree", "list"]).lines().count() > 1 {
+        assert!(Instant::now() < patience, "its copy stays");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}

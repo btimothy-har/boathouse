@@ -22,3 +22,15 @@ The contract between the server and an engine is in [docs/engines.md](../docs/en
   modules. Check it with `pnpm install && pnpm check` in its folder.
 - The tests run real omp with a stand-in for its model, and are skipped where omp is missing.
   [docs/handover.md](../docs/handover.md) says how to run them all the same.
+
+## Claude Code
+
+Not linked into the binary yet: that waits for its tests on the built server.
+
+- `claude-code/recipe` is the Rust half: how to start and resume Claude Code, its settings (`session.json`), its
+  transcripts, and one question outside a session. The model of each role is in `src/lib.rs`.
+- `claude-code/adapter` is a plugin that Claude Code loads as it is, with one module, `hooks/adapter.ts`. It has no
+  build and imports nothing. Check it with `pnpm install && pnpm check` in its folder, and with
+  `claude plugin validate .` where Claude Code is installed.
+- The tests run real Claude Code with a stand-in for its model, and are skipped where it is missing. It passes the
+  contract but for two tests of what a post does after Escape, and has its own for those (decision 77).
