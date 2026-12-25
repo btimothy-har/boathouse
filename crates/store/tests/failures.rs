@@ -109,7 +109,7 @@ const WRITES: &[Work] = &[
             id: boathouse_domain::TokenId::mint(9),
             secret: "a session",
         };
-        s.start_session(&SessionId::mint(9), &AgentId::mint(3), &token, 50)
+        s.start_session(&SessionId::mint(9), &AgentId::mint(3), "one", &token, 50)
     }),
     ("take a post", |s| s.take(&SessionId::mint(1), "second", 50)),
     ("end a turn", |s| {
@@ -249,7 +249,7 @@ fn fill(store: &Store) {
         secret: "running",
     };
     store
-        .start_session(&session, &AgentId::mint(2), &token, 40)
+        .start_session(&session, &AgentId::mint(2), "one", &token, 40)
         .expect("start");
     let about = store.ticket(&Human, &repo(), number(5)).expect("a ticket");
     let ask = WritePost {
@@ -283,7 +283,7 @@ fn fill(store: &Store) {
         secret: "running too",
     };
     store
-        .start_session(&session, &dock_agent(1), &token, 40)
+        .start_session(&session, &dock_agent(1), "one", &token, 40)
         .expect("start");
     store.next_post(&session, &[], "count", 40).expect("next");
 }

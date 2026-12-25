@@ -10,7 +10,7 @@ use boathouse_host::shell;
 use boathouse_host::terminals::{
     Session, State, TerminalError, Terminals, Window, can_start_core, core_socket,
 };
-use boathouse_server::{Folders, HOLD, MakeEngine, Running, Settings};
+use boathouse_server::{Engines, Folders, HOLD, Running, Settings};
 use std::fs::{self, DirBuilder};
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -196,10 +196,10 @@ struct Before {
 }
 
 /// Installs this program, or brings an older one up to date.
-pub fn install(make_engine: &MakeEngine, upgrade_store: UpgradeStore) -> Result<(), String> {
+pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), String> {
     let place = Place::find()?;
     // Everything that can be wrong beforehand, while the old server still runs.
-    Settings::read(&place.folders.settings_file())?;
+    let settings = Settings::read(&place.folders.settings_file())?;
     place.service.check(&SystemRunner)?;
     let staged = place.beside_program(".boathouse.new");
     stage(&staged)?;
@@ -224,16 +224,24 @@ pub fn install(make_engine: &MakeEngine, upgrade_store: UpgradeStore) -> Result<
     if place.is_apart && cfg!(target_os = "macos") {
         println!("BOATHOUSE_HOME is set, so it runs now but does not start at login.");
     }
-    if let Err(why) = ready_for_agents(&place, make_engine) {
+    if let Err(why) = ready_for_agents(&place, &settings, engines) {
         println!("Agents cannot start yet: {why}");
     }
     Ok(())
 }
 
-fn ready_for_agents(place: &Place, make_engine: &MakeEngine) -> Result<(), String> {
+fn ready_for_agents(place: &Place, settings: &Settings, engines: &Engines) -> Result<(), String> {
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
     let env = shell::environment(&SystemRunner, &shell)?;
-    make_engine(&env).installed().map_err(|e| e.to_string())?;
+    let missing = |name: &str| match engines.make(name, &env) {
+        Ok(engine) => engine.installed().err().map(|e| e.to_string()),
+        Err(why) => Some(why),
+    };
+    let used = settings.engines_in_use(engines.first()).into_iter();
+    let missing: Vec<String> = used.filter_map(missing).collect();
+    if !missing.is_empty() {
+        return Err(missing.join(". "));
+    }
     match place.terminals()?.list() {
         // The server starts it when an agent needs it.
         Err(TerminalError::NoCore) => can_start_core(&SystemRunner, &env),

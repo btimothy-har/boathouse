@@ -1,6 +1,7 @@
 //! What the crew needs from the machine: working copies, terminals, the person's environment and an engine. A trait, so
 //! that the crew's own rules can be tested without any of them.
 
+use crate::engines::{Engines, Work};
 use crate::{Folders, Settings};
 use boathouse_domain::fleet::LeftBehind;
 use boathouse_domain::leftovers::{Thing, Touch};
@@ -13,19 +14,23 @@ use boathouse_host::run::SystemRunner;
 use boathouse_host::terminals::{Key, News, Session, Start, TerminalError, Terminals, core_socket};
 use boathouse_host::{SystemRandom, shell, unpack};
 use boathouse_store::CopyRecord;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Makes the engine, given the environment that the person's login shell sets up.
-pub type MakeEngine = Box<dyn Fn(&[(String, String)]) -> Arc<dyn Engine> + Send + Sync>;
-
-/// The engine, and the environment its sessions run in.
+/// An engine, and the environment its sessions run in.
 #[derive(Clone)]
 pub(crate) struct Ready {
     pub engine: Arc<dyn Engine>,
     pub env: Vec<(String, String)>,
+}
+
+impl Ready {
+    /// Asked each time an engine is to work, since the person may remove it or sign out at any time.
+    pub fn check(self) -> Result<Self, String> {
+        self.engine.installed().map_err(|e| e.to_string())?;
+        Ok(self)
+    }
 }
 
 /// Waits for the next news of the sessions, for as long as it is told.
@@ -33,7 +38,12 @@ pub(crate) type Watching = Box<dyn FnMut(Duration) -> Option<News> + Send>;
 
 /// Errors are words for the person.
 pub(crate) trait Machine: Send + Sync {
-    fn ready(&self) -> Result<Ready, String>;
+    /// The name of the engine that does whatever nobody set.
+    fn first_engine(&self) -> String;
+    /// The name of the engine that is to do this work in a place.
+    fn engine_for(&self, place: &PlaceKey, work: Work) -> String;
+    /// An engine by its name. Whether it is installed is another question, and reading a transcript does not need it.
+    fn engine(&self, name: &str) -> Result<Ready, String>;
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
     fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String>;
@@ -101,24 +111,21 @@ pub(crate) trait Machine: Send + Sync {
 
 pub(crate) struct RealMachine {
     terminals: Terminals,
-    make_engine: MakeEngine,
-    ready: Mutex<Option<Ready>>,
-    engines: PathBuf,
+    engines: Engines,
+    /// What the person's login shell sets, once it has said so.
+    env: Mutex<Option<Vec<(String, String)>>>,
+    unpacked: PathBuf,
     copies: PathBuf,
     /// Calls this program from git's hooks.
     recorder: Vec<String>,
     records: PathBuf,
     /// Held while the records are read, so that they are handed over once.
     taking: Mutex<()>,
-    setup: BTreeMap<PlaceKey, String>,
+    settings: Settings,
 }
 
 impl RealMachine {
-    pub fn new(
-        folders: &Folders,
-        settings: &Settings,
-        make_engine: MakeEngine,
-    ) -> Result<Self, String> {
+    pub fn new(folders: &Folders, settings: &Settings, engines: Engines) -> Result<Self, String> {
         let program = std::env::current_exe().map_err(|e| format!("find this program: {e}"))?;
         let socket = core_socket(|name| std::env::var_os(name)).ok_or("set HOME")?;
         let owner = folders.state().display().to_string();
@@ -126,14 +133,14 @@ impl RealMachine {
         let recorder = vec![program.display().to_string(), crate::RECORD.to_owned()];
         Ok(Self {
             terminals: Terminals::new(socket, &owner, launcher),
-            make_engine,
-            ready: Mutex::new(None),
-            engines: folders.state().join("engines"),
+            engines,
+            env: Mutex::new(None),
+            unpacked: folders.state().join("engines"),
             copies: folders.state().join("copies"),
             recorder,
             records: folders.state().join("touched.log"),
             taking: Mutex::new(()),
-            setup: settings.setup.clone(),
+            settings: settings.clone(),
         })
     }
 
@@ -162,6 +169,17 @@ fn time(ms: i64) -> SystemTime {
 }
 
 impl RealMachine {
+    /// Asks the shell once. An answer that did not come is asked for again the next time.
+    fn env(&self) -> Result<Vec<(String, String)>, String> {
+        let mut known = self.env.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(env) = known.as_ref() {
+            return Ok(env.clone());
+        }
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
+        let env = shell::environment(&SystemRunner, &shell)?;
+        Ok(known.insert(env).clone())
+    }
+
     /// By the name that [`Machine::repository`] gave it. A folder that is not there now may be on a disk that is not
     /// plugged in.
     fn in_repository<T>(
@@ -178,32 +196,36 @@ impl RealMachine {
 }
 
 impl Machine for RealMachine {
-    /// Asks the shell once. An answer that did not come is asked for again the next time.
-    fn ready(&self) -> Result<Ready, String> {
-        let mut known = self.ready.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(ready) = known.as_ref() {
-            return Ok(ready.clone());
-        }
-        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
-        let env = shell::environment(&SystemRunner, &shell)?;
-        let engine = (self.make_engine)(&env);
-        engine.installed().map_err(|e| e.to_string())?;
-        Ok(known.insert(Ready { engine, env }).clone())
+    fn first_engine(&self) -> String {
+        self.engines.first().to_owned()
+    }
+
+    fn engine_for(&self, place: &PlaceKey, work: Work) -> String {
+        let set = self.settings.engine_for(place, work);
+        set.unwrap_or(self.engines.first()).to_owned()
+    }
+
+    fn engine(&self, name: &str) -> Result<Ready, String> {
+        let env = self.env()?;
+        let engine = self.engines.make(name, &env)?;
+        Ok(Ready { engine, env })
     }
 
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String> {
         let files = engine.files();
         let files: Vec<(&str, &[u8])> = files.iter().map(|f| (f.path, f.contents)).collect();
-        unpack::unpack(&self.engines, &files).map_err(|e| format!("unpack the engine's files: {e}"))
+        unpack::unpack(&self.unpacked, &files)
+            .map_err(|e| format!("unpack the engine's files: {e}"))
     }
 
     fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String> {
-        let ready = self.ready()?;
+        let env = self.env()?;
         let folder = Path::new(place.as_str());
-        let setup = self.setup.get(place).map(|command| Setup {
-            command,
-            env: &ready.env,
-        });
+        let setup = self
+            .settings
+            .setup
+            .get(place)
+            .map(|command| Setup { command, env: &env });
         self.with_git(|ctx| {
             let repository = git::find_repository(ctx, folder)?;
             git::make_copy(ctx, &repository, folder, setup)
@@ -343,7 +365,7 @@ impl Machine for RealMachine {
     }
 
     fn wake(&self) -> Result<(), String> {
-        self.terminals.wake(&SystemRunner, || Ok(self.ready()?.env))
+        self.terminals.wake(&SystemRunner, || self.env())
     }
 
     fn socket(&self) -> &Path {

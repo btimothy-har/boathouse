@@ -1,3 +1,4 @@
+use crate::engines::Choice;
 use boathouse_domain::PlaceKey;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -20,6 +21,11 @@ pub struct Settings {
     pub setup: BTreeMap<PlaceKey, String>,
     /// How long the check of a Float plan's step may take, in minutes.
     pub check_minutes: u64,
+    /// Which engine works as a dockmaster, as a skipper and as a checker, such as `{"skipper": "NAME"}`. The first
+    /// engine that Boathouse has does the rest. An agent that has begun stays with its engine.
+    pub engines: Choice,
+    /// The same for single places, which goes before what is set for all.
+    pub place_engines: BTreeMap<PlaceKey, Choice>,
     /// How many days a branch or worktree that an agent made stays after it was last used. 0 keeps them all.
     pub leftover_days: u32,
 }
@@ -33,6 +39,8 @@ impl Default for Settings {
             log_days: 7,
             setup: BTreeMap::new(),
             check_minutes: 60,
+            engines: Choice::default(),
+            place_engines: BTreeMap::new(),
             leftover_days: 30,
         }
     }

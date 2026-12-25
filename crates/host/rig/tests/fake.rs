@@ -1,7 +1,8 @@
 //! The rig's tests with the fake engine in the server.
 
 use boathouse_rig::{
-    Binary, Rig, by_hand, comes_back, guards, in_a_workspace, phase_2, phase_3, upgrade,
+    Binary, Rig, by_hand, comes_back, guards, in_a_workspace, phase_2, phase_3, two_engines,
+    upgrade,
 };
 
 #[test]
@@ -50,5 +51,12 @@ fn a_workspace_shows_a_dockmaster_with_its_skippers() {
 fn agents_write_only_where_they_may() {
     if let Some(rig) = Rig::new(Binary::WithTheFake, &[]) {
         guards(&rig);
+    }
+}
+
+#[test]
+fn agents_of_one_server_stay_on_the_engine_they_began_with() {
+    if let Some(rig) = Rig::new(Binary::WithTheFake, &[]) {
+        two_engines(&rig, "fake");
     }
 }

@@ -321,3 +321,34 @@ fn a_skipper_that_waits_for_a_check_does_not_wait_for_the_person() {
     work.held();
     assert_eq!(waiting(), (1, 0));
 }
+
+#[test]
+fn a_checker_works_on_the_engine_that_is_set_for_it() {
+    let work = Work::new(&[StepKind::Build]);
+    let set = |engine: &str| {
+        work.world.memory().set = vec![(crate::engines::Work::Checker, engine.into())];
+    };
+    set("gone");
+    work.world.memory().unusable = HashMap::from([("gone".into(), "gone is not there".into())]);
+    work.end("built");
+    let (hold, because) = work.held();
+    assert!(matches!(&because, Reason::CheckFailed { why } if why == "gone is not there"));
+    assert!(work.world.memory().asked.is_empty());
+
+    set("second");
+    work.answer(|_| Ok(nothing()));
+    let again = ActOnPlan::Continue {
+        hold,
+        text: String::new(),
+    };
+    let done = work
+        .world
+        .crew
+        .act_on_plan(&Caller::Human, work.plan().id, &again);
+    done.expect("checks again");
+    assert_eq!(work.after_check().plan.stage, Stage::Finished);
+    assert_eq!(
+        work.world.memory().worked,
+        ["first", "first", "second checks"]
+    );
+}

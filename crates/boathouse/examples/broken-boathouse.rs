@@ -1,6 +1,7 @@
 //! A Boathouse that cannot be installed, in the way that `BOATHOUSE_BROKEN` says. For the tests of an upgrade.
 
 use boathouse_recipe::Recipe;
+use boathouse_server::Engines;
 use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
@@ -28,7 +29,10 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     boathouse::run_with(
-        Box::new(|env| Arc::new(Recipe::from_env(env))),
+        Engines::new(
+            Recipe::NAME,
+            Box::new(|env| Arc::new(Recipe::from_env(env))),
+        ),
         upgrade_store,
     )
 }

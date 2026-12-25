@@ -108,7 +108,7 @@ impl Crew {
             secret: &secret,
         };
         store
-            .start_session(&session, agent, &token, 60)
+            .start_session(&session, agent, "fake", &token, 60)
             .expect("start");
         session
     }
@@ -120,13 +120,13 @@ impl Crew {
     /// Starts the engine for the run that was recorded last.
     fn launch(&self, server: &Server, session: &SessionId) -> Engineer {
         std::fs::create_dir_all(self.home.path("talks")).expect("a folder");
-        let resume = self.store().last_reference(&skipper()).expect("look");
+        let resume = self.store().last_talk(&skipper()).expect("look");
         let launch = Launch {
             session: session.clone(),
             role: Role::Skipper,
             cwd: self.home.path(""),
             files: self.home.path("files"),
-            resume: resume.map(Reference),
+            resume: resume.map(|last| Reference(last.reference)),
             server: format!("http://{}", server.host),
             key: Key::new(self.secret()),
         };

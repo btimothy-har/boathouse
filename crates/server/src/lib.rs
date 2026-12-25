@@ -9,6 +9,7 @@ mod backups;
 mod checks;
 mod clock;
 mod crew;
+mod engines;
 mod feed;
 mod folders;
 mod hosts;
@@ -22,8 +23,8 @@ mod web;
 
 pub use backups::{Kept, kept};
 pub use clock::now;
+pub use engines::{Engines, MakeEngine};
 pub use folders::{Folders, Running};
-pub use machine::MakeEngine;
 pub use settings::Settings;
 
 use answer::ApiError;
@@ -90,7 +91,7 @@ fn random() -> u64 {
 pub async fn serve(
     folders: &Folders,
     settings: &Settings,
-    make_engine: MakeEngine,
+    engines: Engines,
     stop: impl Future<Output = ()>,
 ) -> Result<(), String> {
     let running = folders.lock()?;
@@ -132,7 +133,7 @@ pub async fn serve(
         let changed = changed.clone();
         move || changed.send_modify(|n| *n += 1)
     });
-    let machine = machine::RealMachine::new(folders, settings, make_engine)?;
+    let machine = machine::RealMachine::new(folders, settings, engines)?;
     let crew = crew::Crew::new(
         Arc::clone(&store),
         Arc::new(machine),

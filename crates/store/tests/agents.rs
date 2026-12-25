@@ -35,7 +35,9 @@ fn start(store: &Store, session: u64, agent: &AgentId) -> SessionId {
         id: TokenId::mint(session),
         secret: &format!("session {session}"),
     };
-    store.start_session(&id, agent, &token, 30).expect("start");
+    store
+        .start_session(&id, agent, "one", &token, 30)
+        .expect("start");
     id
 }
 
@@ -157,7 +159,8 @@ fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
     let again = store.run_again(&Human, &id, 50).expect("again");
     assert_eq!((again.run, again.copy), (Run::Preparing, Some(copy)));
     start(&store, 2, &id);
-    assert_eq!(store.last_reference(&id), Ok(Some("talk".into())));
+    let last = store.last_talk(&id).expect("look");
+    assert_eq!(last.expect("a talk").reference, "talk");
     // Running again while it runs ends the old run first.
     let again = store.run_again(&Human, &id, 60).expect("again");
     assert_eq!(again.run, Run::Preparing);

@@ -593,6 +593,20 @@ hour. `leftover_days` in `settings.json` changes the 30 days, and 0 keeps everyt
   commit, or all of it as one commit. Work that was edited while it was squashed, or reverted, counts as not landed.
 - **Only local branches.** Those on the remote follow the repository's own settings.
 
+## 74. A server can hold several engines, and an agent stays with the one it began on
+
+The owner chose a setting per role with an override per place. The Checker is set the same way as the other two.
+
+- **`engines` and `place_engines` in the settings name them.** What nobody set is done by the first engine, so nothing
+  changes for a person who sets nothing. They are read when the server starts, like every other setting.
+- **Each session records its engine.** An agent with a conversation goes on with the engine that has it, since no other
+  can read it. A changed setting counts for agents that have not begun one. The transcript is read by that engine too.
+- **Sessions from before this get the first engine's name** when the new server starts, once, and keep it.
+- **An engine is asked whether it can work before each session and each check,** not once per server. So signing in or
+  installing it helps without a restart, and one that is gone stops only what needs it.
+- **A name that this Boathouse does not have is a fault of the agent that needs it,** not of the whole server, which
+  would otherwise not start over one place's setting. The message lists the names there are.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

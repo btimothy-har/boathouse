@@ -7,7 +7,7 @@ use boathouse_domain::deliveries::{COUNT_EVERY_MS, Ending, READ_AT_ONCE, count_l
 use boathouse_domain::tickets::{CloseReason, TicketNumber};
 use boathouse_domain::{AgentId, BoatId, Caller, DockId, SessionId, TokenId};
 use boathouse_protocol::*;
-use boathouse_store::{Ended, NewToken, Next, Store, StoreError, TokenKind};
+use boathouse_store::{Ended, NewToken, Next, Store, StoreError, Talk, TokenKind};
 use common::*;
 
 fn start(store: &Store, session: u64, agent: &AgentId) -> Result<SessionId, StoreError> {
@@ -17,7 +17,9 @@ fn start(store: &Store, session: u64, agent: &AgentId) -> Result<SessionId, Stor
         id: TokenId::mint(session),
         secret: &secret,
     };
-    store.start_session(&id, agent, &token, 100).map(|()| id)
+    store
+        .start_session(&id, agent, "one", &token, 100)
+        .map(|()| id)
 }
 
 fn post(store: &Store, by: &Caller, conversation: i64, text: &str, to: &[AgentId]) -> i64 {
@@ -476,7 +478,8 @@ fn an_agent_runs_once_at_a_time_and_its_credential_ends_with_the_run() {
         let found = store.identify(secret, 500).expect("look up");
         found.map(|credential| (credential.kind, credential.caller))
     };
-    assert_eq!(store.last_reference(&agent), Ok(None));
+    let last = || store.last_talk(&agent).expect("look");
+    assert_eq!(last(), None);
     let one = start(&store, 1, &agent).expect("start");
     assert_eq!(refused(start(&store, 2, &agent)), Conflict);
     let own = Some((TokenKind::Session(one.clone()), skipper(1)));
@@ -490,7 +493,11 @@ fn an_agent_runs_once_at_a_time_and_its_credential_ends_with_the_run() {
     assert_eq!(kind("session 1"), None);
 
     let two = start(&store, 2, &agent).expect("start again");
-    assert_eq!(store.last_reference(&agent), Ok(Some("talk-2".into())));
+    let talk = Talk {
+        engine: "one".into(),
+        reference: "talk-2".into(),
+    };
+    assert_eq!(last(), Some(talk));
     assert_eq!(
         kind("session 2"),
         Some((TokenKind::Session(two), skipper(1)))
@@ -831,4 +838,22 @@ fn a_dockmaster_hears_what_a_skipper_answers_in_a_ticket_and_not_the_other_way_r
     store.take(&boss, "d1", 400).expect("take");
     end(&store, &boss, &["d1"], Some("Good."));
     assert_eq!(hearers("Good."), 0);
+}
+
+#[test]
+fn sessions_from_before_engines_had_names_get_one_and_keep_it() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let agent = AgentId::mint(1);
+    let session = start(&store, 1, &agent).expect("start");
+    store.open_session(&session, "talk", 110).expect("opens");
+    let old = "UPDATE sessions SET engine = NULL";
+    folder.raw().execute(old, []).expect("writes");
+    assert!(store.last_talk(&agent).is_err());
+    for engine in ["first", "another"] {
+        store.name_engine(engine).expect("writes");
+        let last = store.last_talk(&agent).expect("look");
+        assert_eq!(last.expect("a talk").engine, "first");
+    }
 }

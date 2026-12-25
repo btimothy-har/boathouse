@@ -3,6 +3,7 @@
 
 use crate::answer::ApiError;
 use crate::crew::Crew;
+use crate::engines::Work;
 use crate::now;
 use boathouse_domain::plans::{
     Change, Evidence, Finding, Fix, Item, ItemAnswer, ItemId, ItemState, NewStep, Outcome, Report,
@@ -150,7 +151,8 @@ impl Crew {
                 .map_or(path.into(), |sub| path.join(sub)),
             limit: self.check_limit,
         };
-        let engine = self.machine.ready()?.engine;
+        let name = self.machine.engine_for(&due.plan.place, Work::Checker);
+        let engine = self.machine.engine(&name)?.check()?.engine;
         let answer = engine.run_once(&once).map_err(|e| e.to_string())?;
         let said: Said = serde_json::from_value(answer)
             .map_err(|_| "The checker's answer does not have the form that was asked for")?;

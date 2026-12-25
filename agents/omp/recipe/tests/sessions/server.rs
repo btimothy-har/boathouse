@@ -5,7 +5,8 @@ use crate::support::model::Model;
 use boathouse_fake_engine::contract;
 use boathouse_fake_engine::{Script, Step};
 use boathouse_rig::{
-    Binary, Rig, by_hand, comes_back, guards, in_a_workspace, phase_2, phase_3, until, upgrade,
+    Binary, Rig, by_hand, comes_back, guards, in_a_workspace, phase_2, phase_3, two_engines, until,
+    upgrade,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -14,10 +15,16 @@ use std::net::{SocketAddr, TcpListener};
 
 /// omp's own folder comes last, since it has to outlive everything that runs in it.
 fn rig(settings: &str) -> Option<(Rig, Model, contract::Rig)> {
+    rig_with(Binary::WithItsEngine, settings)
+}
+
+fn rig_with(binary: Binary, settings: &str) -> Option<(Rig, Model, contract::Rig)> {
     let (omp, model) = support::set_up(settings)?;
     let text = |value: &std::ffi::OsStr| value.to_str().expect("text").to_owned();
-    let env = omp.env.iter().map(|(k, v)| (text(k), text(v)));
-    let rig = Rig::new(Binary::WithItsEngine, &env.collect::<Vec<_>>())?;
+    let mut env: Vec<_> = omp.env.iter().map(|(k, v)| (text(k), text(v))).collect();
+    // The example with the fake has both, and this puts omp first.
+    env.push(("BOATHOUSE_FIRST".into(), "omp".into()));
+    let rig = Rig::new(binary, &env)?;
     Some((rig, model, omp))
 }
 
@@ -25,6 +32,13 @@ fn rig(settings: &str) -> Option<(Rig, Model, contract::Rig)> {
 fn five_agents_outlive_the_server_and_lose_nothing() {
     if let Some((rig, _model, _omp)) = rig("") {
         phase_2(&rig);
+    }
+}
+
+#[test]
+fn omp_and_the_fake_work_side_by_side() {
+    if let Some((rig, _model, _omp)) = rig_with(Binary::WithTheFake, "") {
+        two_engines(&rig, "omp");
     }
 }
 

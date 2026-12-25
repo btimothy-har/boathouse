@@ -1,7 +1,7 @@
 //! An agent's runs. Each is one session, with a credential of its own that ends with it.
 
 use crate::tokens::{self, NewToken};
-use crate::{Result, Store, agents, conversations, fleet, stored};
+use crate::{Result, Store, agents, conversations, fleet, stored, unreadable};
 use boathouse_domain::tickets::TicketNumber;
 use boathouse_domain::{AgentId, PlaceKey, Refusal, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -20,12 +20,22 @@ pub(crate) fn end_of(tx: &Transaction<'_>, agent: &AgentId, now: i64) -> Result<
     Ok(())
 }
 
+/// A conversation that an engine keeps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Talk {
+    /// The only engine that can go on with it.
+    pub engine: String,
+    /// What that engine calls it.
+    pub reference: String,
+}
+
 impl Store {
     /// Records a new run of an agent with its credential. Refused while another run of it goes on.
     pub fn start_session(
         &self,
         session: &SessionId,
         agent: &AgentId,
+        engine: &str,
         token: &NewToken<'_>,
         now: i64,
     ) -> Result<()> {
@@ -40,8 +50,8 @@ impl Store {
                 return Err(Refusal::conflict("that agent is running already: stop it first").into());
             }
             tx.execute(
-                "INSERT INTO sessions (id, agent_id, started_at) VALUES (?1, ?2, ?3)",
-                params![session.as_str(), agent.as_str(), now],
+                "INSERT INTO sessions (id, agent_id, engine, started_at) VALUES (?1, ?2, ?3, ?4)",
+                params![session.as_str(), agent.as_str(), engine, now],
             )?;
             tokens::insert(tx, token, "session", Some(session), now, None)
         })
@@ -101,16 +111,35 @@ impl Store {
         })
     }
 
-    /// The engine's conversation that an agent was in last, to go on with in its next run.
-    pub fn last_reference(&self, agent: &AgentId) -> Result<Option<String>> {
+    /// The conversation that an agent was in last, to go on with in its next run.
+    pub fn last_talk(&self, agent: &AgentId) -> Result<Option<Talk>> {
         self.read(|db| {
-            Ok(db
+            let found = db
                 .prepare_cached(
-                    "SELECT reference FROM sessions WHERE agent_id = ?1 AND reference IS NOT NULL
+                    "SELECT engine, reference FROM sessions WHERE agent_id = ?1 AND reference IS NOT NULL
                      ORDER BY started_at DESC, rowid DESC LIMIT 1",
                 )?
-                .query_row([agent.as_str()], |r| r.get(0))
-                .optional()?)
+                .query_row([agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()?;
+            let Some((engine, reference)) = found else {
+                return Ok(None);
+            };
+            let engine: Option<String> = engine;
+            Ok(Some(Talk {
+                engine: engine.ok_or_else(|| unreadable("a session without its engine"))?,
+                reference,
+            }))
+        })
+    }
+
+    /// Names the engine of the sessions that were there before a session had one.
+    pub fn name_engine(&self, engine: &str) -> Result<()> {
+        self.write(|tx| {
+            tx.execute(
+                "UPDATE sessions SET engine = ?1 WHERE engine IS NULL",
+                [engine],
+            )?;
+            Ok(())
         })
     }
 
