@@ -1,11 +1,21 @@
 //! Who may open and close floors and jobs, and what a job may be called.
 
 use crate::text::one_line;
+use crate::tickets::words;
 use crate::{Caller, FloorId, PlaceKey, Refusal};
 
 const MAX_NAME: usize = 40;
 /// What agents call the foreman where they name a job otherwise.
 pub const FOREMAN: &str = "foreman";
+
+words!(
+    /// How strong a model a job is given. Which one that is, the person sets.
+    JobLevel {
+        High = "high",
+        Default = "default",
+        Low = "low",
+    }
+);
 
 /// An agent that somebody wants to open, restart or close.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

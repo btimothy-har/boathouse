@@ -11,6 +11,26 @@ pub struct EngineChoice {
     pub checker: Option<String>,
 }
 
+/// A model and how hard it thinks, in an engine's own words. What is left out is decided elsewhere.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ModelChoice {
+    pub model: Option<String>,
+    pub effort: Option<String>,
+}
+
+/// What one engine works with in each role. A job of a level without its own takes what `job_default` says.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ModelsChoice {
+    pub foreman: ModelChoice,
+    pub job_high: ModelChoice,
+    pub job_default: ModelChoice,
+    pub job_low: ModelChoice,
+    pub checker: ModelChoice,
+    pub subagents: ModelChoice,
+}
+
 /// What is set about the working copies of one place, for its jobs and its foremen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -32,6 +52,9 @@ pub struct SettingsResponse {
     pub problem: Option<String>,
     pub engines: EngineChoice,
     pub place_engines: BTreeMap<PlaceKey, EngineChoice>,
+    /// By the name of the engine.
+    pub models: BTreeMap<String, ModelsChoice>,
+    pub place_models: BTreeMap<PlaceKey, BTreeMap<String, ModelsChoice>>,
     pub copies: BTreeMap<PlaceKey, CopiesChoice>,
     pub check_minutes: u64,
     pub leftover_days: u32,
@@ -58,6 +81,10 @@ pub struct EditSettings {
     #[serde(default)]
     pub place_engines: Option<BTreeMap<PlaceKey, EngineChoice>>,
     #[serde(default)]
+    pub models: Option<BTreeMap<String, ModelsChoice>>,
+    #[serde(default)]
+    pub place_models: Option<BTreeMap<PlaceKey, BTreeMap<String, ModelsChoice>>>,
+    #[serde(default)]
     pub copies: Option<BTreeMap<PlaceKey, CopiesChoice>>,
     #[serde(default)]
     pub check_minutes: Option<u64>,
@@ -76,6 +103,17 @@ pub struct EngineState {
     pub version: Option<String>,
     /// Why it cannot work now, in words for the person who has to fix it.
     pub problem: Option<String>,
+    /// What can be set about its models. `null` when nobody can say.
+    pub offers: Option<ModelsOffered>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelsOffered {
+    /// Its words for how hard a model thinks, the least first.
+    pub efforts: Vec<String>,
+    /// Whether subagents can have a model of their own.
+    pub subagent_model: bool,
+    pub subagent_effort: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

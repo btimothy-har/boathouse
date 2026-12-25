@@ -2,12 +2,12 @@
 //! that the crew's own rules can be tested without any of them.
 
 use crate::Folders;
-use crate::engines::{Engines, Work};
+use crate::engines::{Engines, Runs, Work};
 use crate::settings::SettingsFile;
 use hopper_domain::fleet::LeftBehind;
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::{FloorId, JobId, PlaceKey, SessionId};
-use hopper_engine::Engine;
+use hopper_engine::{Engine, ModelChoice};
 use hopper_host::git::{
     self, Checkout, Cleared, Context, GitError, Recording, Removed, Repository, Setup, WorkingCopy,
 };
@@ -47,6 +47,8 @@ pub(crate) trait Machine: Send + Sync {
     fn check_limit(&self) -> Duration;
     /// The name of the engine that is to do this work in a place.
     fn engine_for(&self, place: &PlaceKey, work: Work) -> String;
+    /// What is set about a model on an engine, for work in a place.
+    fn model_for(&self, place: &PlaceKey, engine: &str, runs: Runs) -> ModelChoice;
     /// An engine by its name. Whether it is installed is another question, and reading a transcript does not need it.
     fn engine(&self, name: &str) -> Result<Ready, String>;
     /// Unpacks the engine's files and answers with their folder.
@@ -230,6 +232,10 @@ impl Machine for RealMachine {
         let settings = self.settings.now();
         let set = settings.engine_for(place, work);
         set.unwrap_or(self.engines.first()).to_owned()
+    }
+
+    fn model_for(&self, place: &PlaceKey, engine: &str, runs: Runs) -> ModelChoice {
+        self.settings.now().model_for(place, engine, runs)
     }
 
     fn engines(&self) -> Vec<String> {

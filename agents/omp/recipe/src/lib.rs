@@ -5,7 +5,8 @@ mod used;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role,
+    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Models, Once, Page,
+    Position, Role,
 };
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
 use serde_json::Value;
@@ -18,6 +19,22 @@ use std::sync::atomic::{AtomicU64, Ordering};
 const ADAPTER: &str = "omp/adapter.ts";
 const SESSION: &str = "omp/session.yml";
 const FOREMAN: &str = "omp/foreman.yml";
+const SUBAGENTS: &str = "omp/subagents.ts";
+const SUBAGENTS_CODE: &str = include_str!("../../adapter/subagents.ts");
+const SUBAGENT_EFFORT: &str = "omp/subagent-effort.yml";
+const SUBAGENT_EFFORT_SETTINGS: &str = include_str!("../subagent-effort.yml");
+/// omp's words for how hard a model thinks.
+const EFFORTS: &[&str] = &[
+    "off",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+    "persistent",
+    "auto",
+];
 const SESSION_SETTINGS: &str = include_str!("../session.yml");
 const FOREMAN_SETTINGS: &str = include_str!("../foreman.yml");
 const ONCE_SETTINGS: &str = include_str!("../once.yml");
@@ -60,6 +77,7 @@ impl Recipe {
         }
     }
 
+    /// `options` may bring variables of its own.
     fn run(&self, args: &[&str], options: RunOptions<'_>) -> hopper_host::run::CommandOutput {
         let mut env: Vec<(&str, String)> = self
             .env
@@ -67,6 +85,7 @@ impl Recipe {
             .map(|(name, value)| (name.as_str(), value.clone()))
             .collect();
         env.extend(QUIET.map(|(name, value)| (name, value.to_owned())));
+        env.extend_from_slice(options.env);
         SystemRunner.run(
             &self.program,
             args,
@@ -98,6 +117,33 @@ fn began_in(conversation: &Path) -> Option<PathBuf> {
         (entry["type"] == "session").then_some(entry)
     })?;
     Some(real(Path::new(start["cwd"].as_str()?)))
+}
+
+/// Without these omp goes by the person's own settings. The two files are the ones for subagents.
+fn flags(set: &Models, code: &str, effort: &str) -> Vec<String> {
+    let has_effort = set.subagents.effort.is_some();
+    let for_subagents = has_effort || set.subagents.model.is_some();
+    let all = [
+        ("--model", set.own.model.as_deref()),
+        ("--thinking", set.own.effort.as_deref()),
+        ("--extension", for_subagents.then_some(code)),
+        ("--config", has_effort.then_some(effort)),
+    ];
+    let given = all
+        .into_iter()
+        .filter_map(|(flag, value)| Some([flag, value?]));
+    given.flatten().map(str::to_owned).collect()
+}
+
+/// What `subagents.ts` reads. Empty where nothing is set, since the server's own environment may have a value.
+fn subagents(set: &ModelChoice) -> [(String, String); 3] {
+    let given = |value: &Option<String>| value.clone().unwrap_or_default();
+    [
+        ("HOPPER_SUBAGENT_MODEL", given(&set.model)),
+        ("HOPPER_SUBAGENT_EFFORT", given(&set.effort)),
+        ("HOPPER_EFFORTS", EFFORTS.join(",")),
+    ]
+    .map(|(name, value)| (name.to_owned(), value))
 }
 
 /// A folder that only this person can read, and that is gone when this is.
@@ -132,6 +178,9 @@ impl Engine for Recipe {
             deliver_while_busy: true,
             guards: true,
             tell_subagents_apart: true,
+            efforts: EFFORTS,
+            subagent_model: true,
+            subagent_effort: true,
         }
     }
 
@@ -174,6 +223,14 @@ impl Engine for Recipe {
                 path: FOREMAN,
                 contents: FOREMAN_SETTINGS.as_bytes(),
             },
+            File {
+                path: SUBAGENTS,
+                contents: SUBAGENTS_CODE.as_bytes(),
+            },
+            File {
+                path: SUBAGENT_EFFORT,
+                contents: SUBAGENT_EFFORT_SETTINGS.as_bytes(),
+            },
         ]
     }
 
@@ -196,6 +253,8 @@ impl Engine for Recipe {
             Role::Foreman => args.extend(["--config".to_owned(), file(FOREMAN)]),
             Role::Operator => {}
         }
+        let models = &launch.models;
+        args.extend(flags(models, &file(SUBAGENTS), &file(SUBAGENT_EFFORT)));
         if let Some(conversation) = &launch.resume {
             // By the file and never by its id: omp asks a question when the id's folder is gone.
             if !Path::new(&conversation.0).is_file() {
@@ -213,6 +272,7 @@ impl Engine for Recipe {
             .to_vec();
         env.push((SERVER_VARIABLE.to_owned(), launch.server.clone()));
         env.push((KEY_VARIABLE.to_owned(), launch.key.reveal().to_owned()));
+        env.extend(subagents(&launch.models.subagents));
         Ok(Command {
             program: self.program.clone(),
             args,
@@ -232,9 +292,12 @@ impl Engine for Recipe {
             let schema = folder.write("schema.json", &once.schema.to_string())?;
             let session = folder.write("session.yml", SESSION_SETTINGS)?;
             let settings = folder.write("once.yml", ONCE_SETTINGS)?;
-            Ok((folder, prompt, [schema, session, settings]))
+            let code = folder.write("subagents.ts", SUBAGENTS_CODE)?;
+            let effort = folder.write("subagent-effort.yml", SUBAGENT_EFFORT_SETTINGS)?;
+            let chosen = flags(&once.models, &code, &effort);
+            Ok((folder, prompt, [schema, session, settings], chosen))
         };
-        let (folder, prompt, [schema, session, settings]) = match write() {
+        let (folder, prompt, [schema, session, settings], chosen) = match write() {
             Ok(written) => written,
             Err(error) => {
                 let error: io::Error = error;
@@ -244,22 +307,30 @@ impl Engine for Recipe {
         };
         // omp says what it used only in its record of the conversation.
         let record = folder.0.join("record");
+        let record_arg = record.display().to_string();
+        let mut args = vec![
+            "--print",
+            "--config",
+            &session,
+            "--config",
+            &settings,
+            "--no-extensions",
+            "--session-dir",
+            &record_arg,
+            "--no-title",
+            "--allow-home",
+            "--output-schema",
+            &schema,
+        ];
+        args.extend(chosen.iter().map(String::as_str));
+        let env = subagents(&once.models.subagents);
+        let env = env
+            .each_ref()
+            .map(|(name, value)| (name.as_str(), value.clone()));
         let said = self.run(
-            &[
-                "--print",
-                "--config",
-                &session,
-                "--config",
-                &settings,
-                "--no-extensions",
-                "--session-dir",
-                &record.display().to_string(),
-                "--no-title",
-                "--allow-home",
-                "--output-schema",
-                &schema,
-            ],
+            &args,
             RunOptions {
+                env: &env,
                 cwd: Some(&once.cwd),
                 timeout: Some(once.limit),
                 stdin_file: Some(Path::new(&prompt)),

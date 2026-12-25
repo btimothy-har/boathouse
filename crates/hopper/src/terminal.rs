@@ -184,21 +184,22 @@ pub fn jobs() -> Result<(), String> {
         println!("No Job is open. The Foreman opens them: `hopper open`");
         return Ok(());
     }
-    let rows: Vec<[String; 4]> = jobs.iter().map(row).collect();
-    let titles = ["JOB", "TICKETS", "PLACE", "STATE"].map(str::to_owned);
+    let rows: Vec<[String; 5]> = jobs.iter().map(row).collect();
+    let titles = ["JOB", "LEVEL", "TICKETS", "PLACE", "STATE"].map(str::to_owned);
     let width = |column: usize| {
         let cells = rows.iter().chain([&titles]);
         cells.map(|row| row[column].chars().count()).max()
     };
-    let [name, tickets, place] = [0, 1, 2].map(|column| width(column).unwrap_or_default());
+    let [name, level, tickets, place] =
+        [0, 1, 2, 3].map(|column| width(column).unwrap_or_default());
     for row in [&titles].into_iter().chain(&rows) {
-        let [a, b, c, state] = row;
-        println!("{a:name$}  {b:tickets$}  {c:place$}  {state}");
+        let [a, b, c, d, state] = row;
+        println!("{a:name$}  {b:level$}  {c:tickets$}  {d:place$}  {state}");
     }
     Ok(())
 }
 
-fn row(job: &Agent) -> [String; 4] {
+fn row(job: &Agent) -> [String; 5] {
     let tickets: Vec<String> = job.holds.iter().map(|t| format!("#{}", t.number)).collect();
     let state = match &job.state {
         AgentState::Starting => "starting".to_owned(),
@@ -212,6 +213,7 @@ fn row(job: &Agent) -> [String; 4] {
     };
     [
         job_name(job).unwrap_or_default().to_owned(),
+        job.level.map_or("", |level| level.as_str()).to_owned(),
         tickets.join(" "),
         job.place.folder_name().to_owned(),
         state,

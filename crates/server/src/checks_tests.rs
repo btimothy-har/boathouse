@@ -108,6 +108,8 @@ impl Work {
 #[test]
 fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     let work = Work::new(&[StepKind::Design, StepKind::Build]);
+    let set = r#"{"models": {"first": {"checker": {"model": "strict"}}}}"#;
+    work.world.memory().settings = serde_json::from_str(set).expect("settings");
     work.answer(|_| {
         let fault = json!({"wrong": "no example", "how_to_see": "read it", "reproduced": false});
         Ok(json!({"blocking": [fault], "suggestions": [], "fixes": []}))
@@ -117,6 +119,7 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
         Stage::Checking { .. }
     ));
     let first = work.asked(0);
+    assert_eq!(first.models.own.model.as_deref(), Some("strict"));
     assert_eq!(
         (first.limit, first.cwd.clone()),
         (LIMIT, std::env::temp_dir())

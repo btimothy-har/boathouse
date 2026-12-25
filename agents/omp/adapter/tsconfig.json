@@ -12,5 +12,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["adapter.ts"]
+  "include": ["adapter.ts", "subagents.ts"]
 }

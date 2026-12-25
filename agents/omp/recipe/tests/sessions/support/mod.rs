@@ -2,7 +2,7 @@
 
 pub mod model;
 
-use hopper_engine::{Engine, Role};
+use hopper_engine::{Engine, Models, Role};
 use hopper_fake_engine::contract::Rig;
 use hopper_recipe::Recipe;
 use model::Model;
@@ -64,7 +64,9 @@ pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
     fs::write(agent.join("config.yml"), settings).expect("settings");
     let models = format!(
         "providers:\n  standin:\n    baseUrl: http://127.0.0.1:{port}/v1\n    api: openai-completions\n    \
-         apiKey: none\n    models:\n      - {{id: m, name: m, contextWindow: 200000, maxTokens: 8000}}\n"
+         apiKey: none\n    models:\n      - {{id: m, name: m, contextWindow: 200000, maxTokens: 8000}}\n      \
+         - {{id: \"deep:free\", name: deep, reasoning: true, contextWindow: 200000, maxTokens: 8000}}\n      \
+         - {{id: small, name: small, reasoning: true, contextWindow: 200000, maxTokens: 8000}}\n"
     );
     fs::write(agent.join("models.yml"), models).expect("a model");
 
@@ -102,6 +104,7 @@ pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
     let rig = Rig {
         engine: Box::new(engine),
         role: Role::Foreman,
+        models: Models::default(),
         env: env
             .into_iter()
             .map(|(name, value)| (name.into(), value.into()))

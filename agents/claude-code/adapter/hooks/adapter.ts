@@ -72,6 +72,7 @@ interface Events {
     Loop & { tool: string; tool_use_id: string; [argument: string]: unknown },
     ToolAnswer,
   ];
+  "agent.spawn": [{ model?: string }, unknown];
   "tool.offer": [Loop & { tool: string; provider: { plugin: string } }, { isOffered: boolean }];
   "tool.describe": [{ tool: string }, { description: string }];
   "vcs.isolate": [
@@ -86,7 +87,18 @@ type Hook<E extends keyof Events> = (
   next: ((event: Events[E][0]) => Promise<Events[E][1]>) & { signal: AbortSignal },
 ) => Promise<Events[E][1]> | Events[E][1];
 
-type On = <E extends keyof Events>(event: E, hook: Hook<E>) => { catch(hook: Hook<E>): void };
+/** One request to the model. Its answer comes in pieces, so its hook hands them on as they come. */
+type Step = Loop & { effort?: string };
+type StepHook = (
+  $: Claude,
+  event: Step,
+  next: (event: Step) => AsyncGenerator<unknown, unknown>,
+) => AsyncGenerator<unknown, unknown>;
+
+interface On {
+  (event: "turn.step", hook: StepHook): unknown;
+  <E extends keyof Events>(event: E, hook: Hook<E>): { catch(hook: Hook<E>): void };
+}
 
 interface Claude {
   env: {
@@ -136,6 +148,8 @@ class Ended extends Error {}
 let address: string | undefined;
 let key: string | undefined;
 let ended = false;
+/** What the person set for them. It counts before what the agent asks for. */
+const subagents: { model?: string | undefined; effort?: string | undefined } = {};
 
 /** Longer than the server keeps a request open. */
 const PATIENCE = 30_000;
@@ -316,6 +330,8 @@ async function start($: Claude): Promise<void> {
   if (!address || !key) return;
   // The agent's own commands have no use for it, and `env` would print it into the conversation.
   await $.env.set("HOPPER_KEY", undefined);
+  subagents.model = (await $.env.get("HOPPER_SUBAGENT_MODEL")) || undefined;
+  subagents.effort = (await $.env.get("HOPPER_SUBAGENT_EFFORT")) || undefined;
   await open($);
 }
 
@@ -579,6 +595,17 @@ export function register(on: On): void {
     const isOurs = event.agentId === undefined && event.trigger !== "precompute";
     if (isOurs && done.skip === undefined) await remind($);
     return done;
+  });
+
+  on("agent.spawn", (_, event, next) => {
+    const { model } = subagents;
+    return next(model === undefined ? event : { ...event, model });
+  });
+
+  on("turn.step", async function* (_, event, next) {
+    const { effort } = subagents;
+    const isSet = event.agentId !== undefined && effort !== undefined;
+    return yield* next(isSet ? { ...event, effort } : event);
   });
 
   on("tool.offer", (_, event, next) => {

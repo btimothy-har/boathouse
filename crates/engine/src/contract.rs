@@ -1,6 +1,7 @@
 use crate::wire::{Key, Reference};
 use hopper_domain::SessionId;
 use hopper_domain::plans::Used;
+use hopper_protocol::ModelChoice;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
@@ -40,6 +41,18 @@ pub struct Can {
     pub guards: bool,
     /// A tool call says whether a subagent made it.
     pub tell_subagents_apart: bool,
+    /// The engine's words for how hard a model thinks, the least first.
+    pub efforts: &'static [&'static str],
+    /// Subagents can have a model of their own, whatever their agent has.
+    pub subagent_model: bool,
+    pub subagent_effort: bool,
+}
+
+/// What an agent works with. Where nothing is set the engine decides, by the person's own settings of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Models {
+    pub own: ModelChoice,
+    pub subagents: ModelChoice,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -69,6 +82,7 @@ pub struct Launch {
     /// Where the server listens, such as `http://127.0.0.1:7430`.
     pub server: String,
     pub key: Key,
+    pub models: Models,
 }
 
 /// What the host runs. The environment holds only what the engine and its adapter need on top of the person's own.
@@ -86,6 +100,7 @@ pub struct Once {
     pub schema: Value,
     pub cwd: PathBuf,
     pub limit: Duration,
+    pub models: Models,
 }
 
 /// What came of one question.

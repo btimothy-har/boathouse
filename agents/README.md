@@ -16,7 +16,7 @@ The contract between the server and an engine is in [docs/engines.md](../docs/en
 
 - `omp/recipe` is the Rust half, linked into the binary: how to start and resume omp, its settings (`session.yml` for
   every agent, `foreman.yml` on top for a Foreman, `once.yml` for a question), its transcripts, and one question
-  outside a session. The crate is called `hopper-recipe`, so that the binary that links it does not name the engine
+  outside a session. `subagent-effort.yml` is added when the person set an effort for subagents. The crate is called `hopper-recipe`, so that the binary that links it does not name the engine
   either.
 - `omp/adapter/adapter.ts` runs inside omp, which loads TypeScript as it is. It has no build and imports only Node's own
   modules. Check it with `pnpm install && pnpm check` in its folder.
@@ -29,7 +29,7 @@ Not linked into the binary yet: that waits for a ticket from filed to merged on 
 binary with it in `recipe/examples`.
 
 - `claude-code/recipe` is the Rust half: how to start and resume Claude Code, its settings and tools, its
-  transcripts, and one question outside a session. The model of each role is in `src/lib.rs`.
+  transcripts, and one question outside a session.
 - `claude-code/adapter` is a plugin that Claude Code loads as it is, with one module, `hooks/adapter.ts`. It has no
   build and imports nothing. Check it with `pnpm install && pnpm check` in its folder, and with
   `claude plugin validate .` where Claude Code is installed.

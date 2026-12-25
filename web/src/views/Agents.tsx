@@ -5,7 +5,7 @@ import { AgentBadge } from "../ui/bits";
 import { Field, FormDialog } from "../ui/Dialog";
 import { Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
-import type { Agent, AgentId, Place } from "../wire";
+import type { Agent, AgentId, JobLevel, Place } from "../wire";
 import { agentId, leadsFloor, personName } from "../words";
 import { ByPlace } from "./places";
 import { SessionPage } from "./Session";
@@ -87,6 +87,7 @@ function PlaceAgents({
                       {one.holds.map((ticket) => `#${ticket.number}`).join(", ")}
                     </span>
                   )}
+                  {one.level && <span class="quiet"> {one.level}</span>}
                 </span>
                 <AgentBadge agent={one} />
               </a>
@@ -133,12 +134,13 @@ export const OpenFloorDialog = ({
 
 function OpenJobDialog({ place, onClose }: { place: Place; onClose: () => void }) {
   const [name, setName] = useState("");
+  const [level, setLevel] = useState<JobLevel>("default");
   return (
     <FormDialog
       title={`Open a job in ${place.label}`}
       submit="Open"
       onClose={onClose}
-      onSubmit={async () => show(await api.openJob({ place: place.key, name }))}
+      onSubmit={async () => show(await api.openJob({ place: place.key, name, level }))}
     >
       <p>This makes a copy of the repository and starts an Operator in it.</p>
       <Field label="Name">
@@ -149,6 +151,13 @@ function OpenJobDialog({ place, onClose }: { place: Place; onClose: () => void }
           autocapitalize="off"
           onInput={(event) => setName(event.currentTarget.value)}
         />
+      </Field>
+      <Field label="Level" hint="Which model it gets. The settings say which one that is.">
+        <select value={level} onChange={(event) => setLevel(event.currentTarget.value as JobLevel)}>
+          <option value="high">High</option>
+          <option value="default">Default</option>
+          <option value="low">Low</option>
+        </select>
       </Field>
     </FormDialog>
   );

@@ -18,10 +18,13 @@ test("a floor is opened, and then a job", async ({ page, server }) => {
   await expect(page.getByRole("button", { name: "Open a floor" })).toHaveCount(0);
   await page.getByRole("button", { name: "Open a job" }).click();
   await page.getByLabel("Name").fill("heron");
+  await page.getByLabel("Level").selectOption("high");
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(heading(page)).toHaveText("heron");
   await about(page).getByText("Tickets and working copy").click();
   await expect(about(page)).toContainText("job/heron");
+  await page.goto("/#/agents");
+  await expect(page.getByRole("link", { name: "heron" })).toContainText("high");
 });
 
 test("a session is read as it happens, with what a call gave folded into it", async ({

@@ -6,20 +6,20 @@
 mod follow;
 
 use crate::answer::ApiError;
-use crate::engines::Work;
+use crate::engines::{Runs, Work};
 use crate::machine::Machine;
 use crate::{now, random, secret};
-use hopper_domain::fleet::{Looked, Standing, Status, terminal_name, waits_for_person};
+use hopper_domain::fleet::{JobLevel, Looked, Standing, Status, terminal_name, waits_for_person};
 use hopper_domain::plans::Stage;
 use hopper_domain::{
     AgentId, Caller, FloorId, JobId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
 };
 use hopper_engine::wire::{Key as SessionKey, Reference};
-use hopper_engine::{EngineError, EntryKind, Launch, Position, Role};
+use hopper_engine::{Engine, EngineError, EntryKind, Launch, Models, Position, Role};
 use hopper_host::terminals::{End, Key, Session, Start, State, TerminalError, Wait};
 use hopper_protocol::{
-    Agent, AgentState, AgentTerminal, Copy, EngineState, OpenJob, Person, Said, TranscriptEntry,
-    TranscriptResponse, WaitingResponse, WaitsFor,
+    Agent, AgentState, AgentTerminal, Copy, EngineState, ModelsOffered, OpenJob, Person, Said,
+    TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
 };
 use hopper_store::{AgentRecord, NewToken, Run, Store, StoreError};
 use std::collections::{BTreeMap, HashMap};
@@ -152,14 +152,22 @@ impl Crew {
     /// Whether each engine can work now, asked of all of them at once.
     pub fn engines(&self) -> Vec<EngineState> {
         let look = |name: String| {
-            let installed = self
-                .machine
-                .engine(&name)
-                .and_then(|ready| ready.engine.installed().map_err(|e| e.to_string()));
+            let ready = self.machine.engine(&name);
+            let offers = ready.as_ref().ok().map(|ready| {
+                let can = ready.engine.can();
+                ModelsOffered {
+                    efforts: can.efforts.iter().map(|&word| word.to_owned()).collect(),
+                    subagent_model: can.subagent_model,
+                    subagent_effort: can.subagent_effort,
+                }
+            });
+            let installed =
+                ready.and_then(|ready| ready.engine.installed().map_err(|e| e.to_string()));
             EngineState {
                 name,
                 version: installed.clone().ok(),
                 problem: installed.err(),
+                offers,
             }
         };
         thread::scope(|scope| {
@@ -167,6 +175,30 @@ impl Crew {
             let asked: Vec<_> = asked.map(|name| scope.spawn(move || look(name))).collect();
             let answers = asked.into_iter().map(|one| one.join().expect("no panic"));
             answers.collect()
+        })
+    }
+
+    /// What an agent and its subagents are to work with. The error is for the person, who may have written the file.
+    pub(crate) fn models(
+        &self,
+        place: &PlaceKey,
+        (name, engine): (&str, &dyn Engine),
+        runs: Runs,
+    ) -> Result<Models, String> {
+        let known = engine.can().efforts;
+        let look = |runs| {
+            let set = self.machine.model_for(place, name, runs);
+            match &set.effort {
+                Some(effort) if !known.contains(&effort.as_str()) => Err(format!(
+                    "The settings name an effort that {name} does not have. Choose one of {}",
+                    known.join(", ")
+                )),
+                _ => Ok(set),
+            }
+        };
+        Ok(Models {
+            own: look(runs)?,
+            subagents: look(Runs::Subagents)?,
         })
     }
 
@@ -233,6 +265,7 @@ impl Crew {
                 path: copy.path,
                 branch: copy.branch,
             }),
+            level: record.level,
         }
     }
 
@@ -317,9 +350,10 @@ impl Crew {
 
     pub fn open_job(self: &Arc<Self>, who: &Caller, wanted: &OpenJob) -> Result<Agent, ApiError> {
         let ids = (&JobId::mint(random()), &AgentId::mint(random()));
+        let level = wanted.level.unwrap_or(JobLevel::Default);
         let record = self
             .store
-            .open_job(who, &wanted.place, &wanted.name, ids, now())?;
+            .open_job(who, &wanted.place, (&wanted.name, level), ids, now())?;
         self.launch_soon(&record.id);
         Ok(self.view(record))
     }
@@ -359,6 +393,12 @@ impl Crew {
             None => self.machine.engine_for(&record.place, work),
         };
         let ready = self.machine.engine(&engine)?.check()?;
+        let runs = match record.level {
+            Some(level) => Runs::Job(level),
+            None => Runs::Foreman,
+        };
+        // Read afresh at each start, so what the person set meanwhile counts from then on.
+        let models = self.models(&record.place, (&engine, ready.engine.as_ref()), runs)?;
         let (role, cwd) = match &record.person {
             Person::Operator { job, .. } => {
                 let copy = match record.copy {
@@ -400,6 +440,7 @@ impl Crew {
             resume: last.as_ref().map(|last| Reference(last.reference.clone())),
             server: self.address.clone(),
             key: SessionKey::new(secret.clone()),
+            models,
         };
         let command = match ready.engine.command(&launch) {
             // Its conversation is gone. What it was told is still in Hopper, so it starts a new one.

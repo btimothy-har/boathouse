@@ -17,13 +17,19 @@ A server can hold several engines, each under a name. `main.rs` lists them, and 
 ```json
 {
   "engines": {"foreman": "omp", "operator": "omp", "checker": "omp"},
-  "place_engines": {"/path/to/a/place": {"operator": "omp"}}
+  "place_engines": {"/path/to/a/place": {"operator": "omp"}},
+  "models": {"omp": {"job_high": {"model": "a/model", "effort": "high"}}},
+  "place_models": {"/path/to/a/place": {"omp": {"checker": {"effort": "low"}}}}
 }
 ```
 
 What is left out of `place_engines` comes from `engines`, and what is left out there is the first engine. An agent whose
 conversation has begun stays with its engine, whatever is set later. An engine that is missing or that nobody knows
 stops only the agents and checks that need it, and each says why (decision 74).
+
+`Launch` and `Once` carry the model and the effort for the agent and for its subagents, as the person wrote them. Where
+one is missing, the engine says nothing about it to its program. `Can` lists the efforts it knows, and says whether
+subagents can have a model or an effort of their own (decision 82).
 
 To add one, implement `Engine` in `agents/<engine>/`, and add `.and(NAME, make)` in `main.rs`.
 

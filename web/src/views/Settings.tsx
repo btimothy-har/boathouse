@@ -12,6 +12,7 @@ import type {
   PlaceKey,
   SettingsResponse,
 } from "../wire";
+import { ModelFields, type ModelsByEngine, placeModels } from "./Models";
 
 const ROLES: [keyof EngineChoice, string][] = [
   ["foreman", "Foreman"],
@@ -118,6 +119,7 @@ function General({
   engines: Answer<EnginesResponse>;
 }) {
   const [choice, setChoice] = useState<Partial<EngineChoice>>({});
+  const [models, setModels] = useState<ModelsByEngine>({});
   const [numbers, setNumbers] = useState<Partial<Record<NumberName, string>>>({});
   // The file that the first change was made from. What is saved must not hide a newer one.
   const [version, setVersion] = useState<string | null>(null);
@@ -125,6 +127,7 @@ function General({
 
   const reset = () => {
     setChoice({});
+    setModels({});
     setNumbers({});
     setVersion(null);
   };
@@ -136,6 +139,7 @@ function General({
   const saving = useSending(async () => {
     const change: EditSettings = { version: version ?? settings.version };
     if (Object.keys(choice).length > 0) change.engines = { ...settings.engines, ...choice };
+    if (Object.keys(models).length > 0) change.models = { ...settings.models, ...models };
     for (const { name } of NUMBERS) {
       const text = numbers[name];
       if (text !== undefined) change[name] = Number(text);
@@ -180,6 +184,23 @@ function General({
         ))}
       </fieldset>
       <EngineList engines={engines} />
+      {engines.data?.engines.map((engine) => (
+        <fieldset key={engine.name} class="settings-group" disabled={locked}>
+          <legend>Models for {engine.name}</legend>
+          <p class="quiet">
+            The Foreman picks the level of a job. A change counts the next time an agent starts or a
+            check runs.
+          </p>
+          <ModelFields
+            engine={engine}
+            choice={models[engine.name] ?? settings.models[engine.name]}
+            onChange={(choice) => {
+              touched();
+              setModels((held) => ({ ...held, [engine.name]: choice }));
+            }}
+          />
+        </fieldset>
+      ))}
 
       <fieldset class="settings-group" disabled={locked}>
         <legend>Upkeep</legend>
@@ -291,7 +312,8 @@ function Places({
         {({ places }) => {
           const named = new Map(places.map(({ key, label }) => [key, label]));
           // The file may name a place that Hopper does not have, or not yet.
-          for (const map of [settings.place_engines, settings.copies, settings.setup]) {
+          const { place_engines, place_models, copies, setup } = settings;
+          for (const map of [place_engines, place_models, copies, setup]) {
             for (const key of Object.keys(map)) if (!named.has(key)) named.set(key, key);
           }
           if (named.size === 0) return <p class="quiet">There is no place yet.</p>;
@@ -332,6 +354,7 @@ function PlaceFacts({ settings, place }: { settings: SettingsResponse; place: Pl
   const setup = settings.setup[place];
   const facts: [string, ComponentChildren][] = [];
   for (const [role, name] of ROLES) if (engines[role]) facts.push([name, engines[role]]);
+  facts.push(...placeModels(settings, place));
   if (folder) facts.push(["Working copies in", <code>{folder}</code>]);
   if (only) {
     const folders = only.length > 0 ? `the place's own folder, ${only.join(", ")}` : "";
@@ -374,12 +397,14 @@ function PlaceDialog({
   const [settings] = useState(now);
   const copies = settings.copies[place] ?? NO_COPIES;
   const [choice, setChoice] = useState(settings.place_engines[place] ?? NOBODY);
+  const [models, setModels] = useState(settings.place_models[place] ?? {});
   const [folder, setFolder] = useState(copies.folder ?? "");
   const [some, setSome] = useState(copies.only !== null);
   const [only, setOnly] = useState((copies.only ?? []).join("\n"));
 
-  const change = (): Pick<OpenSettings, "place_engines" | "copies"> => ({
+  const change = (): Pick<OpenSettings, "place_engines" | "place_models" | "copies"> => ({
     place_engines: { ...settings.place_engines, [place]: choice },
+    place_models: { ...settings.place_models, [place]: models },
     copies: {
       ...settings.copies,
       [place]: { folder: folder.trim() || null, only: some ? readLines(only) : null },
@@ -403,6 +428,17 @@ function PlaceDialog({
           engines={engines}
           onChange={(engine) => setChoice({ ...choice, [role]: engine })}
         />
+      ))}
+      {engines?.engines.map((engine) => (
+        <details key={engine.name} class="models">
+          <summary>Models for {engine.name}</summary>
+          <ModelFields
+            engine={engine}
+            choice={models[engine.name]}
+            everywhere={settings.models[engine.name]}
+            onChange={(choice) => setModels((held) => ({ ...held, [engine.name]: choice }))}
+          />
+        </details>
       ))}
       <Field
         label="Folder for working copies"
@@ -438,7 +474,10 @@ function PlaceDialog({
           />
         </Field>
       )}
-      <p class="quiet">This counts for new agents. A working copy that is there stays as it is.</p>
+      <p class="quiet">
+        This counts for new agents, and models the next time an agent starts. A working copy that is
+        there stays as it is.
+      </p>
     </FormDialog>
   );
 }

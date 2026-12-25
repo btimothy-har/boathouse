@@ -6,7 +6,7 @@ use crate::stand_in::{Heard, StandIn};
 use crate::terminal::Terminal;
 use hopper_domain::SessionId;
 use hopper_engine::wire::{self, Ending, Guard, Mark, Reference, TurnEnded};
-use hopper_engine::{Engine, EngineError, Entry, EntryKind, Launch, Once, Position, Role};
+use hopper_engine::{Engine, EngineError, Entry, EntryKind, Launch, Models, Once, Position, Role};
 use serde_json::{Value, json};
 use std::any::Any;
 use std::ffi::OsString;
@@ -17,6 +17,7 @@ use std::time::Duration;
 pub struct Rig {
     pub engine: Box<dyn Engine>,
     pub role: Role,
+    pub models: Models,
     /// A folder of this test's own, by its real path. The agent works in `work`, and `files` has the engine's files.
     pub folder: PathBuf,
     /// The whole environment, except for what the engine's command adds.
@@ -85,6 +86,7 @@ impl Rig {
             resume,
             server: server.address(),
             key: server.key(),
+            models: self.models.clone(),
         });
         let command = command.expect("a command");
         let terminal = Terminal::run(&command, &self.folder.join("work"), self.env.clone());
@@ -760,6 +762,7 @@ pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
             }),
             cwd: rig.folder.join("work"),
             limit,
+            models: Models::default(),
         })
     };
     let good: Value = json!({"passed": true});

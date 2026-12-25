@@ -1,7 +1,9 @@
 use crate::answer::ApiError;
 use crate::folders::replace_file;
-use hopper_domain::{PlaceKey, Refusal};
-use hopper_protocol::{CopiesChoice, EditSettings, EngineChoice, SettingsResponse};
+use hopper_domain::{PlaceKey, Refusal, printable_line};
+use hopper_protocol::{
+    CopiesChoice, EditSettings, EngineChoice, ModelChoice, ModelsChoice, SettingsResponse,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -34,6 +36,12 @@ pub struct Settings {
     pub engines: EngineChoice,
     /// The same for single places, which goes before what is set for all.
     pub place_engines: BTreeMap<PlaceKey, EngineChoice>,
+    /// The model and effort of each role, by engine, such as
+    /// `{"NAME": {"foreman": {"model": "M", "effort": "high"}}}`. Whatever is left out the engine decides, but a job of
+    /// level high or low takes what is set for the default one.
+    pub models: BTreeMap<String, ModelsChoice>,
+    /// The same for single places, which goes before what is set for all.
+    pub place_models: BTreeMap<PlaceKey, BTreeMap<String, ModelsChoice>>,
     /// How many days a branch or worktree that an agent made stays after it was last used. 0 keeps them all.
     pub leftover_days: u32,
 }
@@ -53,6 +61,29 @@ fn wrong_copies(set: &CopiesChoice) -> Option<String> {
     ))
 }
 
+/// A word that an engine is given as it is. One that starts with `-` would be read as an option.
+fn wrong_word(set: &ModelsChoice) -> Option<String> {
+    let every = [
+        &set.foreman,
+        &set.job_high,
+        &set.job_default,
+        &set.job_low,
+        &set.checker,
+        &set.subagents,
+    ];
+    let words = |set: &ModelChoice| [set.model.clone(), set.effort.clone()];
+    let is_word = |word: &str| {
+        let plain = |c: char| !c.is_whitespace() && !c.is_control();
+        (1..=200).contains(&word.len()) && !word.starts_with('-') && word.chars().all(plain)
+    };
+    let mut all = every.into_iter().flat_map(words).flatten();
+    let bad = all.find(|word| !is_word(word))?;
+    Some(format!(
+        "\"{}\" has to be one word, as the engine names it. Leave it out for the engine's own",
+        printable_line(&bad)
+    ))
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -65,6 +96,8 @@ impl Default for Settings {
             check_minutes: 60,
             engines: EngineChoice::default(),
             place_engines: BTreeMap::new(),
+            models: BTreeMap::new(),
+            place_models: BTreeMap::new(),
             leftover_days: 30,
         }
     }
@@ -89,6 +122,10 @@ impl Settings {
         }
         if let Some(why) = settings.copies.values().find_map(wrong_copies) {
             return Err(wrong(&format!("copies: {why}")));
+        }
+        let here = settings.place_models.values().flat_map(BTreeMap::values);
+        if let Some(why) = settings.models.values().chain(here).find_map(wrong_word) {
+            return Err(wrong(&format!("models: {why}")));
         }
         Ok(settings)
     }
@@ -161,6 +198,8 @@ impl SettingsFile {
             waits_for_restart: waits.map(|(name, _)| name.to_owned()).collect(),
             engines: now.engines,
             place_engines: now.place_engines,
+            models: now.models,
+            place_models: now.place_models,
             copies: now.copies,
             check_minutes: now.check_minutes,
             leftover_days: now.leftover_days,
@@ -205,6 +244,16 @@ impl SettingsFile {
             "place_engines",
             edit.place_engines.map(|v| json!(v)),
             json!(before.place_engines),
+        );
+        put(
+            "models",
+            edit.models.map(|v| json!(v)),
+            json!(before.models),
+        );
+        put(
+            "place_models",
+            edit.place_models.map(|v| json!(v)),
+            json!(before.place_models),
         );
         put(
             "copies",

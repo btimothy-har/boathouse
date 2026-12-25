@@ -4,7 +4,8 @@ mod transcript;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role, Used,
+    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Once, Page, Position,
+    Used,
 };
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
 use serde_json::{Value, json};
@@ -35,12 +36,18 @@ const QUIET: [(&str, &str); 6] = [
     ("SSH_ASKPASS_REQUIRE", "never"),
 ];
 
-fn model(role: Role) -> &'static str {
-    match role {
-        Role::Foreman | Role::Operator => "claude-sonnet-5-6",
-    }
+/// How the adapter learns what subagents work with. Claude Code has no setting that counts for all of them.
+const SUBAGENT_MODEL: &str = "HOPPER_SUBAGENT_MODEL";
+const SUBAGENT_EFFORT: &str = "HOPPER_SUBAGENT_EFFORT";
+
+/// Without these Claude Code goes by the person's own settings.
+fn flags(set: &ModelChoice) -> Vec<String> {
+    let model = set.model.iter().map(|model| ["--model", model]);
+    let effort = set.effort.iter().map(|effort| ["--effort", effort]);
+    let both = model.chain(effort).flatten();
+    both.map(str::to_owned).collect()
 }
-const CHECKER_MODEL: &str = "claude-sonnet-5-6";
+
 /// Without the ones that ask a person, wander off, or reach the person's phone and their other sessions.
 const TOOLS: &str = "Agent,Bash,Edit,Glob,Grep,LSP,NotebookEdit,Read,Skill,TaskCreate,TaskGet,\
                      TaskList,TaskUpdate,TodoWrite,WebFetch,WebSearch,Write";
@@ -177,6 +184,9 @@ impl Engine for Recipe {
             deliver_while_busy: true,
             guards: true,
             tell_subagents_apart: true,
+            efforts: &["low", "medium", "high", "xhigh", "max"],
+            subagent_model: true,
+            subagent_effort: true,
         }
     }
 
@@ -241,12 +251,11 @@ impl Engine for Recipe {
             TOOLS.to_owned(),
             "--permission-mode".to_owned(),
             "dontAsk".to_owned(),
-            "--model".to_owned(),
-            model(launch.role).to_owned(),
             // A form from a server waits for ever.
             "--strict-mcp-config".to_owned(),
             "--no-chrome".to_owned(),
         ];
+        args.extend(flags(&launch.models.own));
         if let Some(conversation) = &launch.resume {
             let path = Path::new(&conversation.0);
             if !path.is_file() {
@@ -259,6 +268,10 @@ impl Engine for Recipe {
             .to_vec();
         env.push((SERVER_VARIABLE.to_owned(), launch.server.clone()));
         env.push((KEY_VARIABLE.to_owned(), launch.key.reveal().to_owned()));
+        // Empty where nothing is set, since the server's own environment may have a value.
+        let ModelChoice { model, effort } = launch.models.subagents.clone();
+        env.push((SUBAGENT_MODEL.to_owned(), model.unwrap_or_default()));
+        env.push((SUBAGENT_EFFORT.to_owned(), effort.unwrap_or_default()));
         Ok(Command {
             program: self.program.clone(),
             args,
@@ -279,25 +292,31 @@ impl Engine for Recipe {
                 return EngineError::Failed(why).into();
             }
         };
+        let (schema, settings) = (
+            once.schema.to_string(),
+            self.settings(&once.cwd).to_string(),
+        );
+        // It has no tool that starts a subagent.
+        let chosen = flags(&once.models.own);
+        let mut args = vec![
+            "--print",
+            "--output-format",
+            "json",
+            "--json-schema",
+            &schema,
+            "--settings",
+            &settings,
+            "--permission-mode",
+            "dontAsk",
+            "--tools",
+            CHECKER_TOOLS,
+            "--strict-mcp-config",
+            "--no-chrome",
+            "--no-session-persistence",
+        ];
+        args.extend(chosen.iter().map(String::as_str));
         let said = self.run(
-            &[
-                "--print",
-                "--output-format",
-                "json",
-                "--json-schema",
-                &once.schema.to_string(),
-                "--settings",
-                &self.settings(&once.cwd).to_string(),
-                "--permission-mode",
-                "dontAsk",
-                "--tools",
-                CHECKER_TOOLS,
-                "--model",
-                CHECKER_MODEL,
-                "--strict-mcp-config",
-                "--no-chrome",
-                "--no-session-persistence",
-            ],
+            &args,
             RunOptions {
                 cwd: Some(&once.cwd),
                 timeout: Some(once.limit),

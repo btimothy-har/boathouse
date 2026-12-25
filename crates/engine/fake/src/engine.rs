@@ -38,6 +38,9 @@ impl Engine for Fake {
             deliver_while_busy: true,
             guards: true,
             tell_subagents_apart: true,
+            efforts: &["little", "much"],
+            subagent_model: false,
+            subagent_effort: false,
         }
     }
 

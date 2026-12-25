@@ -1,4 +1,5 @@
 use crate::{Conversation, Person, Plan, Post, TicketRef};
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::{PlaceKey, SessionId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,6 +19,8 @@ pub struct Agent {
     pub holds: Vec<TicketRef>,
     /// An operator's own checkout, once there is one.
     pub copy: Option<Copy>,
+    /// The level that an operator's job was opened with.
+    pub level: Option<JobLevel>,
 }
 
 /// `Done` is the end of a turn and not of the work, and no state says that a post was read.
@@ -86,6 +89,9 @@ pub struct OpenJob {
     pub place: PlaceKey,
     /// No other open job in the place has it, so sending this again opens no second one.
     pub name: String,
+    /// `default` when it is left out. The job keeps it.
+    #[serde(default)]
+    pub level: Option<JobLevel>,
 }
 
 /// An agent, and how a program on the server's own machine finds its terminal.

@@ -1,0 +1,2 @@
+# Read last when the person set how hard subagents think. An agent that says so itself would win over that.
+task: { enableEffort: false }

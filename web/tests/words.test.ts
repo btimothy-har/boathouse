@@ -90,6 +90,7 @@ test("the end of a turn is not the end of the work, and an agent says what it wa
     since: null,
     holds,
     copy: null,
+    level: null,
     ...state,
   });
   const held: Agent["holds"] = [{ number: 1, title: "x", state: "claimed", closed_as: null }];

@@ -77,6 +77,10 @@ A place starts with one channel, `general`, which cannot be archived.
   change is refused with `409`: read it again and show what is new.
 - A map in a change replaces the whole one. What a change leaves out stays.
 - `setup`, `port` and `hosts` are changed only in the file. A change that names one is refused.
+- `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
+  `job_default`, `job_low`, `checker` and `subagents`. `place_models` has the same for a place. What is `null` in
+  `job_high` or `job_low` comes from `job_default`, and any other `null` leaves it to the engine (decision 82).
+- `offers` of an engine has its words for efforts, and whether subagents can have a model or an effort of their own.
 - `problem` says why the file cannot be read. What is shown is then what held before, and a change is refused.
 - A change counts at once, except for what `waits_for_restart` names. No event on the live feed tells of one.
 
@@ -181,6 +185,8 @@ every change that says `posted`, `agent_changed` or `plan_changed`, or that a ti
 | `GET /api/v1/agents/{id}/scratchpad` | | `EntriesResponse`: every note of a Foreman's place, struck ones too, oldest first |
 
 - A place has one open Floor at a time. A Job needs one, and a Floor closes only once its Jobs have.
+- `level` of a Job is `high`, `default` or `low`, and picks its model in the settings. It is given when the Job is
+  opened, is `default` without one, and does not change. A Foreman has none.
 - Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes
   wrong, the agent is `ended` and says why, and it can be restarted or closed.
 - `stop` presses Escape. The state shows whether the turn ended.

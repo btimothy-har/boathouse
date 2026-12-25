@@ -3,7 +3,7 @@
 
 use crate::answer::ApiError;
 use crate::crew::Crew;
-use crate::engines::Work;
+use crate::engines::{Runs, Work};
 use crate::now;
 use hopper_domain::plans::{
     Change, Evidence, Finding, Fix, Item, ItemAnswer, ItemId, ItemState, NewStep, Outcome, Report,
@@ -142,6 +142,10 @@ impl Crew {
         };
         let changed = self.machine.changed(&due.copy, from, files)?;
         let path = Path::new(&due.copy.path);
+        let place = &due.plan.place;
+        let name = self.machine.engine_for(place, Work::Checker);
+        let engine = self.machine.engine(&name)?.check()?.engine;
+        let models = self.models(place, (&name, engine.as_ref()), Runs::Checker)?;
         let once = Once {
             prompt: prompt(&due.plan, (from, files), &changed),
             schema: schema(&due.plan),
@@ -151,9 +155,8 @@ impl Crew {
                 .as_ref()
                 .map_or(path.into(), |sub| path.join(sub)),
             limit: self.machine.check_limit(),
+            models,
         };
-        let name = self.machine.engine_for(&due.plan.place, Work::Checker);
-        let engine = self.machine.engine(&name)?.check()?.engine;
         let answered = engine.run_once(&once);
         *used = answered.used;
         let answer = answered.answer.map_err(|e| e.to_string())?;

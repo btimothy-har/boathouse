@@ -1,4 +1,4 @@
-use hopper_engine::Role;
+use hopper_engine::{Models, Role};
 use hopper_fake_engine::Fake;
 use hopper_fake_engine::contract::Rig;
 use std::fs;
@@ -20,6 +20,7 @@ fn fake(test: &str) -> Option<Rig> {
     Some(Rig {
         engine: Box::new(Fake::new(program, &folder)),
         role: Role::Foreman,
+        models: Models::default(),
         env: Vec::new(),
         patience: Duration::from_secs(10),
         keep: Box::new(Folder(folder.clone())),

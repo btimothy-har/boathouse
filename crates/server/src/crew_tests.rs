@@ -3,11 +3,12 @@
 use super::follow::STOPPING;
 use super::*;
 use crate::machine::{Ready, Watching};
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Unsaved};
 use hopper_domain::leftovers::{Thing, Touch};
 use hopper_domain::plans::Used;
 use hopper_domain::tickets::CloseReason;
-use hopper_engine::{Answered, Can, Command, Engine, Entry, File, Once, Page};
+use hopper_engine::{Answered, Can, Command, Engine, Entry, File, ModelChoice, Once, Page};
 use hopper_host::git::{Cleared, Removed};
 use hopper_host::terminals::News;
 use hopper_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
@@ -48,6 +49,9 @@ impl Engine for Scripted {
             deliver_while_busy: true,
             guards: true,
             tell_subagents_apart: true,
+            efforts: &["little", "much"],
+            subagent_model: true,
+            subagent_effort: true,
         }
     }
 
@@ -63,6 +67,7 @@ impl Engine for Scripted {
     }
 
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
+        lock(&self.0.0).models.push(launch.models.clone());
         let resume = launch.resume.as_ref().map_or("new", |r| r.0.as_str());
         if resume == "lost" {
             return Err(EngineError::NoConversation);
@@ -108,6 +113,10 @@ type Play = Box<dyn FnOnce(&mut Memory) -> Result<serde_json::Value, EngineError
 
 #[derive(Default)]
 struct Memory {
+    /// Only what it says about models counts.
+    settings: crate::Settings,
+    /// What each session was to work with.
+    models: Vec<Models>,
     sessions: HashMap<SessionId, Session>,
     /// What each session was started with: its arguments, its folder and its key.
     started: Vec<(Vec<String>, PathBuf, String)>,
@@ -195,6 +204,10 @@ impl Machine for Shared {
         let set = lock(&self.0.0).set.clone();
         let mut found = set.into_iter().filter(|(one, _)| *one == work);
         found.next().map_or("first".into(), |(_, name)| name)
+    }
+
+    fn model_for(&self, place: &PlaceKey, engine: &str, runs: Runs) -> ModelChoice {
+        lock(&self.0.0).settings.model_for(place, engine, runs)
     }
 
     fn engine(&self, name: &str) -> Result<Ready, String> {
@@ -468,6 +481,7 @@ impl World {
         let wanted = OpenJob {
             place: self.place(),
             name: name.into(),
+            level: None,
         };
         id(&self.crew.open_job(&Caller::Human, &wanted).expect("a job"))
     }
@@ -689,9 +703,13 @@ fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     world.memory().news.clear();
     // One that was still being prepared, and a program whose session the store has ended.
     let ids = (&JobId::mint(1), &AgentId::mint(1));
-    let half = world
-        .store
-        .open_job(&Caller::Human, &world.place(), "d", ids, 1);
+    let half = world.store.open_job(
+        &Caller::Human,
+        &world.place(),
+        ("d", JobLevel::Default),
+        ids,
+        1,
+    );
     let half = half.expect("a job").id;
     let stranger = SessionId::mint(5);
     world.becomes(&stranger, State::Idle);

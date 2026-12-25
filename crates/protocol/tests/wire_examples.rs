@@ -3,6 +3,7 @@
 //!
 //! `make wire` writes the file. Without it, this test fails when the file is out of date.
 
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::plans::{
     self, Check, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage,
     Step, StepKind, Used,
@@ -270,6 +271,7 @@ fn agents() -> Vec<Agent> {
             path: "/work/copies/repo/kestrel".into(),
             branch: "job/kestrel".into(),
         }),
+        level: Some(JobLevel::High),
     };
     let mut all: Vec<Agent> = states.map(agent).into();
     all.push(Agent {
@@ -277,6 +279,7 @@ fn agents() -> Vec<Agent> {
         since: None,
         holds: vec![],
         copy: None,
+        level: None,
         ..agent(AgentState::Idle)
     });
     all
@@ -549,6 +552,15 @@ fn examples() -> String {
         operator: Some("one".into()),
         ..EngineChoice::default()
     };
+    let job_high = ModelChoice {
+        model: Some("a-model".into()),
+        effort: Some("high".into()),
+    };
+    let models = ModelsChoice {
+        job_high,
+        ..ModelsChoice::default()
+    };
+    let models = BTreeMap::from([("one".to_owned(), models)]);
     let copies = CopiesChoice {
         folder: Some("/big/copies".into()),
         only: Some(vec!["libs/shared".into()]),
@@ -562,6 +574,8 @@ fn examples() -> String {
             problem: None,
             engines: engines.clone(),
             place_engines: BTreeMap::from([(place(), engines.clone())]),
+            models: models.clone(),
+            place_models: BTreeMap::from([(place(), models.clone())]),
             copies: BTreeMap::from([(place(), copies.clone())]),
             check_minutes: 60,
             leftover_days: 30,
@@ -580,6 +594,8 @@ fn examples() -> String {
             version: "00".into(),
             engines: Some(engines.clone()),
             place_engines: Some(BTreeMap::from([(place(), engines)])),
+            models: Some(models.clone()),
+            place_models: Some(BTreeMap::from([(place(), models)])),
             copies: Some(BTreeMap::from([(place(), copies)])),
             check_minutes: Some(90),
             leftover_days: Some(0),
@@ -596,11 +612,17 @@ fn examples() -> String {
                     name: "one".into(),
                     version: Some("1.2".into()),
                     problem: None,
+                    offers: Some(ModelsOffered {
+                        efforts: vec!["low".into(), "high".into()],
+                        subagent_model: true,
+                        subagent_effort: false,
+                    }),
                 },
                 EngineState {
                     name: "two".into(),
                     version: None,
                     problem: Some("two is not installed".into()),
+                    offers: None,
                 },
             ],
         },
@@ -887,6 +909,7 @@ fn examples() -> String {
         OpenJob {
             place: place(),
             name: "kestrel".into(),
+            level: Some(JobLevel::Low),
         },
     );
     out.one(

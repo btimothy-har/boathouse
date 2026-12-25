@@ -129,6 +129,7 @@ impl Crew {
             resume: resume.map(|last| Reference(last.reference)),
             server: format!("http://{}", server.host),
             key: Key::new(self.secret()),
+            models: hopper_engine::Models::default(),
         };
         let command = self.engine().command(&launch).expect("a command");
         let child = Command::new(command.program)
@@ -630,6 +631,26 @@ fn a_foreman_sends_a_job_out_and_keeps_notes() {
     assert!(tool("o", "open_job", heron.clone()).0);
     assert!(!tool("o2", "open_job", heron).0, "the name is taken");
     assert_eq!(jobs(), ["heron", "swift"]);
+    let tern = json!({"job": "tern", "level": "low"});
+    assert!(tool("o3", "open_job", tern).0);
+    assert!(!tool("o4", "open_job", json!({"job": "crane", "level": "odd"})).0);
+    let (_, all) = crew.tool(&server, "l2", "list_jobs", json!({}));
+    let all: Value = serde_json::from_str(&all).expect("JSON");
+    let levels = all.as_array().expect("a list").iter();
+    let levels: Vec<_> = levels.map(|job| job["level"].clone()).collect();
+    assert_eq!(levels, ["default", "default", "low"]);
+    let listed = crew.home.say(&["jobs"]);
+    let words = |line: &str| {
+        line.split_whitespace()
+            .take(2)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let listed: Vec<_> = listed.lines().map(words).collect();
+    assert_eq!(
+        listed,
+        ["JOB LEVEL", "heron default", "swift default", "tern low"]
+    );
 
     let work = json!({"number": 1, "job": "Swift", "text": "This one first."});
     assert!(tool("a", "assign_ticket", work).0);

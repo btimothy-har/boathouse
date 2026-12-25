@@ -1,6 +1,7 @@
 //! Reads back the ids and words that the store wrote as text.
 
 use crate::{Result, unreadable};
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::tickets::TicketState;
 use hopper_domain::{AgentId, FloorId, JobId, PlaceKey, SessionId};
 
@@ -22,6 +23,10 @@ pub(crate) fn session_id(raw: &str) -> Result<SessionId> {
 
 pub(crate) fn place_key(raw: &str) -> Result<PlaceKey> {
     PlaceKey::parse(raw).map_err(|_| unreadable("a place"))
+}
+
+pub(crate) fn job_level(raw: &str) -> Result<JobLevel> {
+    JobLevel::parse(raw).ok_or_else(|| unreadable("a job's level"))
 }
 
 pub(crate) fn ticket_state(raw: &str) -> Result<TicketState> {
