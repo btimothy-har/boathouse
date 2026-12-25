@@ -182,7 +182,7 @@ fn a_sign_in_that_ran_out_is_shown_and_the_next_post_lands() {
 }
 
 #[test]
-fn an_agent_without_a_model_ends_and_its_post_waits_for_one() {
+fn an_agent_without_a_model_says_so_and_its_post_waits_for_one() {
     let Some((rig, _model, omp)) = rig("") else {
         return;
     };
@@ -193,16 +193,14 @@ fn an_agent_without_a_model_ends_and_its_post_waits_for_one() {
     let dock = server.open_dock(&rig.repository);
     dock.reaches(&["idle", "done"]);
     let post = dock.tell(&Script::say("at last"));
-    until("the end", || (dock.now()["state"] == "ended").then_some(()));
-    let screen = dock.screen();
-    let last = screen.lines().rev().find(|line| !line.trim().is_empty());
+    let failed = until("the failure", || {
+        let now = dock.now();
+        (now["state"] == "failed").then_some(now)
+    });
+    let line = failed["line"].as_str().expect("a line");
     assert!(
-        screen.contains("omp cannot start a turn: No model"),
-        "{screen}"
-    );
-    assert!(
-        last.is_some_and(|last| last.contains("restart the agent")),
-        "{screen}"
+        line.contains("omp cannot start a turn: No model") && line.contains("restart the agent"),
+        "{line}"
     );
     fs::rename(&away, &models).expect("a model");
     dock.act("/restart");

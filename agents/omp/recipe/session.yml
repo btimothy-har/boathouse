@@ -22,6 +22,8 @@ worktree: { onStart: "off" }
 terminal: { programStatus: true }
 # Guesses the person's next message after every turn, with a request over the whole conversation.
 composer: { predictions: false }
+# Starts up to three more turns when one ends with open to-dos, also when they wait for somebody else.
+todo: { reminders: false }
 
 task:
   # A subagent may work in a copy of its own, and its changes are put back.
