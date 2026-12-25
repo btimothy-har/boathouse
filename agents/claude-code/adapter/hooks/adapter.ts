@@ -358,7 +358,8 @@ const isInside = (path: string, parent: string): boolean =>
 
 const HOW_TO_DELEGATE =
   'A subagent that changes files needs isolation "worktree". Its copy starts from your last commit, so commit first ' +
-  "what it has to know of. You are told which branch has its changes, and they reach yours only when you merge it.";
+  "what it has to know of, and have it commit its work. You are told which branch has its changes, and they reach yours " +
+  "only when you merge it.";
 
 const WRITES = ["Edit", "Write", "NotebookEdit"];
 
