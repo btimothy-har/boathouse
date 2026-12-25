@@ -423,3 +423,24 @@ fn what_a_dockmaster_read_in_the_ticket_is_news_no_longer() {
         "{again}"
     );
 }
+
+#[test]
+fn a_dockmaster_is_told_to_answer_the_person_where_they_wrote() {
+    let boat = Boat::new();
+    let hint = "\n(The person reads your answer there, not in this chat: write it with post.)";
+    let ask = |text: &str| {
+        let general = boat.server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
+        let path = format!("/api/v1/conversations/{general}/posts");
+        boat.server.post(&path, &json!({"text": text}));
+    };
+    ask("How far are we?");
+    let news = boat.good("dockmaster", "read_posts", json!({}));
+    let expected = format!("[from the person, in #general]\nHow far are we?{hint}\n\n[");
+    assert!(news.starts_with(&expected), "{news}");
+    ask("And now?");
+    let there = json!({"channel": "general"});
+    let first = boat.good("dockmaster", "read_posts", there.clone());
+    assert!(first.ends_with(hint), "{first}");
+    let again = boat.good("dockmaster", "read_posts", there);
+    assert!(!again.contains(hint), "{again}");
+}

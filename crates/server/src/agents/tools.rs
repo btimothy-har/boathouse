@@ -10,8 +10,8 @@ use boathouse_domain::{Caller, DockId, PlaceKey, Refusal, SessionId};
 use boathouse_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use boathouse_engine::wire::ToolResult;
 use boathouse_protocol::{
-    ActOnPlan, Agent, AssignTicket, FileTicket, OpenBoat, Person, Plan, Post, StrikeEntry,
-    TicketAction, WriteEntry, WritePost,
+    ActOnPlan, Agent, AssignTicket, ConversationKind, FileTicket, OpenBoat, Person, Plan,
+    StrikeEntry, TicketAction, WriteEntry, WritePost,
 };
 use boathouse_store::{AgentRecord, EntrySearch, Store, TicketFilter, call_key};
 use serde::Serialize;
@@ -97,6 +97,19 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
 /// Added to the news that a ticket is finished. A report is what somebody else says about their own work.
 const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this report.)";
 
+/// Added to what the person wrote. A dockmaster talks to them in its own chat, and answered there in a real run.
+const ANSWER_THERE: &str =
+    "\n(The person reads your answer there, not in this chat: write it with post.)";
+
+/// What a dockmaster is told with a post that it has just read, where it is needed.
+fn reminder(caller: &Caller, author: &Person, change: Option<UpdateKind>) -> &'static str {
+    match (caller, author, change) {
+        (Caller::Dockmaster { .. }, _, Some(UpdateKind::Done)) => LOOK_YOURSELF,
+        (Caller::Dockmaster { .. }, Person::Human, None) => ANSWER_THERE,
+        _ => "",
+    }
+}
+
 fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
     let From {
         session,
@@ -159,12 +172,11 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             let mut said: Vec<String> = posts
                 .iter()
                 .map(|post| {
-                    let is_finished = post.change == Some(UpdateKind::Done);
-                    let look = match caller {
-                        Caller::Dockmaster { .. } if is_finished => LOOK_YOURSELF,
-                        _ => "",
+                    let remind = match post.about {
+                        ConversationKind::Direct { .. } => "",
+                        _ => reminder(caller, &post.author, post.change),
                     };
-                    format!("[{}]\n{}{look}", heading(post), post.text)
+                    format!("[{}]\n{}{remind}", heading(post), post.text)
                 })
                 .collect();
             if left > 0 {
@@ -177,15 +189,15 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             let page = store.posts(caller, id, before, None)?;
             let ids: Vec<i64> = page.posts.iter().map(|post| post.id).collect();
             let news = store.read_in_place(session, &ids, now())?;
-            let is_finished =
-                |post: &Post| post.change == Some(UpdateKind::Done) && news.contains(&post.id);
-            let look = match caller {
-                Caller::Dockmaster { .. } if page.posts.iter().any(is_finished) => LOOK_YOURSELF,
-                _ => "",
-            };
+            let new = page.posts.iter().filter(|post| news.contains(&post.id));
+            let mut reminders: Vec<&str> = new
+                .map(|post| reminder(caller, &post.author, post.change))
+                .collect();
+            reminders.sort_unstable();
+            reminders.dedup();
             // The conversation around them says nothing the agent did not ask for by name.
             let said = text(&json!({"posts": page.posts, "older": page.older}));
-            Ok(said + look)
+            Ok(said + &reminders.concat())
         }
         Call::Post(wanted) => {
             let id = conversation(store, caller, &place, &wanted.at)?;
