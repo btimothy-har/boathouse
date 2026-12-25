@@ -3,6 +3,7 @@ use super::{
     Context, Git, GitError, PATCH_FLAGS, Repository, TREE_TIMEOUT, WorkingCopy, first_line,
     io_error_code, private_dir, real,
 };
+use boathouse_domain::printable_line;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -80,6 +81,55 @@ pub(super) fn is_linked_worktree(
         .filter_map(|l| l.strip_prefix("worktree "))
         .skip(1)
         .any(|wt| real(Path::new(wt)) == target))
+}
+
+/// Why a repository inside the copy, such as a submodule, holds work that would be lost with it. A patch has only the
+/// commit that such a repository is at, and removing the copy removes its commits too. The copy's files are staged.
+fn work_inside(ctx: &Context<'_>, copy_path: &Path) -> Result<(), String> {
+    let ask = |dir: &Path, args: &[&str]| {
+        let out = Git { ctx, dir }.timed(args, TREE_TIMEOUT);
+        if out.code == 0 {
+            Ok(out.stdout)
+        } else {
+            Err(format!(
+                "git {} failed: {}",
+                args[0],
+                first_line(&out.stderr)
+            ))
+        }
+    };
+    let staged = ask(copy_path, &["ls-files", "--stage", "-z"])?;
+    let inner = staged
+        .split('\0')
+        .filter(|entry| entry.starts_with("160000 "))
+        .filter_map(|entry| Some(entry.split_once('\t')?.1));
+    for name in inner {
+        let dir = copy_path.join(name);
+        // A submodule that was never fetched is an empty folder, where git would answer for the copy.
+        if fs::symlink_metadata(dir.join(".git")).is_err() {
+            continue;
+        }
+        let edits = [
+            "status",
+            "--porcelain",
+            "--untracked-files=normal",
+            "--ignore-submodules=none",
+        ];
+        // `--all` has its stash too.
+        let commits = ["rev-list", "-n1", "HEAD", "--all", "--not", "--remotes"];
+        let why = if !ask(&dir, &edits)?.is_empty() {
+            "files that are not committed"
+        } else if !ask(&dir, &commits)?.is_empty() {
+            "commits that are not pushed"
+        } else {
+            continue;
+        };
+        return Err(format!(
+            "the repository in {} inside it has {why}, and nothing else holds them",
+            printable_line(name)
+        ));
+    }
+    Ok(())
 }
 
 /// Removes a working copy, after saving what was not committed as a patch beside it. It keeps the copy, and says why,
@@ -169,7 +219,7 @@ fn save_and_remove(
             }
         }
     }
-    if let Err(why) = step(&["add", "-A"]) {
+    if let Err(why) = step(&["add", "-A"]).and_then(|()| work_inside(ctx, &copy.path)) {
         return stays(why);
     }
     let _ = private_dir(patch_dir);

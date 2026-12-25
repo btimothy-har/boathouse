@@ -5,6 +5,7 @@ use super::{
 };
 use crate::run::{CommandOutput, CommandRunner};
 use crate::{Random, SystemRandom};
+use boathouse_domain::printable_line;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -174,6 +175,40 @@ fn diff_into(
     })
 }
 
+/// A repository inside the worktree, such as a submodule, with files that are not committed. `idx_env` names an index
+/// that has every file of the worktree.
+fn edited_inside(
+    worktree: &Path,
+    idx_env: &[(&str, String)],
+    runner: &dyn CommandRunner,
+) -> Result<Option<String>, GitError> {
+    let args = [
+        // Writes nothing, neither here nor in the repositories inside.
+        "--no-optional-locks",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "core.splitIndex=false",
+        "-c",
+        "core.fsmonitor=false",
+        "status",
+        "--porcelain=v2",
+        "-z",
+        "--no-renames",
+        "--untracked-files=normal",
+        "--ignore-submodules=none",
+    ];
+    let status = git_ok(runner, worktree, &args, Some(TREE_TIMEOUT), idx_env, None)?.stdout;
+    // `1 XY sub mH mI mW hH hI path`, where `sub` is `S<c><m><u>` for a repository: another commit, changed files, new
+    // files, with a dot for each that is not so.
+    Ok(status.split('\0').find_map(|entry| {
+        let mut fields = entry.strip_prefix("1 ")?.splitn(8, ' ');
+        let sub = fields.nth(1)?;
+        (sub.starts_with('S') && sub.contains(['M', 'U']))
+            .then(|| fields.nth(5).unwrap_or_default().to_owned())
+    }))
+}
+
 fn write_worktree_tree(
     worktree: &Path,
     tmp_dir: &Path,
@@ -221,6 +256,13 @@ fn write_worktree_tree(
         &idx_env,
         None,
     )?;
+    if let Some(inside) = edited_inside(worktree, &idx_env, runner)? {
+        return Err(GitError::new(format!(
+            "the repository in {} inside it has changes that are not committed, which no check would see: commit them \
+             there first",
+            printable_line(&inside)
+        )));
+    }
     Ok(git_ok(
         runner,
         worktree,
@@ -245,6 +287,9 @@ fn write_worktree_tree(
 /// Captures `worktree`'s working files (tracked changes and untracked non-ignored files) as an
 /// unreachable git tree OID without running `git diff` or modifying `HEAD`, the real index, or
 /// working files. Compare two tree OIDs for an exact files-unchanged check.
+///
+/// A nested git repository or submodule counts as the commit it is at, so one with changes that are
+/// not committed there is an error.
 pub fn capture_tree(worktree: &Path, runner: &dyn CommandRunner) -> Result<String, GitError> {
     let tmp = TempDir::new()?;
     write_worktree_tree(worktree, &tmp.0, runner)
@@ -274,7 +319,7 @@ pub fn base_commit(
 /// index, working files, stashes, or hooks.
 ///
 /// A nested git repository or submodule is recorded only as a gitlink; its files are not included
-/// in the patch.
+/// in the patch. So one with changes that are not committed there is an error.
 pub fn capture_patch(
     worktree: &Path,
     base_ref: &str,

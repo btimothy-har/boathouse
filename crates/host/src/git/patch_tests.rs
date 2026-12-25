@@ -416,3 +416,27 @@ fn sparse_cone_and_git_add_failure_leave_working_copy_unchanged() {
     assert!(err.message.contains("add boom"));
     assert_eq!(snapshot_worktree(&wt), before);
 }
+
+#[test]
+fn edits_in_a_repository_inside_are_refused_until_they_are_committed_there() {
+    let repo = Repo::new();
+    let wt = repo.linked_worktree("nested");
+    // What the person's settings say about submodules does not hide anything.
+    git_ok(&wt, &["config", "diff.ignoreSubmodules", "all"]);
+    let inner = wt.join("vendor/in ner");
+    fs::create_dir_all(&inner).unwrap();
+    git_ok(&inner, &["init", "-q", "-b", "main"]);
+    commit_file(&inner, "a.txt", "one");
+    let before = capture_tree(&wt, &SandboxRunner).unwrap();
+
+    for name in ["a.txt", "new.txt"] {
+        fs::write(inner.join(name), "two").unwrap();
+        let refused = capture_tree(&wt, &SandboxRunner).unwrap_err().message;
+        assert!(
+            refused.contains("vendor/in ner") && refused.contains("commit them there"),
+            "{refused}"
+        );
+        commit_file(&inner, name, "two");
+        assert_ne!(capture_tree(&wt, &SandboxRunner).unwrap(), before);
+    }
+}

@@ -348,6 +348,15 @@ terminals build on it. It gets a service of its own from the system, so stopping
   reason, under Waiting on you. The server goes on trying, and agents that were running go on by themselves once there is
   a core. One that was only being started has ended, and says why. It takes a click on Restart.
 
+## 58. Work in a repository inside a working copy is committed there
+
+Git records a repository inside another one, such as a submodule, only as the commit it is at. So neither a saved patch
+nor a check has its uncommitted files, and removing the copy deletes its commits as well.
+
+- A Skipper cannot file a plan or end a step while such a repository has uncommitted files. The refusal names it.
+- A copy stays when closing it would lose such files, or commits that were not pushed. The Boat's page says why.
+- What the outer repository ignores is left out of both, as ignored files always were.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
