@@ -218,8 +218,8 @@ impl Store {
         })
     }
 
-    /// Takes the oldest posts for this session's agent that were not handed out, and says how many are left. For an agent
-    /// that reads its posts with a tool. The same `call` again answers with the same posts.
+    /// Takes the oldest posts for this session's agent that were not handed out, the person's first, and says how many are
+    /// left. For an agent that reads its posts with a tool. The same `call` again answers with the same posts.
     pub fn take_new(
         &self,
         session: &SessionId,
@@ -232,7 +232,8 @@ impl Store {
                 Ok(tx
                     .prepare_cached(
                         "SELECT post_id FROM deliveries
-                         WHERE agent_id = ?1 AND taken_by = ?2 AND taken_call = ?3 ORDER BY post_id",
+                         WHERE agent_id = ?1 AND taken_by = ?2 AND taken_call = ?3
+                         ORDER BY news IS 'person' DESC, post_id",
                     )?
                     .query_map(params![agent.as_str(), session.as_str(), call], |r| r.get(0))?
                     .collect::<rusqlite::Result<_>>()?)
@@ -244,7 +245,8 @@ impl Store {
                          taken_after = (SELECT MAX(id) FROM posts)
                      WHERE agent_id = ?1 AND post_id IN (
                          SELECT post_id FROM deliveries
-                         WHERE agent_id = ?1 AND taken_at IS NULL AND mark IS NULL ORDER BY post_id LIMIT ?5)",
+                         WHERE agent_id = ?1 AND taken_at IS NULL AND mark IS NULL
+                         ORDER BY news IS 'person' DESC, post_id LIMIT ?5)",
                 )?
                 .execute(params![
                     agent.as_str(),
@@ -492,7 +494,7 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
 }
 
 /// Tells the feed that a post's receipts changed.
-fn announce(tx: &Transaction<'_>, post_id: i64, now: i64) -> Result<()> {
+pub(crate) fn announce(tx: &Transaction<'_>, post_id: i64, now: i64) -> Result<()> {
     let (conversation_id, place): (i64, String) = tx
         .prepare_cached(
             "SELECT c.id, c.place FROM posts s JOIN conversations c ON c.id = s.conversation_id WHERE s.id = ?1",

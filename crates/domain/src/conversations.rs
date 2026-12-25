@@ -79,6 +79,16 @@ pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic<'_>) -> Res
     Ok(())
 }
 
+/// Which channels a place has is the person's to say.
+pub fn may_change_channels(caller: &Caller) -> Result<(), Refusal> {
+    match caller {
+        Caller::Human => Ok(()),
+        _ => Err(Refusal::forbidden(
+            "only the person opens and archives channels: post in one that is there",
+        )),
+    }
+}
+
 /// A dockmaster asks the person, and a skipper asks its dockmaster, which reads tickets and nobody's direct line. The
 /// person has nobody to ask this way.
 pub fn may_ask(caller: &Caller, topic: Topic<'_>) -> Result<(), Refusal> {

@@ -256,6 +256,8 @@ export type Conversation = ConversationKind & {
   place: PlaceKey;
   /** Posts by others that the person has not read. */
   unread: number;
+  /** Posts by the person that no agent has answered. In a channel also those that no Dockmaster has had yet. */
+  unanswered: number;
   /** The newest post the person has read, or 0. */
   read_through: number;
   last_post_at: Millis | null;

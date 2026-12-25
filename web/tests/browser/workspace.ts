@@ -718,6 +718,7 @@ export class Workspace {
       place,
       read_through,
       unread: posts.filter((post) => post.id > read_through && post.author.kind !== "human").length,
+      unanswered: 0,
       last_post_at: posts.at(-1)?.at ?? null,
     };
     if ("channel" in about) {

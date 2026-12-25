@@ -634,6 +634,7 @@ export const conversations = [
     "name": "general",
     "archived_at": null,
     "unread": 2,
+    "unanswered": 1,
     "read_through": 0,
     "last_post_at": 1800000000000
   },
@@ -645,6 +646,7 @@ export const conversations = [
     "title": "Show the queue",
     "state": "new",
     "unread": 2,
+    "unanswered": 1,
     "read_through": 0,
     "last_post_at": 1800000000000
   },
@@ -662,6 +664,7 @@ export const conversations = [
       }
     },
     "unread": 2,
+    "unanswered": 1,
     "read_through": 0,
     "last_post_at": 1800000000000
   }
@@ -682,6 +685,7 @@ export const conversationList = {
       "name": "general",
       "archived_at": null,
       "unread": 2,
+      "unanswered": 1,
       "read_through": 0,
       "last_post_at": 1800000000000
     },
@@ -693,6 +697,7 @@ export const conversationList = {
       "title": "Show the queue",
       "state": "new",
       "unread": 2,
+      "unanswered": 1,
       "read_through": 0,
       "last_post_at": 1800000000000
     },
@@ -710,6 +715,7 @@ export const conversationList = {
         }
       },
       "unread": 2,
+      "unanswered": 1,
       "read_through": 0,
       "last_post_at": 1800000000000
     }
@@ -725,6 +731,7 @@ export const posts = {
     "title": "Show the queue",
     "state": "new",
     "unread": 2,
+    "unanswered": 1,
     "read_through": 0,
     "last_post_at": 1800000000000
   },
@@ -1177,6 +1184,7 @@ export const waiting = {
         "title": "Show the queue",
         "state": "new",
         "unread": 2,
+        "unanswered": 1,
         "read_through": 0,
         "last_post_at": 1800000000000
       },

@@ -90,6 +90,7 @@ fn a_conversation_says_what_it_is_about() {
             archived_at: None,
         },
         unread: 2,
+        unanswered: 1,
         read_through: 0,
         last_post_at: Some(1000),
     };

@@ -67,7 +67,8 @@ pub(crate) fn insert_dock(
         "INSERT INTO agents (id, kind, dock_id, created_at) VALUES (?1, 'dockmaster', ?2, ?3)",
         params![dockmaster.as_str(), dock.as_str(), now],
     )?;
-    conversations::open_direct_line(tx, place, dockmaster, now)
+    conversations::open_direct_line(tx, place, dockmaster, now)?;
+    conversations::catch_up(tx, place, dockmaster, now)
 }
 
 pub(crate) fn insert_boat(

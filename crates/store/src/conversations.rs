@@ -1,12 +1,12 @@
 //! Conversations and their posts. A ticket's changes are posts too, so one id sequence orders everything.
 
 use crate::people::{self, Named, People};
-use crate::{Result, Store, changes, fleet, news, places, unreadable};
+use crate::{Result, Store, changes, fleet, news, places, sessions, unreadable};
 use boathouse_domain::conversations::{
     self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_ask,
-    may_mark_read, may_take_part, page,
+    may_change_channels, may_mark_read, may_take_part, page,
 };
-use boathouse_domain::deliveries::{Origin, Said, answers, judge_of, recipients, way};
+use boathouse_domain::deliveries::{News, Origin, Said, Way, answers, judge_of, recipients, way};
 use boathouse_domain::plans::Judge;
 use boathouse_domain::tickets::{TicketNumber, TicketState, UpdateKind};
 use boathouse_domain::{Actor, AgentId, Caller, PlaceKey, Refusal};
@@ -57,7 +57,11 @@ SELECT c.id, c.place, c.channel, c.archived_at, c.read_through, t.number, t.titl
         AS unread,
     (SELECT s.at FROM posts s WHERE s.conversation_id = c.id ORDER BY s.id DESC LIMIT 1),
     (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id) AS newest,
-    CASE WHEN c.agent_id IS NOT NULL THEN 'agent' END, c.agent_id
+    CASE WHEN c.agent_id IS NOT NULL THEN 'agent' END, c.agent_id,
+    (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.author_kind = 'human' AND s.change IS NULL
+        AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.post_id = s.id AND d.answer IS NOT NULL)
+        AND (EXISTS (SELECT 1 FROM deliveries d WHERE d.post_id = s.id)
+            OR (c.channel IS NOT NULL AND NOT EXISTS (SELECT 1 FROM posts q WHERE q.answered_by = s.id))))
 FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id";
 
 fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
@@ -88,6 +92,7 @@ fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
         about,
         read_through: r.get(4)?,
         unread: r.get(8)?,
+        unanswered: r.get(13)?,
         last_post_at: r.get(9)?,
     })
 }
@@ -168,6 +173,44 @@ pub(crate) fn open_direct_line(
     Ok(())
 }
 
+/// Puts before a dockmaster what the person wrote in its place's channels and no dockmaster there has read. What one of
+/// them was typed at its terminal, it has read: that answers an ask, and was for nobody else.
+pub(crate) fn catch_up(
+    tx: &Transaction<'_>,
+    place: &PlaceKey,
+    dockmaster: &AgentId,
+    now: i64,
+) -> Result<()> {
+    let theirs = "FROM posts s JOIN conversations c ON c.id = s.conversation_id
+         WHERE c.place = ?1 AND c.channel IS NOT NULL AND c.archived_at IS NULL AND s.author_kind = 'human'";
+    let of_the_place = "SELECT a.id FROM agents a JOIN docks d ON d.id = a.dock_id
+         WHERE d.place = ?1 AND a.kind = 'dockmaster'";
+    let left: Vec<i64> = tx
+        .prepare_cached(&format!(
+            "UPDATE deliveries SET agent_id = ?2
+             WHERE taken_at IS NULL AND agent_id <> ?2 AND agent_id IN ({of_the_place})
+               AND post_id IN (SELECT s.id {theirs})
+             RETURNING post_id"
+        ))?
+        .query_map(params![place.as_str(), dockmaster.as_str()], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let unheard: Vec<i64> = tx
+        .prepare_cached(&format!(
+            "SELECT s.id {theirs}
+               AND NOT EXISTS (SELECT 1 FROM deliveries x WHERE x.post_id = s.id AND x.agent_id IN ({of_the_place}))
+               AND NOT EXISTS (SELECT 1 FROM posts q WHERE q.answered_by = s.id)
+             ORDER BY s.id"
+        ))?
+        .query_map([place.as_str()], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for post in &unheard {
+        news::deliver(tx, *post, dockmaster, Way::Counted(News::Person))?;
+    }
+    left.iter()
+        .chain(&unheard)
+        .try_for_each(|post| sessions::announce(tx, *post, now))
+}
+
 pub(crate) fn direct_line(db: &Connection, agent: &AgentId) -> Result<i64> {
     Ok(db
         .prepare_cached("SELECT id FROM conversations WHERE agent_id = ?1")?
@@ -197,21 +240,25 @@ pub(crate) fn say(
         }
         None => Vec::new(),
     };
-    let (place, ticket): (String, Option<u32>) = tx
+    let (place, ticket, in_channel): (String, Option<u32>, bool) = tx
         .prepare_cached(
-            "SELECT c.place, t.number FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id
+            "SELECT c.place, t.number, c.channel IS NOT NULL FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id
              WHERE c.id = ?1",
         )?
-        .query_row([conversation], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let over = match ticket {
-        Some(_) => fleet::dockmaster_of(tx, &place)?,
-        None => None,
+        .query_row([conversation], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?;
+    let over = if in_channel || ticket.is_some() {
+        fleet::dockmaster_of(tx, &place)?
+    } else {
+        None
     };
     let said = Said {
         author,
         origin: post.origin,
         change: post.change,
         over: over.as_ref(),
+        in_channel,
         holder: post.audience.holder,
         addressed: post.audience.addressed,
         mentioned: post.audience.mentioned,
@@ -222,6 +269,12 @@ pub(crate) fn say(
         let way = way(said, &agent, fleet::is_dockmaster(tx, &agent)?);
         news::deliver(tx, post_id, &agent, way)?;
     }
+    if let Actor::Agent(agent) = author
+        && post.origin != Origin::Captured
+        && !post.text.is_empty()
+    {
+        answer_updates(tx, conversation, agent, post_id, now)?;
+    }
     let place = PlaceKey::parse(&place).map_err(|_| unreadable("a place"))?;
     let body = ChangeBody::Posted {
         conversation_id: conversation,
@@ -230,6 +283,29 @@ pub(crate) fn say(
     };
     changes::record(tx, now, &place, &body)?;
     Ok(post_id)
+}
+
+/// What an agent writes in a conversation answers the updates that it has read there. No turn does: the line that counts
+/// them starts one for all of them together.
+fn answer_updates(
+    tx: &Transaction<'_>,
+    conversation: i64,
+    agent: &AgentId,
+    answer: i64,
+    now: i64,
+) -> Result<()> {
+    let answered: Vec<i64> = tx
+        .prepare_cached(
+            "UPDATE deliveries SET answer = ?3
+             WHERE agent_id = ?2 AND news IS NOT NULL AND taken_at IS NOT NULL AND answer IS NULL
+               AND post_id IN (SELECT id FROM posts WHERE conversation_id = ?1)
+             RETURNING post_id",
+        )?
+        .query_map(params![conversation, agent.as_str(), answer], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    answered
+        .into_iter()
+        .try_for_each(|post| sessions::announce(tx, post, now))
 }
 
 /// Notes the answer to each open question, of one agent or of all, that `answers` says it is one for, and says who asked.
@@ -481,7 +557,7 @@ impl Store {
         wanted: &OpenChannel,
         now: i64,
     ) -> Result<Conversation> {
-        may_take_part(caller, &wanted.place, Topic::Channel)?;
+        may_change_channels(caller)?;
         let name = channel_name(&wanted.name)?;
         self.write(|tx| {
             places::check_exists(tx, &wanted.place)?;
@@ -526,7 +602,7 @@ impl Store {
         })
     }
 
-    /// Archives a channel or brings it back.
+    /// Archives a channel or brings it back, and with it what no dockmaster has read there.
     pub fn archive_channel(
         &self,
         caller: &Caller,
@@ -534,6 +610,7 @@ impl Store {
         archived: bool,
         now: i64,
     ) -> Result<Conversation> {
+        may_change_channels(caller)?;
         self.write(|tx| {
             let found = find(tx, caller, id)?;
             let ConversationKind::Channel { name, archived_at } = &found.about else {
@@ -549,6 +626,9 @@ impl Store {
                 "UPDATE conversations SET archived_at = ?2 WHERE id = ?1",
                 params![id, archived.then_some(now)],
             )?;
+            if !archived && let Some(dockmaster) = fleet::dockmaster_of(tx, found.place.as_str())? {
+                catch_up(tx, &found.place, &dockmaster, now)?;
+            }
             let body = ChangeBody::ChannelChanged {
                 conversation_id: id,
             };

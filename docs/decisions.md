@@ -375,8 +375,9 @@ yet. So it gets one line such as "6 updates: 2 tickets filed, 1 finished, 3 new 
 and reads five at a time with `read_posts`. Airport did the same without the types.
 
 - The types are what the server recorded about each entry. Nothing is read out of a text.
-- What the person says to it goes straight in: its direct line, a mention, the answer to what it asked. A Skipper gets
-  every post whole, since it has one piece of work and a post is about that.
+- What the person says to it goes straight in: its direct line, a mention in a ticket, the answer to what it asked
+  there. A channel is for what can wait (decision 67). A Skipper gets every post whole, since it has one piece of work
+  and a post is about that.
 - The line is a delivery with a mark of its own, so an engine needs nothing new. That it was seen says nothing about the
   updates. They count as taken when they are read, also where they stand, in their ticket.
 - Without anything new there is no second line. The next session of a Dockmaster hears of what the last one left.
@@ -473,6 +474,20 @@ a Skipper is talked to in its ticket.
 - The app does not list them or count what is unread in them. An old address of one opens the agent's session.
 - A Dockmaster that asks something without a ticket still asks there. Waiting on you shows the question and takes the
   answer. Asking in `general` instead would be better, and is a change to the server.
+
+## 67. A post in a channel waits its turn, and stays open until it is answered
+
+The owner said that only the person makes channels, and that a post in one never cuts into the Dockmaster's turn. Who
+wants to interrupt has Stop, or the terminal.
+
+- Every post of the person in a channel reaches the Dockmaster of the place, named or not, also as the answer to what it
+  asked there. It joins the line that counts updates.
+- What the person wrote is a kind of its own, in tickets too, and comes first: "2 from the person, 4 updates: ...".
+  `read_posts` hands it out first as well.
+- What an agent writes in a conversation answers the updates it has read there. The end of a turn cannot, since one line
+  started it for all of them. `unanswered` on a conversation counts the person's posts that nobody answered.
+- A new Dock gets the channel posts of the person that no Dockmaster there has read, and so does the open one when an
+  archived channel comes back. What was typed at a Dockmaster's terminal is not among them: it was for that one alone.
 
 ## Open
 

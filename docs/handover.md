@@ -32,12 +32,11 @@ with nobody attached on both. [headless-proof.md](headless-proof.md) is how that
 **The web app is built out again,** in the style of Slack, by the owner's word on 25 December 2026. What they settled:
 
 - **Each Dock is a category in the sidebar,** with one fixed `general` channel as the catch-all.
-- **Only the person creates channels.** Today a Dockmaster may too.
-- **A post in a channel never cuts into the Dockmaster's turn.** It joins the line that counts ticket updates
-  (decision 59). Today a Dockmaster hears of such a post only when it is mentioned, and then at once.
+- **Only the person creates channels.**
+- **A post in a channel never cuts into the Dockmaster's turn.** It joins the line that counts ticket updates, the
+  person's first, and stays open until the Dockmaster answered it (decision 67). The app is still to show which are.
 
-To follow unless there is a reason against it: the person's posts come first in that line, a post of theirs stays open
-until the Dockmaster answered it and the app shows which are, and Stop stays a button. **The terminal is the direct
+Stop stays a button. **The terminal is the direct
 line to an agent,** so the app has none (decision 66).
 
 **Working in a terminal stays,** and follows airport. [terminal.md](terminal.md) compares the two, lists what has to
@@ -65,7 +64,7 @@ is phase 7 and comes last: the workflow, the first release, and installing from 
 Lane 1: runs on a real model. Two tickets went through, see item 10 below.
 Lane 2: the web app in the style of Slack. The sidebar, Stop in a channel (decision 65)
 and leaving direct lines out (decision 66) are done.
-Next: open posts, which need the queue rules above from lane 1, and the other views.
+Next: open posts, from `unanswered` and the receipts, and the other views.
 Lane 3: stopped after step 2 of [terminal.md](terminal.md). Next, faults in omp's adapter that those runs show.
 
 Open on the checklist: a planted bug on a real model (2), the night (3), the guesses (4), a real phone (5), the same Mac
