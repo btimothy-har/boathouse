@@ -183,3 +183,67 @@ fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
         assert_eq!(home.titles(), ["Before"]);
     }
 }
+
+/// A release whose program is a small script. It says which version it is, and notes down that it was installed.
+fn release(home: &Home, version: &str) {
+    let folder = home.path("releases");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1\" = version ]; then echo boathouse {version}; else echo \"$1\" >\"$BOATHOUSE_HOME/did\"; fi\n"
+    );
+    std::fs::write(folder.join("boathouse"), script).expect("write");
+    let pack = "chmod +x boathouse; os=linux; [ \"$(uname -s)\" = Darwin ] && os=macos
+        arch=$(uname -m); [ \"$arch\" = arm64 ] && arch=aarch64; file=boathouse-$os-$arch.tar.gz
+        tar -czf $file boathouse
+        if command -v sha256sum; then sha256sum $file; else shasum -a 256 $file; fi | tail -1 >$file.sha256";
+    let packed = Command::new("/bin/sh")
+        .args(["-c", pack])
+        .current_dir(&folder)
+        .output();
+    assert!(packed.expect("run sh").status.success());
+}
+
+#[test]
+fn an_upgrade_takes_a_newer_release_and_nothing_else() {
+    let home = Home::new();
+    let folder = home.path("releases");
+    let upgrade = || {
+        let mut command = home.command(&["upgrade"]);
+        command.env("BOATHOUSE_RELEASES", format!("file://{}", folder.display()));
+        let out = command.output().expect("run");
+        let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
+        (out.status.success(), said.into_owned())
+    };
+    let did = || std::fs::read_to_string(home.path("did")).unwrap_or_default();
+
+    let (is_done, said) = upgrade();
+    assert!(!is_done && said.contains("cannot be downloaded"), "{said}");
+
+    release(&home, env!("CARGO_PKG_VERSION"));
+    let (is_done, said) = upgrade();
+    assert!(is_done && said.contains("is the newest there is"), "{said}");
+    assert_eq!(did(), "");
+
+    release(&home, "99.0.0");
+    let archives = || {
+        std::fs::read_dir(&folder)
+            .expect("list")
+            .map(|f| f.expect("a file").path())
+    };
+    let archive = archives()
+        .find(|p| p.extension().is_some_and(|e| e == "gz"))
+        .expect("one");
+    let whole = std::fs::read(&archive).expect("read");
+    std::fs::write(&archive, [&whole[..], b"x"].concat()).expect("damage it");
+    let (is_done, said) = upgrade();
+    assert!(
+        !is_done && said.contains("the download is damaged"),
+        "{said}"
+    );
+    assert_eq!(did(), "");
+
+    std::fs::write(&archive, whole).expect("mend it");
+    let (is_done, said) = upgrade();
+    assert!(is_done, "{said}");
+    assert_eq!(did(), "install\n");
+}

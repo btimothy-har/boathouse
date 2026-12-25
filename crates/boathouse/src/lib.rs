@@ -15,6 +15,7 @@ Boathouse runs a crew of coding agents on your repositories.
 
   boathouse install            Put this program in place and keep its server running from login on.
                                Brings an older one up to date, and puts it back if that fails
+  boathouse upgrade            Download the newest release and install it
   boathouse uninstall          Remove everything but your data. Refuses while agents run, unless
                                you add --stop-agents
   boathouse on                 Start the installed server
@@ -47,6 +48,7 @@ pub fn run_with(make_engine: MakeEngine, upgrade_store: UpgradeStore) -> ExitCod
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args.as_slice() {
         ["install"] => install::install(&make_engine, upgrade_store),
+        ["upgrade"] => install::upgrade(),
         ["uninstall"] => install::uninstall(false),
         ["uninstall", "--stop-agents"] => install::uninstall(true),
         ["on"] => install::on(),

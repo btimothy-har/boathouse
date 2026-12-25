@@ -13,6 +13,7 @@ use std::fs::{self, DirBuilder};
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -42,6 +43,20 @@ pub fn upgrade_store(path: &Path) -> Result<(), String> {
     boathouse_store::Store::open(path)
         .map(drop)
         .map_err(|e| e.to_string())
+}
+
+/// Fetches the newest release, which then installs itself. A person's first install runs the same script.
+pub fn upgrade() -> Result<(), String> {
+    let done = Command::new("/bin/sh")
+        .args(["-c", include_str!("../../../scripts/install.sh"), "sh"])
+        .arg(env!("CARGO_PKG_VERSION"))
+        .status()
+        .map_err(|e| format!("run the installer: {e}"))?;
+    if done.success() {
+        Ok(())
+    } else {
+        Err("nothing was upgraded".to_owned())
+    }
 }
 
 /// Where everything of one Boathouse is.

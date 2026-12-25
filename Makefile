@@ -1,4 +1,4 @@
-.PHONY: check layout fmt lint test web adapter wire build
+.PHONY: check layout fmt lint test web adapter wire build release
 
 # What CI runs.
 check: layout fmt lint test web adapter
@@ -27,6 +27,10 @@ adapter:
 build:
 	cd web && pnpm install --frozen-lockfile && pnpm build
 	cargo build --locked --release -p boathouse
+
+# The release file for this machine, in target/release-files. Uploads nothing.
+release:
+	./scripts/release.sh
 
 # Writes the examples that the web app checks its types against. Run it after changing crates/protocol.
 wire:

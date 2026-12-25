@@ -48,9 +48,12 @@ pub fn phase_6(rig: &Rig) {
     if !has_service(rig) {
         return;
     }
-    let run = |args: &[&str]| {
+    // `BOATHOUSE_TEST_UPGRADE` is a newer release. Otherwise the same program is installed again.
+    let newer = std::env::var_os("BOATHOUSE_TEST_UPGRADE").map(std::path::PathBuf::from);
+    let newer = newer.as_deref().unwrap_or(&rig.program);
+    let run = |program: &std::path::Path, args: &[&str]| {
         let out = rig
-            .command(&rig.program)
+            .command(program)
             .args(args)
             .output()
             .expect("run boathouse");
@@ -65,7 +68,7 @@ pub fn phase_6(rig: &Rig) {
         std::fs::create_dir_all(&bin).expect("a folder");
         std::os::unix::fs::symlink(engine, bin.join("fake-engine")).expect("a link");
     }
-    let (is_done, said) = run(&["install"]);
+    let (is_done, said) = run(&rig.program, &["install"]);
     assert!(is_done && said.contains("is installed"), "{said}");
     assert!(!said.contains("Agents cannot start"), "{said}");
 
@@ -87,6 +90,9 @@ pub fn phase_6(rig: &Rig) {
         arguments: json!({"number": ticket["number"], "action": action, "text": text}),
     };
     let folder = boat.folder();
+    // Before the turn, whose own commands come and go.
+    let running = programs_in(&folder);
+    assert!(!running.is_empty());
     let steps = [
         act("claim", ""),
         Step::Write(folder.join("unsaved.txt")),
@@ -99,10 +105,9 @@ pub fn phase_6(rig: &Rig) {
         found["state"].as_str().expect("a state").to_owned()
     };
     until("the claim", || (state(&server) == "claimed").then_some(()));
-    let running = programs_in(&folder);
     let id = boat.id.clone();
 
-    let (is_done, said) = run(&["install"]);
+    let (is_done, said) = run(newer, &["install"]);
     assert!(is_done && said.contains("is up to date"), "{said}");
     let server = Server::installed(&rig.home);
     let boat = server.agent(&id);
@@ -112,10 +117,10 @@ pub fn phase_6(rig: &Rig) {
     assert_eq!(programs_in(&folder), running, "it was left alone");
     boat.answers("after the upgrade");
 
-    let (is_done, said) = run(&["uninstall"]);
+    let (is_done, said) = run(newer, &["uninstall"]);
     assert!(!is_done && said.contains("2 agents are running"), "{said}");
     boat.answers("still here");
-    let (is_done, said) = run(&["uninstall", "--stop-agents"]);
+    let (is_done, said) = run(newer, &["uninstall", "--stop-agents"]);
     assert!(is_done, "{said}");
     for folder in [&folder, &rig.repository] {
         assert_eq!(programs_in(folder), Vec::<u32>::new());
