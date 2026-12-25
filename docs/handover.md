@@ -40,7 +40,7 @@ Their latest answers:
 ## Next step
 
 Lane 2: nothing is left until phase 6. A run on a real model may show something for it.
-Lane 1: phase 4's test on a real model, which waits for the owner to confirm the model. Then a Checker on one.
+Lane 1: nothing is left until phase 6. Two tickets on a real model went through, see item 10 below.
 Lane 3: phase 6.
 
 ## Lanes
