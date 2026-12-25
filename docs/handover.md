@@ -28,20 +28,21 @@ with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
 
 ## Open
 
-- **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
-  dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
-  Skills, rules, sign-ins and models stay the person's.
-- **Question for the owner: where does phase 2's Linux test run?** It needs Herdr's core and omp on Linux. A container
-  would do, but both would have to be installed in it, and omp needs a sign-in for the runs with a real model.
-- **Question for the owner: may phase 4's test run on your omp sign-in, and with which model?** One ticket goes from filed
-  to merged in a throwaway repository, with a real Dockmaster and a real Skipper, so it costs tokens. With the fake
-  engine the same way through works in the browser, except that the test itself runs git for the Skipper.
+- **Question for the owner: which model may the one real ticket run on?** The run itself has their yes: one ticket, in a
+  throwaway repository on macOS. Lane 1 runs it once the model is confirmed, and lane 3 helps with faults in omp.
+
+Their latest answers:
+
+- **MCP servers and omp extensions stay off** for Boathouse's agents, for now. Both can open a dialog that waits for
+  ever, and no setting limits it. Skills, rules, sign-ins and models stay the person's.
+- **Phase 2's Linux test runs in a container,** with omp and Herdr's core in it, a stand-in model and no sign-in.
+- **Publishing or releasing anything needs a separate yes.**
 
 ## Next step
 
 Lane 2: nothing is left until phase 6. A run on a real model may show something for it.
-Lane 1: a Checker on a real model, which waits for the same answer as phase 4's test.
-Lane 3: phase 2's Linux run, which waits for a machine.
+Lane 1: phase 4's test on a real model, which waits for the owner to confirm the model. Then a Checker on one.
+Lane 3: phase 2's Linux run, with phase 6 and the adapter side of phase 3 alongside.
 
 ## Lanes
 
@@ -129,8 +130,9 @@ server was killed and started again.
 6. Phase 2's test: **passes on macOS**, with the fake engine and with real omp on a stand-in model. It is in
    `crates/host/rig` and `agents/omp/recipe/tests/sessions/server.rs`. **Missing: the same on Linux.** Run
    `BOATHOUSE_REQUIRE_CORE=1 BOATHOUSE_REQUIRE_OMP=1 make test` there.
-7. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
-   side of phases 3, 4 and 5.
+7. **Taken: the adapter and session side of phase 3.** Lane 1 has the server side of phases 3, 4 and 5.
+8. **Taken: phase 6,** install, upgrade and uninstall, without publishing. New files in `crates/boathouse/src` for the
+   commands, and `crates/host` for launchd and systemd. `serve` and the store stay lane 1's.
 
 **Ends with** phase 2's test. It needs lane 1's server. macOS cannot replace the Linux run, because the phase asks for
 Linux with only Herdr's core.
