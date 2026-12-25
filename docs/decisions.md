@@ -649,6 +649,7 @@ prompts, no plan mode and no questions, and without the person's MCP servers. Wh
 denied, and what they want to be asked about is refused, since nobody is there to ask. Everybody runs on Sonnet 5.6.
 
 - **It runs on the person's plan.** The recipe empties `ANTHROPIC_API_KEY`, which would be billed for every request.
+  Before each session it asks `claude auth status`, so somebody who is signed out is told that and not a failed turn.
 - **After Escape it takes no post until somebody has typed.** Claude Code does that itself, and the adapter does not get
   around it. A post that comes meanwhile stays waiting in the server and goes in with what the person types. The server
   stops a turn with Escape too, so its Stop has the same effect until an adapter can be told to stop.

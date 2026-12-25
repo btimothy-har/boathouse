@@ -2,12 +2,14 @@
 
 use crate::support;
 use crate::support::model::{Model, words};
+use boathouse_claude_code::Recipe;
 use boathouse_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
-use boathouse_engine::{Entry, EntryKind, Position, Role};
+use boathouse_engine::{Engine, Entry, EntryKind, Position, Role};
 use boathouse_fake_engine::contract::{Rig, Run};
 use boathouse_fake_engine::stand_in::{Heard, RULES, StandIn};
 use boathouse_fake_engine::{Script, Step};
 use serde_json::{Value, json};
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -346,4 +348,24 @@ fn what_a_subagent_did_until_it_was_stopped_is_kept() {
         assert!(Instant::now() < patience, "its copy stays");
         std::thread::sleep(Duration::from_millis(100));
     }
+}
+
+#[test]
+fn a_person_who_is_signed_out_is_told_before_a_session_starts() {
+    let Some((rig, _model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    rig.engine.installed().expect("signed in");
+    let program = support::program()
+        .expect("Claude Code")
+        .display()
+        .to_string();
+    let env = rig.env.iter().map(|(name, value)| {
+        let text = |part: &OsString| part.to_str().expect("text").to_owned();
+        (text(name), text(value))
+    });
+    let env = env.filter(|(name, _)| name != "ANTHROPIC_AUTH_TOKEN");
+    let signed_out = Recipe::new(program, env.collect());
+    let why = signed_out.installed().expect_err("signed out").to_string();
+    assert!(why.contains("claude auth login"), "{why}");
 }
