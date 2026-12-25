@@ -117,11 +117,13 @@ dependencies = [
 name = "boathouse-claude-code"
 version = "0.1.0"
 dependencies = [
+ "boathouse",
  "boathouse-domain",
  "boathouse-engine",
  "boathouse-fake-engine",
  "boathouse-host",
  "boathouse-rig",
+ "boathouse-server",
  "serde_json",
 ]
 

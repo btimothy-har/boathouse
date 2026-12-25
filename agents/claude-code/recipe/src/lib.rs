@@ -23,13 +23,12 @@ const OLDEST: [u32; 3] = [2, 1, 355];
 /// What a program answers when it ran out of time, as the host's runner says it.
 const TIMED_OUT: i32 = 124;
 
-/// Kept out of the way of anything that would ask a person, or change it while it runs.
-const QUIET: [(&str, &str); 7] = [
+/// Kept out of the way of anything that would ask a person, or change it while it runs. Its terminal title stays on: with
+/// `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` it does not tell the terminal either whether it works or waits.
+const QUIET: [(&str, &str); 6] = [
     // An agent runs on the person's plan. With a key it would be billed for every request instead.
     ("ANTHROPIC_API_KEY", ""),
     ("DISABLE_AUTOUPDATER", "1"),
-    // A title costs a request, and nobody sees it.
-    ("CLAUDE_CODE_DISABLE_TERMINAL_TITLE", "1"),
     // A subagent in the background would let the turn end without its work.
     ("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "1"),
     ("GIT_TERMINAL_PROMPT", "0"),
@@ -52,6 +51,9 @@ pub struct Recipe {
 }
 
 impl Recipe {
+    /// What settings call this engine.
+    pub const NAME: &str = "claude-code";
+
     /// The program under its usual name, wherever the `PATH` in `env` has it. For callers that may not name it.
     pub fn from_env(env: &[(String, String)]) -> Self {
         Self::new("claude", env.to_vec())

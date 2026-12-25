@@ -18,7 +18,7 @@ pub use comes_back::comes_back;
 pub use guards::guards;
 pub use own_folders::own_folders;
 pub use phase_2::phase_2;
-pub use phase_3::phase_3;
+pub use phase_3::{AfterStop, phase_3};
 pub use server::{Agent, Answer, Server};
 pub use two_engines::two_engines;
 pub use upgrade::upgrade;
@@ -26,20 +26,33 @@ pub use upgrade::upgrade;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 /// For anything that is meant to happen. Generous, since a busy machine is slow and a failure is rare.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
-/// What to ask cargo for: `--bin boathouse`, or the example with the fake engine.
-#[derive(Debug, Clone, Copy)]
+/// What to ask cargo for: `--bin boathouse`, the example with the fake engine, or one of an engine's own crate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Binary {
     WithItsEngine,
     WithTheFake,
+    Example {
+        package: &'static str,
+        name: &'static str,
+    },
 }
 
 impl Binary {
+    /// Built once for all tests of a process. Cargo puts the file there anew each time, and a test that starts it just
+    /// then would find none.
+    fn path(self) -> PathBuf {
+        static BUILT: Mutex<BTreeMap<Binary, PathBuf>> = Mutex::new(BTreeMap::new());
+        let mut built = BUILT.lock().expect("no build failed");
+        built.entry(self).or_insert_with(|| self.build()).clone()
+    }
+
     /// Builds it, since cargo builds no binary of another crate for a test, and answers with its path.
     /// `BOATHOUSE_TEST_BINARY` is one that is there already, such as a release.
     fn build(self) -> PathBuf {
@@ -51,13 +64,20 @@ impl Binary {
         let own = std::env::current_exe().expect("this test's path");
         // target/<profile>/deps/<test>
         let profile = own.ancestors().nth(2).expect("the profile's folder");
-        let (what, path): (&[&str], _) = match self {
-            Self::WithItsEngine => (&["--bin", "boathouse"], "boathouse"),
-            Self::WithTheFake => (&["--examples"], "examples/fake-boathouse"),
+        let (package, what, path): (_, &[&str], _) = match self {
+            Self::WithItsEngine => ("boathouse", &["--bin", "boathouse"], "boathouse".into()),
+            Self::WithTheFake => (
+                "boathouse",
+                &["--examples"],
+                "examples/fake-boathouse".into(),
+            ),
+            Self::Example { package, name } => {
+                (package, &["--example", name], format!("examples/{name}"))
+            }
         };
         let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or("cargo".into()));
         cargo
-            .args(["build", "--quiet", "--locked", "-p", "boathouse"])
+            .args(["build", "--quiet", "--locked", "-p", package])
             .args(what)
             .arg("--target-dir")
             .arg(profile.parent().expect("the target folder"));
@@ -96,7 +116,7 @@ impl Rig {
             eprintln!("skipped: herdr-core is not installed");
             return None;
         }
-        let program = binary.build();
+        let program = binary.path();
         // Short, because a socket's path may have 103 bytes on macOS.
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let folder = std::env::temp_dir().join(format!("br{}-{n}", std::process::id()));
@@ -226,6 +246,16 @@ impl Rig {
             .expect("run git");
         assert!(out.status.success(), "{args:?}: {out:?}");
         String::from_utf8(out.stdout).expect("text")
+    }
+
+    /// Types a line at the terminal of this name, as somebody who is attached to it would.
+    fn types_to(&self, name: &str, line: &str) {
+        let out = self
+            .command("herdr-core")
+            .args(["send", name, line])
+            .output();
+        let out = out.expect("run the core");
+        assert!(out.status.success(), "send to {name}: {out:?}");
     }
 
     pub fn serve(&self) -> Server {
