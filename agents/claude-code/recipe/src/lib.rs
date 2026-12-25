@@ -84,6 +84,13 @@ impl Recipe {
             },
         )
     }
+
+    /// Only when it says so itself: an answer that cannot be read is left to the session, which then says what is wrong.
+    fn is_signed_out(&self) -> bool {
+        let said = self.run(&["auth", "status", "--json"], RunOptions::default());
+        let said: Option<Value> = serde_json::from_str(&said.stdout).ok();
+        said.is_some_and(|said| said["loggedIn"] == false)
+    }
 }
 
 /// Reads `2.1.355 (Claude Code)`.
@@ -152,6 +159,11 @@ impl Engine for Recipe {
                 dotted(found),
                 dotted(OLDEST)
             )));
+        }
+        if self.is_signed_out() {
+            return Err(EngineError::NotInstalled(
+                "Claude Code is signed out. Run `claude auth login` on this machine.".into(),
+            ));
         }
         Ok(dotted(found))
     }
