@@ -6,15 +6,16 @@ mod dock;
 mod fetch;
 mod find;
 mod locks;
-pub mod patch;
 mod remove;
 #[cfg(test)]
 mod test_support;
+mod trees;
 
 pub use copy::{Setup, WorkingCopy, make_copy, subfolder_of};
 pub use dock::{dock_folder, refresh_dock_folder, remove_dock_folder};
 pub use find::find_repository;
-pub use remove::{PATCH_DAYS, Removed, remove_copy, undo_copy};
+pub use remove::{PATCH_DAYS, Removed, remove_copy};
+pub use trees::{base_commit, capture_tree, changed_paths, put_back};
 
 use crate::Random;
 use crate::run::{CommandOutput, CommandRunner, RunOptions};
@@ -29,17 +30,6 @@ use std::time::{Duration, SystemTime};
 const NETWORK_TIMEOUT: Duration = Duration::from_secs(120);
 /// For a git command that reads or writes a whole working tree.
 const TREE_TIMEOUT: Duration = Duration::from_secs(600);
-
-/// Makes a patch that applies anywhere, whatever the person's own git settings say.
-const PATCH_FLAGS: &[&str] = &[
-    "--binary",
-    "--no-ext-diff",
-    "--no-textconv",
-    "--no-color",
-    "--src-prefix=a/",
-    "--dst-prefix=b/",
-    "--no-relative",
-];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GitError {
@@ -108,7 +98,7 @@ impl Git<'_> {
         timeout: Option<Duration>,
         extra_env: &[(&str, String)],
     ) -> CommandOutput {
-        git_exec(self.ctx.runner, self.dir, args, timeout, extra_env, None)
+        git_exec(self.ctx.runner, self.dir, args, timeout, extra_env)
     }
 }
 
@@ -118,7 +108,6 @@ fn git_exec(
     args: &[&str],
     timeout: Option<Duration>,
     extra_env: &[(&str, String)],
-    stdin_file: Option<&Path>,
 ) -> CommandOutput {
     let dir = dir.to_string_lossy();
     let mut full = vec!["-C", dir.as_ref()];
@@ -129,7 +118,6 @@ fn git_exec(
     let options = RunOptions {
         env: &env,
         timeout,
-        stdin_file,
         ..Default::default()
     };
     runner.run("git", &full, options)
