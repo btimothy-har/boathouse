@@ -476,10 +476,20 @@ export type StepEnded =
   /** Let pass as it was, which is not the same as passed. */
   | { how: "approved"; by: Judge; text: string };
 
+/** How a fault shows. Both kinds must be fixed. */
+export interface Evidence {
+  /** Whether the Checker ran something that showed it, or only read the code. */
+  seen: "reproduced" | "read";
+  /** What to run or to read, to see it. */
+  how: string;
+}
+
 /** Something a Checker found. `B1` must be fixed, `S1` is a suggestion. */
 export type PlanItem = PlanItemState & {
   id: string;
   text: string;
+  /** Suggestions have none, and neither have findings from before Checkers were asked for it. */
+  evidence: Evidence | null;
   /** What a later look said about the fix. */
   remark: string | null;
 };

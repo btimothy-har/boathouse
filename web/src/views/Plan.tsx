@@ -10,6 +10,7 @@ import { Page } from "../ui/Shell";
 import type { ActOnPlan, PlaceKey, Plan, PlanChange, PlanItem, Step } from "../wire";
 import {
   agentId,
+  evidenceWords,
   fullTime,
   holdOffers,
   holdWords,
@@ -224,6 +225,12 @@ const Findings = ({ items, place }: { items: readonly PlanItem[]; place: PlaceKe
           {itemStates[item.state]}
         </p>
         <Markdown text={item.text} place={place} />
+        {item.evidence && (
+          <>
+            <h3>{evidenceWords[item.evidence.seen]}</h3>
+            {item.evidence.how && <Markdown text={item.evidence.how} place={place} />}
+          </>
+        )}
         {"answer" in item && (
           <>
             <h3>The Skipper</h3>

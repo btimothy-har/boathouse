@@ -4,7 +4,8 @@ mod common;
 
 use boathouse_domain::RefusalKind::{Conflict, Forbidden, NotFound};
 use boathouse_domain::plans::{
-    Change, ItemAnswer, ItemId, ItemState, Outcome, Report, Stage, StepKind,
+    Change, Evidence, Finding, ItemAnswer, ItemId, ItemState, Outcome, Report, Seen, Stage,
+    StepKind,
 };
 use boathouse_domain::tickets::{TicketNumber, TicketState};
 use boathouse_domain::{AgentId, BoatId, Caller::Human, PlaceKey};
@@ -43,7 +44,13 @@ fn checked(store: &Store, plan: &Plan, report: Report, tree: &str) -> Plan {
 
 fn found(what: &str) -> Report {
     Report {
-        blocking: vec![what.into()],
+        blocking: vec![Finding {
+            wrong: what.into(),
+            evidence: Evidence {
+                seen: Seen::Reproduced,
+                how: "run it".into(),
+            },
+        }],
         ..Report::default()
     }
 }
@@ -294,4 +301,36 @@ fn a_later_plan_is_measured_from_what_the_last_checker_saw() {
         .expect("stops");
     filed(70);
     assert_eq!(from(&end(&store, "rebuilt")), "built");
+}
+
+#[test]
+fn a_plan_that_was_stored_before_findings_had_evidence_still_opens_and_goes_on() {
+    let folder = Folder::new();
+    let store = folder.open();
+    let ticket = start(&store);
+    file_plan(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a plan");
+    let ended = end(&store, "built");
+    checked(&store, &ended, found("no example"), "built");
+    let raw = folder.raw();
+    let item = "$.steps[0].items[0].evidence";
+    let had = raw.query_row("SELECT json_type(body, ?1) FROM plans", [item], |row| {
+        row.get::<_, String>(0)
+    });
+    assert_eq!(had.expect("reads"), "object");
+    raw.execute("UPDATE plans SET body = json_remove(body, ?1)", [item])
+        .expect("writes");
+
+    let old = store.plan(&Human, ended.id).expect("opens");
+    let fault = &old.plan.steps[0].items[0];
+    assert_eq!(
+        (fault.text.as_str(), &fault.evidence),
+        ("no example", &None)
+    );
+    let fix = [(ItemId::Blocking(1), ItemAnswer::Fixed, "done".to_owned())];
+    let gone_on = store.answer_plan_items(&skipper(1), &fix, 45);
+    gone_on.expect("answers");
+    assert!(matches!(
+        end(&store, "again").plan.stage,
+        Stage::Checking { .. }
+    ));
 }

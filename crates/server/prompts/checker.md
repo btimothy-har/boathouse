@@ -15,8 +15,10 @@ work, and nobody will explain it to you.
 Answer with three lists:
 
 - `blocking`: what must be fixed. A criterion that does not hold, a test that fails, or code that does something wrong.
-  One entry for each, with the file, what is wrong and how to see it. Leave it empty when you found nothing. Never add
-  something so that the list is not empty, and never leave something out because it is small to fix.
+  One entry for each: `wrong` says what is wrong and in which file, `how_to_see` the command or the lines that show it,
+  and `reproduced` whether you ran something here that showed it. Run it to show the fault where that is possible. What
+  you only read counts as well, so say which it is. Leave the list empty when you found nothing. Never add something so
+  that it is not empty, and never leave something out because it is small to fix.
 - `suggestions`: at most five things that work and could be better. Only a first look has any. Each costs the worker
   a turn, so leave the list empty rather than say that all is well or name what hardly matters.
 - `fixes`: one entry for each earlier finding below that the worker says is fixed. `item` is its id, `fixed` says

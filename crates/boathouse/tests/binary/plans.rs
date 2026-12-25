@@ -138,13 +138,17 @@ impl Boat {
 #[test]
 fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     let boat = Boat::new();
-    boat.file(&plays(
-        r#"{"blocking": ["2 + 2 is not 5"], "suggestions": [], "fixes": []}"#,
-    ));
+    let fault = json!({"wrong": "2 + 2 is not 5", "how_to_see": "cat sum.txt", "reproduced": true});
+    let finds = json!({"blocking": [fault], "suggestions": [], "fixes": []});
+    boat.file(&plays(&finds.to_string()));
     boat.end();
     let plan = boat.after_check();
     assert_eq!(plan["stage"], "working");
     assert_eq!(plan["steps"][0]["items"][0]["text"], "2 + 2 is not 5");
+    // The skipper reads which kind it is.
+    let read = boat.good("skipper", "read_plan", json!({}));
+    let evidence = r#""evidence":{"seen":"reproduced","how":"cat sum.txt"}"#;
+    assert!(read.contains(evidence), "{read}");
     let (failed, said) = boat.call("skipper", "end_step", json!({"result": "so?"}));
     assert!(failed && said.contains("B1"), "{said}");
     let finish = json!({"number": 1, "action": "finish", "text": "done"});

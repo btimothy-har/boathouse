@@ -195,6 +195,9 @@ next one opens.
 
 - The open step is the first one whose `ended` is `null`. Its `items` are what the Checker found. Those with a `B` must
   be fixed, and those with an `S` are suggestions.
+- `evidence` of an item with a `B` is how to see the fault, and whether the Checker ran something that showed it
+  (`reproduced`) or only read the code (`read`). Both must be fixed. It is `null` on a suggestion, and on what was found
+  before Checkers were asked for it.
 - A plan that is `held` goes on only when the person or the Dockmaster answers. `because.kind` says what fits:
 
 | `because.kind` | Why | Answers |

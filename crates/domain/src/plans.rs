@@ -125,12 +125,34 @@ words!(
     }
 );
 
+words!(
+    /// How a checker knows of a fault. Both kinds must be fixed.
+    Seen {
+        /// It ran something that showed the fault.
+        Reproduced = "reproduced",
+        /// It only read the code.
+        Read = "read",
+    }
+);
+
+/// How a fault shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Evidence {
+    pub seen: Seen,
+    /// What to run or to read, to see it.
+    pub how: String,
+}
+
 /// Something a checker found. Its id says which kind it is: `B1` must be fixed, `S1` is a suggestion.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Item {
     pub id: ItemId,
     pub text: String,
+    /// Suggestions have none, and neither has what was found before checkers were asked for it.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub evidence: Option<Evidence>,
     /// What a later look said about the fix.
     pub remark: Option<String>,
     #[cfg_attr(feature = "serde", serde(flatten))]
@@ -268,11 +290,18 @@ pub enum Outcome {
     Failed(String),
 }
 
+/// Something that must be fixed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    pub wrong: String,
+    pub evidence: Evidence,
+}
+
 /// What a checker says.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
     /// Newly found, and must be fixed.
-    pub blocking: Vec<String>,
+    pub blocking: Vec<Finding>,
     /// Only the first look may make them.
     pub suggestions: Vec<String>,
     /// One for each item that the skipper says it fixed.
@@ -538,9 +567,11 @@ fn take_report(plan: &mut Plan, report: &Report) -> Result<(), String> {
     }
     let first = step.looks == 0;
     let suggestions = report.suggestions.iter().take(MAX_SUGGESTIONS);
-    let blocking = report.blocking.iter().map(|text| (true, text));
-    let new = blocking.chain(suggestions.filter(|_| first).map(|text| (false, text)));
-    for (is_blocking, text) in new {
+    let blocking = report.blocking.iter();
+    let blocking = blocking.map(|found| (&found.wrong, Some(&found.evidence)));
+    let new = blocking.chain(suggestions.filter(|_| first).map(|text| (text, None)));
+    for (text, evidence) in new {
+        let is_blocking = evidence.is_some();
         let text = cut(text);
         if text.is_empty() {
             if is_blocking {
@@ -557,6 +588,10 @@ fn take_report(plan: &mut Plan, report: &Report) -> Result<(), String> {
                 ItemId::Suggestion(number)
             },
             text,
+            evidence: evidence.map(|evidence| Evidence {
+                seen: evidence.seen,
+                how: cut(&evidence.how),
+            }),
             remark: None,
             state: ItemState::Open,
         });

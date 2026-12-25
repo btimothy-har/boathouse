@@ -20,6 +20,7 @@ const step = (goal: string, more: Partial<Step> = {}): Step => ({
 const BUG = {
   id: "B1",
   text: "It breaks on an **empty queue**.",
+  evidence: { seen: "reproduced", how: "Run `queue --empty`." },
   remark: null,
   state: "declined",
   answer: "The queue is never empty.",
@@ -56,6 +57,8 @@ test("a held plan is found from its agent, shows the bug, and goes on when it is
   await page.getByRole("link", { name: "Float plan Waits for an answer" }).click();
   await expect(page.getByRole("heading", { level: 1 }).last()).toHaveText("Float plan of kestrel");
   await expect(hold(page)).toContainText("It breaks on an empty queue.");
+  await expect(hold(page)).toContainText("The Checker ran it and saw it");
+  await expect(hold(page)).toContainText("Run queue --empty.");
   await expect(hold(page)).toContainText("The queue is never empty.");
   await expect(steps(page).nth(0)).toContainText("Passed its check");
   await expect(steps(page).nth(0)).not.toHaveAttribute("open");
