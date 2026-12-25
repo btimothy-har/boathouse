@@ -3,6 +3,7 @@
 //! Skipped where the core is not installed. `BOATHOUSE_REQUIRE_CORE=1` makes that a failure instead.
 
 use boathouse_domain::SessionId;
+use boathouse_host::run::{CommandOutput, CommandRunner, RunOptions};
 use boathouse_host::terminals::{
     End, Key, News, Session, Start, State, TerminalError, Terminals, Wait, Watch, core_socket,
 };
@@ -82,6 +83,24 @@ impl Core {
         };
         terminals.start(&start).unwrap();
         assert_eq!(terminals.start(&start), Err(TerminalError::AlreadyStarted));
+    }
+}
+
+/// Runs a command as this core's person, and never as the one who runs the tests: that would be about their core.
+impl CommandRunner for Core {
+    fn run(&self, program: &str, args: &[&str], options: RunOptions<'_>) -> CommandOutput {
+        let out = Command::new(program)
+            .env_clear()
+            .envs(&self.env)
+            .envs(options.env.iter().map(|(name, value)| (name, value)))
+            .args(args)
+            .output()
+            .unwrap();
+        CommandOutput {
+            code: out.status.code().unwrap(),
+            stdout: String::from_utf8(out.stdout).unwrap(),
+            stderr: String::from_utf8(out.stderr).unwrap(),
+        }
     }
 }
 
@@ -238,4 +257,47 @@ fn sessions_outlive_the_server_and_a_restart_of_the_core() {
         }
     });
     assert_eq!(terminals.list(), Ok(vec![]));
+}
+
+#[test]
+fn a_core_is_started_once_and_one_that_runs_is_left_alone() {
+    let Some(core) = Core::start("w") else {
+        return;
+    };
+    let terminals = core.terminals("us");
+    let wake = || terminals.wake(&core, || Ok(vec![("THEIRS".into(), "1".into())]));
+    let pid = || {
+        let out = CommandRunner::run(
+            &core,
+            "herdr-core",
+            &["server", "status", "--json"],
+            RunOptions::default(),
+        );
+        let status: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        status["pid"].as_u64().unwrap()
+    };
+    let first = pid();
+    let id = SessionId::parse("run_00000000000000aa").unwrap();
+    Core::run(&core, &terminals, &id, "echo here; sleep 100");
+    shows(&terminals, &id, "here");
+    wake().unwrap();
+    assert_eq!(pid(), first);
+    shows(&terminals, &id, "here");
+    terminals.end(&id).unwrap();
+
+    core.server("stop");
+    assert_eq!(terminals.list(), Err(TerminalError::NoCore));
+    let watch = terminals.watch();
+    until(&watch, |news| (*news == News::Lost).then_some(()));
+    std::thread::scope(|scope| {
+        let all: Vec<_> = (0..4).map(|_| scope.spawn(wake)).collect();
+        for one in all {
+            one.join().unwrap().unwrap();
+        }
+    });
+    until(&watch, |news| matches!(news, News::All(_)).then_some(()));
+    let second = pid();
+    assert_ne!(second, first);
+    wake().unwrap();
+    assert_eq!(pid(), second);
 }

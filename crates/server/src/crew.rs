@@ -30,9 +30,30 @@ use tokio::sync::watch;
 const LONGEST_START: i64 = 90_000;
 /// How often starts are checked for that.
 const CHECK_STARTS: Duration = Duration::from_secs(5);
+/// How often what holds the terminals is started again while it does not run.
+const WAKE_AGAIN: Duration = Duration::from_secs(5);
+/// What holds the terminals calls them lost while it is still stopping, which takes about a second.
+const STOPPING: Duration = if cfg!(test) {
+    Duration::from_millis(200)
+} else {
+    Duration::from_secs(3)
+};
 
-/// How the sessions are, as the machine told it last. `None` while nobody can tell.
-type Live = Option<HashMap<SessionId, Session>>;
+/// How the sessions are, as the machine told it last.
+enum Sight {
+    Clear(HashMap<SessionId, Session>),
+    /// Nobody can tell. The words say why, once that is known.
+    Lost(Option<String>),
+}
+
+impl Sight {
+    fn of(&self, session: &SessionId) -> Option<&Session> {
+        match self {
+            Self::Clear(live) => live.get(session),
+            Self::Lost(_) => None,
+        }
+    }
+}
 
 pub(crate) struct Crew {
     pub(crate) store: Arc<Store>,
@@ -41,7 +62,9 @@ pub(crate) struct Crew {
     address: String,
     /// How long the check of a plan's step may take.
     pub(crate) check_limit: Duration,
-    live: Mutex<Live>,
+    sight: Mutex<Sight>,
+    /// Held by whoever starts what holds the terminals, so that it is tried once at a time.
+    waking: Mutex<()>,
     busy: Mutex<HashMap<AgentId, Arc<Mutex<()>>>>,
 }
 
@@ -73,7 +96,8 @@ impl From<TerminalError> for ApiError {
             | TerminalError::HasEnded
             | TerminalError::IsBlocked
             | TerminalError::CannotStart(_) => Refusal::conflict(message).into(),
-            TerminalError::CoreUnreachable(_)
+            TerminalError::NoCore
+            | TerminalError::CoreUnreachable(_)
             | TerminalError::NoAnswer
             | TerminalError::Refused(_)
             | TerminalError::Unintelligible(_) => Self::unavailable(message),
@@ -124,7 +148,8 @@ impl Crew {
             machine,
             address,
             check_limit,
-            live: Mutex::new(None),
+            sight: Mutex::new(Sight::Lost(None)),
+            waking: Mutex::new(()),
             busy: Mutex::new(HashMap::new()),
         };
         crew.settle_starts();
@@ -156,15 +181,17 @@ impl Crew {
     }
 
     fn view(&self, record: AgentRecord) -> Agent {
-        let live = lock(&self.live);
-        let seen = session_of(&record)
-            .and_then(|session| live.as_ref().and_then(|live| live.get(session)))
-            .cloned();
+        let sight = lock(&self.sight);
+        let seen = session_of(&record).and_then(|session| sight.of(session));
         let since = seen
-            .as_ref()
             .and_then(|seen| seen.since_ms)
             .and_then(|ms| i64::try_from(ms).ok());
-        let doing = seen.map_or(AgentState::Unknown, |seen| state(seen.state));
+        let doing = match (seen, &*sight) {
+            (Some(seen), _) => state(seen.state.clone()),
+            // It goes on by itself once there are terminals again. Until then the person has to know.
+            (None, Sight::Lost(Some(why))) => AgentState::Failed { line: why.clone() },
+            (None, _) => AgentState::Unknown,
+        };
         let (state, since) = match record.run {
             Run::Preparing => (AgentState::Starting, None),
             // A question at the first start would otherwise look like a slow one.
@@ -298,6 +325,7 @@ impl Crew {
         if !cwd.is_dir() {
             return Err(format!("Its folder {} is not there", cwd.display()));
         }
+        self.machine.wake()?;
         let files = self.machine.unpack(ready.engine.as_ref())?;
         let secret = secret();
         let session = SessionId::mint(random());
@@ -368,7 +396,10 @@ impl Crew {
 
     fn end_last(&self, agent: &AgentId) -> Result<(), ApiError> {
         match self.store.last_session(agent)? {
-            Some(session) => Ok(self.machine.end(&session)?),
+            Some(session) => {
+                self.machine.wake().map_err(ApiError::unavailable)?;
+                Ok(self.machine.end(&session)?)
+            }
             None => Ok(()),
         }
     }
@@ -442,16 +473,55 @@ impl Crew {
     pub fn follow(self: &Arc<Self>, stopping: &watch::Receiver<bool>) {
         let mut watching: Watching = self.machine.watch();
         let mut checked = Instant::now();
+        // When the terminals' holder was last started, for as long as it is lost.
+        let mut woken: Option<Instant> = None;
+        let mut is_lost = false;
         while !*stopping.borrow() {
             if let Some(news) = watching(Duration::from_millis(500)) {
+                match news {
+                    News::Lost => (is_lost, woken) = (true, None),
+                    News::All(_) => is_lost = false,
+                    News::One(_) => {}
+                }
                 // A store that fails now is asked again with the next news.
                 let _ = self.hear(news);
+            }
+            if is_lost && woken.is_none_or(|at| at.elapsed() >= WAKE_AGAIN) {
+                woken = Some(Instant::now());
+                self.wake_soon();
             }
             if checked.elapsed() >= CHECK_STARTS {
                 checked = Instant::now();
                 let _ = self.give_up_late_starts(now());
             }
         }
+    }
+
+    /// Starts what holds the terminals for the agents that should run. Without such an agent it is left as it is: a
+    /// person may have stopped it on purpose.
+    fn wake_soon(self: &Arc<Self>) {
+        let crew = Arc::clone(self);
+        // On a thread of its own, since the person's shell and the start itself can take a while.
+        std::thread::spawn(move || {
+            let _held = match crew.waking.try_lock() {
+                Ok(held) => held,
+                Err(TryLockError::Poisoned(held)) => held.into_inner(),
+                Err(TryLockError::WouldBlock) => return,
+            };
+            let records = crew.store.agents(None, false).unwrap_or_default();
+            if !records.iter().any(|record| session_of(record).is_some()) {
+                return;
+            }
+            let why = crew.machine.wake().err().map(|why| printable_line(&why));
+            {
+                let mut sight = lock(&crew.sight);
+                match &mut *sight {
+                    Sight::Lost(known) if *known != why => *known = why,
+                    _ => return,
+                }
+            }
+            let _ = crew.announce_all();
+        });
     }
 
     /// Agents that were being started when the last server stopped.
@@ -467,17 +537,26 @@ impl Crew {
     fn hear(self: &Arc<Self>, news: News) -> Result<(), StoreError> {
         match news {
             News::Lost => {
-                *lock(&self.live) = None;
+                *lock(&self.sight) = Sight::Lost(None);
                 self.announce_all()
             }
             News::One(session) => {
-                if let Some(live) = lock(&self.live).as_mut() {
+                if let Sight::Clear(live) = &mut *lock(&self.sight) {
                     live.insert(session.id.clone(), session.clone());
                 }
                 let records = self.store.agents(None, false)?;
                 let of_it = records.iter().find(|r| session_of(r) == Some(&session.id));
                 match (of_it, &session.state) {
-                    (Some(record), State::Gone(_)) => self.look_after_soon(&record.id, session.id),
+                    (Some(record), State::Gone(end)) => {
+                        // Acting at once would start the agent in what is just stopping, and fail. If that is gone by
+                        // then, the agent goes on with the next `All`.
+                        let pause = if *end == End::Lost {
+                            STOPPING
+                        } else {
+                            Duration::ZERO
+                        };
+                        self.look_after_soon(&record.id, session.id, pause);
+                    }
                     (Some(record), _) => self.store.agent_changed(&record.id, now())?,
                     (None, _) => {}
                 }
@@ -485,7 +564,7 @@ impl Crew {
             }
             News::All(sessions) => {
                 let live: HashMap<_, _> = sessions.into_iter().map(|s| (s.id.clone(), s)).collect();
-                *lock(&self.live) = Some(live.clone());
+                *lock(&self.sight) = Sight::Clear(live.clone());
                 let records = self.store.agents(None, false)?;
                 for record in &records {
                     if let Some(session) = session_of(record)
@@ -493,7 +572,7 @@ impl Crew {
                             .get(session)
                             .is_none_or(|s| matches!(s.state, State::Gone(_)))
                     {
-                        self.look_after_soon(&record.id, session.clone());
+                        self.look_after_soon(&record.id, session.clone(), Duration::ZERO);
                     }
                 }
                 self.end_strangers(&live, &records);
@@ -524,9 +603,10 @@ impl Crew {
         }
     }
 
-    fn look_after_soon(self: &Arc<Self>, agent: &AgentId, session: SessionId) {
+    fn look_after_soon(self: &Arc<Self>, agent: &AgentId, session: SessionId, pause: Duration) {
         let (crew, agent) = (Arc::clone(self), agent.clone());
         std::thread::spawn(move || {
+            std::thread::sleep(pause);
             let mine = crew.lock_of(&agent);
             let _held = lock(&mine);
             crew.look_after(&agent, &session);
@@ -591,9 +671,8 @@ impl Crew {
             else {
                 continue;
             };
-            let waits = lock(&self.live)
-                .as_ref()
-                .and_then(|live| live.get(session))
+            let waits = lock(&self.sight)
+                .of(session)
                 .is_some_and(|s| matches!(s.state, State::Blocked { .. }));
             if waits || at - started_at < LONGEST_START {
                 continue;

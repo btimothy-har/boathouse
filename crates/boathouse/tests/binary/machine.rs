@@ -67,6 +67,17 @@ impl Home {
         let path = std::env::temp_dir().join(format!("boathouse-run-{}-{n}", std::process::id()));
         std::fs::create_dir_all(path.join("config")).expect("make a folder");
         std::fs::write(path.join("config/settings.json"), settings).expect("write settings");
+        // The login shell finds this one first, so that no test ever starts a core.
+        std::fs::create_dir_all(path.join("tools")).expect("make a folder");
+        let core = path
+            .join("tools")
+            .join(boathouse_host::terminals::CORE_PROGRAM);
+        let refuses =
+            "#!/bin/sh\n[ \"$1\" = --version ] || { echo 'not in a test' >&2; exit 5; }\n";
+        std::fs::write(&core, refuses).expect("write a program");
+        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&core, mode).expect("make it run");
+        std::fs::write(path.join(".profile"), "PATH=\"$HOME/tools:$PATH\"\n").expect("write");
         Self {
             program: env!("CARGO_BIN_EXE_boathouse").into(),
             folder: path,

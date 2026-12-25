@@ -10,15 +10,15 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries, identities and Float plans | 69, two of them random work: on a board in memory, and on a plan |
 | `crates/host`: finding a place's repository, git working copies, their set-up commands, locks, patches, process runner | 29, on real git repositories |
 | `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
-| `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
+| `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 20 against a stand-in core and real processes, and 3 in a real core |
 | Install, upgrade and uninstall: `crates/boathouse/src/install.rs`, and `crates/host` (`service`) for launchd and systemd | 2 with the system's own login service, 3 on its files and 1 on downloads. CI skips the first 2 where its user has no such service |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
-| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 7 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
-| `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2, 3 and 6, and what each role may write | 4, with the fake engine. omp runs the same ones |
+| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 8 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
+| `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2, 3 and 6, a core that has to be started again, and what each role may write | 5, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 57. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
-| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 21, twelve of them on the crew with a machine in memory, and 39 that run the built binary. One kills it three times while eight clients write, nine are about agents and three about Float plans, on the fake engine or on what a session sends |
+| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 22, thirteen of them on the crew with a machine in memory, and 39 that run the built binary. One kills it three times while eight clients write, nine are about agents and three about Float plans, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
@@ -142,10 +142,10 @@ server was killed and started again.
    a reboot. On macOS it passes from the release file, but on a Mac that was not clean.
    To repeat it, put the test program of `boathouse-recipe` on such a machine, and set `BOATHOUSE_TEST_BINARY` and
    `BOATHOUSE_TEST_UPGRADE` to the two programs.
-9. **Missing for phase 6:** a clean Mac, x86-64 Linux, and a workflow that builds the files. That workflow is lane 1's
-   and waits for the owner's yes, as does publishing. Until there is a release, `upgrade` finds nothing to download.
-10. **Missing: nothing starts Herdr's core after a reboot.** The server comes back by itself, but its agents wait until
-    somebody runs `herdr-core server start`. `boathouse install` says so when the core does not run.
+9. **Missing for phase 6:** a clean Mac, x86-64 Linux, and a workflow that builds the files. The owner wants no release
+   yet, so there is no workflow, tag or release. Until there is one, `upgrade` finds nothing to download.
+10. Done: the server starts Herdr's core when none runs, and never stops or restarts one (decision 57). The test is
+    `boathouse_rig::comes_back`, with a core of its own.
 
 **Ends with** phase 6's test.
 

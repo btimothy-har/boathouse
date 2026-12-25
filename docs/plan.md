@@ -80,7 +80,8 @@ to `herdr-core` alone. Nothing may need the Herdr app: no tabs, spaces, peeks, k
 | Type a short line, as a fallback | Put the rules back after compaction |
 
 Sessions outlive the server. When it restarts, it lists the core's terminals and takes back those with its labels. A
-reboot ends them, and the server then resumes each conversation in a new session.
+reboot ends them. The server then starts the core if nobody else has, and resumes each conversation in a new session. It
+never stops or restarts a core, because a person's own terminals live in it.
 
 State comes from Herdr's feed and nowhere else. There is no route for an agent to report its own state. Five limits:
 
