@@ -642,9 +642,9 @@ pub fn answer_hold(
             plan.end_open(approved)?;
         }
         (Reason::CheckFailed { .. }, Verdict::Approve) => {
-            if judge != Judge::Person {
-                return Err(Refusal::forbidden(
-                    "nothing has checked this step, so only the person may let it pass: continue has it checked again",
+            if judge == Judge::Dockmaster && text.is_empty() {
+                return Err(Refusal::invalid(
+                    "nothing has checked this step: say why it may pass, or continue has it checked again",
                 ));
             }
             plan.end_open(approved)?;

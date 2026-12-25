@@ -6,7 +6,8 @@ use boathouse_domain::conversations::{
     self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_ask,
     may_mark_read, may_take_part, page,
 };
-use boathouse_domain::deliveries::{Origin, Said, answers_asks, recipients, way};
+use boathouse_domain::deliveries::{Origin, Said, answers, judge_of, recipients, way};
+use boathouse_domain::plans::Judge;
 use boathouse_domain::tickets::{TicketNumber, TicketState, UpdateKind};
 use boathouse_domain::{Actor, AgentId, Caller, PlaceKey, Refusal};
 use boathouse_protocol::{
@@ -173,7 +174,7 @@ pub(crate) fn direct_line(db: &Connection, agent: &AgentId) -> Result<i64> {
         .query_row([agent.as_str()], |r| r.get(0))?)
 }
 
-/// Writes a post, puts it before the agents it is for, and announces it. The person's answers the asks that are open.
+/// Writes a post, puts it before the agents it is for, and announces it. It may answer questions that are open there.
 pub(crate) fn say(
     tx: &Transaction<'_>,
     conversation: i64,
@@ -182,10 +183,19 @@ pub(crate) fn say(
     now: i64,
 ) -> Result<i64> {
     let post_id = insert_post(tx, conversation, author, post, now)?;
-    let asked_by = if answers_asks(author, post.text) {
-        answer_asks(tx, conversation, post_id, post.audience.typed_to)?
-    } else {
-        Vec::new()
+    let judge = match author {
+        Actor::Human => Some(Judge::Person),
+        Actor::Agent(agent) if fleet::is_dockmaster(tx, agent)? => Some(Judge::Dockmaster),
+        Actor::Agent(_) | Actor::Program => None,
+    };
+    let asked_by = match judge {
+        Some(by) => {
+            let of = post.audience.typed_to;
+            answer_asks(tx, conversation, post_id, of, |asked| {
+                answers(by, asked, post.origin, post.text)
+            })?
+        }
+        None => Vec::new(),
     };
     let (place, ticket): (String, Option<u32>) = tx
         .prepare_cached(
@@ -222,24 +232,26 @@ pub(crate) fn say(
     Ok(post_id)
 }
 
-/// Answers the asks of one agent or of all, and says who asked.
+/// Notes the answer to each open question, of one agent or of all, that `answers` says it is one for, and says who asked.
 fn answer_asks(
     tx: &Transaction<'_>,
     conversation: i64,
     answer: i64,
     of: Option<&AgentId>,
+    answers: impl Fn(Judge) -> bool,
 ) -> Result<Vec<AgentId>> {
-    let open: Vec<(i64, String)> = tx
+    let open: Vec<(i64, String, bool)> = tx
         .prepare_cached(&format!(
-            "SELECT s.id, s.author_agent {OPEN_ASKS} AND s.conversation_id = ?1
+            "SELECT s.id, s.author_agent, a.kind = 'dockmaster' {OPEN_ASKS} AND s.conversation_id = ?1
              AND (?2 IS NULL OR s.author_agent = ?2) ORDER BY s.id"
         ))?
         .query_map(params![conversation, of.map(AgentId::as_str)], |r| {
-            Ok((r.get(0)?, r.get(1)?))
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })?
         .collect::<rusqlite::Result<_>>()?;
     open.into_iter()
-        .map(|(ask, agent)| {
+        .filter(|(_, _, is_dockmaster)| answers(judge_of(*is_dockmaster)))
+        .map(|(ask, agent, _)| {
             tx.prepare_cached("UPDATE posts SET answered_by = ?2 WHERE id = ?1")?
                 .execute([ask, answer])?;
             AgentId::parse(&agent).map_err(|_| unreadable("an agent"))
@@ -580,13 +592,15 @@ impl Store {
         self.write_as(caller, id, wanted, Origin::Written, now)
     }
 
-    /// Asks the person something. It waits for them until they say something in that conversation.
+    /// Asks something: a dockmaster the person, and a skipper its dockmaster. It waits until they say something in that
+    /// conversation.
     pub fn ask(&self, caller: &Caller, id: i64, wanted: &WritePost, now: i64) -> Result<Post> {
-        may_ask(caller)?;
+        let about = self.read(|db| by_id(db, id))?;
+        may_ask(caller, topic(&about))?;
         self.write_as(caller, id, wanted, Origin::Asked, now)
     }
 
-    /// The asks that wait for the person in every place, oldest first.
+    /// The questions that nobody answered in every place, oldest first. A dockmaster's are for the person.
     pub fn open_asks(&self) -> Result<Vec<OpenAsk>> {
         self.read(|db| {
             let found: Vec<(i64, i64)> = db

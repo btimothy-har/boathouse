@@ -222,16 +222,17 @@ fn a_checker_that_crashes_or_runs_too_long_never_counts_as_a_pass() {
         let hold = &plan["hold"];
         let approve = json!({"boat": "swift", "hold": hold, "answer": "approve"});
         let (failed, said) = boat.call("dockmaster", "answer_hold", approve);
-        assert!(failed && said.contains("only the person"), "{said}");
+        assert!(failed && said.contains("say why it may pass"), "{said}");
         let again = json!({"boat": "swift", "hold": hold, "answer": "continue"});
         boat.good("dockmaster", "answer_hold", again);
         assert_eq!(boat.after_check()["stage"], "held");
         let hold = boat.plan()["hold"].clone();
-        let passed = boat.act(json!({"action": "approve", "hold": hold, "text": "I looked"}));
-        let ended = &passed.json()["steps"][0]["ended"];
+        let why = "I ran its tests myself";
+        let approve = json!({"boat": "swift", "hold": hold, "answer": "approve", "text": why});
+        boat.good("dockmaster", "answer_hold", approve);
         assert_eq!(
-            ended,
-            &json!({"how": "approved", "by": "person", "text": "I looked"})
+            boat.plan()["steps"][0]["ended"],
+            json!({"how": "approved", "by": "dockmaster", "text": why})
         );
     }
 }
@@ -306,4 +307,20 @@ fn a_skipper_is_reminded_of_its_plan_when_it_claims_and_not_once_it_has_one() {
     boat.file("it adds up");
     let said = claim("two");
     assert!(!said.contains("file_plan"), "{said}");
+}
+
+#[test]
+fn a_skippers_question_goes_to_its_dockmaster_in_the_ticket() {
+    let boat = Boat::new();
+    boat.good("dockmaster", "read_posts", json!({}));
+    boat.good("skipper", "ask_dockmaster", json!({"text": "Which sum?"}));
+    // It waits for its dockmaster, and so for nobody else.
+    let waiting = boat.server.get("/api/v1/waiting");
+    assert_eq!(waiting["asks"], json!([]));
+    let news = boat.good("dockmaster", "read_posts", json!({}));
+    assert!(news.contains("in ticket #1]\nWhich sum?"), "{news}");
+    let answer = json!({"ticket": 1, "text": "The first."});
+    boat.good("dockmaster", "post", answer);
+    let news = boat.good("skipper", "read_posts", json!({}));
+    assert!(news.contains("from the dockmaster") && news.contains("The first."));
 }

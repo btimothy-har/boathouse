@@ -1,6 +1,7 @@
 //! Which agents a post is handed to, and when the end of a turn answers it. A post that is for an agent waits until the
 //! agent's own side says it was taken. Nothing else proves that it landed.
 
+use crate::plans::Judge;
 use crate::tickets::UpdateKind;
 use crate::{Actor, AgentId};
 
@@ -220,10 +221,21 @@ fn done_to_it(change: UpdateKind) -> &'static str {
     }
 }
 
-/// Whether an entry answers the asks that are open in its conversation: whatever the person says there next does. They
-/// have just read them, and an answer has no other mark.
-pub fn answers_asks(author: &Actor, text: &str) -> bool {
-    *author == Actor::Human && !text.trim().is_empty()
+/// Who an agent asks. What only the person can decide, a skipper's dockmaster brings to them.
+pub fn judge_of(is_dockmaster: bool) -> Judge {
+    if is_dockmaster {
+        Judge::Person
+    } else {
+        Judge::Dockmaster
+    }
+}
+
+/// Whether an entry `by` one of them answers the questions for `asked` that are open in its conversation. Whatever they
+/// say there next does: they have just read them, and an answer has no other mark. The person can answer every question.
+/// A dockmaster that asks the person there passes the question on, and that is no answer.
+pub fn answers(by: Judge, asked: Judge, origin: Origin, text: &str) -> bool {
+    let may = by == Judge::Person || by == asked;
+    may && origin == Origin::Written && !text.trim().is_empty()
 }
 
 /// How a turn ended.
@@ -315,11 +327,24 @@ mod tests {
             std::slice::from_ref(&holder),
             "it was told"
         );
-        assert!(answers_asks(&Actor::Human, "yes"));
-        // Moving a ticket without a word, or another agent's opinion, is no answer.
-        assert!(!answers_asks(&Actor::Human, " "));
-        assert!(!answers_asks(&Actor::Agent(holder), "yes"));
-        assert!(!answers_asks(&Actor::Program, "yes"));
+    }
+
+    #[test]
+    fn a_dockmaster_answers_its_skippers_and_the_person_everybody() {
+        use Judge::{Dockmaster, Person};
+        assert_eq!((judge_of(true), judge_of(false)), (Person, Dockmaster));
+        for (by, asked, may) in [
+            (Person, Person, true),
+            (Person, Dockmaster, true),
+            (Dockmaster, Dockmaster, true),
+            (Dockmaster, Person, false),
+        ] {
+            assert_eq!(answers(by, asked, Origin::Written, "yes"), may);
+            // Moving a ticket without a word, last words, or passing the question on are no answer.
+            assert!(!answers(by, asked, Origin::Written, " "));
+            assert!(!answers(by, asked, Origin::Captured, "yes"));
+            assert!(!answers(by, asked, Origin::Asked, "yes"));
+        }
     }
 
     #[test]

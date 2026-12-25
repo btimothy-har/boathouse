@@ -223,7 +223,9 @@ fn what_the_person_types_answers_what_that_agent_asked() {
     let store = folder.open();
     crew(&store);
     let agent = AgentId::mint(1);
-    let line = line(&store, &agent);
+    let other = ready(&store, "other");
+    let other = store.ticket(&Caller::Human, &repo(), other).expect("it");
+    let other = other.ticket.conversation_id;
     let (_, ticket) = held(&store);
     let session = start(&store, 1, &agent).expect("start");
     let boss = start(&store, 2, &dock_agent(1)).expect("start");
@@ -243,26 +245,27 @@ fn what_the_person_types_answers_what_that_agent_asked() {
         store.typed(session, key, text, 300).expect("typed");
     };
     // Nothing is asked, so nobody but the session needs these words.
+    let before = read(&store, ticket).len();
     typed(&session, "t0", "hello");
-    assert!(read(&store, line).is_empty());
+    assert_eq!(read(&store, ticket).len(), before);
 
-    ask(&skipper(1), line, "Which colour?");
+    ask(&skipper(1), other, "Which colour?");
     ask(&skipper(1), ticket, "Which size?");
     ask(&dockmaster(1), ticket, "Shall I merge?");
     typed(&session, "t1", "  ");
     assert_eq!(open().len(), 3);
     typed(&session, "t1", " Blue, and large.\n");
     assert_eq!(open(), ["Shall I merge?"], "it was typed to somebody else");
-    // The agent has read it. In the ticket it is news for the dockmaster.
-    for (conversation, hearers) in [(line, 0), (ticket, 1)] {
+    // The agent has read it, and it is news for the dockmaster.
+    for conversation in [other, ticket] {
         let last = read(&store, conversation).pop().expect("a post");
         assert_eq!(last.text, "Blue, and large.");
         assert_eq!(last.author, Person::Human);
-        assert_eq!(last.receipts.len(), hearers);
+        assert_eq!(last.receipts.len(), 1);
     }
 
     // The same report again answers nothing that was asked since.
-    ask(&skipper(1), line, "Which shade?");
+    ask(&skipper(1), other, "Which shade?");
     typed(&session, "t1", " Blue, and large.\n");
     assert_eq!(open(), ["Shall I merge?", "Which shade?"]);
 

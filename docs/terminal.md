@@ -131,7 +131,7 @@ Airport has about 130 KB of prompts and skills, Boathouse 7 KB. These are the ru
 | Ask the person before starting an ended Skipper again | The news that it ended, and `restart_boat` |
 | The Skipper commits and says where it stands before its Boat is closed | `close_boat` refuses once when work is open or not committed, and says so |
 | Standing rules hold at every turn | The server puts them after the role's rules |
-| A question goes to the Dockmaster, in the ticket | `ask_person` of a Skipper does that by itself |
+| A question goes to the Dockmaster, in the ticket | A Skipper has `ask_dockmaster` and nothing else |
 
 **In the Dockmaster's prompt, a line each:**
 

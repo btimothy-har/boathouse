@@ -6,7 +6,7 @@ use crate::answer::ApiError;
 use crate::{App, now, random};
 use boathouse_domain::plans::{ItemAnswer, Stage};
 use boathouse_domain::tickets::TicketNumber;
-use boathouse_domain::{Caller, DockId, PlaceKey, SessionId};
+use boathouse_domain::{Caller, DockId, PlaceKey, Refusal, SessionId};
 use boathouse_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use boathouse_engine::wire::ToolResult;
 use boathouse_protocol::{
@@ -191,10 +191,18 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             }
             .to_owned())
         }
-        Call::AskPerson(wanted) => {
+        Call::Ask(wanted) => {
             let id = match &wanted.at {
                 Some(at) => conversation(store, caller, &place, at)?,
-                None => store.own_line(session)?,
+                None => match caller {
+                    Caller::Skipper { agent, .. } => match &store.held_by(agent)?[..] {
+                        [(_, number)] => {
+                            conversation(store, caller, &place, &Where::Ticket(*number))?
+                        }
+                        _ => return Err(Refusal::invalid("say which ticket it is about").into()),
+                    },
+                    Caller::Human | Caller::Dockmaster { .. } => store.own_line(session)?,
+                },
             };
             let post = WritePost {
                 text: wanted.text,
