@@ -48,6 +48,48 @@ pub fn waits_for_person(standing: Standing, holds_tickets: bool, waits_elsewhere
     }
 }
 
+/// How a boat is, in the words of whatever holds the terminals. Boathouse concludes nothing from the time that passes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Status {
+    Working,
+    /// Its turn is over, which does not say that its work is.
+    Idle,
+    /// Something waits for an answer at its terminal.
+    Blocked,
+    /// Its turn failed.
+    Error,
+    /// Its working copy is being made, or its engine has not called yet.
+    Starting,
+    /// Its program does not run any more, and the boat is still open.
+    Ended,
+    /// Nobody can tell right now.
+    Unseen,
+}
+
+impl Status {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Working => "working",
+            Self::Idle => "idle",
+            Self::Blocked => "blocked",
+            Self::Error => "error",
+            Self::Starting => "starting",
+            Self::Ended => "ended",
+            Self::Unseen => "cannot be seen",
+        }
+    }
+}
+
+/// How many boats are how: "Boats: 2 working, 1 idle, 1 ended". `None` without a boat.
+pub fn boats_line(mut boats: Vec<Status>) -> Option<String> {
+    boats.sort_unstable();
+    let counts: Vec<String> = boats
+        .chunk_by(|a, b| a == b)
+        .map(|same| format!("{} {}", same.len(), same[0].as_str()))
+        .collect();
+    (!counts.is_empty()).then(|| format!("Boats: {}", counts.join(", ")))
+}
+
 /// What keeps a skipper from going on, so that its dockmaster has to hear of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Trouble {
@@ -225,6 +267,20 @@ fn short(name: &str) -> String {
 mod tests {
     use super::*;
     use crate::{AgentId, BoatId, RefusalKind};
+
+    #[test]
+    fn boats_are_counted_by_how_they_are() {
+        use Status::{Blocked, Ended, Idle, Unseen, Working};
+        assert_eq!(boats_line(vec![]), None);
+        assert_eq!(
+            boats_line(vec![Ended, Working, Idle, Blocked, Working]).as_deref(),
+            Some("Boats: 2 working, 1 idle, 1 blocked, 1 ended")
+        );
+        assert_eq!(
+            boats_line(vec![Unseen, Unseen]).as_deref(),
+            Some("Boats: 2 cannot be seen")
+        );
+    }
 
     #[test]
     fn a_terminal_has_a_name_to_read() {

@@ -186,8 +186,9 @@ fn boats() -> [Tool; 7] {
         tool(
             LIST_BOATS,
             "Lists your open boats: what their skippers are doing, the tickets they hold, and the branch and folder of \
-             their working copies. A skipper that is idle or done has ended its turn, which does not say that its work \
-             is finished.",
+             their working copies. A skipper that is idle has ended its turn, which does not say that its work is \
+             finished. One that is blocked waits for the person at its terminal, one in error had its turn fail, and \
+             one that ended runs again with restart_boat. Its boat stays open and holds its tickets until you close it.",
             json!({}),
             &[],
             true,

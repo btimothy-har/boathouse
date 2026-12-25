@@ -17,7 +17,7 @@ use axum::http::request::Parts;
 use axum::routing::{MethodRouter, post};
 use boathouse_domain::scratchpad::MAX_STANDING;
 use boathouse_domain::tickets::UpdateKind;
-use boathouse_domain::{Caller, DockId, SessionId, TokenId, deliveries};
+use boathouse_domain::{Caller, DockId, SessionId, TokenId, deliveries, fleet};
 use boathouse_engine::wire::{
     self, Ask, Brief, Delivery, Ending, Guard, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder,
     Taken, ToolCall, ToolResult, TurnEnded, Typed,
@@ -199,7 +199,11 @@ async fn next(
             Due::Post(handed) => return delivery(&handed).map(|post| Json(Next::Post(post))),
             Due::Waiting { mark, about } => {
                 let mark = Mark::try_from(mark).map_err(ApiError::internal)?;
-                let line = format!("{}. {READ_LATER}", deliveries::count_line(&about));
+                let mut line = deliveries::count_line(&about);
+                if let Some(boats) = boats_line(app.clone(), running.caller.clone()).await? {
+                    line = format!("{line}. {boats}");
+                }
+                let line = format!("{line}. {READ_LATER}");
                 let line = Delivery::new(mark, "from Boathouse", &line);
                 return Ok(Json(Next::Post(line)));
             }
@@ -217,6 +221,21 @@ async fn next(
             return Ok(Json(Next::Nothing));
         }
     }
+}
+
+/// How many boats of a dockmaster are how, as they are when it is told.
+async fn boats_line(app: App, caller: Caller) -> Result<Option<String>, ApiError> {
+    let Caller::Dockmaster { agent, .. } = caller else {
+        return Ok(None);
+    };
+    tokio::task::spawn_blocking(move || {
+        let boats = app.crew.boats(&app.store.agent(&agent)?.place)?;
+        Ok(fleet::boats_line(
+            boats.into_iter().map(|(_, how)| how).collect(),
+        ))
+    })
+    .await
+    .map_err(|_| ApiError::internal("a request panicked"))?
 }
 
 fn delivery(handed: &Handed) -> Result<Delivery, ApiError> {

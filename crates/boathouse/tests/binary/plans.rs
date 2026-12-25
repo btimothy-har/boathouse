@@ -168,8 +168,9 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     let line = send(host, "POST", "/agent/v1/next", &[key], Some(&ask));
     let line = line.expect("an answer").json();
     let line = line["text"].as_str().expect("words");
-    let count =
-        "from Boathouse]\n2 updates: 1 ticket claimed, 1 plan held. Finish with the person first";
+    // Nothing here answers for the terminals, so how the boat is cannot be told.
+    let count = "from Boathouse]\n2 updates: 1 ticket claimed, 1 plan held. Boats: 1 cannot be seen. \
+                 Finish with the person first";
     assert!(line.contains(count), "{line}");
     let news = boat.good("dockmaster", "read_posts", json!({}));
     assert!(news.contains("plan of swift is held"), "{news}");

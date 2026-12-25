@@ -1,6 +1,6 @@
 //! The crew on a machine that is only in memory. Real terminals and real git have their tests in the host's crate.
 
-use super::follow::{LONGEST_START, STOPPING};
+use super::follow::STOPPING;
 use super::*;
 use crate::machine::{Ready, Watching};
 use boathouse_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Unsaved};
@@ -765,17 +765,17 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
 }
 
 #[test]
-fn an_engine_that_never_calls_is_given_up_unless_it_waits_for_the_person() {
+fn an_engine_that_never_calls_is_starting_for_as_long_as_its_program_runs() {
     let world = World::new();
     let dock = world.dock();
     let session = world.session(&dock);
     world.follow();
-    let blocked = State::Blocked {
+    let question = State::Blocked {
         on: Wait::Question,
         line: "Import?".into(),
     };
     world.all();
-    world.becomes(&session, blocked);
+    world.becomes(&session, question);
     world.reaches(
         &dock,
         &AgentState::Blocked {
@@ -783,16 +783,63 @@ fn an_engine_that_never_calls_is_given_up_unless_it_waits_for_the_person() {
             line: "Import?".into(),
         },
     );
-    let late = now() + LONGEST_START + 1000;
-    world.crew.give_up_late_starts(late).expect("look");
-    assert!(matches!(world.state(&dock), AgentState::Blocked { .. }));
     world.becomes(&session, State::Idle);
     world.reaches(&dock, &AgentState::Starting);
-    world.crew.give_up_late_starts(now()).expect("look");
-    assert_eq!(world.state(&dock), AgentState::Starting);
-    world.crew.give_up_late_starts(late).expect("look");
-    assert!(world.ended(&dock).ends_with("The last line it showed: > _"));
-    assert!(world.memory().sessions.is_empty());
+    let much_later = now() + 86_400_000;
+    world.crew.tell_of_stopped(much_later).expect("look");
+    let shown = world.crew.agent(&dock).expect("an agent");
+    assert_eq!(shown.state, AgentState::Starting);
+    assert!(shown.since.is_some(), "it says since when");
+    assert_eq!(world.session(&dock), session);
+
+    // Only the end of its program ends it.
+    world.becomes(&session, State::Gone(End::Exited(1)));
+    assert!(world.ended(&dock).contains("exit code 1"));
+}
+
+#[test]
+fn boats_are_told_in_the_words_of_the_terminals_and_not_when_nobody_can_see_them() {
+    let world = World::new();
+    world.follow();
+    world.all();
+    world.dock();
+    let status = |boat: &AgentId| {
+        let boats = world.crew.boats(&world.place()).expect("boats");
+        assert_eq!(boats.len(), 2, "a boat is there until it is closed");
+        let found = boats.into_iter().find(|(agent, _)| id(agent) == *boat);
+        found.expect("the boat").1
+    };
+    let reaches = |boat: &AgentId, wanted: Status| {
+        until(wanted.as_str(), || (status(boat) == wanted).then_some(()));
+    };
+    let other = world.boat("heron");
+    world.opened(&other, "other");
+    let boat = world.boat("kestrel");
+    assert_eq!(status(&boat), Status::Starting);
+    let session = world.opened(&boat, "talk");
+    let line = String::new;
+    let blocked = State::Blocked {
+        on: Wait::Permission,
+        line: line(),
+    };
+    for (state, wanted) in [
+        (State::Working, Status::Working),
+        (State::Done, Status::Idle),
+        (blocked, Status::Blocked),
+        (State::Error { line: line() }, Status::Error),
+        (State::Idle, Status::Idle),
+    ] {
+        world.becomes(&session, state);
+        reaches(&boat, wanted);
+    }
+    world.memory().no_wake = Some("no core".into());
+    world.news(News::Lost);
+    reaches(&boat, Status::Unseen);
+    world.memory().no_wake = None;
+    world.all();
+    reaches(&boat, Status::Idle);
+    world.becomes(&session, State::Gone(End::Exited(0)));
+    reaches(&boat, Status::Ended);
 }
 
 #[test]

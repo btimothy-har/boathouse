@@ -175,7 +175,8 @@ every change that says `posted`, `agent_changed` or `plan_changed`, or that a ti
 - Without an answer from the terminals, `stop`, `keys`, `screen`, `restart` and `close` are refused with `503` and
   change nothing. While an agent is just being started or closed, the last two are refused with `409`.
 - An agent whose terminal was lost, for example with a restart of the machine, starts again by itself. One whose program
-  ended does not. An engine that has not called after 90 seconds is `ended` too, unless it waits for the person.
+  ended does not. One whose engine has not called yet is `starting` for as long as its program runs, and `since` says
+  from when.
 - Closed agents are left out of the list unless `closed=true`.
 - When the state of an agent cannot be known, it is `unknown` and never the last one that was seen.
 - The transcript holds whatever the agent saw, secrets included. Without `from` it starts at the beginning. Ask again

@@ -4,6 +4,7 @@
 use super::heading;
 use crate::answer::ApiError;
 use crate::{App, now, random};
+use boathouse_domain::fleet::Status;
 use boathouse_domain::plans::{ItemAnswer, Stage};
 use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Caller, DockId, PlaceKey, Refusal, SessionId};
@@ -245,11 +246,11 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok("Asked. The answer starts a turn of yours.".to_owned())
         }
         Call::ListBoats => {
-            let all = crew.agents(Some(&place), false)?;
+            let all = crew.boats(&place)?;
             let plans = store.plans(Some(&place), None, false)?;
             Ok(text(
                 &all.iter()
-                    .filter_map(|agent| boat(agent, &plans))
+                    .filter_map(|(agent, status)| boat(agent, *status, &plans))
                     .collect::<Vec<_>>(),
             ))
         }
@@ -407,13 +408,19 @@ fn goes_on(plan: &Plan) -> String {
 }
 
 /// What a dockmaster needs to know of a boat.
-fn boat(agent: &Agent, plans: &[Plan]) -> Option<serde_json::Value> {
+fn boat(agent: &Agent, status: Status, plans: &[Plan]) -> Option<serde_json::Value> {
     let Person::Skipper { boat, .. } = &agent.person else {
         return None;
     };
+    // With what goes with the state, such as the line that a dialog shows.
+    let mut skipper = json!(agent.state);
+    skipper["state"] = json!(status.as_str());
+    if let Some(since) = agent.since {
+        skipper["for_minutes"] = json!((now() - since).max(0) / 60_000);
+    }
     Some(json!({
         "boat": boat.name,
-        "skipper": agent.state,
+        "skipper": skipper,
         "holds": agent.holds,
         "working_copy": agent.copy,
         "plan": plans.iter().find(|plan| plan.skipper == agent.person).map(|plan| &plan.plan.stage),
