@@ -428,6 +428,19 @@ the second call. The standing rules in the scratchpad follow the Dockmaster's ru
 Text that an agent publishes in the person's name needs no yes to its words, by the owner's decision. It carries a
 footer that says so. The Dockmaster merges a pull request itself, on the person's yes to that commit.
 
+## 64. After a compaction the server says where an agent stands
+
+A summary is written by a model, and forgets. So the server fills a template from its own records, and no model has a
+part in it. A Dockmaster gets the standing rules, questions without an answer, held plans, its Boats, the open tickets,
+the number of unread updates and the newest notes. A Skipper gets its tickets, its plan and its open questions.
+
+It is at most 6000 characters, about 1500 tokens. Each part may fill its share, and what it leaves goes to those after
+it. A part names the tool that shows all of it and says how many it left out. A session that goes on from an earlier one
+gets the same, as does the first Dockmaster after another one in the same place.
+
+The omp adapter sends it from `session_compact`, straight after the summary. Handling `session_before_compact` would let
+it into the summary itself, but omp 19.8.11 then stops compacting in the background, and the agent has to wait.
+
 ## 65. A place is a category in the sidebar
 
 A place has one Dock at a time, and its channels and tickets outlive that Dock. So the category is the place, and a new

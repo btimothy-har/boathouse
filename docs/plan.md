@@ -113,7 +113,7 @@ omp is the first engine, a scripted fake engine is the second, and Claude Code c
 | `taken` | Adapter to server | Which post entered a turn. The only proof that a post landed |
 | `typed` | Adapter to server | What a person typed at the terminal, which answers what the agent asked them |
 | `turn_ended` | Adapter to server | Which posts the agent read in the turn, and the final answer |
-| `compacted` | Adapter to server | The conversation was shortened, so put the role's rules back |
+| `compacted` | Adapter to server | The conversation was shortened, so say where the agent stands |
 | `can` | Declared once | Delivery while busy, tool guards, telling subagents apart, applied-back subagents, structured results |
 
 - There is no call for state or for stopping a turn: Herdr does both.

@@ -130,9 +130,20 @@ impl Store {
         })
     }
 
-    /// Notes which of the engine's conversations a session is in.
-    pub fn open_session(&self, session: &SessionId, reference: &str, now: i64) -> Result<()> {
+    /// Notes which of the engine's conversations a session is in, and says whether it goes on from an earlier one. A
+    /// dockmaster goes on from the last dock in its place.
+    pub fn open_session(&self, session: &SessionId, reference: &str, now: i64) -> Result<bool> {
         self.write(|tx| {
+            let agent = agent_of(tx, session)?;
+            let goes_on = tx
+                .prepare_cached(
+                    "SELECT EXISTS (SELECT 1 FROM sessions WHERE agent_id = a.id AND opened_at IS NOT NULL)
+                         OR (a.kind = 'dockmaster' AND EXISTS (
+                             SELECT 1 FROM docks own JOIN docks d ON d.place = own.place AND d.id != own.id
+                             WHERE own.id = a.dock_id))
+                     FROM agents a WHERE a.id = ?1",
+                )?
+                .query_row([agent.as_str()], |r| r.get(0))?;
             let first = tx.execute(
                 "UPDATE sessions SET opened_at = ?2 WHERE id = ?1 AND opened_at IS NULL",
                 params![session.as_str(), now],
@@ -142,9 +153,9 @@ impl Store {
                 params![session.as_str(), reference],
             )?;
             if first > 0 {
-                agents::changed(tx, &agent_of(tx, session)?, now)?;
+                agents::changed(tx, &agent, now)?;
             }
-            Ok(())
+            Ok(goes_on)
         })
     }
 

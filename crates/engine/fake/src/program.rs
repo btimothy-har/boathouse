@@ -138,6 +138,9 @@ fn converse(folder: &Path, resume: Option<String>, server: Server) -> io::Result
         calls: 0,
         started,
     };
+    if let Some(text) = agent.brief.state.take() {
+        agent.record(EntryKind::Told { text });
+    }
     while !ended.is_finished() {
         let event = agent.waiting.pop_front().map_or_else(
             || agent.events.recv_timeout(RETRY),

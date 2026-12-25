@@ -3,6 +3,7 @@
 //! A session repeats a request until it is answered, so each of these can come twice. Nothing here answers with a
 //! refusal that asking again would not change, except that the session was ended.
 
+mod recap;
 mod tools;
 
 pub(crate) use tools::Calls;
@@ -118,22 +119,27 @@ async fn session(
     Body(opened): Body<Opened>,
 ) -> Result<Json<Brief>, ApiError> {
     let role = running.role();
-    let (copy, standing) = app
+    let (caller, session) = (running.caller.clone(), running.session.clone());
+    let (copy, standing, goes_on) = app
         .store(move |store| {
-            store.open_session(&running.session, &opened.conversation.0, now())?;
-            match &running.caller {
-                Caller::Skipper { agent, .. } => Ok((store.agent(agent)?.copy, String::new())),
-                Caller::Dockmaster { dock, .. } => {
-                    Ok((None, standing_rules(store, &running.caller, dock)?))
-                }
-                Caller::Human => Ok((None, String::new())),
-            }
+            let goes_on = store.open_session(&session, &opened.conversation.0, now())?;
+            let (copy, standing) = match &caller {
+                Caller::Skipper { agent, .. } => (store.agent(agent)?.copy, String::new()),
+                Caller::Dockmaster { dock, .. } => (None, standing_rules(store, &caller, dock)?),
+                Caller::Human => (None, String::new()),
+            };
+            Ok((copy, standing, goes_on))
         })
         .await?;
+    let state = match goes_on {
+        true => where_it_stands(app, running).await?,
+        false => None,
+    };
     Ok(Json(Brief {
         rules: format!("{}{standing}", rules(role)),
         tools: offered::of(role),
         guards: vec![guard(role, copy.map(|copy| copy.path.into()))],
+        state,
     }))
 }
 
@@ -308,39 +314,15 @@ async fn compacted(
     running: Running,
     Body(Nothing {}): Body<Nothing>,
 ) -> Result<Json<Reminder>, ApiError> {
-    if matches!(running.caller, Caller::Dockmaster { .. }) {
-        // It holds no tickets. What it keeps in mind is in its scratchpad and on the board.
-        let text = "Your conversation was shortened. Before you go on, read the standing rules and the newest notes \
-                    with search_notes, and see list_tickets and list_boats for what is under way.";
-        return Ok(Json(Reminder {
-            text: Some(text.to_owned()),
-        }));
-    }
-    let (held, has_plan) = app
-        .store(move |store| match &running.caller {
-            Caller::Skipper { agent, .. } => {
-                let plans = store.plans(None, Some(agent), false)?;
-                Ok((store.held_by(agent)?, !plans.is_empty()))
-            }
-            Caller::Human | Caller::Dockmaster { .. } => Ok((Vec::new(), false)),
-        })
-        .await?;
-    let plan = if has_plan {
-        " You are in the middle of a plan: read_plan shows where it stands."
-    } else {
-        ""
-    };
-    let text = (!held.is_empty()).then(|| {
-        let held: Vec<String> = held
-            .iter()
-            .map(|(place, number)| format!("ticket {number} in {place}"))
-            .collect();
-        format!(
-            "You hold {}. Read it again with read_ticket and read_posts before you go on.{plan}",
-            held.join(", ")
-        )
-    });
+    let text = where_it_stands(app, running).await?;
     Ok(Json(Reminder { text }))
+}
+
+/// Off the threads that serve requests, since what a boat does is asked of the machine.
+async fn where_it_stands(app: App, running: Running) -> Result<Option<String>, ApiError> {
+    tokio::task::spawn_blocking(move || recap::of(&app, &running))
+        .await
+        .map_err(|_| ApiError::internal("a request panicked"))?
 }
 
 async fn tool(

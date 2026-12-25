@@ -276,24 +276,74 @@ fn a_call_that_comes_again_moves_a_plan_once_and_nobody_else_reads_it() {
 #[test]
 fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
     let boat = Boat::new();
-    boat.file("it works");
-    let told = |who: &str| {
+    let ask = |who: &str, path: &str, body: Value| {
         let key = format!("Authorization: Bearer {who}");
-        let path = "/agent/v1/compacted";
-        let answer = send(&boat.server.host, "POST", path, &[&key], Some(&json!({})));
-        let answer = answer.expect("an answer").json();
+        let answer = send(&boat.server.host, "POST", path, &[&key], Some(&body));
+        answer.expect("an answer").json()
+    };
+    let told = |who: &str| {
+        let answer = ask(who, "/agent/v1/compacted", json!({}));
         answer["text"].as_str().expect("words").to_owned()
     };
-    let said = told("skipper");
-    assert!(
-        said.contains("ticket #1") && said.contains("read_plan"),
-        "{said}"
-    );
+    let says = |said: &str, lines: &[&str]| {
+        for line in lines {
+            assert!(said.contains(line), "no {line:?} in {said}");
+        }
+    };
+    let note = |text: &str, holds: bool| {
+        let note = json!({"text": text, "standing_rule": holds});
+        boat.good("dockmaster", "write_note", note);
+    };
+    note("Merge on Fridays only.", true);
+    note("The person wants sums in base ten.", false);
+    boat.good("dockmaster", "read_posts", json!({}));
+    boat.file(&plays("I crashed"));
+    boat.end();
+    boat.after_check();
+    let question = json!({"text": "Which sum?"});
+    boat.good("skipper", "ask_dockmaster", question);
+    let question = json!({"ticket": 1, "text": "Is base ten right?"});
+    boat.good("dockmaster", "ask_person", question);
+    let later =
+        json!({"title": "Later", "body": "Not now.", "waits_for": [1], "labels": ["after-may"]});
+    boat.good("dockmaster", "file_ticket", later);
+
+    let held = "step 1 of 1 (add): held, because the check gave no result";
     let said = told("dockmaster");
-    assert!(
-        said.contains("search_notes") && said.contains("list_tickets"),
-        "{said}"
+    says(
+        &said,
+        &[
+            "Standing rules (search_notes):\n- [1] Merge on Fridays only.\n\n",
+            "- swift asks you in ticket #1: Which sum?\n",
+            "- you asked the person in ticket #1: Is base ten right?\n",
+            &format!("Held plans (read_plan):\n- swift, {held}"),
+            "holds #1; its plan is held",
+            "(list_tickets):\n- #1 claimed, held by swift: Work\n- #2 new, waits for #1, after-may: Later\n",
+            "Not read yet (read_posts):\n- 2 updates: 1 plan held, 1 question",
+            "Newest notes (search_notes):\n- [2] The person wants sums in base ten.\n",
+        ],
     );
+    let said = told("skipper");
+    says(
+        &said,
+        &[
+            "Your tickets (read_ticket):\n- ticket #1 Work: you hold it",
+            &format!("Your plan (read_plan):\n- {held}"),
+            "- its goals: sums are right\n",
+            "- you asked your dockmaster in ticket #1: Which sum?",
+        ],
+    );
+    assert!(!said.contains("Fridays") && !said.contains("base ten"));
+
+    // A session that goes on from another one hears the same, and the first one of all hears nothing.
+    let opens = |who: &str| {
+        let opened = json!({"conversation": "x"});
+        ask(who, "/agent/v1/session", opened)["state"].clone()
+    };
+    for who in ["dockmaster", "skipper"] {
+        assert_eq!(opens(who), Value::Null);
+        assert_eq!(opens(who), json!(told(who)));
+    }
 }
 
 #[test]

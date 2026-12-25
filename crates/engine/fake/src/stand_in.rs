@@ -36,6 +36,7 @@ struct State {
     taken: Vec<Mark>,
     guards: Vec<Guard>,
     reminder: Reminder,
+    standing: Option<String>,
     /// Paths whose next request is done but not answered.
     lose: Vec<&'static str>,
     down: bool,
@@ -109,6 +110,11 @@ impl StandIn {
 
     pub fn remind(&self, text: &str) {
         self.lock().reminder.text = Some(text.to_owned());
+    }
+
+    /// What a session that opens from now on hears of where it stands.
+    pub fn stands(&self, text: &str) {
+        self.lock().standing = Some(text.to_owned());
     }
 
     /// Does what the next request to this path asks, and hangs up instead of answering.
@@ -228,10 +234,12 @@ impl StandIn {
         match path {
             wire::SESSION => {
                 self.hear(Heard::Opened(read(body)?));
+                let state = self.lock();
                 write(&Brief {
                     rules: RULES.to_owned(),
                     tools: tools::of(Role::Dockmaster),
-                    guards: self.lock().guards.clone(),
+                    guards: state.guards.clone(),
+                    state: state.standing.clone(),
                 })
             }
             wire::NEXT => {
@@ -254,6 +262,8 @@ impl StandIn {
             }
             wire::COMPACTED => {
                 self.hear(Heard::Compacted);
+                // A real server looks at a lot before it answers, and the agent must not go on without it.
+                std::thread::sleep(Duration::from_millis(500));
                 write(&self.lock().reminder)
             }
             wire::TOOL => {

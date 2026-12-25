@@ -18,12 +18,12 @@ agent runs as the same user and could find it, so the server lets a key do only 
 
 | Path under `/agent/v1/` | Takes | Answers with |
 | --- | --- | --- |
-| `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: the role's rules, tools and guards |
+| `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: the role's rules, tools and guards, and where the agent stands if it goes on |
 | `next` | `Ask`, with the posts it holds that have not entered a turn | `Next`, after at most 25 seconds |
 | `taken` | `Taken` | `{}` |
 | `typed` | `Typed`, when what a person typed at the terminal enters a turn | `{}` |
 | `turn-ended` | `TurnEnded` | `{}` |
-| `compacted` | `{}` | `Reminder` |
+| `compacted` | `{}` | `Reminder`: where the agent stands |
 | `tool` | `ToolCall` | `ToolResult` |
 
 - **Every request may come twice.** The adapter repeats it until it is answered. A `taken` repeats its mark, a turn and
@@ -36,6 +36,9 @@ agent runs as the same user and could find it, so the server lets a key do only 
   have written the mark into them.
 - **A Dockmaster also gets a line that counts the updates that wait,** as a delivery like any other. It has a mark, and
   `taken` says that the line was seen. It belongs to no conversation, so nothing answers it.
+- **Where an agent stands is put before it without starting a turn:** straight after its conversation was shortened, and
+  when a session goes on from an earlier one. The server writes it from its records (decision 64).
+  The omp adapter holds omp up for it after a compaction, for two seconds at most.
 - **`turn-ended` names every post that the agent read in the turn,** also in one that a person started by typing. The
   answer is for all of them.
 - **A stopped turn is not followed by another.** Whoever pressed Escape has something to say first. Posts that the agent
