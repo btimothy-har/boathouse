@@ -1129,6 +1129,25 @@ a.button {
 
 /* Composer */
 
+.dock-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-height: 2rem;
+  font-size: 0.875rem;
+}
+
+.dock-line .button {
+  min-height: 1.75rem;
+  padding: 0 0.625rem;
+  font-size: 0.8125rem;
+}
+
+.dock-line p {
+  margin: 0;
+}
+
 .composer-box {
   display: flex;
   align-items: flex-end;
@@ -1415,7 +1434,8 @@ a.button {
     border-bottom: 1px solid var(--border);
   }
 
-  .button {
+  .button,
+  .dock-line .button {
     min-height: 2.75rem;
   }
 

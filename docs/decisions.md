@@ -422,6 +422,8 @@ Dock finds everything where the last one left it.
 
 - In it stand `general`, the other channels, the open tickets, and the direct lines, in that order. `general` is always
   first, since it is where anything may go.
+- Above the composer of a channel stands what its Dockmaster is doing, with Stop while a turn runs. Posting never
+  interrupts, so interrupting has a button of its own.
 - A category folds, and this browser remembers it. What has something new still shows, so folding hides no post.
 
 ## Open

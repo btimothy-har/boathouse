@@ -10,6 +10,7 @@ import { Page, Split } from "../ui/Shell";
 import type { Conversation, Place } from "../wire";
 import { GENERAL, inCategory, personName } from "../words";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
+import { DockLine } from "./DockLine";
 import { AddPlaceDialog } from "./places";
 import { TicketPage } from "./Ticket";
 
@@ -260,11 +261,14 @@ function Channel({ conversation }: { conversation: ChannelConversation }) {
               This channel is archived and takes no posts. {button("Open it again")}
             </p>
           ) : (
-            <PostComposer
-              id={id}
-              label={`Write in #${name}`}
-              mentions={{ place: conversation.place, where: "channel" }}
-            />
+            <>
+              <DockLine place={conversation.place} />
+              <PostComposer
+                id={id}
+                label={`Write in #${name}`}
+                mentions={{ place: conversation.place, where: "channel" }}
+              />
+            </>
           )}
         </>
       }
