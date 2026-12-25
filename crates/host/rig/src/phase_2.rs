@@ -90,6 +90,13 @@ pub fn phase_2(rig: &Rig) {
     dock.reaches(READY);
     assert_eq!(rig.dock_folder().as_ref(), Some(&of_the_dock));
     dock.answers("in the same folder");
+    std::fs::write(rig.repository.join("merged.txt"), "new").expect("a file");
+    rig.git(&rig.repository, &["add", "merged.txt"]);
+    rig.git(&rig.repository, &["commit", "-q", "-m", "merged"]);
+    dock.answers("its checkout follows");
+    until("the new commit", || {
+        of_the_dock.join("merged.txt").exists().then_some(())
+    });
     dock.act("/close");
     assert_eq!(rig.dock_folder(), None);
     for folder in folders.iter().chain([&rig.repository, &of_the_dock]) {

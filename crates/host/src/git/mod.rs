@@ -12,7 +12,7 @@ mod remove;
 mod test_support;
 
 pub use copy::{Setup, WorkingCopy, make_copy, subfolder_of};
-pub use dock::{dock_folder, remove_dock_folder};
+pub use dock::{dock_folder, refresh_dock_folder, remove_dock_folder};
 pub use find::find_repository;
 pub use remove::{PATCH_DAYS, Removed, remove_copy, undo_copy};
 

@@ -520,6 +520,19 @@ works in a worktree of the default branch, as in airport, or in the folder in it
 - omp goes back to the folder that a conversation began in, whatever folder it is started in. A conversation from
   another folder is therefore forked into the agent's own.
 
+## 70. The server keeps a Dockmaster's checkout current between turns
+
+Airport tells its controller that the checkout is behind, and the controller resets it. A reset discards what is there,
+and a model has to remember it.
+
+- The server fetches after each turn and every five minutes, and moves the checkout to the default branch. It does so
+  only while the agent is at rest, and omp is not while a subagent runs. The one gap: omp says that it rests when a
+  person interrupts its wait for a subagent.
+- A checkout with files that are not committed, or with commits that are not on the default branch, stays as it is. The
+  Dockmaster is told so once, among its other updates, until it is current again.
+- Nothing is ever discarded, not even a file that git ignores.
+- A remote that cannot be reached is asked again the next time, and nobody is told. Opening a Boat says why it fails.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

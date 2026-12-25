@@ -53,6 +53,8 @@ pub enum News {
     /// A skipper does not go on.
     Boat(Trouble),
     Question,
+    /// A dockmaster's own checkout stays behind.
+    Folder,
     Message,
 }
 
@@ -64,6 +66,7 @@ impl News {
             Self::Plan => "plan",
             Self::Boat(trouble) => trouble.as_str(),
             Self::Question => "question",
+            Self::Folder => "folder",
             Self::Message => "message",
         }
     }
@@ -73,6 +76,7 @@ impl News {
             "person" => Some(Self::Person),
             "plan" => Some(Self::Plan),
             "question" => Some(Self::Question),
+            "folder" => Some(Self::Folder),
             "message" => Some(Self::Message),
             other => UpdateKind::parse(other)
                 .map(Self::Ticket)
@@ -224,6 +228,7 @@ pub fn count_line(waiting: &[News]) -> String {
                     format!("{n} Boat{} {how}", s(n))
                 }
                 News::Question => format!("{n} question{}", s(n)),
+                News::Folder => "your folder is behind".to_owned(),
                 News::Message => format!("{n} new message{}", s(n)),
             }
         })
@@ -514,11 +519,11 @@ mod tests {
 
     #[test]
     fn a_count_says_what_waits_by_type() {
-        use News::{Boat, Message, Person, Plan, Question, Ticket};
+        use News::{Boat, Folder, Message, Person, Plan, Question, Ticket};
         let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
         for news in changes
             .chain(Trouble::ALL.map(Boat))
-            .chain([Person, Plan, Question, Message])
+            .chain([Person, Plan, Question, Folder, Message])
         {
             assert_eq!(News::parse(news.as_str()), Some(news));
         }
@@ -529,6 +534,7 @@ mod tests {
         );
         assert_eq!(count_line(&[done]), "1 update: 1 ticket finished");
         assert_eq!(count_line(&[Person]), "1 from the person");
+        assert_eq!(count_line(&[Folder]), "1 update: your folder is behind");
         assert_eq!(
             count_line(&[done, Person, Message, Person]),
             "2 from the person, 2 updates: 1 ticket finished, 1 new message"

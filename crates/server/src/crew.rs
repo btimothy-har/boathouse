@@ -6,7 +6,9 @@
 use crate::answer::ApiError;
 use crate::machine::{Machine, Watching};
 use crate::{now, random, secret};
-use boathouse_domain::fleet::{Standing, Trouble, has_lasted, terminal_name, waits_for_person};
+use boathouse_domain::fleet::{
+    Looked, Standing, Trouble, has_lasted, look_due, terminal_name, waits_for_person,
+};
 use boathouse_domain::plans::Stage;
 use boathouse_domain::tickets::TicketState;
 use boathouse_domain::{
@@ -69,6 +71,8 @@ pub(crate) struct Crew {
     busy: Mutex<HashMap<AgentId, Arc<Mutex<()>>>>,
     /// What each dockmaster was told that a boat leaves behind, so that it hears of that once.
     left_open: Mutex<HashMap<AgentId, String>>,
+    /// When each dockmaster's checkout was last looked at, and whether it was told that it stays behind.
+    looked: Mutex<HashMap<AgentId, (Looked, bool)>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -156,6 +160,7 @@ impl Crew {
             waking: Mutex::new(()),
             busy: Mutex::new(HashMap::new()),
             left_open: Mutex::new(HashMap::new()),
+            looked: Mutex::new(HashMap::new()),
         };
         crew.settle_starts();
         let crew = Arc::new(crew);
@@ -559,6 +564,7 @@ impl Crew {
                 checked = Instant::now();
                 let _ = self.give_up_late_starts(now());
                 let _ = self.tell_of_stopped(now());
+                let _ = self.refresh_docks(now());
             }
         }
     }
@@ -750,6 +756,54 @@ impl Crew {
             };
             self.store
                 .skipper_stopped(&record.id, trouble, &printable_line(&line), at)?;
+        }
+        Ok(())
+    }
+
+    /// Since when an agent has been at rest. An engine is not while a subagent of its own runs.
+    fn rests(&self, session: &SessionId) -> Option<Option<i64>> {
+        let sight = lock(&self.sight);
+        let seen = sight.of(session)?;
+        let since = seen.since_ms.and_then(|ms| i64::try_from(ms).ok());
+        matches!(seen.state, State::Idle | State::Done).then_some(since)
+    }
+
+    /// Brings the checkouts of dockmasters up to date between their turns.
+    fn refresh_docks(self: &Arc<Self>, at: i64) -> Result<(), StoreError> {
+        for record in self.store.agents(None, false)? {
+            let (Person::Dockmaster { dock_id, .. }, Some(session)) =
+                (&record.person, session_of(&record))
+            else {
+                continue;
+            };
+            let Some(rests_since) = self.rests(session) else {
+                continue;
+            };
+            {
+                let mut looked = lock(&self.looked);
+                let last = looked.get(&record.id).copied();
+                if !look_due(last.map(|(last, _)| last), rests_since, at) {
+                    continue;
+                }
+                let told = last.is_some_and(|(_, told)| told);
+                looked.insert(record.id.clone(), (Looked { at, rests_since }, told));
+            }
+            let (crew, session, dock) = (Arc::clone(self), session.clone(), dock_id.clone());
+            // On a thread of its own, since the remote may take its time.
+            std::thread::spawn(move || {
+                let still_rests = || crew.rests(&session) == Some(rests_since);
+                let done = crew
+                    .machine
+                    .refresh_dock_folder(&record.place, &dock, &still_rests);
+                // A remote that cannot be reached now is asked again the next time.
+                let Ok(left) = done else { return };
+                let told = lock(&crew.looked)
+                    .get_mut(&record.id)
+                    .is_some_and(|(_, told)| std::mem::replace(told, left.is_some()));
+                if let Some(left) = left.filter(|_| !told) {
+                    let _ = crew.store.folder_left_behind(&record.id, left, now());
+                }
+            });
         }
         Ok(())
     }

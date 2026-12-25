@@ -162,7 +162,7 @@ Sizes: S is a small PR, M is a full one, L is several.
 | 5 | News of Skippers that ended, failed, wait or sit idle, and a tool that shows a Skipper's screen | M | 1: `crates/domain`, `crates/server/src/crew.rs`. 3: `crates/engine/src/tools.rs` |
 | 6 | The rules above, in the server, the tools and the prompts | S | 1: `crates/server`. 3: `crates/engine/src/tools.rs` |
 | 7 | One ticket from filed to merged, typed in a terminal, on the cheap real model | S | 1 and 3 |
-| 8 | The Dockmaster's own checkout (5). Done: the checkout, and its subagents' copies. Left: keeping it current | L | 3: `crates/host/src/git`. 1: `crates/server/src/crew.rs` |
+| 8 | The Dockmaster's own checkout (5), kept current, and copies for its subagents | L | 3: `crates/host/src/git`. 1: `crates/server/src/crew.rs` |
 
 Steps 1 and 2 make it usable, and 3 to 6 make it work as described. Lane 2 has nothing to do, except to keep its checks
 green where a tool that its tests play changes its meaning.
