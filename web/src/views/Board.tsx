@@ -9,27 +9,27 @@ import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
 import type {
   ActOnTicket,
-  Place,
-  PlaceKey,
   Ticket,
   TicketLabel,
   TicketNumber,
   TicketState,
+  Worksite,
+  WorksiteKey,
 } from "../wire";
 import { personName, reasonNames, STATES, stateNames, type TicketOffer } from "../words";
-import { AddPlaceDialog, Worksite } from "./places";
 import { TicketPage } from "./Ticket";
 import { ActionDialog } from "./ticket-dialogs";
+import { AddPlaceDialog, WorksiteMark } from "./worksites";
 
 export type Board = Extract<KnownRoute, { view: "board" }>;
-const ticketKey = (place: PlaceKey, number: TicketNumber) => `${number} ${place}`;
-type OpenTicket = { place: PlaceKey; number: TicketNumber };
+const ticketKey = (worksite: WorksiteKey, number: TicketNumber) => `${number} ${worksite}`;
+type OpenTicket = { worksite: WorksiteKey; number: TicketNumber };
 
 /** The board, with the open ticket beside it. A phone shows one of the two. */
 export function BoardView({ board, open }: { board: Board; open: OpenTicket | null }) {
-  const places = useQuery(queries.places());
+  const worksites = useQuery(queries.worksites());
   const [adding, setAdding] = useState(false);
-  const none = places.data?.places.length === 0;
+  const none = worksites.data?.worksites.length === 0;
   const back = hrefTo(board);
 
   useEscape(open && back);
@@ -41,13 +41,13 @@ export function BoardView({ board, open }: { board: Board; open: OpenTicket | nu
           title="Board"
           tools={
             !none && (
-              <a class="button strong" href={hrefTo({ view: "file", place: board.place })}>
+              <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
                 File a ticket
               </a>
             )
           }
         >
-          <Loaded answer={places}>
+          <Loaded answer={worksites}>
             {(held) =>
               none ? (
                 <Empty title="No worksites yet">
@@ -57,7 +57,7 @@ export function BoardView({ board, open }: { board: Board; open: OpenTicket | nu
                   </button>
                 </Empty>
               ) : (
-                <Tickets board={board} places={held.places} open={open} />
+                <Tickets board={board} worksites={held.worksites} open={open} />
               )
             }
           </Loaded>
@@ -67,8 +67,8 @@ export function BoardView({ board, open }: { board: Board; open: OpenTicket | nu
       {open && (
         <div class="board-ticket">
           <TicketPage
-            key={ticketKey(open.place, open.number)}
-            place={open.place}
+            key={ticketKey(open.worksite, open.number)}
+            worksite={open.worksite}
             number={open.number}
             back={back}
           />
@@ -80,23 +80,23 @@ export function BoardView({ board, open }: { board: Board; open: OpenTicket | nu
 
 function Tickets({
   board,
-  places,
+  worksites,
   open,
 }: {
   board: Board;
-  places: Place[];
+  worksites: Worksite[];
   open: OpenTicket | null;
 }) {
-  const { place, labels, under, closed } = board;
+  const { worksite, labels, under, closed } = board;
   // Named in full only when closed ones are wanted: the server leaves them out by itself.
   const answer = useQuery(
-    queries.tickets({ place, label: null, ...(closed && { states: STATES }) }),
+    queries.tickets({ worksite, label: null, ...(closed && { states: STATES }) }),
   );
 
   const held = answer.data?.tickets ?? [];
-  const byKey = new Map(held.map((one) => [ticketKey(one.place, one.number), one]));
-  const parentOf = ({ place, parent }: Ticket) =>
-    parent === null ? undefined : byKey.get(ticketKey(place, parent));
+  const byKey = new Map(held.map((one) => [ticketKey(one.worksite, one.number), one]));
+  const parentOf = ({ worksite, parent }: Ticket) =>
+    parent === null ? undefined : byKey.get(ticketKey(worksite, parent));
   // A ticket under another is on that one's own board. A filter looks for it wherever it is, and one whose parent is
   // not here has no other place to be.
   const searches = labels.length > 0;
@@ -106,8 +106,8 @@ function Tickets({
 
   return (
     <>
-      {place && under && <Trail board={board} place={place} number={under} />}
-      <Filters board={board} places={places} tickets={held} />
+      {worksite && under && <Trail board={board} worksite={worksite} number={under} />}
+      <Filters board={board} worksites={worksites} tickets={held} />
       <Loaded answer={answer}>
         {({ tickets, more }) => (
           <>
@@ -119,7 +119,7 @@ function Tickets({
             <Columns
               states={STATES.filter((state) => closed || state !== "closed")}
               tickets={tickets.filter(fits)}
-              facts={{ board, open, inEvery: place === null && places.length > 1 }}
+              facts={{ board, open, inEvery: worksite === null && worksites.length > 1 }}
             />
           </>
         )}
@@ -129,12 +129,20 @@ function Tickets({
 }
 
 /** Which ticket the board is under, and the way back up. */
-function Trail({ board, place, number }: { board: Board; place: PlaceKey; number: TicketNumber }) {
-  const ticket = useQuery(queries.ticket(place, number)).data;
+function Trail({
+  board,
+  worksite,
+  number,
+}: {
+  board: Board;
+  worksite: WorksiteKey;
+  number: TicketNumber;
+}) {
+  const ticket = useQuery(queries.ticket(worksite, number)).data;
   const parent = ticket?.parent_ticket;
   return (
     <nav class="trail" aria-label="Where this board is">
-      <a href={hrefTo({ ...BOARD, place: board.place })}>All tickets</a>
+      <a href={hrefTo({ ...BOARD, worksite: board.worksite })}>All tickets</a>
       {parent && (
         <>
           <span aria-hidden="true">›</span>
@@ -144,7 +152,7 @@ function Trail({ board, place, number }: { board: Board; place: PlaceKey; number
         </>
       )}
       <span aria-hidden="true">›</span>
-      <a href={hrefTo({ view: "ticket", place, number })} aria-current="location">
+      <a href={hrefTo({ view: "ticket", worksite, number })} aria-current="location">
         #{number} {ticket?.title}
       </a>
       {ticket && <Progress {...ticket.children} />}
@@ -152,7 +160,15 @@ function Trail({ board, place, number }: { board: Board; place: PlaceKey; number
   );
 }
 
-function Filters({ board, places, tickets }: { board: Board; places: Place[]; tickets: Ticket[] }) {
+function Filters({
+  board,
+  worksites,
+  tickets,
+}: {
+  board: Board;
+  worksites: Worksite[];
+  tickets: Ticket[];
+}) {
   const show = (changed: Partial<Board>) => go({ ...board, ...changed });
   const labels = new Map<string, TicketLabel>();
   // One from the address stays choosable even when no ticket has it any more.
@@ -166,18 +182,18 @@ function Filters({ board, places, tickets }: { board: Board; places: Place[]; ti
 
   return (
     <div class="filters">
-      {places.length > 1 && (
+      {worksites.length > 1 && (
         <select
           aria-label="Worksite"
-          value={board.place ?? ""}
+          value={board.worksite ?? ""}
           onChange={(event) =>
-            show({ place: event.currentTarget.value || null, labels: [], under: null })
+            show({ worksite: event.currentTarget.value || null, labels: [], under: null })
           }
         >
           <option value="">Every worksite</option>
-          {places.map((place) => (
-            <option key={place.key} value={place.key}>
-              {place.label}
+          {worksites.map((worksite) => (
+            <option key={worksite.key} value={worksite.key}>
+              {worksite.label}
             </option>
           ))}
         </select>
@@ -256,11 +272,11 @@ function Columns({
     // It was put back where it came from.
     if (found.act.action === "rerank" && found.act.rank === ticket.rank) return;
     try {
-      await api.act(ticket.place, ticket.number, found.act);
+      await api.act(ticket.worksite, ticket.number, found.act);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "That did not work. Try again.");
     } finally {
-      ticketsMoved(ticket.place);
+      ticketsMoved(ticket.worksite);
     }
   };
 
@@ -347,11 +363,13 @@ function Column({
       <ul ref={list} class={ordered && gap === tickets.length ? "gap-last" : undefined}>
         {tickets.map((ticket, index) => (
           <Card
-            key={ticketKey(ticket.place, ticket.number)}
+            key={ticketKey(ticket.worksite, ticket.number)}
             ticket={ticket}
             facts={facts}
-            above={tickets.slice(0, index).findLast((one) => one.place === ticket.place)?.rank}
-            below={tickets.slice(index + 1).find((one) => one.place === ticket.place)?.rank}
+            above={
+              tickets.slice(0, index).findLast((one) => one.worksite === ticket.worksite)?.rank
+            }
+            below={tickets.slice(index + 1).find((one) => one.worksite === ticket.worksite)?.rank}
             isDragged={ticket === dragged}
             hasGap={ordered && gap === index}
             onDrag={onDrag}
@@ -381,8 +399,8 @@ function Card({
   hasGap: boolean;
   onDrag: (ticket: Ticket | null) => void;
 }) {
-  const { place, number, rank, open_waits: waits, children } = ticket;
-  const isOpen = open?.place === place && open.number === number;
+  const { worksite, number, rank, open_waits: waits, children } = ticket;
+  const isOpen = open?.worksite === worksite && open.number === number;
   const looks = ["card", isOpen && "open", isDragged && "dragged", hasGap && "gap"];
 
   return (
@@ -398,12 +416,12 @@ function Card({
       onDragEnd={() => onDrag(null)}
     >
       <p class="card-head">
-        {inEvery && <Worksite place={place} size="small" />}
+        {inEvery && <WorksiteMark worksite={worksite} size="small" />}
         <span class="card-number">#{number}</span>
       </p>
       <a
         class="card-open"
-        href={hrefTo({ view: "ticket", place, number })}
+        href={hrefTo({ view: "ticket", worksite, number })}
         aria-current={isOpen ? "true" : undefined}
         draggable={false}
       >
@@ -421,7 +439,7 @@ function Card({
       {children.all > 0 && (
         <a
           class="card-under"
-          href={hrefTo({ ...board, place, under: number, closed: true })}
+          href={hrefTo({ ...board, worksite, under: number, closed: true })}
           aria-label={`Open the tickets under #${number}`}
           draggable={false}
         >
@@ -448,7 +466,7 @@ type Move = [name: string, action: ActOnTicket];
 
 /** The same moves as buttons, for a phone and for the keyboard, which cannot drag. */
 function QuickMoves({ ticket, moves }: { ticket: Ticket; moves: Move[] }) {
-  const { place, number } = ticket;
+  const { worksite, number } = ticket;
   return (
     <div class="card-moves">
       {moves.map(([name, action]) => (
@@ -458,8 +476,8 @@ function QuickMoves({ ticket, moves }: { ticket: Ticket; moves: Move[] }) {
           label={`${name}: #${number}`}
           look="button small"
           action={async () => {
-            await api.act(place, number, action);
-            ticketsMoved(place);
+            await api.act(worksite, number, action);
+            ticketsMoved(worksite);
           }}
         />
       ))}

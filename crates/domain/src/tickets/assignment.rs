@@ -9,8 +9,8 @@ pub struct JobFacts {
     pub id: JobId,
     pub floor: FloorId,
     pub open: bool,
-    /// Whether its floor works in the ticket's place. An operator cannot reach a ticket anywhere else.
-    pub in_place: bool,
+    /// Whether its floor works in the ticket's worksite. An operator cannot reach a ticket anywhere else.
+    pub in_worksite: bool,
 }
 
 /// Who the caller saw holding the ticket when it decided to assign it.
@@ -76,9 +76,9 @@ pub fn assign(
     if !job.open {
         return Err(Refusal::conflict(format!("job {} is closed", job.id)));
     }
-    if !job.in_place {
+    if !job.in_worksite {
         return Err(Refusal::invalid(format!(
-            "job {} works in another place than ticket {number}",
+            "job {} works in another worksite than ticket {number}",
             job.id
         )));
     }

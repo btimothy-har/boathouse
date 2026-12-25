@@ -7,7 +7,7 @@ use crate::sessions::agent_of;
 use crate::{Result, Store, changes, news, stored, unreadable};
 use hopper_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer};
 use hopper_domain::tickets::UpdateKind;
-use hopper_domain::{Actor, AgentId, PlaceKey, SessionId};
+use hopper_domain::{Actor, AgentId, SessionId, WorksiteKey};
 use hopper_protocol::{ChangeBody, ConversationKind, Person};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use std::borrow::Cow;
@@ -19,7 +19,7 @@ pub struct Handed {
     pub mark: String,
     pub author: Person,
     pub about: ConversationKind,
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     /// What the post did to its ticket, if anything. Then its text may be empty.
     pub change: Option<UpdateKind>,
     pub text: String,
@@ -49,8 +49,8 @@ pub struct Ended<'a> {
 }
 
 impl Store {
-    /// The oldest whole post for this session's agent that was neither taken nor is held, or else how many posts wait to
-    /// be read, when that is due. `mark` is used when what goes out has none yet.
+    /// The oldest whole post for this session's agent that was neither taken nor is held, or else how many posts wait
+    /// to be read, when that is due. `mark` is used when what goes out has none yet.
     pub fn next_post(
         &self,
         session: &SessionId,
@@ -95,8 +95,8 @@ impl Store {
         })
     }
 
-    /// Takes the oldest posts for this session's agent that were not handed out, the person's first, and says how many are
-    /// left. For an agent that reads its posts with a tool. The same `call` again answers with the same posts.
+    /// Takes the oldest posts for this session's agent that were not handed out, the person's first, and says how many
+    /// are left. For an agent that reads its posts with a tool. The same `call` again answers with the same posts.
     pub fn take_new(
         &self,
         session: &SessionId,
@@ -150,8 +150,8 @@ impl Store {
         })
     }
 
-    /// Notes that an agent read these posts where they stand, so that they wait for it no longer. Answers with those that
-    /// did.
+    /// Notes that an agent read these posts where they stand, so that they wait for it no longer. Answers with those
+    /// that did.
     pub fn read_in_place(&self, session: &SessionId, posts: &[i64], now: i64) -> Result<Vec<i64>> {
         let posts = serde_json::to_string(posts).map_err(|_| unreadable("a post"))?;
         self.write(|tx| {
@@ -293,7 +293,7 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
         mark,
         author,
         about: conversation.about,
-        place: conversation.place,
+        worksite: conversation.worksite,
         change: change
             .as_deref()
             .map(conversations::update_kind)
@@ -304,15 +304,15 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
 
 /// Tells the feed that a post's receipts changed.
 pub(crate) fn announce(tx: &Transaction<'_>, post_id: i64, now: i64) -> Result<()> {
-    let (conversation_id, place): (i64, String) = tx
+    let (conversation_id, worksite): (i64, String) = tx
         .prepare_cached(
-            "SELECT c.id, c.place FROM posts s JOIN conversations c ON c.id = s.conversation_id WHERE s.id = ?1",
+            "SELECT c.id, c.worksite FROM posts s JOIN conversations c ON c.id = s.conversation_id WHERE s.id = ?1",
         )?
         .query_row([post_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let place = stored::place_key(&place)?;
+    let worksite = stored::worksite_key(&worksite)?;
     let body = ChangeBody::Receipt {
         conversation_id,
         post_id,
     };
-    changes::record(tx, now, &place, &body)
+    changes::record(tx, now, &worksite, &body)
 }

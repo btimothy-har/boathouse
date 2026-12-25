@@ -14,10 +14,10 @@ import {
   personName,
   terminalCommand,
 } from "../words";
-import { Worksite } from "./places";
 import { Scratchpad } from "./Scratchpad";
 import { Terminal } from "./Terminal";
 import { Transcript } from "./Transcript";
+import { WorksiteMark } from "./worksites";
 
 const LIST = hrefTo({ view: "agents", agent: null });
 
@@ -33,7 +33,7 @@ export function SessionPage({ id }: { id: AgentId }) {
   return (
     <Page
       title={name}
-      lead={agent && <Worksite place={agent.place} />}
+      lead={agent && <WorksiteMark worksite={agent.worksite} />}
       back={LIST}
       scrolls={false}
       tools={
@@ -50,7 +50,7 @@ export function SessionPage({ id }: { id: AgentId }) {
         <Loaded answer={answer}>{(held) => <About id={id} agent={held} />}</Loaded>
         {agent && tab === "Session" && <Transcript id={id} agent={agent} />}
         {agent && tab === "Terminal" && <Terminal id={id} />}
-        {agent && tab === "Notes" && <Scratchpad id={id} place={agent.place} />}
+        {agent && tab === "Notes" && <Scratchpad id={id} worksite={agent.worksite} />}
       </div>
     </Page>
   );
@@ -102,7 +102,7 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
               <Fact name="Holds">
                 {agent.holds.map((ticket) => (
                   <p key={ticket.number}>
-                    <TicketLink place={agent.place} ticket={ticket} />{" "}
+                    <TicketLink worksite={agent.worksite} ticket={ticket} />{" "}
                     <StateBadge state={ticket.state} />
                   </p>
                 ))}
@@ -157,7 +157,7 @@ function SureDialog({
             "Look at its state",
           );
         } finally {
-          agentMoved(agent.place, id);
+          agentMoved(agent.worksite, id);
         }
       }}
     >

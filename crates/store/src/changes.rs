@@ -1,5 +1,5 @@
 use crate::{Result, Store, stored, unreadable};
-use hopper_domain::PlaceKey;
+use hopper_domain::WorksiteKey;
 use hopper_protocol::{Change, ChangeBody};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -16,18 +16,18 @@ pub struct Changes {
     pub resync: bool,
 }
 
-/// Records a change in the transaction that made it. Readers follow ids in this table, and SQLite commits one write at a
-/// time, so nobody can be shown a change and miss an earlier one. Airport sent events from memory beside its table, and
-/// two writes could arrive the wrong way round (its issue 324).
+/// Records a change in the transaction that made it. Readers follow ids in this table, and SQLite commits one write at
+/// a time, so nobody can be shown a change and miss an earlier one. Airport sent events from memory beside its table,
+/// and two writes could arrive the wrong way round (its issue 324).
 pub(crate) fn record(
     tx: &Transaction<'_>,
     now: i64,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     body: &ChangeBody,
 ) -> Result<()> {
     let body = serde_json::to_string(body).map_err(|_| unreadable("a change"))?;
-    tx.prepare_cached("INSERT INTO changes (at, place, body) VALUES (?1, ?2, ?3)")?
-        .execute(params![now, place.as_str(), body])?;
+    tx.prepare_cached("INSERT INTO changes (at, worksite, body) VALUES (?1, ?2, ?3)")?
+        .execute(params![now, worksite.as_str(), body])?;
     Ok(())
 }
 
@@ -58,8 +58,8 @@ pub(crate) fn set_pruned_through(connection: &Connection, id: i64) -> Result<()>
 }
 
 impl Store {
-    /// The changes after `cursor`, or the newest cursor alone when there is none. A cursor that is too old, or that this
-    /// store never gave out, answers `resync`: the client reads everything again.
+    /// The changes after `cursor`, or the newest cursor alone when there is none. A cursor that is too old, or that
+    /// this store never gave out, answers `resync`: the client reads everything again.
     pub fn changes_after(&self, cursor: Option<i64>) -> Result<Changes> {
         self.read(|db| {
             let newest = newest(db)?;
@@ -75,7 +75,7 @@ impl Store {
                 return Ok(answer(Vec::new(), newest, true));
             }
             let mut query = db.prepare_cached(
-                "SELECT id, at, place, body FROM changes WHERE id > ?1 ORDER BY id LIMIT ?2",
+                "SELECT id, at, worksite, body FROM changes WHERE id > ?1 ORDER BY id LIMIT ?2",
             )?;
             let rows = query.query_map(params![cursor, MOST as i64], |r| {
                 Ok((
@@ -87,11 +87,11 @@ impl Store {
             })?;
             let mut changes = Vec::new();
             for row in rows {
-                let (id, at, place, body) = row?;
+                let (id, at, worksite, body) = row?;
                 changes.push(Change {
                     id,
                     at,
-                    place: stored::place_key(&place)?,
+                    worksite: stored::worksite_key(&worksite)?,
                     body: serde_json::from_str(&body).map_err(|_| unreadable("a change"))?,
                 });
             }

@@ -1,11 +1,11 @@
-//! A store in a folder of its own, with two floors in one place and a third in another.
+//! A store in a folder of its own, with two floors in one worksite and a third in another.
 
 #![allow(dead_code)]
 
 use hopper_domain::plans::{NewStep, StepKind};
 use hopper_domain::tickets::TicketNumber;
-use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, RefusalKind};
-use hopper_protocol::{ActOnTicket, AddPlace, FileTicket, Plan, Ticket, TicketAction};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, RefusalKind, WorksiteKey};
+use hopper_protocol::{ActOnTicket, AddWorksite, FileTicket, Plan, Ticket, TicketAction};
 use hopper_store::{Store, StoreError};
 use std::fmt::Debug;
 use std::path::PathBuf;
@@ -43,15 +43,15 @@ impl Drop for Folder {
     }
 }
 
-pub fn key(raw: &str) -> PlaceKey {
-    PlaceKey::parse(raw).expect("a place")
+pub fn key(raw: &str) -> WorksiteKey {
+    WorksiteKey::parse(raw).expect("a worksite")
 }
 
-pub fn repo() -> PlaceKey {
+pub fn repo() -> WorksiteKey {
     key("/work/repo")
 }
 
-pub fn other() -> PlaceKey {
+pub fn other() -> WorksiteKey {
     key("/work/other")
 }
 
@@ -70,28 +70,30 @@ fn floor_of(job: u64) -> u64 {
     job.div_ceil(2)
 }
 
-/// Jobs 1 and 2 belong to floor 1, 3 and 4 to floor 2, and 5 and 6 to floor 3, which works in the other place.
+/// Jobs 1 and 2 belong to floor 1, 3 and 4 to floor 2, and 5 and 6 to floor 3, which works in the other worksite.
 pub fn operator(n: u64) -> Caller {
     Caller::Operator {
         agent: AgentId::mint(n),
         job: JobId::mint(n),
         floor: FloorId::mint(floor_of(n)),
-        place: if floor_of(n) == 3 { other() } else { repo() },
+        worksite: if floor_of(n) == 3 { other() } else { repo() },
     }
 }
 
 pub fn crew(store: &Store) {
-    for place in [repo(), other()] {
-        let wanted = AddPlace {
-            key: place,
+    for worksite in [repo(), other()] {
+        let wanted = AddWorksite {
+            key: worksite,
             label: None,
         };
-        store.add_place(&Caller::Human, &wanted, 1).expect("place");
+        store
+            .add_worksite(&Caller::Human, &wanted, 1)
+            .expect("worksite");
     }
     for floor in 1..=3 {
-        let place = if floor == 3 { other() } else { repo() };
+        let worksite = if floor == 3 { other() } else { repo() };
         store
-            .record_floor(&FloorId::mint(floor), &place, &floor_agent(floor), 1)
+            .record_floor(&FloorId::mint(floor), &worksite, &floor_agent(floor), 1)
             .expect("floor");
     }
     for job in 1..=6 {
@@ -109,7 +111,7 @@ pub fn crew(store: &Store) {
 
 pub fn wanted(title: &str) -> FileTicket {
     FileTicket {
-        place: repo(),
+        worksite: repo(),
         title: title.into(),
         body: "Do it.".into(),
         parent: None,
@@ -156,7 +158,7 @@ pub fn ready(store: &Store, title: &str) -> TicketNumber {
 /// The numbers and ranks of the queue, in order.
 pub fn queue(store: &Store) -> Vec<(u32, u32)> {
     let filter = hopper_store::TicketFilter {
-        place: Some(repo()),
+        worksite: Some(repo()),
         states: vec![hopper_domain::tickets::TicketState::Ready],
         ..Default::default()
     };

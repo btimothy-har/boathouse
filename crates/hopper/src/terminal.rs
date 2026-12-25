@@ -3,13 +3,14 @@
 use crate::client;
 use crate::install::Place as Installed;
 use hopper_domain::fleet::view_name;
-use hopper_domain::{AgentId, FloorId, PlaceKey, SessionId};
+use hopper_domain::{AgentId, FloorId, SessionId, WorksiteKey};
 use hopper_host::SystemRandom;
 use hopper_host::git::{self, Checkout, Context};
 use hopper_host::run::SystemRunner;
 use hopper_host::terminals::{After, TerminalError, View, has_pressed_enter, mark_trouble};
 use hopper_protocol::{
-    AddPlace, Agent, AgentState, AgentTerminal, AgentsResponse, OpenFloor, Person, PlacesResponse,
+    AddWorksite, Agent, AgentState, AgentTerminal, AgentsResponse, Person, StartForeman,
+    WorksitesResponse,
 };
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
@@ -39,14 +40,19 @@ pub fn open(job: Option<&str>) -> Result<(), String> {
         let again = format!("hopper open {}", quoted(name));
         return hopper.sit_with(&operator, &again);
     }
-    let key = hopper.place_around(&here)?;
+    let key = hopper.worksite_around(&here)?;
     // Both answer with what is there when there is one.
-    let place = AddPlace {
+    let worksite = AddWorksite {
         key: key.clone(),
         label: None,
     };
-    hopper.post::<serde_json::Value>("/api/v1/places", &place)?;
-    let agent: Agent = hopper.post("/api/v1/floors", &OpenFloor { place: key.clone() })?;
+    hopper.post::<serde_json::Value>("/api/v1/worksites", &worksite)?;
+    let agent: Agent = hopper.post(
+        "/api/v1/foremen",
+        &StartForeman {
+            worksite: key.clone(),
+        },
+    )?;
     let id = agent_id(&agent)?;
     if let Some(window) = hopper.installed.window() {
         let look = Look::new()?;
@@ -132,16 +138,16 @@ fn keep_in_step(floor: &FloorId) {
                 .filter_map(|job| {
                     let id = agent_id(job).ok()?;
                     let name = view_name(job_name(job)?);
-                    Some((id, name, look.program(id), job.place.as_str()))
+                    Some((id, name, look.program(id), job.worksite.as_str()))
                 })
                 .collect();
             let views: Vec<View<'_>> = found
                 .iter()
-                .map(|(id, name, program, place)| View {
+                .map(|(id, name, program, worksite)| View {
                     of: id.as_str(),
                     name,
                     program,
-                    cwd: Path::new(*place),
+                    cwd: Path::new(*worksite),
                     env: &look.env,
                 })
                 .collect();
@@ -177,7 +183,7 @@ impl Look {
     }
 }
 
-/// Lists the open Jobs of every place.
+/// Lists the open Jobs of every worksite.
 pub fn jobs() -> Result<(), String> {
     let jobs = Hopper::reach()?.open_jobs()?;
     if jobs.is_empty() {
@@ -185,16 +191,16 @@ pub fn jobs() -> Result<(), String> {
         return Ok(());
     }
     let rows: Vec<[String; 5]> = jobs.iter().map(row).collect();
-    let titles = ["JOB", "LEVEL", "TICKETS", "PLACE", "STATE"].map(str::to_owned);
+    let titles = ["JOB", "LEVEL", "TICKETS", "WORKSITE", "STATE"].map(str::to_owned);
     let width = |column: usize| {
         let cells = rows.iter().chain([&titles]);
         cells.map(|row| row[column].chars().count()).max()
     };
-    let [name, level, tickets, place] =
+    let [name, level, tickets, worksite] =
         [0, 1, 2, 3].map(|column| width(column).unwrap_or_default());
     for row in [&titles].into_iter().chain(&rows) {
         let [a, b, c, d, state] = row;
-        println!("{a:name$}  {b:level$}  {c:tickets$}  {d:place$}  {state}");
+        println!("{a:name$}  {b:level$}  {c:tickets$}  {d:worksite$}  {state}");
     }
     Ok(())
 }
@@ -215,7 +221,7 @@ fn row(job: &Agent) -> [String; 5] {
         job_name(job).unwrap_or_default().to_owned(),
         job.level.map_or("", |level| level.as_str()).to_owned(),
         tickets.join(" "),
-        job.place.folder_name().to_owned(),
+        job.worksite.folder_name().to_owned(),
         state,
     ]
 }
@@ -227,10 +233,10 @@ fn job_name(agent: &Agent) -> Option<&str> {
     }
 }
 
-/// Whether a folder is in the agent's place or in its working copy.
+/// Whether a folder is in the agent's worksite or in its working copy.
 fn is_at(agent: &Agent, folder: &Path) -> bool {
     let copy = agent.copy.as_ref().map(|copy| Path::new(&copy.path));
-    folder.starts_with(agent.place.as_str()) || copy.is_some_and(|copy| folder.starts_with(copy))
+    folder.starts_with(agent.worksite.as_str()) || copy.is_some_and(|copy| folder.starts_with(copy))
 }
 
 fn needs_a_terminal() -> Result<(), String> {
@@ -263,17 +269,17 @@ fn agent_id(agent: &Agent) -> Result<&AgentId, String> {
 fn who(agent: &Agent) -> String {
     match job_name(agent) {
         Some(name) => format!("The Operator of {name}"),
-        None => format!("The Foreman of {}", agent.place.folder_name()),
+        None => format!("The Foreman of {}", agent.worksite.folder_name()),
     }
 }
 
-fn place_key(folder: &Path) -> Result<PlaceKey, String> {
+fn worksite_key(folder: &Path) -> Result<WorksiteKey, String> {
     if folder.parent().is_none() {
         let why = "a Foreman needs a folder, and not the whole disk: go to one first";
         return Err(why.to_owned());
     }
     let text = folder.to_str().ok_or("that folder's name is not text")?;
-    PlaceKey::parse(text).map_err(|refusal| refusal.message)
+    WorksiteKey::parse(text).map_err(|refusal| refusal.message)
 }
 
 /// A word as a shell takes it.
@@ -351,9 +357,9 @@ impl Hopper {
         Ok(all.agents)
     }
 
-    /// The place that somebody in this folder means: the nearest one in the repository, or the repository's main
+    /// The worksite that somebody in this folder means: the nearest one in the repository, or the repository's main
     /// checkout. Outside a repository it is the folder itself.
-    fn place_around(&self, here: &Path) -> Result<PlaceKey, String> {
+    fn worksite_around(&self, here: &Path) -> Result<WorksiteKey, String> {
         let context = Context {
             runner: &SystemRunner,
             random: &SystemRandom,
@@ -363,17 +369,17 @@ impl Hopper {
             ssh_command: None,
         };
         let Ok(repository) = git::find_repository(&context, here) else {
-            return place_key(here);
+            return worksite_key(here);
         };
-        let known: PlacesResponse = self.get("/api/v1/places")?;
-        let keys = known.places.into_iter().map(|place| place.key);
+        let known: WorksitesResponse = self.get("/api/v1/worksites")?;
+        let keys = known.worksites.into_iter().map(|worksite| worksite.key);
         let around = keys.filter(|key| {
             let folder = Path::new(key.as_str());
             here.starts_with(folder) && folder.starts_with(&repository.main)
         });
         match around.max_by_key(|key| key.as_str().len()) {
             Some(nearest) => Ok(nearest),
-            None => place_key(&repository.main),
+            None => worksite_key(&repository.main),
         }
     }
 
@@ -388,7 +394,7 @@ impl Hopper {
             [] => Err("no open Job has that name: `hopper jobs` lists them".to_owned()),
             [_] => Ok(found.remove(0)),
             several => {
-                let folders: Vec<&str> = several.iter().map(|a| a.place.as_str()).collect();
+                let folders: Vec<&str> = several.iter().map(|a| a.worksite.as_str()).collect();
                 Err(format!(
                     "several Jobs have that name: run this again in the folder of one of them ({})",
                     folders.join(", ")
@@ -502,8 +508,8 @@ mod tests {
     }
 
     #[test]
-    fn the_whole_disk_is_no_place() {
-        assert!(place_key(Path::new("/")).is_err());
-        assert!(place_key(Path::new("/work")).is_ok());
+    fn the_whole_disk_is_no_worksite() {
+        assert!(worksite_key(Path::new("/")).is_err());
+        assert!(worksite_key(Path::new("/work")).is_ok());
     }
 }

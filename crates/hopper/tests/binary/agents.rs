@@ -1,7 +1,8 @@
-//! Agents on the built server. The fake engine runs as it would for real, except that a pipe stands in for its terminal.
+//! Agents on the built server. The fake engine runs as it would for real, except that a pipe stands in for its
+//! terminal.
 
 use crate::machine::{Answer, Home, Server, example, send, until};
-use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, SessionId, TokenId};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, SessionId, TokenId, WorksiteKey};
 use hopper_engine::wire::{Key, Reference};
 use hopper_engine::{Engine, Launch, Role};
 use hopper_fake_engine::{Fake, Script, Step};
@@ -12,9 +13,9 @@ use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-const ACT: &str = "/api/v1/tickets/1/act?place=%2Fwork%2Frepo";
+const ACT: &str = "/api/v1/tickets/1/act?worksite=%2Fwork%2Frepo";
 
-/// A place with a floor, a job named swift, and ticket 1 in the queue.
+/// A worksite with a floor, a job named swift, and ticket 1 in the queue.
 struct Crew {
     home: Home,
     runs: u64,
@@ -61,18 +62,18 @@ impl Crew {
             .port();
         let home = Home::with(&format!(r#"{{"port": {port}}}"#));
         let server = home.serve();
-        server.post("/api/v1/places", &json!({"key": "/work/repo"}));
-        let ticket = json!({"place": "/work/repo", "title": "Work", "body": "Do it."});
+        server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
+        let ticket = json!({"worksite": "/work/repo", "title": "Work", "body": "Do it."});
         server.post("/api/v1/tickets", &ticket);
         server.post(ACT, &json!({"action": "promote"}));
         assert!(server.stop());
 
         let crew = Self { home, runs: 0 };
         let store = crew.store();
-        let place = PlaceKey::parse("/work/repo").expect("a place");
+        let worksite = WorksiteKey::parse("/work/repo").expect("a worksite");
         let (floor, job) = (FloorId::mint(1), JobId::mint(3));
         store
-            .record_floor(&floor, &place, &foreman(), 1)
+            .record_floor(&floor, &worksite, &foreman(), 1)
             .expect("a floor");
         store
             .record_job(&job, &floor, "swift", &operator(), 1)
@@ -187,7 +188,7 @@ fn line_of(server: &Server, agent: &AgentId) -> i64 {
 }
 
 fn ticket_line(server: &Server) -> i64 {
-    let ticket = server.get("/api/v1/tickets/1?place=%2Fwork%2Frepo");
+    let ticket = server.get("/api/v1/tickets/1?worksite=%2Fwork%2Frepo");
     ticket["conversation_id"].as_i64().expect("an id")
 }
 
@@ -321,7 +322,7 @@ fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
     let line = line(&server);
     let start = say(&server, line, &Script::then_say([claim], "claimed"));
     progress(&server, line, start, "answered");
-    let ticket = server.get("/api/v1/tickets/1?place=%2Fwork%2Frepo");
+    let ticket = server.get("/api/v1/tickets/1?worksite=%2Fwork%2Frepo");
     assert_eq!(
         (&ticket["state"], &ticket["holder"]["kind"]),
         (&json!("claimed"), &json!("operator"))
@@ -431,7 +432,7 @@ fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
         let (worked, text) = crew.tool(&server, name, name, arguments);
         assert!(!worked && text.contains(word), "{name}: {text}");
     }
-    let ticket = server.get("/api/v1/tickets/1?place=%2Fwork%2Frepo");
+    let ticket = server.get("/api/v1/tickets/1?worksite=%2Fwork%2Frepo");
     assert_eq!(ticket["state"], "ready");
 }
 

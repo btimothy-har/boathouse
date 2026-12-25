@@ -11,7 +11,7 @@ use hopper_domain::plans::{
 use hopper_domain::tickets::{
     CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
-use hopper_domain::{AgentId, FloorId, JobId, PlaceKey, SessionId};
+use hopper_domain::{AgentId, FloorId, JobId, SessionId, WorksiteKey};
 use hopper_protocol::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -114,8 +114,8 @@ fn words<T: Serialize>(all: &[T]) -> Vec<String> {
         .collect()
 }
 
-fn place() -> PlaceKey {
-    PlaceKey::parse("/work/repo").expect("a place")
+fn worksite() -> WorksiteKey {
+    WorksiteKey::parse("/work/repo").expect("a worksite")
 }
 
 fn job() -> JobRef {
@@ -143,7 +143,7 @@ fn operator() -> Person {
 /// A ticket with nothing on it.
 fn new_ticket() -> Ticket {
     Ticket {
-        place: place(),
+        worksite: worksite(),
         number: TicketNumber(4),
         conversation_id: 9,
         title: "Show the queue".into(),
@@ -201,7 +201,7 @@ fn other_ticket() -> TicketRef {
 fn conversations() -> Vec<Conversation> {
     let about = |id, about| Conversation {
         id,
-        place: place(),
+        worksite: worksite(),
         about,
         unread: 2,
         unanswered: 1,
@@ -250,7 +250,7 @@ fn agents() -> Vec<Agent> {
     ];
     let agent = |state| Agent {
         person: operator(),
-        place: place(),
+        worksite: worksite(),
         conversation_id: 12,
         state,
         since: Some(1_800_000_000_000),
@@ -336,7 +336,7 @@ fn plan(stage: Stage) -> Plan {
     };
     Plan {
         id: 6,
-        place: place(),
+        worksite: worksite(),
         operator: operator(),
         plan: plans::Plan {
             goals: vec!["The board shows what comes next".into()],
@@ -432,7 +432,7 @@ fn changes() -> Vec<Change> {
             job_id: None,
         },
         ChangeBody::ScratchpadChanged { entry: 3 },
-        ChangeBody::PlaceAdded,
+        ChangeBody::WorksiteAdded,
         ChangeBody::Posted {
             conversation_id: 1,
             post_id: 20,
@@ -459,7 +459,7 @@ fn changes() -> Vec<Change> {
     .map(|(body, id)| Change {
         id,
         at: 1_800_000_000_000,
-        place: place(),
+        worksite: worksite(),
         body,
     })
     .collect()
@@ -518,20 +518,20 @@ fn examples() -> String {
     );
 
     out.one(
-        "places",
-        "PlacesResponse",
-        PlacesResponse {
-            places: vec![Place {
-                key: place(),
+        "worksites",
+        "WorksitesResponse",
+        WorksitesResponse {
+            worksites: vec![Worksite {
+                key: worksite(),
                 label: "repo".into(),
             }],
         },
     );
     out.one(
-        "addPlace",
-        "AddPlace",
-        AddPlace {
-            key: place(),
+        "addWorksite",
+        "AddWorksite",
+        AddWorksite {
+            key: worksite(),
             label: Some("Main".into()),
         },
     );
@@ -561,17 +561,17 @@ fn examples() -> String {
             version: "00".into(),
             problem: None,
             engines: engines.clone(),
-            place_engines: BTreeMap::from([(place(), engines.clone())]),
+            worksite_engines: BTreeMap::from([(worksite(), engines.clone())]),
             models: models.clone(),
-            place_models: BTreeMap::from([(place(), models.clone())]),
-            copies: BTreeMap::from([(place(), copies.clone())]),
+            worksite_models: BTreeMap::from([(worksite(), models.clone())]),
+            copies: BTreeMap::from([(worksite(), copies.clone())]),
             check_minutes: 60,
             leftover_days: 30,
             backups: 7,
             log_days: 7,
             port: 7430,
             hosts: vec!["job.example.net".into()],
-            setup: BTreeMap::from([(place(), "make".into())]),
+            setup: BTreeMap::from([(worksite(), "make".into())]),
             waits_for_restart: vec!["port".into()],
         },
     );
@@ -581,10 +581,10 @@ fn examples() -> String {
         EditSettings {
             version: "00".into(),
             engines: Some(engines.clone()),
-            place_engines: Some(BTreeMap::from([(place(), engines)])),
+            worksite_engines: Some(BTreeMap::from([(worksite(), engines)])),
             models: Some(models.clone()),
-            place_models: Some(BTreeMap::from([(place(), models)])),
-            copies: Some(BTreeMap::from([(place(), copies)])),
+            worksite_models: Some(BTreeMap::from([(worksite(), models)])),
+            copies: Some(BTreeMap::from([(worksite(), copies)])),
             check_minutes: Some(90),
             leftover_days: Some(0),
             backups: Some(3),
@@ -674,7 +674,7 @@ fn examples() -> String {
         "fileTicket",
         "FileTicket",
         FileTicket {
-            place: place(),
+            worksite: worksite(),
             title: "Show the queue".into(),
             body: "On the board, in order.".into(),
             parent: None,
@@ -814,7 +814,7 @@ fn examples() -> String {
         "openChannel",
         "OpenChannel",
         OpenChannel {
-            place: place(),
+            worksite: worksite(),
             name: "release".into(),
         },
     );
@@ -889,12 +889,18 @@ fn examples() -> String {
         "AgentsResponse",
         AgentsResponse { agents: agents() },
     );
-    out.one("openFloor", "OpenFloor", OpenFloor { place: place() });
+    out.one(
+        "startForeman",
+        "StartForeman",
+        StartForeman {
+            worksite: worksite(),
+        },
+    );
     out.one(
         "openJob",
         "OpenJob",
         OpenJob {
-            place: place(),
+            worksite: worksite(),
             name: "kestrel".into(),
             level: Some(JobLevel::Low),
         },

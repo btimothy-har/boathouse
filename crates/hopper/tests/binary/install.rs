@@ -68,9 +68,14 @@ impl Installed {
     }
 
     fn file(&self, title: &str) {
-        let place = json!({"key": "/work/repo"});
-        assert_eq!(self.ask("POST", "/api/v1/places", Some(&place)).status, 200);
-        let ticket = json!({"place": "/work/repo", "title": title, "body": "Do it.", "key": title});
+        let worksite = json!({"key": "/work/repo"});
+        assert_eq!(
+            self.ask("POST", "/api/v1/worksites", Some(&worksite))
+                .status,
+            200
+        );
+        let ticket =
+            json!({"worksite": "/work/repo", "title": title, "body": "Do it.", "key": title});
         assert_eq!(
             self.ask("POST", "/api/v1/tickets", Some(&ticket)).status,
             200

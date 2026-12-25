@@ -20,7 +20,7 @@ fn say(text: &str, key: Option<&str>) -> WritePost {
 
 fn channel(name: &str) -> OpenChannel {
     OpenChannel {
-        place: repo(),
+        worksite: repo(),
         name: name.into(),
     }
 }
@@ -201,7 +201,7 @@ fn channels_open_archive_and_come_back() {
 }
 
 #[test]
-fn an_operator_sees_and_uses_its_own_line_and_its_places_tickets_only() {
+fn an_operator_sees_and_uses_its_own_line_and_its_worksites_tickets_only() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);

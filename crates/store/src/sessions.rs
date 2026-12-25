@@ -3,7 +3,7 @@
 use crate::tokens::{self, NewToken};
 use crate::{Result, Store, agents, fleet, stored, unreadable};
 use hopper_domain::tickets::TicketNumber;
-use hopper_domain::{AgentId, PlaceKey, Refusal, SessionId};
+use hopper_domain::{AgentId, Refusal, SessionId, WorksiteKey};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// Ends the run an agent has, if any, and its credential.
@@ -83,7 +83,7 @@ impl Store {
     }
 
     /// Notes which of the engine's conversations a session is in, and says whether it goes on from an earlier one. A
-    /// foreman goes on from the last floor in its place.
+    /// foreman goes on from the last floor in its worksite.
     pub fn open_session(&self, session: &SessionId, reference: &str, now: i64) -> Result<bool> {
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
@@ -91,7 +91,7 @@ impl Store {
                 .prepare_cached(
                     "SELECT EXISTS (SELECT 1 FROM sessions WHERE agent_id = a.id AND opened_at IS NOT NULL)
                          OR (a.kind = 'foreman' AND EXISTS (
-                             SELECT 1 FROM floors own JOIN floors d ON d.place = own.place AND d.id != own.id
+                             SELECT 1 FROM floors own JOIN floors d ON d.worksite = own.worksite AND d.id != own.id
                              WHERE own.id = a.floor_id))
                      FROM agents a WHERE a.id = ?1",
                 )?
@@ -143,19 +143,19 @@ impl Store {
         })
     }
 
-    /// The tickets an agent holds in the place it works in and elsewhere, oldest first.
-    pub fn held_by(&self, agent: &AgentId) -> Result<Vec<(PlaceKey, TicketNumber)>> {
+    /// The tickets an agent holds in the worksite it works in and elsewhere, oldest first.
+    pub fn held_by(&self, agent: &AgentId) -> Result<Vec<(WorksiteKey, TicketNumber)>> {
         self.read(|db| {
             db.prepare_cached(
-                "SELECT place, number FROM tickets WHERE holder_agent = ?1 ORDER BY held_since, id",
+                "SELECT worksite, number FROM tickets WHERE holder_agent = ?1 ORDER BY held_since, id",
             )?
             .query_map([agent.as_str()], |r| {
                 Ok((r.get::<_, String>(0)?, r.get(1)?))
             })?
             .map(|row| {
-                let (place, number) = row?;
-                let place = stored::place_key(&place)?;
-                Ok((place, TicketNumber(number)))
+                let (worksite, number) = row?;
+                let worksite = stored::worksite_key(&worksite)?;
+                Ok((worksite, TicketNumber(number)))
             })
             .collect()
         })

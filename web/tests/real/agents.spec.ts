@@ -23,7 +23,7 @@ async function openBoth(page: Page, hopper: Hopper) {
   await write(page, "Is anybody there?");
   await expect.poll(async () => (await ask<AgentsResponse>(page, "agents")).agents.length).toBe(1);
   // A Job is the Foreman's to open, so the app has no button for one.
-  await ask(page, "jobs", { place: repository, name: "kestrel" });
+  await ask(page, "jobs", { worksite: repository, name: "kestrel" });
   await page.goto("/#/agents");
   await page.getByRole("link", { name: /^kestrel/ }).click();
   await expect(heading(page)).toHaveText("kestrel");

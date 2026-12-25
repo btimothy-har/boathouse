@@ -3,7 +3,7 @@ use crate::{
     Person, TicketAction, WritePost,
 };
 use hopper_domain::tickets::{CloseReason, TicketNumber, TicketState};
-use hopper_domain::{AgentId, FloorId, JobId, PlaceKey};
+use hopper_domain::{AgentId, FloorId, JobId, WorksiteKey};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -66,7 +66,7 @@ fn people_and_changes_read_back_as_written() {
     let change = Change {
         id: 9,
         at: 1000,
-        place: PlaceKey::parse("/work/repo").expect("a place"),
+        worksite: WorksiteKey::parse("/work/repo").expect("a worksite"),
         body: ChangeBody::TicketMoved {
             number: TicketNumber(4),
             state: TicketState::Ready,
@@ -75,7 +75,7 @@ fn people_and_changes_read_back_as_written() {
     let written = serde_json::to_value(&change).expect("writes");
     assert_eq!(
         written,
-        json!({"id": 9, "at": 1000, "place": "/work/repo", "type": "ticket_moved", "number": 4, "state": "ready"})
+        json!({"id": 9, "at": 1000, "worksite": "/work/repo", "type": "ticket_moved", "number": 4, "state": "ready"})
     );
     assert_eq!(read(written), Ok(change));
 }
@@ -84,7 +84,7 @@ fn people_and_changes_read_back_as_written() {
 fn a_conversation_says_what_it_is_about() {
     let conversation = Conversation {
         id: 3,
-        place: PlaceKey::parse("/work/repo").expect("a place"),
+        worksite: WorksiteKey::parse("/work/repo").expect("a worksite"),
         about: ConversationKind::Channel {
             name: "general".into(),
             archived_at: None,

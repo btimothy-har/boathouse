@@ -13,7 +13,7 @@ use hopper_domain::fleet::{JobLevel, Looked, Standing, Status, terminal_name, wa
 use hopper_domain::plans::Stage;
 use hopper_domain::reminders::Reminders;
 use hopper_domain::{
-    AgentId, Caller, FloorId, JobId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
+    AgentId, Caller, FloorId, JobId, Refusal, SessionId, TokenId, WorksiteKey, printable_line,
 };
 use hopper_engine::wire::{Key as SessionKey, Reference};
 use hopper_engine::{Engine, EngineError, EntryKind, Launch, Models, Position, Role};
@@ -194,13 +194,13 @@ impl Crew {
     /// What an agent and its subagents are to work with. The error is for the person, who may have written the file.
     pub(crate) fn models(
         &self,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         (name, engine): (&str, &dyn Engine),
         runs: Runs,
     ) -> Result<Models, String> {
         let known = engine.can().efforts;
         let look = |runs| {
-            let set = self.machine.model_for(place, name, runs);
+            let set = self.machine.model_for(worksite, name, runs);
             match &set.effort {
                 Some(effort) if !known.contains(&effort.as_str()) => Err(format!(
                     "The settings name an effort that {name} does not have. Choose one of {}",
@@ -269,7 +269,7 @@ impl Crew {
         };
         Agent {
             person: record.person,
-            place: record.place,
+            worksite: record.worksite,
             conversation_id: record.conversation_id,
             state,
             since,
@@ -282,14 +282,18 @@ impl Crew {
         }
     }
 
-    pub fn agents(&self, place: Option<&PlaceKey>, closed: bool) -> Result<Vec<Agent>, ApiError> {
-        let found = self.store.agents(place, closed)?;
+    pub fn agents(
+        &self,
+        worksite: Option<&WorksiteKey>,
+        closed: bool,
+    ) -> Result<Vec<Agent>, ApiError> {
+        let found = self.store.agents(worksite, closed)?;
         Ok(found.into_iter().map(|record| self.view(record)).collect())
     }
 
-    /// The open jobs of a place, and how each is.
-    pub fn jobs(&self, place: &PlaceKey) -> Result<Vec<(Agent, Status)>, ApiError> {
-        let mut found = self.store.agents(Some(place), false)?;
+    /// The open jobs of a worksite, and how each is.
+    pub fn jobs(&self, worksite: &WorksiteKey) -> Result<Vec<(Agent, Status)>, ApiError> {
+        let mut found = self.store.agents(Some(worksite), false)?;
         found.retain(|record| matches!(record.person, Person::Operator { .. }));
         let jobs = found.into_iter().map(|record| {
             let status = self.status(&record);
@@ -319,7 +323,7 @@ impl Crew {
         }
     }
 
-    /// What waits for the person, in every place.
+    /// What waits for the person, in every worksite.
     pub fn waiting(&self) -> Result<WaitingResponse, ApiError> {
         let mut plans = self.store.plans(None, None, false)?;
         plans.retain(|plan| !matches!(plan.plan.stage, Stage::Working));
@@ -344,9 +348,13 @@ impl Crew {
         Ok(self.view(self.store.agent(agent)?))
     }
 
-    pub fn open_floor(self: &Arc<Self>, who: &Caller, place: &PlaceKey) -> Result<Agent, ApiError> {
+    pub fn open_floor(
+        self: &Arc<Self>,
+        who: &Caller,
+        worksite: &WorksiteKey,
+    ) -> Result<Agent, ApiError> {
         let ids = (&FloorId::mint(random()), &AgentId::mint(random()));
-        let (record, is_new) = self.store.open_floor(who, place, ids, now())?;
+        let (record, is_new) = self.store.open_floor(who, worksite, ids, now())?;
         if is_new {
             self.launch_soon(&record.id);
         }
@@ -356,9 +364,9 @@ impl Crew {
     pub fn open_job(self: &Arc<Self>, who: &Caller, wanted: &OpenJob) -> Result<Agent, ApiError> {
         let ids = (&JobId::mint(random()), &AgentId::mint(random()));
         let level = wanted.level.unwrap_or(JobLevel::Default);
-        let record = self
-            .store
-            .open_job(who, &wanted.place, (&wanted.name, level), ids, now())?;
+        let record =
+            self.store
+                .open_job(who, &wanted.worksite, (&wanted.name, level), ids, now())?;
         self.launch_soon(&record.id);
         Ok(self.view(record))
     }
@@ -395,7 +403,7 @@ impl Crew {
         };
         let engine = match &last {
             Some(last) => last.engine.clone(),
-            None => self.machine.engine_for(&record.place, work),
+            None => self.machine.engine_for(&record.worksite, work),
         };
         let ready = self.machine.engine(&engine)?.check()?;
         let runs = match record.level {
@@ -403,18 +411,18 @@ impl Crew {
             None => Runs::Foreman,
         };
         // Read afresh at each start, so what the person set meanwhile counts from then on.
-        let models = self.models(&record.place, (&engine, ready.engine.as_ref()), runs)?;
+        let models = self.models(&record.worksite, (&engine, ready.engine.as_ref()), runs)?;
         let (role, cwd) = match &record.person {
             Person::Operator { job, .. } => {
                 let copy = match record.copy {
                     Some(copy) => copy,
                     None => {
-                        let copy = self.machine.make_copy(&record.place)?;
+                        let copy = self.machine.make_copy(&record.worksite)?;
                         self.store.keep_copy(&job.id, &copy, now()).map_err(|e| {
-                            let gone = self.machine.remove_copy(&record.place, &copy);
+                            let gone = self.machine.remove_copy(&record.worksite, &copy);
                             format!("{}. {gone}", words(&e))
                         })?;
-                        self.note_copy(&record.place, &job.id, &copy);
+                        self.note_copy(&record.worksite, &job.id, &copy);
                         copy
                     }
                 };
@@ -426,7 +434,7 @@ impl Crew {
             }
             Person::Foreman { floor_id, .. } => (
                 Role::Foreman,
-                self.machine.floor_folder(&record.place, floor_id)?,
+                self.machine.floor_folder(&record.worksite, floor_id)?,
             ),
             Person::Human | Person::Program => return Err("Only an agent can be started".into()),
         };
@@ -465,7 +473,7 @@ impl Crew {
             _ => None,
         };
         let count = env.get("GIT_CONFIG_COUNT").map(String::as_str);
-        let recording = self.recording(&record.place, job.map(|job| &job.id), &session, count);
+        let recording = self.recording(&record.worksite, job.map(|job| &job.id), &session, count);
         env.extend(recording);
         // Known to the store before it runs, so that no session is ever a stranger.
         let token = NewToken {
@@ -475,7 +483,7 @@ impl Crew {
         self.store
             .start_session(&session, agent, &engine, &token, now())
             .map_err(store)?;
-        let name = terminal_name(&record.place, job.map(|job| job.name.as_str()));
+        let name = terminal_name(&record.worksite, job.map(|job| job.name.as_str()));
         let start = Start {
             name: &name,
             session: &session,
@@ -584,10 +592,10 @@ impl Crew {
             self.end_last(agent)?;
             let note = match (&record.person, &record.copy) {
                 (Person::Foreman { floor_id, .. }, _) => {
-                    self.close_floor_folder(&record.place, floor_id)
+                    self.close_floor_folder(&record.worksite, floor_id)
                 }
                 (Person::Operator { job, .. }, Some(copy)) => {
-                    Some(self.close_copy(&record.place, &job.id, copy))
+                    Some(self.close_copy(&record.worksite, &job.id, copy))
                 }
                 _ => None,
             };

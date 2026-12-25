@@ -5,14 +5,14 @@ const heading = (page: Page) => page.getByRole("heading", { level: 1 }).last();
 const posts = (page: Page) => page.getByRole("list", { name: "Posts" }).getByRole("listitem");
 const composer = (page: Page) => page.getByRole("textbox", { name: /^Write in/ });
 const send = (page: Page) => page.getByRole("button", { name: "Send" });
-const ticketAt = (number: number) => `/#/tickets/${number}?place=${encodeURIComponent(REPO)}`;
+const ticketAt = (number: number) => `/#/tickets/${number}?worksite=${encodeURIComponent(REPO)}`;
 
 async function signIn(page: Page, hopper: Hopper) {
   await page.goto(await hopper.run("link"));
   await expect(heading(page)).toHaveText("Board");
 }
 
-async function addPlace(page: Page) {
+async function addWorksite(page: Page) {
   await page.getByRole("button", { name: "Add a worksite" }).click();
   await page.getByLabel(/^Folder/).fill(REPO);
   await page.getByRole("button", { name: "Add", exact: true }).click();
@@ -43,7 +43,7 @@ test("a ticket and what is written in a channel outlive a server that is killed 
   hopper,
 }) => {
   await signIn(page, hopper);
-  await addPlace(page);
+  await addWorksite(page);
   await file(page, "Survive");
   await page.goto("/#/channels/1");
 
@@ -74,7 +74,7 @@ test("a ticket and what is written in a channel outlive a server that is killed 
 
 test("yesterday's backup brings back yesterday", async ({ page, hopper }) => {
   await signIn(page, hopper);
-  await addPlace(page);
+  await addWorksite(page);
   await file(page, "From yesterday");
   // The start above backed up an empty store. The next one, on another day, backs up this ticket.
   await hopper.stop();
@@ -98,11 +98,11 @@ test("yesterday's backup brings back yesterday", async ({ page, hopper }) => {
 
 test("a ticket's whole life, seen in two tabs", async ({ page, context, hopper }) => {
   await signIn(page, hopper);
-  await addPlace(page);
+  await addWorksite(page);
   await file(page, "First", "web, board");
   await file(page, "Second");
   const board = await context.newPage();
-  await board.goto(`/#/board?place=${encodeURIComponent(REPO)}`);
+  await board.goto(`/#/board?worksite=${encodeURIComponent(REPO)}`);
   const cards = (state: string) =>
     board.getByRole("region", { name: state, exact: true }).locator(".card-open");
   // The buttons on a card are for a phone and for the keyboard. With a mouse it is dragged.
@@ -154,7 +154,7 @@ test("channels are opened, written in and archived, and refusals are shown", asy
   hopper,
 }) => {
   await signIn(page, hopper);
-  await addPlace(page);
+  await addWorksite(page);
   await page.goto("/#/channels");
   await page.getByRole("button", { name: "Open a channel in repo" }).click();
   await page.getByLabel("Name").fill("not a name!");

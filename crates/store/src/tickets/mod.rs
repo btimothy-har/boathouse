@@ -18,17 +18,17 @@ use crate::{Result, conversations, people, stored, unreadable};
 use hopper_domain::tickets::{
     Assignment, CloseReason, Hold, Standing, Ticket, TicketNumber, TicketState,
 };
-use hopper_domain::{Actor, AgentId, Holder, PlaceKey, Refusal};
+use hopper_domain::{Actor, AgentId, Holder, Refusal, WorksiteKey};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
-/// A ticket's row id. Never leaves the store: everybody else says a place and a number.
+/// A ticket's row id. Never leaves the store: everybody else says a worksite and a number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct RowId(i64);
 
 /// One ticket as the rules see it, with what the store needs to write about it.
 struct Row {
     id: RowId,
-    place: PlaceKey,
+    worksite: WorksiteKey,
     conversation: i64,
     parent: Option<TicketNumber>,
     /// The rank it had when it last left the queue.
@@ -36,7 +36,7 @@ struct Row {
     ticket: Ticket,
 }
 
-fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> {
+fn load(db: &Connection, worksite: &WorksiteKey, number: TicketNumber) -> Result<Row> {
     struct Raw {
         id: i64,
         conversation: i64,
@@ -55,9 +55,9 @@ fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> 
             "SELECT t.id, c.id, p.number, t.last_rank, t.state, t.closed_as, t.held_since,
                  t.assigned_job, t.assignment_serial, t.assignments_made, t.holder_kind, t.holder_agent
              FROM tickets t JOIN conversations c ON c.ticket_id = t.id LEFT JOIN tickets p ON p.id = t.parent
-             WHERE t.place = ?1 AND t.number = ?2",
+             WHERE t.worksite = ?1 AND t.number = ?2",
         )?
-        .query_row(params![place.as_str(), number.0], |r| {
+        .query_row(params![worksite.as_str(), number.0], |r| {
             Ok(Raw {
                 id: r.get(0)?,
                 conversation: r.get(1)?,
@@ -104,7 +104,7 @@ fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> 
     };
     Ok(Row {
         id: RowId(raw.id),
-        place: place.clone(),
+        worksite: worksite.clone(),
         conversation: raw.conversation,
         parent: raw.parent.map(TicketNumber),
         last_rank: raw.last_rank,
@@ -118,7 +118,7 @@ fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> 
 }
 
 fn no_ticket(number: TicketNumber) -> Refusal {
-    Refusal::not_found(format!("there is no ticket {number} in this place"))
+    Refusal::not_found(format!("there is no ticket {number} in this worksite"))
 }
 
 fn closed_as(raw: Option<&str>) -> Result<Option<CloseReason>> {
@@ -127,10 +127,10 @@ fn closed_as(raw: Option<&str>) -> Result<Option<CloseReason>> {
 }
 
 /// The row id behind a number, when there is such a ticket.
-fn row_id(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Option<RowId>> {
+fn row_id(db: &Connection, worksite: &WorksiteKey, number: TicketNumber) -> Result<Option<RowId>> {
     Ok(db
-        .prepare_cached("SELECT id FROM tickets WHERE place = ?1 AND number = ?2")?
-        .query_row(params![place.as_str(), number.0], |r| r.get(0))
+        .prepare_cached("SELECT id FROM tickets WHERE worksite = ?1 AND number = ?2")?
+        .query_row(params![worksite.as_str(), number.0], |r| r.get(0))
         .optional()?
         .map(RowId))
 }

@@ -2,13 +2,13 @@ use crate::{JobRef, Person};
 use hopper_domain::tickets::{
     Action, CloseReason, LabelColour, LinkKind, Seen, TicketNumber, TicketState,
 };
-use hopper_domain::{AgentId, JobId, PlaceKey};
+use hopper_domain::{AgentId, JobId, WorksiteKey};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// A ticket as the board shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ticket {
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     pub number: TicketNumber,
     /// Where it is talked about, and where its changes are recorded.
     pub conversation_id: i64,
@@ -86,7 +86,7 @@ pub struct TicketsResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileTicket {
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     pub title: String,
     pub body: String,
     #[serde(default)]

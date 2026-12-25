@@ -43,7 +43,7 @@ export function conversationName(conversation: Conversation): string {
   }
 }
 
-/** The channel that every place has and keeps. */
+/** The channel that every worksite has and keeps. */
 export const GENERAL = "general";
 
 export type Channel = Extract<Conversation, { kind: "channel" }>;
@@ -185,7 +185,7 @@ export function agentLine(agent: Agent): string | null {
   }
 }
 
-/** Whether it is the Foreman of a Floor that is open. A place has one at a time. */
+/** Whether it is a Foreman that was not closed. A worksite has one at a time. */
 export const leadsFloor = ({ person, state }: Pick<Agent, "person" | "state">) =>
   person.kind === "foreman" && state !== "closed";
 
@@ -196,10 +196,10 @@ const quoted = (word: string) =>
     : `'${word.replaceAll("'", "'\\''")}'`;
 
 /** What opens an agent in a terminal, on the machine that Hopper runs on. */
-export function terminalCommand({ person, place }: Pick<Agent, "person" | "place">): string {
+export function terminalCommand({ person, worksite }: Pick<Agent, "person" | "worksite">): string {
   return person.kind === "operator"
     ? `hopper open ${quoted(person.job.name)}`
-    : `cd ${quoted(place)} && hopper open`;
+    : `cd ${quoted(worksite)} && hopper open`;
 }
 
 /** Whether an agent cannot go on by itself, so that somebody should look at it. */

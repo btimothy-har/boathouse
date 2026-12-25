@@ -19,14 +19,14 @@ fn job(store: &Store, n: u64, name: &str) -> Result<AgentRecord, StoreError> {
     store.open_job(&Human, &repo(), (name, JobLevel::Default), ids, 20)
 }
 
-/// A store with the place and nobody in it.
-fn place(folder: &Folder) -> Store {
+/// A store with the worksite and nobody in it.
+fn worksite(folder: &Folder) -> Store {
     let store = folder.open();
-    let wanted = AddPlace {
+    let wanted = AddWorksite {
         key: repo(),
         label: None,
     };
-    store.add_place(&Human, &wanted, 1).expect("place");
+    store.add_worksite(&Human, &wanted, 1).expect("worksite");
     store
 }
 
@@ -58,9 +58,9 @@ fn announced(store: &Store, agent: &AgentId, work: impl FnOnce()) -> usize {
 }
 
 #[test]
-fn a_place_has_one_open_floor_and_its_jobs_have_names_of_their_own() {
+fn a_worksite_has_one_open_floor_and_its_jobs_have_names_of_their_own() {
     let folder = Folder::new();
-    let store = place(&folder);
+    let store = worksite(&folder);
     assert_eq!(refused(job(&store, 1, "kestrel")), Conflict, "no floor yet");
     let nowhere = store.open_floor(&Human, &other(), (&FloorId::mint(9), &floor_agent(9)), 10);
     assert_eq!(refused(nowhere), NotFound);
@@ -117,7 +117,7 @@ fn a_place_has_one_open_floor_and_its_jobs_have_names_of_their_own() {
 #[test]
 fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
     let folder = Folder::new();
-    let store = place(&folder);
+    let store = worksite(&folder);
     floor(&store, 1).expect("floor");
     job(&store, 1, "kestrel").expect("job");
     let id = AgentId::mint(1);
@@ -173,7 +173,7 @@ fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
 #[test]
 fn closing_gives_back_what_a_job_had_and_a_floor_goes_last() {
     let folder = Folder::new();
-    let store = place(&folder);
+    let store = worksite(&folder);
     floor(&store, 1).expect("floor");
     job(&store, 1, "kestrel").expect("job");
     let (lead, id) = (floor_agent(1), AgentId::mint(1));

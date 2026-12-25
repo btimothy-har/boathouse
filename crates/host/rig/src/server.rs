@@ -104,13 +104,16 @@ impl Server {
         self.good("POST", path, Some(body))
     }
 
-    pub fn open_floor(&self, place: &Path) -> Agent<'_> {
-        self.post("/api/v1/places", &json!({"key": place}));
-        Agent::new(self, &self.post("/api/v1/floors", &json!({"place": place})))
+    pub fn open_floor(&self, worksite: &Path) -> Agent<'_> {
+        self.post("/api/v1/worksites", &json!({"key": worksite}));
+        Agent::new(
+            self,
+            &self.post("/api/v1/foremen", &json!({"worksite": worksite})),
+        )
     }
 
-    pub fn open_job(&self, place: &Path, name: &str) -> Agent<'_> {
-        let wanted = json!({"place": place, "name": name});
+    pub fn open_job(&self, worksite: &Path, name: &str) -> Agent<'_> {
+        let wanted = json!({"worksite": worksite, "name": name});
         Agent::new(self, &self.post("/api/v1/jobs", &wanted))
     }
 

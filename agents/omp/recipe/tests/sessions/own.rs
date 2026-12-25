@@ -180,7 +180,7 @@ fn a_new_conversation_is_told_to_the_server() {
 
 /// omp moves to a temporary folder when it is started in the person's home.
 #[test]
-fn an_agent_works_in_the_home_folder_when_its_place_is_there() {
+fn an_agent_works_in_the_home_folder_when_its_worksite_is_there() {
     let Some((mut rig, _model)) = support::set_up("") else {
         return;
     };

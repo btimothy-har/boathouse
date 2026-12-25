@@ -76,13 +76,13 @@ pub fn upgrade(rig: &Rig) {
     server.open_floor(&rig.repository).reaches(READY);
     let job = server.open_job(&rig.repository, "avocet");
     job.reaches(READY);
-    let place = rig.repository.display().to_string();
-    let wanted = json!({"place": place, "title": "Work", "body": "Do it.", "key": "1"});
+    let worksite = rig.repository.display().to_string();
+    let wanted = json!({"worksite": worksite, "title": "Work", "body": "Do it.", "key": "1"});
     let ticket = server.post("/api/v1/tickets", &wanted);
     let path = format!("/api/v1/tickets/{}", ticket["number"]);
-    let place = place.replace('/', "%2F");
+    let worksite = worksite.replace('/', "%2F");
     server.post(
-        &format!("{path}/act?place={place}"),
+        &format!("{path}/act?worksite={worksite}"),
         &json!({"action": "promote"}),
     );
     let act = |action: &str, text: &str| Step::Call {
@@ -101,7 +101,7 @@ pub fn upgrade(rig: &Rig) {
     ];
     let post = job.tell(&Script::then_say(steps, "worked through"));
     let state = |server: &Server| {
-        let found = server.get(&format!("{path}?place={place}"));
+        let found = server.get(&format!("{path}?worksite={worksite}"));
         found["state"].as_str().expect("a state").to_owned()
     };
     let claimed = || (state(&server) == "claimed").then_some(());

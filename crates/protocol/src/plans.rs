@@ -1,5 +1,5 @@
 use crate::Person;
-use hopper_domain::PlaceKey;
+use hopper_domain::WorksiteKey;
 use hopper_domain::plans;
 use serde::{Deserialize, Serialize};
 
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plan {
     pub id: i64,
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     /// Whose plan it is.
     pub operator: Person,
     #[serde(flatten)]
@@ -23,8 +23,8 @@ pub struct PlansResponse {
     pub plans: Vec<Plan>,
 }
 
-/// What the person does to a plan. `hold` is the number of the hold that was on the screen, so that an answer never meets
-/// a newer one.
+/// What the person does to a plan. `hold` is the number of the hold that was on the screen, so that an answer never
+/// meets a newer one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ActOnPlan {

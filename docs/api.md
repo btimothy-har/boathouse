@@ -10,7 +10,7 @@ These routes are for the person. What a session calls, under `/agent/v1/`, is in
 - Bodies are JSON in UTF-8, and a request with a body says `Content-Type: application/json`. At most 256 KiB.
 - An unknown field in a request is refused, except beside an action on a ticket, where it is ignored.
 - Times are milliseconds since the epoch. Ids are opaque.
-- A place is a path, so it goes in the query, percent-encoded: `?place=%2Fwork%2Frepo`.
+- A worksite is a path, so it goes in the query, percent-encoded: `?worksite=%2Fwork%2Frepo`.
 - A request that worked answers `200` with a body or `204` without one. A redirect is `303`.
 - Everything under `/api/` is sent with `Cache-Control: no-store`.
 
@@ -28,7 +28,7 @@ A refused or failed request changed nothing and answers with an `ErrorResponse`.
 
 **Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket,
 writing a post and assigning a ticket with a text take a `key` that the client makes up, 1 to 64 letters, digits,
-hyphens or underscores. Send the same key again and the answer is what was written the first time. Adding a place,
+hyphens or underscores. Send the same key again and the answer is what was written the first time. Adding a worksite,
 marking as read, archiving and opening a channel are safe to repeat without one. For an action on a ticket, read the
 ticket again first.
 
@@ -56,14 +56,14 @@ which scripts cannot read. With that cookie, a write must come from the same ori
 | `POST /api/v1/sign-out` | Nothing | `204`. Ends this browser's sign-in and its live feeds |
 | `GET /api/v1/health` | Needs no sign-in | `204` once the server can answer |
 
-## Places
+## Worksites
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `GET /api/v1/places` | | `PlacesResponse`, by label |
-| `POST /api/v1/places` | `AddPlace` | `Place`. An added place answers as it is |
+| `GET /api/v1/worksites` | | `WorksitesResponse`, by label |
+| `POST /api/v1/worksites` | `AddWorksite` | `Worksite`. An added worksite answers as it is |
 
-A place starts with one channel, `general`, which cannot be archived.
+A worksite starts with one channel, `general`, which cannot be archived.
 
 ## Settings
 
@@ -78,10 +78,11 @@ A place starts with one channel, `general`, which cannot be archived.
 - A map in a change replaces the whole one. What a change leaves out stays.
 - `setup`, `port` and `hosts` are changed only in the file. A change that names one is refused.
 - `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
-  `job_default`, `job_low`, `checker` and `subagents`. `place_models` has the same for a place. What is `null` in
+  `job_default`, `job_low`, `checker` and `subagents`. `worksite_models` has the same for a worksite. What is `null` in
   `job_high` or `job_low` comes from `job_default`, and any other `null` leaves it to the engine (decision 82).
 - `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
-  when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an effort of their own.
+  when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an
+  effort of their own.
 - `problem` says why the file cannot be read. What is shown is then what held before, and a change is refused.
 - A change counts at once, except for what `waits_for_restart` names. No event on the live feed tells of one.
 
@@ -89,19 +90,19 @@ A place starts with one channel, `general`, which cannot be archived.
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `GET /api/v1/tickets` | `place`, `state`, `label`, `limit` | `TicketsResponse` |
+| `GET /api/v1/tickets` | `worksite`, `state`, `label`, `limit` | `TicketsResponse` |
 | `POST /api/v1/tickets` | `FileTicket` | `Ticket` |
-| `GET /api/v1/tickets/{number}?place=` | | `TicketDetail` |
-| `PATCH /api/v1/tickets/{number}?place=` | `EditTicket` | `TicketDetail` |
-| `POST /api/v1/tickets/{number}/act?place=` | `ActOnTicket` | `Ticket` |
-| `POST /api/v1/tickets/{number}/assign?place=` | `AssignTicket` | `AssignResponse` |
-| `POST /api/v1/tickets/{number}/withdraw?place=` | Nothing | `Ticket`. Takes the assignment back |
-| `GET /api/v1/labels?place=` | | `LabelsResponse`, by name |
+| `GET /api/v1/tickets/{number}?worksite=` | | `TicketDetail` |
+| `PATCH /api/v1/tickets/{number}?worksite=` | `EditTicket` | `TicketDetail` |
+| `POST /api/v1/tickets/{number}/act?worksite=` | `ActOnTicket` | `Ticket` |
+| `POST /api/v1/tickets/{number}/assign?worksite=` | `AssignTicket` | `AssignResponse` |
+| `POST /api/v1/tickets/{number}/withdraw?worksite=` | Nothing | `Ticket`. Takes the assignment back |
+| `GET /api/v1/labels?worksite=` | | `LabelsResponse`, by name |
 
-For the list, everything is optional. Without `place` it covers every place. `state` is one state or several joined by
-commas, and without it closed tickets are left out. `label` is one label. `limit` is 1 to 1000, and 500 without it.
-The order is by state, as in `TicketState`: ready tickets by rank, closed ones by the newest change, and the rest by
-number.
+For the list, everything is optional. Without `worksite` it covers every worksite. `state` is one state or several
+joined by commas, and without it closed tickets are left out. `label` is one label. `limit` is 1 to 1000, and 500
+without it. The order is by state, as in `TicketState`: ready tickets by rank, closed ones by the newest change, and the
+rest by number.
 
 A new ticket starts as `new`. Everything that moves it is an action:
 
@@ -126,24 +127,24 @@ conversation.
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `GET /api/v1/conversations` | `place`, `archived` | `ConversationsResponse` |
+| `GET /api/v1/conversations` | `worksite`, `archived` | `ConversationsResponse` |
 | `POST /api/v1/channels` | `OpenChannel` | `Conversation`. An open channel answers as it is. Only the person opens and archives them |
 | `PATCH /api/v1/channels/{id}` | `EditChannel` | `Conversation` |
 | `GET /api/v1/conversations/{id}/posts` | `before`, `limit` | `PostsResponse` |
 | `POST /api/v1/conversations/{id}/posts` | `WritePost` | `Post` |
 | `POST /api/v1/conversations/{id}/read` | `MarkRead` | `204` |
 
-- The list has channels by name, then direct lines and then tickets, each with the newest post first. Without `place` it
-  covers every place. Archived channels are left out unless `archived=true`. A closed ticket, or the line to an agent
-  whose work was closed, is there only while it has something unread.
+- The list has channels by name, then direct lines and then tickets, each with the newest post first. Without
+  `worksite` it covers every worksite. Archived channels are left out unless `archived=true`. A closed ticket, or the
+  line to an agent whose work was closed, is there only while it has something unread.
 - Posts come as the newest page, oldest first within it. `limit` is 1 to 200, and 50 without it. For the page before,
   send `before` with the first id you have.
 - Reading a page marks nothing as read. The client says so with the newest id that was on the screen. Marking never
   goes backwards.
 - An archived channel can be read but takes no posts.
 - A post is for the agent that holds the ticket or finished it, the agent whose direct line it is, every agent in
-  `mentions`, and in a ticket the Foreman of its place. In a channel that Foreman gets every post of the person.
-  Without an open Floor such a post has no receipt, and the next Foreman gets it. Each has a receipt on the post:
+  `mentions`, and in a ticket the Foreman of its worksite. In a channel that Foreman gets every post of the person.
+  Without a Foreman such a post has no receipt, and the next Foreman gets it. Each has a receipt on the post:
   `posted`, then `taken` once it entered a turn of the agent or the agent read it with its tool, then `answered`.
   Everybody else only sees it as unread. Naming an agent that cannot read the conversation is refused.
 - When a turn ends, it answers every post that the agent read in it. Where the agent wrote nothing in the conversation
@@ -158,7 +159,8 @@ conversation.
 ## Waiting on you
 
 `GET /api/v1/waiting` answers with `WaitingResponse`: the Plans that are held, and the agents that do not go on without
-the person, in every place. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle` or
+the person, in every worksite. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle`
+or
 `done` while they hold tickets.
 One whose plan is held shows only as that plan, and one whose plan is being checked waits for nobody. Held Plans and
 stopped Operators are the Foreman's to deal with, and it is told of them again until it does (decision 84). Read it
@@ -168,9 +170,9 @@ again on every change that says `posted`, `agent_changed` or `plan_changed`, or 
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `GET /api/v1/agents` | `place`, `closed` | `AgentsResponse`: by place, Foreman first, then Operators by name |
+| `GET /api/v1/agents` | `worksite`, `closed` | `AgentsResponse`: by worksite, Foreman first, then Operators by name |
 | `GET /api/v1/agents/{id}` | | `Agent` |
-| `POST /api/v1/floors` | `OpenFloor` | `Agent`, the Foreman. An open Floor answers as it is |
+| `POST /api/v1/foremen` | `StartForeman` | `Agent`, the Foreman. One that is there already answers as it is |
 | `POST /api/v1/jobs` | `OpenJob` | `Agent`, the Operator |
 | `POST /api/v1/agents/{id}/stop` | Nothing | `204`. Stops the turn that runs |
 | `POST /api/v1/agents/{id}/restart` | Nothing | `Agent`. Ends its session if it has one, and goes on with the same conversation in a new one |
@@ -179,9 +181,10 @@ again on every change that says `posted`, `agent_changed` or `plan_changed`, or 
 | `GET /api/v1/agents/{id}/screen` | | `Screen`: what its terminal shows, also after it ended by itself |
 | `POST /api/v1/agents/{id}/keys` | `PressKey` | `204` |
 | `GET /api/v1/agents/{id}/transcript` | `from` | `TranscriptResponse` |
-| `GET /api/v1/agents/{id}/scratchpad` | | `EntriesResponse`: every note of a Foreman's place, struck ones too, oldest first |
+| `GET /api/v1/agents/{id}/scratchpad` | | `EntriesResponse`: every note of a Foreman's worksite, struck ones too, oldest first |
 
-- A place has one open Floor at a time. A Job needs one, and a Floor closes only once its Jobs have.
+- A worksite has one Foreman at a time. A Job needs one, and a Foreman closes only once its Jobs have. `floor_id` names
+  one run of a Foreman, from its start until it is closed.
 - `level` of a Job is `high`, `default` or `low`, and picks its model in the settings. It is given when the Job is
   opened, is `default` without one, and does not change. A Foreman has none.
 - Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes
@@ -209,7 +212,7 @@ next one opens.
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `GET /api/v1/plans` | `place`, `agent`, `over` | `PlansResponse`. Plans that are over only with `over=true` |
+| `GET /api/v1/plans` | `worksite`, `agent`, `over` | `PlansResponse`. Plans that are over only with `over=true` |
 | `GET /api/v1/plans/{id}` | | `Plan` |
 | `POST /api/v1/plans/{id}/act` | `ActOnPlan` | `Plan` |
 
@@ -245,7 +248,7 @@ carries what anybody wrote.
 | Event | Data | What to do |
 | --- | --- | --- |
 | `ready` | `FeedPosition` | Always first, unless `resync` is. Changes follow from here |
-| `change` | `Change` | Read again what it names, if it is on the screen. Ignore a `type` you do not know. When a ticket moves, the ranks of others in its place may have moved too |
+| `change` | `Change` | Read again what it names, if it is on the screen. Ignore a `type` you do not know. When a ticket moves, the ranks of others in its worksite may have moved too |
 | `resync` | `FeedPosition` | You missed something that cannot be told any more. Read everything again |
 
 Each event's id is a cursor. A browser that reconnects sends the last one by itself as `Last-Event-ID`. A page that

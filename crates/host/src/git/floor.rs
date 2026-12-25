@@ -1,7 +1,7 @@
 //! The Foreman's own checkout: a worktree on no branch, at the default branch. It is named after its floor, so that a
 //! floor finds it again.
 
-use super::copy::{add_worktree, give_up, place_inside};
+use super::copy::{add_worktree, give_up, worksite_inside};
 use super::fetch::{known_start_point, start_point};
 use super::find::is_in_repository;
 use super::leftovers::present;
@@ -18,15 +18,19 @@ fn name(floor: &FloorId) -> String {
     format!("floor-{floor}")
 }
 
-/// The folder a floor over `place` works in: its own checkout, or the folder in it that matches the place. It is made
-/// when it is not there. Outside git it is the place itself.
-pub fn floor_folder(ctx: &Context<'_>, place: &Path, floor: &FloorId) -> Result<PathBuf, GitError> {
-    if !is_in_repository(ctx, place)? {
-        return Ok(place.to_owned());
+/// The folder a floor over `worksite` works in: its own checkout, or the folder in it that matches the worksite. It is
+/// made when it is not there. Outside git it is the worksite itself.
+pub fn floor_folder(
+    ctx: &Context<'_>,
+    worksite: &Path,
+    floor: &FloorId,
+) -> Result<PathBuf, GitError> {
+    if !is_in_repository(ctx, worksite)? {
+        return Ok(worksite.to_owned());
     }
-    let repository = find_repository(ctx, place)?;
+    let repository = find_repository(ctx, worksite)?;
     let path = path_of(ctx, &repository, floor)?;
-    let inside = place_inside(ctx, place);
+    let inside = worksite_inside(ctx, worksite);
     if !path.exists() {
         let root = ctx.checkouts_for(&repository);
         private_dir(&root)
@@ -59,18 +63,18 @@ fn path_of(
     Ok(known.unwrap_or(path))
 }
 
-/// Moves a floor's checkout to the default branch as the remote has it now. One that would lose something stays as it is,
-/// and the answer says why. `may_move` is asked last, since fetching can take a while.
+/// Moves a floor's checkout to the default branch as the remote has it now. One that would lose something stays as it
+/// is, and the answer says why. `may_move` is asked last, since fetching can take a while.
 pub fn refresh_floor_folder(
     ctx: &Context<'_>,
-    place: &Path,
+    worksite: &Path,
     floor: &FloorId,
     may_move: &dyn Fn() -> bool,
 ) -> Result<Option<LeftBehind>, GitError> {
-    if !is_in_repository(ctx, place)? {
+    if !is_in_repository(ctx, worksite)? {
         return Ok(None);
     }
-    let repository = find_repository(ctx, place)?;
+    let repository = find_repository(ctx, worksite)?;
     let path = path_of(ctx, &repository, floor)?;
     if !is_linked_worktree(ctx, &repository, &path).map_err(GitError::new)? {
         return Ok(None);
@@ -119,8 +123,8 @@ pub fn refresh_floor_folder(
 }
 
 /// Removes a floor's own checkout as [`remove_copy`] does, so nothing in it is lost. `None` when it has none.
-pub fn remove_floor_folder(ctx: &Context<'_>, place: &Path, floor: &FloorId) -> Option<Removed> {
-    let repository = find_repository(ctx, place).ok()?;
+pub fn remove_floor_folder(ctx: &Context<'_>, worksite: &Path, floor: &FloorId) -> Option<Removed> {
+    let repository = find_repository(ctx, worksite).ok()?;
     let path = path_of(ctx, &repository, floor).ok()?;
     let copy = WorkingCopy {
         // Commits that nothing else holds get a branch whose name starts with this.
@@ -156,8 +160,8 @@ mod tests {
         let pushed = commit_file(&s.peer, "b.txt", "two");
         run_git(&s.peer, &["push", "-q", "origin", "main"]);
 
-        let place = s.main_dir.join("areas/team-a");
-        let folder = floor_folder(&ctx, &place, &floor()).unwrap();
+        let worksite = s.main_dir.join("areas/team-a");
+        let folder = floor_folder(&ctx, &worksite, &floor()).unwrap();
         assert!(folder.ends_with(format!("floor-{}/areas/team-a", floor())));
         assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), pushed);
         assert_ne!(git_exit(&folder, &["symbolic-ref", "-q", "HEAD"]), 0);
@@ -165,14 +169,14 @@ mod tests {
         assert_eq!(status.trim(), "?? open.txt");
 
         fs::write(folder.join("mine.txt"), "mine").unwrap();
-        assert_eq!(floor_folder(&ctx, &place, &floor()).unwrap(), folder);
+        assert_eq!(floor_folder(&ctx, &worksite, &floor()).unwrap(), folder);
         assert!(folder.join("mine.txt").exists());
-        let other = floor_folder(&ctx, &place, &FloorId::mint(8)).unwrap();
+        let other = floor_folder(&ctx, &worksite, &FloorId::mint(8)).unwrap();
         assert_ne!(other, folder);
 
         let top = folder.ancestors().nth(2).unwrap().to_owned();
         fs::remove_dir_all(&top).unwrap();
-        assert_eq!(floor_folder(&ctx, &place, &floor()).unwrap(), folder);
+        assert_eq!(floor_folder(&ctx, &worksite, &floor()).unwrap(), folder);
         assert!(!folder.join("mine.txt").exists());
     }
 
@@ -252,7 +256,7 @@ mod tests {
     }
 
     #[test]
-    fn outside_git_a_floor_works_in_its_place() {
+    fn outside_git_a_floor_works_in_its_worksite() {
         let s = Scratch::new("floor-plain");
         let ctx = s.ctx(&SandboxRunner);
         let plain = s.root.join("plain");
@@ -279,30 +283,30 @@ mod tests {
     fn a_floor_stays_where_it_is_when_another_folder_is_set() {
         let s = Scratch::new("floor-set");
         let mut ctx = s.ctx(&SandboxRunner);
-        let place = s.main_dir.join("areas/team-a");
-        let before = floor_folder(&ctx, &place, &floor()).unwrap();
+        let worksite = s.main_dir.join("areas/team-a");
+        let before = floor_folder(&ctx, &worksite, &floor()).unwrap();
         fs::write(before.join("mine.txt"), "mine").unwrap();
         ctx.checkout = Checkout {
             folder: Some(s.root.join("elsewhere")),
             only: Some(Vec::new()),
         };
-        assert_eq!(floor_folder(&ctx, &place, &floor()).unwrap(), before);
+        assert_eq!(floor_folder(&ctx, &worksite, &floor()).unwrap(), before);
 
         let other = FloorId::mint(8);
-        let folder = floor_folder(&ctx, &place, &other).unwrap();
+        let folder = floor_folder(&ctx, &worksite, &other).unwrap();
         assert!(folder.starts_with(s.root.join("elsewhere")));
         assert!(folder.join("a.txt").exists());
         assert!(!folder.join("../team-b").exists());
         commit_file(&s.peer, "areas/team-b/b.txt", "newer");
         let pushed = commit_file(&s.peer, "areas/team-a/a.txt", "newer");
         run_git(&s.peer, &["push", "-q", "origin", "main"]);
-        let refreshed = refresh_floor_folder(&ctx, &place, &other, &|| true);
+        let refreshed = refresh_floor_folder(&ctx, &worksite, &other, &|| true);
         assert_eq!(refreshed, Ok(None));
         assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), pushed);
         assert!(!folder.join("../team-b").exists());
 
         for (id, folder) in [(floor(), before), (other, folder)] {
-            let removed = remove_floor_folder(&ctx, &place, &id).unwrap();
+            let removed = remove_floor_folder(&ctx, &worksite, &id).unwrap();
             assert!(!removed.kept && !folder.exists(), "{}", removed.line);
         }
     }

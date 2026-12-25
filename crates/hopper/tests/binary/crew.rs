@@ -1,5 +1,5 @@
-//! The built server starting agents by itself, on a machine where nothing answers for the terminals. The fake engine, git
-//! and the login shell are there. What agents do in real terminals is tested where those are known.
+//! The built server starting agents by itself, on a machine where nothing answers for the terminals. The fake engine,
+//! git and the login shell are there. What agents do in real terminals is tested where those are known.
 
 use crate::machine::{Home, Server, until};
 use serde_json::{Value, json};
@@ -43,16 +43,16 @@ fn an_agent_that_cannot_start_says_why_and_can_be_tried_again() {
     let home = Home::with_agents();
     let repository = repository(&home);
     let server = home.serve();
-    let place = json!({"place": repository});
-    server.post("/api/v1/places", &json!({"key": repository}));
-    let job = json!({"place": repository, "name": "kestrel"});
+    let worksite = json!({"worksite": repository});
+    server.post("/api/v1/worksites", &json!({"key": repository}));
+    let job = json!({"worksite": repository, "name": "kestrel"});
     let early = server.ask("POST", "/api/v1/jobs", Some(&job));
     early.refused(409, "conflict");
 
-    let floor = server.post("/api/v1/floors", &place);
+    let floor = server.post("/api/v1/foremen", &worksite);
     assert_eq!(floor["person"]["kind"], "foreman");
     assert!(ended(&server, &floor).ends_with("not in a test"));
-    let same = server.post("/api/v1/floors", &place);
+    let same = server.post("/api/v1/foremen", &worksite);
     assert_eq!(same["person"], floor["person"]);
 
     let job = server.post("/api/v1/jobs", &job);
@@ -67,7 +67,7 @@ fn an_agent_that_cannot_start_says_why_and_can_be_tried_again() {
     let all: Vec<&Value> = all["agents"].as_array().expect("a list").iter().collect();
     assert_eq!(all.len(), 2);
     assert_eq!(all[0]["person"], floor["person"]);
-    let none = server.get("/api/v1/agents?place=%2Felsewhere");
+    let none = server.get("/api/v1/agents?worksite=%2Felsewhere");
     assert_eq!(none, json!({"agents": []}));
 
     // Nothing runs, so there is no turn to stop and no key to press. What cannot be known is not made up.
@@ -101,12 +101,12 @@ fn a_folder_outside_git_has_a_foreman_and_refuses_jobs_in_words() {
     let folder = home.path("notes");
     std::fs::create_dir(&folder).expect("a folder");
     let server = home.serve();
-    server.post("/api/v1/places", &json!({"key": folder}));
-    // As far as a foreman of any other place gets here: nothing answers for the terminals.
-    let floor = server.post("/api/v1/floors", &json!({"place": folder}));
+    server.post("/api/v1/worksites", &json!({"key": folder}));
+    // As far as a foreman of any other worksite gets here: nothing answers for the terminals.
+    let floor = server.post("/api/v1/foremen", &json!({"worksite": folder}));
     assert!(ended(&server, &floor).ends_with("not in a test"));
 
-    let job = json!({"place": folder, "name": "kestrel"});
+    let job = json!({"worksite": folder, "name": "kestrel"});
     let job = server.post("/api/v1/jobs", &job);
     let why = ended(&server, &job);
     assert!(

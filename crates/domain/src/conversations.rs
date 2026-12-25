@@ -1,6 +1,7 @@
-//! Conversations: where people and agents talk. Every place has channels, and every ticket has a conversation of its own.
+//! Conversations: where people and agents talk. Every worksite has channels, and every ticket has a conversation of its
+//! own.
 
-use crate::{AgentId, Caller, PlaceKey, Refusal, text as length};
+use crate::{AgentId, Caller, Refusal, WorksiteKey, text as length};
 
 pub const MAX_POST: usize = 8000;
 pub const MAX_CHANNEL_NAME: usize = 40;
@@ -8,7 +9,7 @@ pub const MAX_KEY: usize = 64;
 /// How many posts one read answers with, unless it asks for fewer or more.
 pub const DEFAULT_PAGE: usize = 50;
 pub const MAX_PAGE: usize = 200;
-/// The channel every place has from the start. It cannot be archived.
+/// The channel every worksite has from the start. It cannot be archived.
 pub const GENERAL: &str = "general";
 
 /// What a conversation is about, with the facts that decide who takes part.
@@ -50,9 +51,13 @@ pub fn key(raw: &str) -> Result<String, Refusal> {
     Ok(raw.to_owned())
 }
 
-/// Channels are for the person and the foremen. An operator talks in its place's tickets, and every agent in its own
+/// Channels are for the person and the foremen. An operator talks in its worksite's tickets, and every agent in its own
 /// direct line.
-pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic<'_>) -> Result<(), Refusal> {
+pub fn may_take_part(
+    caller: &Caller,
+    worksite: &WorksiteKey,
+    topic: Topic<'_>,
+) -> Result<(), Refusal> {
     if let Topic::Direct(agent) = topic {
         return match caller {
             Caller::Human => Ok(()),
@@ -66,9 +71,9 @@ pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic<'_>) -> Res
             )),
         };
     }
-    if !caller.may_act_in(place) {
+    if !caller.may_act_in(worksite) {
         return Err(Refusal::forbidden(
-            "that conversation belongs to another place",
+            "that conversation belongs to another worksite",
         ));
     }
     if topic == Topic::Channel && !caller.runs_the_board() {
@@ -79,7 +84,7 @@ pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic<'_>) -> Res
     Ok(())
 }
 
-/// Which channels a place has is the person's to say.
+/// Which channels a worksite has is the person's to say.
 pub fn may_change_channels(caller: &Caller) -> Result<(), Refusal> {
     match caller {
         Caller::Human => Ok(()),
@@ -109,7 +114,7 @@ pub fn check_takes_posts(archived: bool) -> Result<(), Refusal> {
 pub fn check_may_archive(name: &str) -> Result<(), Refusal> {
     if name == GENERAL {
         return Err(Refusal::conflict(format!(
-            "every place keeps its #{GENERAL} channel"
+            "every worksite keeps its #{GENERAL} channel"
         )));
     }
     Ok(())
@@ -137,25 +142,25 @@ mod tests {
     }
 
     #[test]
-    fn an_operator_talks_only_in_its_own_places_tickets() {
-        let place = PlaceKey::parse("/work/repo").expect("place");
-        let other = PlaceKey::parse("/work/other").expect("place");
+    fn an_operator_talks_only_in_its_own_worksites_tickets() {
+        let worksite = WorksiteKey::parse("/work/repo").expect("worksite");
+        let other = WorksiteKey::parse("/work/other").expect("worksite");
         let (agent, floor) = (AgentId::mint(1), FloorId::mint(1));
         let operator = Caller::Operator {
             agent: agent.clone(),
             job: JobId::mint(1),
             floor: floor.clone(),
-            place: place.clone(),
+            worksite: worksite.clone(),
         };
-        assert!(may_take_part(&operator, &place, Topic::Ticket).is_ok());
-        assert!(may_take_part(&operator, &place, Topic::Channel).is_err());
+        assert!(may_take_part(&operator, &worksite, Topic::Ticket).is_ok());
+        assert!(may_take_part(&operator, &worksite, Topic::Channel).is_err());
         assert!(may_take_part(&operator, &other, Topic::Ticket).is_err());
-        assert!(may_take_part(&operator, &place, Topic::Direct(&agent)).is_ok());
+        assert!(may_take_part(&operator, &worksite, Topic::Direct(&agent)).is_ok());
         let stranger = AgentId::mint(2);
-        assert!(may_take_part(&operator, &place, Topic::Direct(&stranger)).is_err());
-        assert!(may_take_part(&Caller::Human, &place, Topic::Direct(&stranger)).is_ok());
+        assert!(may_take_part(&operator, &worksite, Topic::Direct(&stranger)).is_err());
+        assert!(may_take_part(&Caller::Human, &worksite, Topic::Direct(&stranger)).is_ok());
         let foreman = Caller::Foreman { agent, floor };
-        assert!(may_take_part(&foreman, &place, Topic::Direct(&stranger)).is_err());
+        assert!(may_take_part(&foreman, &worksite, Topic::Direct(&stranger)).is_err());
         for caller in [Caller::Human, foreman] {
             assert!(may_take_part(&caller, &other, Topic::Channel).is_ok());
         }

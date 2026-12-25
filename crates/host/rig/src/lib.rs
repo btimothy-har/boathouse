@@ -1,5 +1,5 @@
-//! The built server on a machine of its own: a private `herdr-core` that nobody is attached to, a home and a repository,
-//! all in folders of their own. The core that a person runs is never touched.
+//! The built server on a machine of its own: a private `herdr-core` that nobody is attached to, a home and a
+//! repository, all in folders of their own. The core that a person runs is never touched.
 //!
 //! An engine's crate runs these with a binary that has its engine inside.
 
@@ -89,7 +89,7 @@ pub struct Rig {
     pub folder: PathBuf,
     /// Where Hopper keeps its files.
     home: PathBuf,
-    /// The place that the agents work in.
+    /// The worksite that the agents work in.
     pub repository: PathBuf,
     env: BTreeMap<String, String>,
     program: PathBuf,

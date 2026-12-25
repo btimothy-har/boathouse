@@ -8,7 +8,7 @@ import { Composer } from "../ui/Composer";
 import { Failure, useSending } from "../ui/Dialog";
 import { TicksIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
-import type { PlaceKey, PostsResponse, Receipt } from "../wire";
+import type { PostsResponse, Receipt, WorksiteKey } from "../wire";
 import { changeWords, clock, dayName, personName } from "../words";
 
 /** Whether an element is on the screen of a page that is being looked at. */
@@ -88,7 +88,7 @@ function PostList({ page }: { page: PostsResponse }) {
       {held.posts.length === 0 && <p class="quiet">Nobody has said anything here yet.</p>}
       <ol class="post-list" aria-label="Posts">
         {lines(held.posts, readThrough).map((line) => (
-          <PostLine key={line.post.id} line={line} place={conversation.place} />
+          <PostLine key={line.post.id} line={line} worksite={conversation.worksite} />
         ))}
       </ol>
       <div ref={end} class="posts-end" />
@@ -96,7 +96,7 @@ function PostList({ page }: { page: PostsResponse }) {
   );
 }
 
-function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
+function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
   const { post, startsDay, startsNew, joins } = line;
   const name = personName(post.author);
   const time = <Time at={post.at}>{clock(post.at)}</Time>;
@@ -123,7 +123,7 @@ function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
               <strong>{name}</strong> {!joins && time}
             </p>
           )}
-          {post.text && <Markdown text={post.text} place={place} />}
+          {post.text && <Markdown text={post.text} worksite={worksite} />}
         </div>
         {post.author.kind === "human" && !post.change && <Ticks receipts={post.receipts} />}
       </div>

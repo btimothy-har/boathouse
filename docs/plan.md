@@ -163,8 +163,9 @@ anew. Left out on purpose:
 
 ## The data model
 
-- **Place:** a repository, or a folder in one. It names its store, always `local` for now. When a remote store comes, it
-  is the only source of truth and the local server forwards to it. Ticket numbers count per place for that reason.
+- **Worksite:** a repository, or a folder in one. It names its store, always `local` for now. When a remote store
+  comes, it is the only source of truth and the local server forwards to it. Ticket numbers count per worksite for that
+  reason.
 - **Floor, Job, agent:** ids the server mints. An agent keeps its id across restarts. A session is one run of it.
 - **Ticket:** state, queue rank, holder and assignment. `crates/domain` decides every change.
 - **Conversation:** a channel, a ticket's own, or the direct line to one agent. Everything anybody says is a post in
@@ -176,7 +177,7 @@ anew. Left out on purpose:
 
 ### One way to talk
 
-- **Who is woken:** the agent holding the ticket, anyone mentioned, and the place's Foreman, which gets a line with a
+- **Who is woken:** the agent holding the ticket, anyone mentioned, and the worksite's Foreman, which gets a line with a
   count (decision 59). Everyone else sees it as unread.
 - **Receipts:** each post shows posted, taken by the session, then answered.
 - **Answers come back by themselves:** when a post starts a turn and the agent posts nothing, its final answer is added
@@ -203,7 +204,7 @@ anew. Left out on purpose:
 
 ## After launch
 
-A remote store per place, hosts other than Herdr, other engines, alerts while the page is closed,
+A remote store per worksite, hosts other than Herdr, other engines, alerts while the page is closed,
 signing an engine in from the browser, cost reports, review records, and compaction checkpoints. A new idea joins this
 list and not a phase. A phase changes only when its test cannot pass without the change.
 

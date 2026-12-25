@@ -89,7 +89,7 @@ fn agents_write_only_where_they_may() {
 }
 
 #[test]
-fn copies_go_where_a_place_wants_them_with_the_folders_it_names() {
+fn copies_go_where_a_worksite_wants_them_with_the_folders_it_names() {
     if let Some((rig, _own)) = rig() {
         own_folders(&rig);
     }

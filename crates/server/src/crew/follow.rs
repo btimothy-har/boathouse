@@ -289,9 +289,9 @@ impl Crew {
         records: &[AgentRecord],
         at: i64,
     ) -> Result<Vec<Waiting>, StoreError> {
-        let place = &foreman.place;
+        let worksite = &foreman.worksite;
         let mut found = Vec::new();
-        for plan in self.store.plans(Some(place), None, false)? {
+        for plan in self.store.plans(Some(worksite), None, false)? {
             if let (Stage::Held { hold, .. }, Person::Operator { job, .. }) =
                 (&plan.plan.stage, &plan.operator)
             {
@@ -301,7 +301,7 @@ impl Crew {
                 });
             }
         }
-        for record in records.iter().filter(|record| record.place == *place) {
+        for record in records.iter().filter(|record| record.worksite == *worksite) {
             let Person::Operator { job, .. } = &record.person else {
                 continue;
             };
@@ -326,7 +326,7 @@ impl Crew {
             return Ok(true);
         }
         let filter = TicketFilter {
-            place: Some(record.place.clone()),
+            worksite: Some(record.worksite.clone()),
             ..TicketFilter::default()
         };
         let open = self.store.tickets(&Caller::Human, &filter)?.tickets;
@@ -368,9 +368,9 @@ impl Crew {
             // On a thread of its own, since the remote may take its time.
             std::thread::spawn(move || {
                 let still_rests = || crew.rests(&session) == Some(rests_since);
-                let done = crew
-                    .machine
-                    .refresh_floor_folder(&record.place, &floor, &still_rests);
+                let done =
+                    crew.machine
+                        .refresh_floor_folder(&record.worksite, &floor, &still_rests);
                 // A remote that cannot be reached now is asked again the next time.
                 let Ok(left) = done else { return };
                 let told = lock(&crew.looked)

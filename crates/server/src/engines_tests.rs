@@ -103,7 +103,7 @@ fn a_job_keeps_its_level_and_takes_what_the_settings_say_by_then() {
             "subagents": {"model": "tiny"}}}}"#,
     );
     let wanted = OpenJob {
-        place: world.place(),
+        worksite: world.worksite(),
         name: "one".into(),
         level: Some(JobLevel::Low),
     };

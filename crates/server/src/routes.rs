@@ -12,15 +12,15 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, patch, post};
 use axum::{Json, Router};
 use hopper_domain::tickets::{TicketNumber, TicketState};
-use hopper_domain::{AgentId, PlaceKey, Refusal};
+use hopper_domain::{AgentId, Refusal, WorksiteKey};
 use hopper_host::terminals::Key;
 use hopper_protocol::{
-    ActOnPlan, ActOnTicket, AddPlace, Agent, AgentTerminal, AgentsResponse, AssignResponse,
+    ActOnPlan, ActOnTicket, AddWorksite, Agent, AgentTerminal, AgentsResponse, AssignResponse,
     AssignTicket, Conversation, ConversationsResponse, EditChannel, EditSettings, EditTicket,
-    EnginesResponse, EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenFloor,
-    OpenJob, Person, Place, PlacesResponse, Plan, PlansResponse, Post, PostsResponse, PressKey,
-    Screen, SettingsResponse, TerminalKey, Ticket, TicketDetail, TicketsResponse,
-    TranscriptResponse, WaitingResponse, WritePost,
+    EnginesResponse, EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenJob,
+    Person, Plan, PlansResponse, Post, PostsResponse, PressKey, Screen, SettingsResponse,
+    StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse,
+    WaitingResponse, Worksite, WorksitesResponse, WritePost,
 };
 use hopper_store::TicketFilter;
 use serde::Deserialize;
@@ -37,7 +37,7 @@ pub(crate) fn router(app: App) -> Router {
         ("/me", get(sign_in::me)),
         ("/sign-in-links", post(sign_in::make_link)),
         ("/sign-out", post(sign_in::sign_out)),
-        ("/places", get(places).post(add_place)),
+        ("/worksites", get(worksites).post(add_worksite)),
         ("/tickets", get(tickets).post(file_ticket)),
         ("/tickets/{number}", get(ticket).patch(edit_ticket)),
         ("/tickets/{number}/act", post(act_on_ticket)),
@@ -58,7 +58,7 @@ pub(crate) fn router(app: App) -> Router {
         ("/plans", get(plans)),
         ("/plans/{id}", get(plan)),
         ("/plans/{id}/act", post(act_on_plan)),
-        ("/floors", post(open_floor)),
+        ("/foremen", post(start_foreman)),
         ("/jobs", post(open_job)),
         ("/agents/{id}/stop", post(stop_turn)),
         ("/agents/{id}/restart", post(restart_agent)),
@@ -143,21 +143,21 @@ async fn health(State(app): State<App>) -> Result<StatusCode, ApiError> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct InPlace {
-    place: PlaceKey,
+struct InWorksite {
+    worksite: WorksiteKey,
 }
 
-async fn places(State(app): State<App>, Human(_): Human) -> Answer<PlacesResponse> {
-    let places = app.store(|store| store.places()).await?;
-    Ok(Json(PlacesResponse { places }))
+async fn worksites(State(app): State<App>, Human(_): Human) -> Answer<WorksitesResponse> {
+    let worksites = app.store(|store| store.worksites()).await?;
+    Ok(Json(WorksitesResponse { worksites }))
 }
 
-async fn add_place(
+async fn add_worksite(
     State(app): State<App>,
     Human(who): Human,
-    Body(wanted): Body<AddPlace>,
-) -> Answer<Place> {
-    app.store(move |store| store.add_place(&who.caller, &wanted, now()))
+    Body(wanted): Body<AddWorksite>,
+) -> Answer<Worksite> {
+    app.store(move |store| store.add_worksite(&who.caller, &wanted, now()))
         .await
         .map(Json)
 }
@@ -165,7 +165,7 @@ async fn add_place(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WhichTickets {
-    place: Option<PlaceKey>,
+    worksite: Option<WorksiteKey>,
     state: Option<String>,
     label: Option<String>,
     limit: Option<usize>,
@@ -188,7 +188,7 @@ async fn tickets(
             })?,
     };
     let filter = TicketFilter {
-        place: asked.place,
+        worksite: asked.worksite,
         states,
         label: asked.label,
         limit: asked.limit,
@@ -212,9 +212,9 @@ async fn ticket(
     State(app): State<App>,
     Human(who): Human,
     Number(number): Number<TicketNumber>,
-    Asked(asked): Asked<InPlace>,
+    Asked(asked): Asked<InWorksite>,
 ) -> Answer<TicketDetail> {
-    app.store(move |store| store.ticket(&who.caller, &asked.place, number))
+    app.store(move |store| store.ticket(&who.caller, &asked.worksite, number))
         .await
         .map(Json)
 }
@@ -223,11 +223,18 @@ async fn edit_ticket(
     State(app): State<App>,
     Human(who): Human,
     Number(number): Number<TicketNumber>,
-    Asked(asked): Asked<InPlace>,
+    Asked(asked): Asked<InWorksite>,
     Body(wanted): Body<EditTicket>,
 ) -> Answer<TicketDetail> {
     app.store(move |store| {
-        store.edit_ticket(&who.caller, &asked.place, number, &wanted, random(), now())
+        store.edit_ticket(
+            &who.caller,
+            &asked.worksite,
+            number,
+            &wanted,
+            random(),
+            now(),
+        )
     })
     .await
     .map(Json)
@@ -237,33 +244,37 @@ async fn act_on_ticket(
     State(app): State<App>,
     Human(who): Human,
     Number(number): Number<TicketNumber>,
-    Asked(asked): Asked<InPlace>,
+    Asked(asked): Asked<InWorksite>,
     Body(wanted): Body<ActOnTicket>,
 ) -> Answer<Ticket> {
-    app.store(move |store| store.act_on_ticket(&who.caller, &asked.place, number, &wanted, now()))
-        .await
-        .map(Json)
+    app.store(move |store| {
+        store.act_on_ticket(&who.caller, &asked.worksite, number, &wanted, now())
+    })
+    .await
+    .map(Json)
 }
 
 async fn assign_ticket(
     State(app): State<App>,
     Human(who): Human,
     Number(number): Number<TicketNumber>,
-    Asked(asked): Asked<InPlace>,
+    Asked(asked): Asked<InWorksite>,
     Body(wanted): Body<AssignTicket>,
 ) -> Answer<AssignResponse> {
-    app.store(move |store| store.assign_ticket(&who.caller, &asked.place, number, &wanted, now()))
-        .await
-        .map(|assigned| Json(assigned.response))
+    app.store(move |store| {
+        store.assign_ticket(&who.caller, &asked.worksite, number, &wanted, now())
+    })
+    .await
+    .map(|assigned| Json(assigned.response))
 }
 
 async fn withdraw_assignment(
     State(app): State<App>,
     Human(who): Human,
     Number(number): Number<TicketNumber>,
-    Asked(asked): Asked<InPlace>,
+    Asked(asked): Asked<InWorksite>,
 ) -> Answer<Ticket> {
-    app.store(move |store| store.withdraw_assignment(&who.caller, &asked.place, number, now()))
+    app.store(move |store| store.withdraw_assignment(&who.caller, &asked.worksite, number, now()))
         .await
         .map(Json)
 }
@@ -271,10 +282,10 @@ async fn withdraw_assignment(
 async fn labels(
     State(app): State<App>,
     Human(who): Human,
-    Asked(asked): Asked<InPlace>,
+    Asked(asked): Asked<InWorksite>,
 ) -> Answer<LabelsResponse> {
     let labels = app
-        .store(move |store| store.labels(&who.caller, &asked.place))
+        .store(move |store| store.labels(&who.caller, &asked.worksite))
         .await?;
     Ok(Json(LabelsResponse { labels }))
 }
@@ -282,7 +293,7 @@ async fn labels(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WhichConversations {
-    place: Option<PlaceKey>,
+    worksite: Option<WorksiteKey>,
     #[serde(default)]
     archived: bool,
 }
@@ -293,7 +304,9 @@ async fn conversations(
     Asked(asked): Asked<WhichConversations>,
 ) -> Answer<ConversationsResponse> {
     let conversations = app
-        .store(move |store| store.conversations(&who.caller, asked.place.as_ref(), asked.archived))
+        .store(move |store| {
+            store.conversations(&who.caller, asked.worksite.as_ref(), asked.archived)
+        })
         .await?;
     Ok(Json(ConversationsResponse { conversations }))
 }
@@ -372,7 +385,7 @@ async fn crew<T: Send + 'static>(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WhichAgents {
-    place: Option<PlaceKey>,
+    worksite: Option<WorksiteKey>,
     #[serde(default)]
     closed: bool,
 }
@@ -383,7 +396,7 @@ async fn agents_in(
     Asked(asked): Asked<WhichAgents>,
 ) -> Answer<AgentsResponse> {
     let agents = crew(app, move |crew| {
-        crew.agents(asked.place.as_ref(), asked.closed)
+        crew.agents(asked.worksite.as_ref(), asked.closed)
     })
     .await?;
     Ok(Json(AgentsResponse { agents }))
@@ -423,7 +436,7 @@ async fn waiting(State(app): State<App>, Human(_): Human) -> Answer<WaitingRespo
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WhichPlans {
-    place: Option<PlaceKey>,
+    worksite: Option<WorksiteKey>,
     agent: Option<AgentId>,
     #[serde(default)]
     over: bool,
@@ -435,7 +448,7 @@ async fn plans(
     Asked(asked): Asked<WhichPlans>,
 ) -> Answer<PlansResponse> {
     let plans = app
-        .store(move |store| store.plans(asked.place.as_ref(), asked.agent.as_ref(), asked.over))
+        .store(move |store| store.plans(asked.worksite.as_ref(), asked.agent.as_ref(), asked.over))
         .await?;
     Ok(Json(PlansResponse { plans }))
 }
@@ -461,14 +474,16 @@ async fn agent(State(app): State<App>, Human(_): Human, Which(id): Which) -> Ans
     crew(app, move |crew| crew.agent(&id)).await.map(Json)
 }
 
-async fn open_floor(
+async fn start_foreman(
     State(app): State<App>,
     Human(who): Human,
-    Body(wanted): Body<OpenFloor>,
+    Body(wanted): Body<StartForeman>,
 ) -> Answer<Agent> {
-    crew(app, move |crew| crew.open_floor(&who.caller, &wanted.place))
-        .await
-        .map(Json)
+    crew(app, move |crew| {
+        crew.open_floor(&who.caller, &wanted.worksite)
+    })
+    .await
+    .map(Json)
 }
 
 async fn open_job(

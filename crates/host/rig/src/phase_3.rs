@@ -15,8 +15,8 @@ pub enum AfterStop {
     WaitsForTyping,
 }
 
-/// Phase 3's test in docs/plan.md: posts to an idle agent, a busy one and a restarted one, stops a long turn, and reads a
-/// plain answer in the ticket.
+/// Phase 3's test in docs/plan.md: posts to an idle agent, a busy one and a restarted one, stops a long turn, and reads
+/// a plain answer in the ticket.
 pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     let server = rig.serve();
     server.open_floor(&rig.repository).reaches(READY);
@@ -69,13 +69,14 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     job.answers("after a restart in a turn");
 
     // It holds the ticket, so a post there is for it, and its plain answer comes back there.
-    let place = rig.repository.display().to_string();
-    let wanted = json!({"place": place, "title": "Talk", "body": "Say something.", "key": "1"});
+    let worksite = rig.repository.display().to_string();
+    let wanted =
+        json!({"worksite": worksite, "title": "Talk", "body": "Say something.", "key": "1"});
     let ticket = server.post("/api/v1/tickets", &wanted);
     let number = ticket["number"].as_i64().expect("a number");
     let act = format!(
-        "/api/v1/tickets/{number}/act?place={}",
-        place.replace('/', "%2F")
+        "/api/v1/tickets/{number}/act?worksite={}",
+        worksite.replace('/', "%2F")
     );
     server.post(&act, &json!({"action": "promote"}));
     let claim = Step::Call {
@@ -96,7 +97,7 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
             .iter()
             .find(|post| post["id"] == asked["id"])
             .expect("the post");
-        // The foreman of the place has a receipt too, and answers nothing.
+        // The foreman of the worksite has a receipt too, and answers nothing.
         let receipts = asked["receipts"].as_array()?;
         let answered = receipts.iter().any(|r| r["progress"] == "answered");
         answered.then(|| all.last().cloned())?

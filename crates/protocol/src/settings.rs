@@ -1,4 +1,4 @@
-use hopper_domain::PlaceKey;
+use hopper_domain::WorksiteKey;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -31,13 +31,14 @@ pub struct ModelsChoice {
     pub subagents: ModelChoice,
 }
 
-/// What is set about the working copies of one place, for its jobs and its foremen.
+/// What is set about the working copies of one worksite, for its jobs and its foremen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CopiesChoice {
     /// The folder they are made in. Without it they are with Hopper's own files.
     pub folder: Option<String>,
-    /// The only folders of the repository that a copy has, besides the place's own. Without it a copy has everything.
+    /// The only folders of the repository that a copy has, besides the worksite's own. Without it a copy has
+    /// everything.
     pub only: Option<Vec<String>>,
 }
 
@@ -51,11 +52,11 @@ pub struct SettingsResponse {
     /// Why the file cannot be read. The values here are then the last ones that could be, and nothing can be changed.
     pub problem: Option<String>,
     pub engines: EngineChoice,
-    pub place_engines: BTreeMap<PlaceKey, EngineChoice>,
+    pub worksite_engines: BTreeMap<WorksiteKey, EngineChoice>,
     /// By the name of the engine.
     pub models: BTreeMap<String, ModelsChoice>,
-    pub place_models: BTreeMap<PlaceKey, BTreeMap<String, ModelsChoice>>,
-    pub copies: BTreeMap<PlaceKey, CopiesChoice>,
+    pub worksite_models: BTreeMap<WorksiteKey, BTreeMap<String, ModelsChoice>>,
+    pub copies: BTreeMap<WorksiteKey, CopiesChoice>,
     pub check_minutes: u64,
     pub leftover_days: u32,
     pub backups: u32,
@@ -63,7 +64,7 @@ pub struct SettingsResponse {
     /// Changed only in the file, like the two after it.
     pub port: u16,
     pub hosts: Vec<String>,
-    pub setup: BTreeMap<PlaceKey, String>,
+    pub setup: BTreeMap<WorksiteKey, String>,
     /// The names of what the file says and the running server does not do yet, because it reads that when it starts.
     pub waits_for_restart: Vec<String>,
 }
@@ -79,13 +80,13 @@ pub struct EditSettings {
     #[serde(default)]
     pub engines: Option<EngineChoice>,
     #[serde(default)]
-    pub place_engines: Option<BTreeMap<PlaceKey, EngineChoice>>,
+    pub worksite_engines: Option<BTreeMap<WorksiteKey, EngineChoice>>,
     #[serde(default)]
     pub models: Option<BTreeMap<String, ModelsChoice>>,
     #[serde(default)]
-    pub place_models: Option<BTreeMap<PlaceKey, BTreeMap<String, ModelsChoice>>>,
+    pub worksite_models: Option<BTreeMap<WorksiteKey, BTreeMap<String, ModelsChoice>>>,
     #[serde(default)]
-    pub copies: Option<BTreeMap<PlaceKey, CopiesChoice>>,
+    pub copies: Option<BTreeMap<WorksiteKey, CopiesChoice>>,
     #[serde(default)]
     pub check_minutes: Option<u64>,
     #[serde(default)]

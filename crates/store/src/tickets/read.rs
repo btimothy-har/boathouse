@@ -1,16 +1,18 @@
 use super::{closed_as, load};
 use crate::people::{Named, People};
-use crate::{Result, Store, places, stored, unreadable};
-use hopper_domain::tickets::{LinkKind, TicketNumber, TicketState, check_place, label, list_limit};
-use hopper_domain::{Caller, PlaceKey};
+use crate::{Result, Store, stored, unreadable, worksites};
+use hopper_domain::tickets::{
+    LinkKind, TicketNumber, TicketState, check_worksite, label, list_limit,
+};
+use hopper_domain::{Caller, WorksiteKey};
 use hopper_protocol::{ChildCount, JobRef, Link, Ticket, TicketDetail, TicketRef, TicketsResponse};
 use rusqlite::{Connection, Params, Row, params};
 use serde::de::DeserializeOwned;
 
-/// Which tickets to list. The default is every ticket that is not closed, in every place.
+/// Which tickets to list. The default is every ticket that is not closed, in every worksite.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TicketFilter {
-    pub place: Option<PlaceKey>,
+    pub worksite: Option<WorksiteKey>,
     /// Empty means every state but closed.
     pub states: Vec<TicketState>,
     pub label: Option<String>,
@@ -22,12 +24,12 @@ impl Store {
     pub fn tickets(&self, caller: &Caller, filter: &TicketFilter) -> Result<TicketsResponse> {
         let limit = list_limit(filter.limit)?;
         let label = filter.label.as_deref().map(label).transpose()?;
-        let place = match (&filter.place, caller) {
-            (None, Caller::Operator { place, .. }) => Some(place),
-            (place, _) => place.as_ref(),
+        let worksite = match (&filter.worksite, caller) {
+            (None, Caller::Operator { worksite, .. }) => Some(worksite),
+            (worksite, _) => worksite.as_ref(),
         };
-        if let Some(place) = place {
-            check_place(caller, place)?;
+        if let Some(worksite) = worksite {
+            check_worksite(caller, worksite)?;
         }
         let states: Vec<&str> = TicketState::ALL
             .iter()
@@ -39,18 +41,18 @@ impl Store {
             .collect();
         let states = serde_json::to_string(&states).map_err(|_| unreadable("a ticket state"))?;
         self.read(|db| {
-            if let Some(place) = place {
-                places::check_exists(db, place)?;
+            if let Some(worksite) = worksite {
+                worksites::check_exists(db, worksite)?;
             }
             // `json_each` answers in the order of the list, and `key` is the position in it.
             let mut tickets = select(
                 db,
                 "JOIN json_each(?1) s ON s.value = t.state
-                 WHERE (?2 IS NULL OR t.place = ?2)
+                 WHERE (?2 IS NULL OR t.worksite = ?2)
                    AND (?3 IS NULL OR EXISTS (SELECT 1 FROM ticket_labels l WHERE l.ticket_id = t.id AND l.name = ?3))
-                 ORDER BY s.key, t.rank, CASE WHEN t.state = 'closed' THEN -t.updated_at END, t.number, t.place
+                 ORDER BY s.key, t.rank, CASE WHEN t.state = 'closed' THEN -t.updated_at END, t.number, t.worksite
                  LIMIT ?4",
-                params![states, place.map(PlaceKey::as_str), label, limit as i64 + 1],
+                params![states, worksite.map(WorksiteKey::as_str), label, limit as i64 + 1],
             )?;
             let more = tickets.len() > limit;
             tickets.truncate(limit);
@@ -61,19 +63,19 @@ impl Store {
     pub fn ticket(
         &self,
         caller: &Caller,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         number: TicketNumber,
     ) -> Result<TicketDetail> {
-        check_place(caller, place)?;
-        self.read(|db| detail(db, place, number))
+        check_worksite(caller, worksite)?;
+        self.read(|db| detail(db, worksite, number))
     }
 }
 
-pub(super) fn one(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Ticket> {
+pub(super) fn one(db: &Connection, worksite: &WorksiteKey, number: TicketNumber) -> Result<Ticket> {
     select(
         db,
-        "WHERE t.place = ?1 AND t.number = ?2",
-        params![place.as_str(), number.0],
+        "WHERE t.worksite = ?1 AND t.number = ?2",
+        params![worksite.as_str(), number.0],
     )?
     .pop()
     .ok_or_else(|| super::no_ticket(number).into())
@@ -81,11 +83,11 @@ pub(super) fn one(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Re
 
 pub(super) fn detail(
     db: &Connection,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     number: TicketNumber,
 ) -> Result<TicketDetail> {
-    let id = load(db, place, number)?.id.0;
-    let ticket = one(db, place, number)?;
+    let id = load(db, worksite, number)?.id.0;
+    let ticket = one(db, worksite, number)?;
     Ok(TicketDetail {
         parent_ticket: refs(
             db,
@@ -157,7 +159,7 @@ fn links(db: &Connection, id: i64) -> Result<Vec<Link>> {
 }
 
 const TICKET: &str = "
-SELECT t.place, t.number, c.id, t.title, t.body, t.state, t.rank, t.held_since, t.closed_as, p.number,
+SELECT t.worksite, t.number, c.id, t.title, t.body, t.state, t.rank, t.held_since, t.closed_as, p.number,
     t.created_at, t.updated_at, b.id, b.name,
     t.holder_kind, t.holder_agent, t.author_kind, t.author_agent, d.author_kind, d.author_agent,
     (SELECT COUNT(*) FROM tickets k WHERE k.parent = t.id),
@@ -166,7 +168,7 @@ SELECT t.place, t.number, c.id, t.title, t.body, t.state, t.rank, t.held_since, 
         SELECT w.number FROM ticket_waits tw JOIN tickets w ON w.id = tw.waits_for
         WHERE tw.ticket_id = t.id AND w.state <> 'closed' ORDER BY w.number)),
     (SELECT json_group_array(json_object('name', name, 'colour', colour)) FROM (
-        SELECT l.name, l.colour FROM ticket_labels tl JOIN labels l ON l.place = t.place AND l.name = tl.name
+        SELECT l.name, l.colour FROM ticket_labels tl JOIN labels l ON l.worksite = t.worksite AND l.name = tl.name
         WHERE tl.ticket_id = t.id ORDER BY l.name)),
     (SELECT value FROM ticket_links WHERE ticket_id = t.id AND kind = 'branch' ORDER BY id DESC LIMIT 1),
     (SELECT value FROM ticket_links WHERE ticket_id = t.id AND kind = 'pull' ORDER BY id DESC LIMIT 1)
@@ -222,7 +224,7 @@ fn raw(r: &Row<'_>) -> Result<Raw> {
         None => None,
     };
     let ticket = Ticket {
-        place: stored::place_key(&r.get::<_, String>(0)?)?,
+        worksite: stored::worksite_key(&r.get::<_, String>(0)?)?,
         number: TicketNumber(r.get(1)?),
         conversation_id: r.get(2)?,
         title: r.get(3)?,

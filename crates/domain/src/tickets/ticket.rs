@@ -1,8 +1,9 @@
 use crate::{Holder, JobId};
 use std::fmt;
 
-/// A ticket's number within its place, as people say it: `#12`. Numbers count per place and not per server, so a place
-/// can move to another store without renumbering. Every link between tickets stays inside one place for the same reason.
+/// A ticket's number within its worksite, as people say it: `#12`. Numbers count per worksite and not per server, so a
+/// worksite can move to another store without renumbering. Every link between tickets stays inside one worksite for the
+/// same reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(
     feature = "serde",
@@ -55,7 +56,7 @@ words!(
     TicketState {
         /// Filed, and not yet decided on.
         New = "new",
-        /// In its place's queue, for anyone there to claim.
+        /// In its worksite's queue, for anyone there to claim.
         Ready = "ready",
         /// Being worked on by its holder.
         Claimed = "claimed",

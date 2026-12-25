@@ -36,7 +36,7 @@ const offers: ModelsOffered = {
   subagent_effort: true,
 };
 
-/** A working day in two places, with something in every state that a page can show. */
+/** A working day in two worksites, with something in every state that a page can show. */
 export function fill(workspace: Workspace): void {
   workspace.engines = [
     { name: "first", version: "19.8", problem: null, offers },
@@ -47,9 +47,9 @@ export function fill(workspace: Workspace): void {
       offers: { ...offers, subagent_effort: false },
     },
   ];
-  workspace.addPlace(SHOP, "Tea shop");
-  workspace.addPlace(NOTES, "Field notes");
-  const general = workspace.conversations.find((one) => one.place === SHOP)?.id ?? 1;
+  workspace.addWorksite(SHOP, "Tea shop");
+  workspace.addWorksite(NOTES, "Field notes");
+  const general = workspace.conversations.find((one) => one.worksite === SHOP)?.id ?? 1;
   const agents: [Person, JobLevel][] = [
     [FOREMAN, "default"],
     [KESTREL, "high"],
@@ -60,7 +60,7 @@ export function fill(workspace: Workspace): void {
   const lines = agents.map(([person, level]) => workspace.addAgent(SHOP, person, level));
 
   const file = (title: string, body: string, labels: string[] = [], parent?: number) =>
-    workspace.file({ place: SHOP, title, body, labels, parent: parent ?? null }, FOREMAN).number;
+    workspace.file({ worksite: SHOP, title, body, labels, parent: parent ?? null }, FOREMAN).number;
   const basket = file(
     "Rework the basket",
     "People lose their basket when they sign in halfway.\n\nThis covers the basket, stock and prices.",
@@ -111,8 +111,8 @@ export function fill(workspace: Workspace): void {
   act(SHOP, photos, photoDone, FOREMAN);
 
   const lineOf = (number: number) =>
-    workspace.tickets.find((one) => one.place === SHOP && one.number === number)?.conversation_id ??
-    0;
+    workspace.tickets.find((one) => one.worksite === SHOP && one.number === number)
+      ?.conversation_id ?? 0;
   const say = (line: number, text: string, author: Person = HUMAN) =>
     workspace.post(line, text, author);
   const taken = (line: number, text: string, agent: Person, answer?: string) =>

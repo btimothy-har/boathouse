@@ -15,7 +15,7 @@ pub struct Said<'a> {
     pub origin: Origin,
     /// What it did to its ticket, if anything.
     pub change: Option<UpdateKind>,
-    /// The foreman of the place, when it is an entry in a ticket or a channel.
+    /// The foreman of the worksite, when it is an entry in a ticket or a channel.
     pub over: Option<&'a AgentId>,
     pub in_channel: bool,
     /// Who held the ticket before this entry, when an agent did, or who finished it.
@@ -90,9 +90,10 @@ pub enum Way {
 
 /// The agents an entry is for, each once.
 ///
-/// A foreman hears of everything in the tickets of its place, and of what the person writes in its channels. For
+/// A foreman hears of everything in the tickets of its worksite, and of what the person writes in its channels. For
 /// everybody else last words are for nobody, since two agents would answer each other for ever. What Hopper itself
-/// records wakes nobody else either, unless it was written to tell them, and nobody hears of what they wrote themselves.
+/// records wakes nobody else either, unless it was written to tell them, and nobody hears of what they wrote
+/// themselves.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
     let records = *said.author == Actor::Program && !matches!(said.origin, Origin::Told(_));
     let mut found: Vec<AgentId> = Vec::new();
@@ -112,8 +113,8 @@ pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
 }
 
 /// How an entry reaches one of its recipients. The person is talking to a foreman, and agents that post would each cut
-/// in. So it hears only what the person says to it at once, and a channel is for what can wait. An operator has one piece of
-/// work, and a post is about that.
+/// in. So it hears only what the person says to it at once, and a channel is for what can wait. An operator has one
+/// piece of work, and a post is about that.
 pub fn way(said: Said<'_>, to: &AgentId, is_foreman: bool) -> Way {
     let mut named = said.addressed.into_iter().chain(said.mentioned);
     let to_it = named.any(|agent| agent == to);

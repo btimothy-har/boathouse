@@ -1,4 +1,4 @@
-use crate::{AgentId, FloorId, JobId, PlaceKey};
+use crate::{AgentId, FloorId, JobId, WorksiteKey};
 
 /// Who is asking, as the server worked it out from their credential. Never built from anything the request says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -7,12 +7,12 @@ pub enum Caller {
     Human,
     /// Runs one floor and sends its jobs out.
     Foreman { agent: AgentId, floor: FloorId },
-    /// The agent in one open job, held to its floor's place.
+    /// The agent in one open job, held to its floor's worksite.
     Operator {
         agent: AgentId,
         job: JobId,
         floor: FloorId,
-        place: PlaceKey,
+        worksite: WorksiteKey,
     },
 }
 
@@ -36,11 +36,12 @@ impl Caller {
         !matches!(self, Self::Operator { .. })
     }
 
-    /// An operator acts only in its floor's place. A foreman may reach other places on purpose, to file or tidy there.
-    pub fn may_act_in(&self, place: &PlaceKey) -> bool {
+    /// An operator acts only in its floor's worksite. A foreman may reach other worksites on purpose, to file or tidy
+    /// there.
+    pub fn may_act_in(&self, worksite: &WorksiteKey) -> bool {
         match self {
             Self::Human | Self::Foreman { .. } => true,
-            Self::Operator { place: own, .. } => own == place,
+            Self::Operator { worksite: own, .. } => own == worksite,
         }
     }
 

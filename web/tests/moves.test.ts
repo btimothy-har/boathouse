@@ -2,7 +2,11 @@ import { expect, test } from "vitest";
 import { dropOn, rankAt } from "../src/moves";
 import type { Person, Ticket, TicketState } from "../src/wire";
 
-const queued = (number: number, rank: number | null, place = "/a") => ({ place, number, rank });
+const queued = (number: number, rank: number | null, worksite = "/a") => ({
+  worksite,
+  number,
+  rank,
+});
 
 test("a drop in the queue lands where the line showed it", () => {
   const queue = [queued(1, 1), queued(2, 2), queued(3, 3)];
@@ -20,7 +24,7 @@ test("a drop in the queue lands where the line showed it", () => {
   expect(rankAt(queued(9, null), [], 0)).toBe(1);
 });
 
-test("a drop counts only its own place, and tickets that a filter hides keep theirs", () => {
+test("a drop counts only its own worksite, and tickets that a filter hides keep theirs", () => {
   const mixed = [queued(1, 1), queued(1, 1, "/b"), queued(2, 4)];
   expect(rankAt(queued(9, null), mixed, 2)).toBe(2);
   expect(rankAt(queued(9, null), mixed, 3)).toBe(5);

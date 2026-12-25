@@ -10,7 +10,7 @@ fn key(server: &Server) -> String {
 }
 
 fn file(server: &Server, title: &str) -> Value {
-    let ticket = json!({"place": "/work/repo", "title": title, "body": "Do it."});
+    let ticket = json!({"worksite": "/work/repo", "title": title, "body": "Do it."});
     server.post("/api/v1/tickets", &ticket)
 }
 
@@ -22,7 +22,7 @@ fn a_change_is_told_as_it_happens_and_carries_no_words() {
     let ready = feed.expect("ready");
     assert_eq!(ready.data, json!({"cursor": ready.id}));
 
-    server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
     file(&server, "a secret plan");
     let mut last = ready.id;
     let mut told = Vec::new();
@@ -34,7 +34,7 @@ fn a_change_is_told_as_it_happens_and_carries_no_words() {
         last = change.id;
         told.push(change.data["type"].as_str().expect("a type").to_owned());
     }
-    assert_eq!(told.first().map(String::as_str), Some("place_added"));
+    assert_eq!(told.first().map(String::as_str), Some("worksite_added"));
 }
 
 #[test]
@@ -42,7 +42,7 @@ fn whoever_comes_back_is_told_what_they_missed() {
     let home = Home::new();
     let server = home.serve();
     let key = key(&server);
-    server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
     let mut feed = Feed::open(&server, CHANGES, &[&key]);
     let seen = feed.expect("ready").id;
     drop(feed);
@@ -78,7 +78,7 @@ fn whoever_comes_back_is_told_what_they_missed() {
 fn a_position_that_means_nothing_reads_everything_again() {
     let home = Home::new();
     let server = home.serve();
-    server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
     for after in ["999999", "-5", "word"] {
         let path = format!("{CHANGES}?after={after}");
         let mut feed = Feed::open(&server, &path, &[&key(&server)]);
@@ -92,7 +92,7 @@ fn a_position_that_means_nothing_reads_everything_again() {
 fn many_writers_at_once_lose_no_change() {
     let home = Home::new();
     let server = home.serve();
-    server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
     let mut feeds: Vec<Feed> = (0..3)
         .map(|_| Feed::open(&server, CHANGES, &[&key(&server)]))
         .collect();

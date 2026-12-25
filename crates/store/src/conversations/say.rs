@@ -4,7 +4,7 @@ use super::read::update_kind;
 use crate::{Result, changes, deliveries, fleet, news, people, stored, unreadable};
 use hopper_domain::deliveries::{Origin, Said, recipients, way};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
-use hopper_domain::{Actor, AgentId, PlaceKey, Refusal};
+use hopper_domain::{Actor, AgentId, Refusal, WorksiteKey};
 use hopper_protocol::ChangeBody;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -28,7 +28,7 @@ pub(crate) struct Audience<'a> {
 pub(crate) struct UsedKey {
     pub post: i64,
     pub conversation: i64,
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     pub ticket: Option<TicketNumber>,
     pub author: Actor,
     pub change: Option<UpdateKind>,
@@ -43,16 +43,16 @@ pub(crate) fn say(
     now: i64,
 ) -> Result<i64> {
     let post_id = insert_post(tx, conversation, author, post, now)?;
-    let (place, ticket, in_channel): (String, Option<u32>, bool) = tx
+    let (worksite, ticket, in_channel): (String, Option<u32>, bool) = tx
         .prepare_cached(
-            "SELECT c.place, t.number, c.channel IS NOT NULL FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id
+            "SELECT c.worksite, t.number, c.channel IS NOT NULL FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id
              WHERE c.id = ?1",
         )?
         .query_row([conversation], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })?;
     let over = if in_channel || ticket.is_some() {
-        fleet::foreman_of(tx, &place)?
+        fleet::foreman_of(tx, &worksite)?
     } else {
         None
     };
@@ -76,18 +76,18 @@ pub(crate) fn say(
     {
         answer_updates(tx, conversation, agent, post_id, now)?;
     }
-    let place = stored::place_key(&place)?;
+    let worksite = stored::worksite_key(&worksite)?;
     let body = ChangeBody::Posted {
         conversation_id: conversation,
         post_id,
         ticket: ticket.map(TicketNumber),
     };
-    changes::record(tx, now, &place, &body)?;
+    changes::record(tx, now, &worksite, &body)?;
     Ok(post_id)
 }
 
-/// What an agent writes in a conversation answers the updates that it has read there. No turn does: the line that counts
-/// them starts one for all of them together.
+/// What an agent writes in a conversation answers the updates that it has read there. No turn does: the line that
+/// counts them starts one for all of them together.
 fn answer_updates(
     tx: &Transaction<'_>,
     conversation: i64,
@@ -136,7 +136,7 @@ fn insert_post(
 pub(crate) fn find_key(db: &Connection, key: &str) -> Result<Option<UsedKey>> {
     let found = db
         .prepare_cached(
-            "SELECT s.id, c.id, c.place, t.number, s.change, s.author_kind, s.author_agent
+            "SELECT s.id, c.id, c.worksite, t.number, s.change, s.author_kind, s.author_agent
              FROM posts s JOIN conversations c ON c.id = s.conversation_id LEFT JOIN tickets t ON t.id = c.ticket_id
              WHERE s.key = ?1",
         )?
@@ -153,21 +153,23 @@ pub(crate) fn find_key(db: &Connection, key: &str) -> Result<Option<UsedKey>> {
         })
         .optional()?;
     found
-        .map(|(post, conversation, place, ticket, change, kind, agent)| {
-            Ok(UsedKey {
-                post,
-                conversation,
-                place: stored::place_key(&place)?,
-                ticket: ticket.map(TicketNumber),
-                author: match (kind.as_str(), agent) {
-                    ("human", None) => Actor::Human,
-                    ("program", None) => Actor::Program,
-                    ("agent", Some(id)) => Actor::Agent(stored::agent_id(&id)?),
-                    _ => return Err(unreadable("a person")),
-                },
-                change: change.as_deref().map(update_kind).transpose()?,
-            })
-        })
+        .map(
+            |(post, conversation, worksite, ticket, change, kind, agent)| {
+                Ok(UsedKey {
+                    post,
+                    conversation,
+                    worksite: stored::worksite_key(&worksite)?,
+                    ticket: ticket.map(TicketNumber),
+                    author: match (kind.as_str(), agent) {
+                        ("human", None) => Actor::Human,
+                        ("program", None) => Actor::Program,
+                        ("agent", Some(id)) => Actor::Agent(stored::agent_id(&id)?),
+                        _ => return Err(unreadable("a person")),
+                    },
+                    change: change.as_deref().map(update_kind).transpose()?,
+                })
+            },
+        )
         .transpose()
 }
 

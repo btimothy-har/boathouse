@@ -39,13 +39,13 @@ fn found(store: &Store, floor: u64, search: &EntrySearch) -> Vec<i64> {
 }
 
 #[test]
-fn floors_in_one_place_share_their_notes() {
+fn floors_in_one_worksite_share_their_notes() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
     let order = write(&store, 1, "Propose the landing order");
     let retry = write(&store, 2, "Raise the retry limit");
-    let there = write(&store, 3, "Another place's order");
+    let there = write(&store, 3, "Another worksite's order");
     let everything = EntrySearch::default();
     assert_eq!(found(&store, 1, &everything), [retry, order]);
     assert_eq!(found(&store, 3, &everything), [there]);

@@ -8,9 +8,11 @@ const answering = (body: BodyInit | null, init: ResponseInit) => {
   return { request: createRequest(fetch, signedOut), fetch, signedOut };
 };
 
-test("a place goes in the query, encoded", () => {
-  expect(queries.ticket("/work/a b&c", 4).path).toBe("/api/v1/tickets/4?place=%2Fwork%2Fa+b%26c");
-  expect(withQuery("/x", { place: null, label: undefined })).toBe("/x");
+test("a worksite goes in the query, encoded", () => {
+  expect(queries.ticket("/work/a b&c", 4).path).toBe(
+    "/api/v1/tickets/4?worksite=%2Fwork%2Fa+b%26c",
+  );
+  expect(withQuery("/x", { worksite: null, label: undefined })).toBe("/x");
 });
 
 test("a refusal comes with the server's own words", async () => {
@@ -49,7 +51,7 @@ test("a write sends JSON, and one without a body says nothing about it", async (
         body: '{"through":21}',
       },
     ],
-    ["/api/v1/tickets/4/withdraw?place=%2Fwork%2Frepo", { method: "POST" }],
+    ["/api/v1/tickets/4/withdraw?worksite=%2Fwork%2Frepo", { method: "POST" }],
   ]);
 });
 
@@ -65,8 +67,8 @@ test("each change is read again by the answers it can alter", () => {
   const agents = changes.filter((one) => one.type === "agent_changed").map((one) => one.id);
   expect(agents.length).toBeGreaterThan(0);
   const tickets = touching(queries.ticket("/work/repo", 7), ticketDetail);
-  const all = touching(queries.agents({ place: null }), { agents: [] });
+  const all = touching(queries.agents({ worksite: null }), { agents: [] });
   expect(all).toEqual([...tickets, ...agents].sort());
-  expect(touching(queries.agents({ place: "/work/other" }), { agents: [] })).toEqual([]);
-  expect(touching(queries.places(), { places: [] })).toEqual([47]);
+  expect(touching(queries.agents({ worksite: "/work/other" }), { agents: [] })).toEqual([]);
+  expect(touching(queries.worksites(), { worksites: [] })).toEqual([47]);
 });

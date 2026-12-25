@@ -1,10 +1,10 @@
 import { expect, type Page, test } from "./stand";
 import { OPERATOR } from "./workspace";
 
-// Channel 1 is `general` in the first place, and channel 2 in the second.
+// Channel 1 is `general` in the first worksite, and channel 2 in the second.
 test.beforeEach(({ server }) => {
-  server.workspace.addPlace("/work/repo");
-  server.workspace.addPlace("/work/other");
+  server.workspace.addWorksite("/work/repo");
+  server.workspace.addWorksite("/work/other");
 });
 
 const open = (page: Page, conversation = 1) => page.goto(`/#/channels/${conversation}`);

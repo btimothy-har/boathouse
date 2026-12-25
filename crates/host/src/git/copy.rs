@@ -63,7 +63,7 @@ fn make_copy_within(
     let root = ctx.checkouts_for(repository);
     private_dir(&root).map_err(|e| cannot_create(&root, &e))?;
     let (path, branch) = claim_folder(ctx, repository, &root)?;
-    let inside = place_inside(ctx, folder);
+    let inside = worksite_inside(ctx, folder);
     let added = add_worktree(ctx, repository, &path, &base, inside.as_deref());
     let finished = added.and_then(|()| {
         // A folder that exists only in the person's checkout is not in the copy.
@@ -216,7 +216,7 @@ pub(super) fn give_up(
 }
 
 /// Where `folder` is in its checkout, which may be a worktree beside the main one. `None` at the top.
-pub(super) fn place_inside(ctx: &Context<'_>, folder: &Path) -> Option<String> {
+pub(super) fn worksite_inside(ctx: &Context<'_>, folder: &Path) -> Option<String> {
     let top = Git { ctx, dir: folder }.run(&["rev-parse", "--show-toplevel"]);
     let top = (top.code == 0).then(|| PathBuf::from(top.stdout.trim_end_matches('\n')))?;
     subfolder_of(&top, folder)

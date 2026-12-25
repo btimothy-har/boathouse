@@ -3,28 +3,28 @@ import { useState } from "preact/hooks";
 import { type Answer, api, cache, queries, useQuery } from "../data";
 import { Field, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
-import type { Place, PlaceKey } from "../wire";
+import type { Worksite, WorksiteKey } from "../wire";
 
-/** Something from every place, in a group for each. */
-export function ByPlace<T>({
+/** Something from every worksite, in a group for each. */
+export function ByWorksite<T>({
   answer,
   none,
   children,
 }: {
   answer: Answer<T>;
-  /** What to say while there is no place. */
+  /** What to say while there is no worksite. */
   none: string;
-  children: (place: Place, data: T) => ComponentChildren;
+  children: (worksite: Worksite, data: T) => ComponentChildren;
 }) {
-  const places = useQuery(queries.places());
+  const worksites = useQuery(queries.worksites());
   return (
-    <Loaded answer={places}>
+    <Loaded answer={worksites}>
       {(held) => (
         <Loaded answer={answer}>
           {(data) => (
             <>
-              {held.places.length === 0 && <p class="quiet">{none}</p>}
-              {held.places.map((place) => children(place, data))}
+              {held.worksites.length === 0 && <p class="quiet">{none}</p>}
+              {held.worksites.map((worksite) => children(worksite, data))}
             </>
           )}
         </Loaded>
@@ -36,14 +36,20 @@ export function ByPlace<T>({
 const HUES = 6;
 
 /** The mark of a worksite and its name, the same wherever it is shown. */
-export function Worksite({ place, size = "" }: { place: PlaceKey; size?: "" | "small" | "large" }) {
-  const places = useQuery(queries.places()).data?.places ?? [];
+export function WorksiteMark({
+  worksite,
+  size = "",
+}: {
+  worksite: WorksiteKey;
+  size?: "" | "small" | "large";
+}) {
+  const worksites = useQuery(queries.worksites()).data?.worksites ?? [];
   // By its position, so that the first few never look alike. A new one comes last and changes no other.
-  const index = places.findIndex((one) => one.key === place);
-  const label = places[index]?.label;
+  const index = worksites.findIndex((one) => one.key === worksite);
+  const label = worksites[index]?.label;
   if (!label) return null;
   return (
-    <span class={`worksite ${size}`} title={place}>
+    <span class={`worksite ${size}`} title={worksite}>
       <span class={`worksite-tile hue-${index % HUES}`} aria-hidden="true">
         {label.charAt(0).toUpperCase()}
       </span>
@@ -61,8 +67,8 @@ export function AddPlaceDialog({ onClose }: { onClose: () => void }) {
       submit="Add"
       onClose={onClose}
       onSubmit={async () => {
-        await api.addPlace({ key: key.trim(), label: label.trim() || null });
-        cache.again(queries.places().path);
+        await api.addWorksite({ key: key.trim(), label: label.trim() || null });
+        cache.again(queries.worksites().path);
         cache.again(queries.conversations().path);
       }}
     >

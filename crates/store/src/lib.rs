@@ -13,13 +13,13 @@ mod leftovers;
 mod migrate;
 mod news;
 mod people;
-mod places;
 mod plans;
 mod scratchpad;
 mod sessions;
 mod stored;
 mod tickets;
 mod tokens;
+mod worksites;
 
 pub use agents::{AgentRecord, CopyRecord, Run};
 pub use backup::{Restored, restore};

@@ -4,10 +4,10 @@ import { hrefTo } from "../route";
 import { AgentBadge } from "../ui/bits";
 import { Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
-import type { Agent, AgentId, Place } from "../wire";
+import type { Agent, AgentId, Worksite } from "../wire";
 import { agentId, personName } from "../words";
-import { AddPlaceDialog, ByPlace, Worksite } from "./places";
 import { SessionPage } from "./Session";
+import { AddPlaceDialog, ByWorksite, WorksiteMark } from "./worksites";
 
 export function AgentsView({ agent }: { agent: AgentId | null }) {
   useTitle(agent ? null : "Agents");
@@ -21,21 +21,21 @@ export function AgentsView({ agent }: { agent: AgentId | null }) {
 function Fleet({ open }: { open: AgentId | null }) {
   const [closed, setClosed] = useState(false);
   const [adding, setAdding] = useState(false);
-  const agents = useQuery(queries.agents({ place: null, closed }));
+  const agents = useQuery(queries.agents({ worksite: null, closed }));
 
   return (
     <div class="sidebar">
       <h1 class="sidebar-title">Agents</h1>
-      <ByPlace answer={agents} none="Add a worksite to start: a repository, or a folder in one.">
-        {(place, all) => (
-          <PlaceAgents
-            key={place.key}
-            place={place}
+      <ByWorksite answer={agents} none="Add a worksite to start: a repository, or a folder in one.">
+        {(worksite, all) => (
+          <WorksiteAgents
+            key={worksite.key}
+            worksite={worksite}
             open={open}
-            agents={all.agents.filter((one) => one.place === place.key)}
+            agents={all.agents.filter((one) => one.worksite === worksite.key)}
           />
         )}
-      </ByPlace>
+      </ByWorksite>
       <div class="sidebar-foot">
         <button type="button" class="link" onClick={() => setAdding(true)}>
           Add a worksite
@@ -54,20 +54,20 @@ function Fleet({ open }: { open: AgentId | null }) {
   );
 }
 
-function PlaceAgents({
-  place,
+function WorksiteAgents({
+  worksite,
   agents,
   open,
 }: {
-  place: Place;
+  worksite: Worksite;
   agents: Agent[];
   open: AgentId | null;
 }) {
   return (
-    <section class="place-group" aria-label={place.label}>
+    <section class="worksite-group" aria-label={worksite.label}>
       <header>
         <h2>
-          <Worksite place={place.key} size="large" />
+          <WorksiteMark worksite={worksite.key} size="large" />
         </h2>
       </header>
       <ul>

@@ -61,7 +61,7 @@ fn nothing_is_told_without_a_credential() {
     for path in [
         "me",
         "agents",
-        "places",
+        "worksites",
         "tickets",
         "conversations",
         "changes",
@@ -110,7 +110,7 @@ fn signing_out_ends_one_browser_and_its_feeds() {
         .refused(401, "unauthorized");
 
     assert_eq!(server.plain("GET", "/api/v1/me", &[&two]).status, 200);
-    server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
     other.expect("change");
 
     // The key belongs to the command line and is not a browser.
@@ -132,7 +132,7 @@ fn a_browser_writes_only_from_our_own_page() {
         let mut all = vec![cookie.as_str()];
         all.extend(headers);
         let body = json!({"key": key});
-        send(&server.host, "POST", "/api/v1/places", &all, Some(&body)).expect("an answer")
+        send(&server.host, "POST", "/api/v1/worksites", &all, Some(&body)).expect("an answer")
     };
     let port = server.host.rsplit_once(':').expect("a port").1;
     let neighbour = format!(
@@ -152,8 +152,8 @@ fn a_browser_writes_only_from_our_own_page() {
     let own = format!("Origin: http://{}", server.host);
     assert_eq!(add("/work/a", &[&own]).status, 200);
     assert_eq!(add("/work/b", &["Sec-Fetch-Site: same-origin"]).status, 200);
-    let places = server.get("/api/v1/places");
-    assert_eq!(places["places"].as_array().expect("a list").len(), 2);
+    let worksites = server.get("/api/v1/worksites");
+    assert_eq!(worksites["worksites"].as_array().expect("a list").len(), 2);
 }
 
 #[test]

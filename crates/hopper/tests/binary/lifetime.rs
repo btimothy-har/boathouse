@@ -38,7 +38,8 @@ fn request(writer: usize, n: usize) -> (&'static str, Value) {
     if n.is_multiple_of(2) {
         (POSTS, json!({"text": name, "key": name}))
     } else {
-        let ticket = json!({"place": "/work/repo", "title": name, "body": "Do it.", "key": name});
+        let ticket =
+            json!({"worksite": "/work/repo", "title": name, "body": "Do it.", "key": name});
         ("/api/v1/tickets", ticket)
     }
 }
@@ -48,7 +49,7 @@ fn a_crash_in_the_middle_of_writing_loses_and_doubles_nothing() {
     const WRITERS: usize = 8;
     let home = Home::new();
     let server = home.serve();
-    server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
     let mut server = Some(server);
     // How many requests of each writer were answered.
     let mut done = [0_usize; WRITERS];
@@ -183,7 +184,7 @@ fn todays_backup(home: &Home) -> String {
 fn yesterdays_backup_can_be_put_back() {
     let home = Home::new();
     let server = home.serve();
-    server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
     server.post(POSTS, &json!({"text": "kept"}));
     let today = todays_backup(&home);
     assert!(server.stop());
@@ -234,7 +235,7 @@ fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
     let said = home.fail(&["jobs"]);
     assert!(said.contains("run `hopper install`"), "{said}");
     let _server = home.serve();
-    // From a folder of its own, since opening makes it a place.
+    // From a folder of its own, since opening makes it a worksite.
     let mut command = home.command(&["open"]);
     let refused = command
         .current_dir(home.path(""))

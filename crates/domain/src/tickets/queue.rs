@@ -1,6 +1,6 @@
 use super::TicketNumber;
 
-/// How a change affects its place's queue of ready tickets. The first in the queue has rank 1.
+/// How a change affects its worksite's queue of ready tickets. The first in the queue has rank 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QueueMove {
     /// The queue does not change.

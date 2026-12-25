@@ -21,7 +21,7 @@ test("every section opens and says which one it is", async ({ page }) => {
 });
 
 test("the title follows what is open, also on the way back to a list", async ({ page, server }) => {
-  server.workspace.addPlace("/work/repo");
+  server.workspace.addWorksite("/work/repo");
   server.workspace.addAgent("/work/repo", OPERATOR);
   for (const [list, open, title] of [
     ["Channels", "channels/1", "#general"],

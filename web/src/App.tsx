@@ -44,7 +44,7 @@ function Workspace() {
   const route = useRoute();
   const conversations = useQuery(queries.conversations()).data?.conversations ?? [];
   const channels = conversations.filter((one) => one.kind === "channel");
-  const agents = useQuery(queries.agents({ place: null })).data?.agents ?? [];
+  const agents = useQuery(queries.agents({ worksite: null })).data?.agents ?? [];
 
   return (
     <Shell
@@ -71,10 +71,13 @@ function View({ route }: { route: Route }) {
     case "channels":
       return <ChannelsView conversation={route.conversation} ticket={route.ticket} />;
     case "file":
-      return <FileTicketView place={route.place} />;
+      return <FileTicketView worksite={route.worksite} />;
     case "ticket":
       return (
-        <BoardView board={board.current} open={{ place: route.place, number: route.number }} />
+        <BoardView
+          board={board.current}
+          open={{ worksite: route.worksite, number: route.number }}
+        />
       );
     case "agents":
       return <AgentsView agent={route.agent} />;

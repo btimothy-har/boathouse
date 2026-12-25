@@ -9,10 +9,10 @@ import type {
   EngineChoice,
   EnginesResponse,
   OpenSettings,
-  PlaceKey,
   SettingsResponse,
+  WorksiteKey,
 } from "../wire";
-import { ModelFields, type ModelsByEngine, placeModels } from "./Models";
+import { ModelFields, type ModelsByEngine, worksiteModels } from "./Models";
 
 const ROLES: [keyof EngineChoice, string][] = [
   ["foreman", "Foreman"],
@@ -80,7 +80,7 @@ export function SettingsView() {
           <div class="settings">
             <Notices settings={held} />
             <General settings={held} engines={engines} />
-            <Places settings={held} engines={engines.data} />
+            <Worksites settings={held} engines={engines.data} />
             <OnlyInTheFile settings={held} />
           </div>
         )}
@@ -295,25 +295,25 @@ function EngineList({ engines }: { engines: Answer<EnginesResponse> }) {
   );
 }
 
-function Places({
+function Worksites({
   settings,
   engines,
 }: {
   settings: SettingsResponse;
   engines: EnginesResponse | undefined;
 }) {
-  const places = useQuery(queries.places());
-  const [open, setOpen] = useState<{ key: PlaceKey; label: string } | null>(null);
+  const worksites = useQuery(queries.worksites());
+  const [open, setOpen] = useState<{ key: WorksiteKey; label: string } | null>(null);
   return (
-    <section class="settings-group" aria-labelledby="settings-places">
-      <h2 id="settings-places">Worksites</h2>
+    <section class="settings-group" aria-labelledby="settings-worksites">
+      <h2 id="settings-worksites">Worksites</h2>
       <p class="quiet">What is set for one worksite goes before what is set for all.</p>
-      <Loaded answer={places}>
-        {({ places }) => {
-          const named = new Map(places.map(({ key, label }) => [key, label]));
-          // The file may name a place that Hopper does not have, or not yet.
-          const { place_engines, place_models, copies, setup } = settings;
-          for (const map of [place_engines, place_models, copies, setup]) {
+      <Loaded answer={worksites}>
+        {({ worksites }) => {
+          const named = new Map(worksites.map(({ key, label }) => [key, label]));
+          // The file may name a worksite that Hopper does not have, or not yet.
+          const { worksite_engines, worksite_models, copies, setup } = settings;
+          for (const map of [worksite_engines, worksite_models, copies, setup]) {
             for (const key of Object.keys(map)) if (!named.has(key)) named.set(key, key);
           }
           if (named.size === 0) return <p class="quiet">There is no worksite yet.</p>;
@@ -321,7 +321,7 @@ function Places({
             <section key={key} class="waiting-card" aria-label={label}>
               <h3>{label}</h3>
               {label !== key && <p class="quiet">{key}</p>}
-              <PlaceFacts settings={settings} place={key} />
+              <WorksiteFacts settings={settings} worksite={key} />
               <button
                 type="button"
                 class="button small"
@@ -337,7 +337,7 @@ function Places({
       </Loaded>
       {open && (
         <PlaceDialog
-          place={open.key}
+          worksite={open.key}
           label={open.label}
           settings={settings}
           engines={engines}
@@ -348,13 +348,19 @@ function Places({
   );
 }
 
-function PlaceFacts({ settings, place }: { settings: SettingsResponse; place: PlaceKey }) {
-  const engines = settings.place_engines[place] ?? NOBODY;
-  const { folder, only } = settings.copies[place] ?? NO_COPIES;
-  const setup = settings.setup[place];
+function WorksiteFacts({
+  settings,
+  worksite,
+}: {
+  settings: SettingsResponse;
+  worksite: WorksiteKey;
+}) {
+  const engines = settings.worksite_engines[worksite] ?? NOBODY;
+  const { folder, only } = settings.copies[worksite] ?? NO_COPIES;
+  const setup = settings.setup[worksite];
   const facts: [string, ComponentChildren][] = [];
   for (const [role, name] of ROLES) if (engines[role]) facts.push([name, engines[role]]);
-  facts.push(...placeModels(settings, place));
+  facts.push(...worksiteModels(settings, worksite));
   if (folder) facts.push(["Working copies in", <code>{folder}</code>]);
   if (only) {
     const folders = only.length > 0 ? `the worksite's own folder, ${only.join(", ")}` : "";
@@ -381,13 +387,13 @@ const readLines = (text: string) =>
     .filter(Boolean);
 
 function PlaceDialog({
-  place,
+  worksite,
   label,
   settings: now,
   engines,
   onClose,
 }: {
-  place: PlaceKey;
+  worksite: WorksiteKey;
   label: string;
   settings: SettingsResponse;
   engines: EnginesResponse | undefined;
@@ -395,19 +401,19 @@ function PlaceDialog({
 }) {
   // What the person looks at while they choose. A newer file is seen by opening this again.
   const [settings] = useState(now);
-  const copies = settings.copies[place] ?? NO_COPIES;
-  const [choice, setChoice] = useState(settings.place_engines[place] ?? NOBODY);
-  const [models, setModels] = useState(settings.place_models[place] ?? {});
+  const copies = settings.copies[worksite] ?? NO_COPIES;
+  const [choice, setChoice] = useState(settings.worksite_engines[worksite] ?? NOBODY);
+  const [models, setModels] = useState(settings.worksite_models[worksite] ?? {});
   const [folder, setFolder] = useState(copies.folder ?? "");
   const [some, setSome] = useState(copies.only !== null);
   const [only, setOnly] = useState((copies.only ?? []).join("\n"));
 
-  const change = (): Pick<OpenSettings, "place_engines" | "place_models" | "copies"> => ({
-    place_engines: { ...settings.place_engines, [place]: choice },
-    place_models: { ...settings.place_models, [place]: models },
+  const change = (): Pick<OpenSettings, "worksite_engines" | "worksite_models" | "copies"> => ({
+    worksite_engines: { ...settings.worksite_engines, [worksite]: choice },
+    worksite_models: { ...settings.worksite_models, [worksite]: models },
     copies: {
       ...settings.copies,
-      [place]: { folder: folder.trim() || null, only: some ? readLines(only) : null },
+      [worksite]: { folder: folder.trim() || null, only: some ? readLines(only) : null },
     },
   });
   const usual = (role: keyof EngineChoice) => settings.engines[role] ?? engines?.engines[0]?.name;

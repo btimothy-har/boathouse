@@ -1,33 +1,33 @@
-//! Places, the change feed and who an agent is.
+//! Worksites, the change feed and who an agent is.
 
 mod common;
 
 use common::{Folder, key};
 use hopper_domain::{AgentId, Caller, FloorId, JobId, RefusalKind};
-use hopper_protocol::{AddPlace, ChangeBody};
+use hopper_protocol::{AddWorksite, ChangeBody};
 use hopper_store::StoreError;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-fn wanted(raw: &str) -> AddPlace {
-    AddPlace {
+fn wanted(raw: &str) -> AddWorksite {
+    AddWorksite {
         key: key(raw),
         label: None,
     }
 }
 
 #[test]
-fn a_place_is_added_once_and_outlives_the_process() {
+fn a_worksite_is_added_once_and_outlives_the_process() {
     let folder = Folder::new();
     let store = folder.open();
-    let place = store
-        .add_place(&Caller::Human, &wanted("/work/repo"), 10)
+    let worksite = store
+        .add_worksite(&Caller::Human, &wanted("/work/repo"), 10)
         .expect("add");
-    assert_eq!(place.label, "repo");
-    let again = store.add_place(&Caller::Human, &wanted("/work/repo"), 99);
-    assert_eq!(again.as_ref(), Ok(&place));
+    assert_eq!(worksite.label, "repo");
+    let again = store.add_worksite(&Caller::Human, &wanted("/work/repo"), 99);
+    assert_eq!(again.as_ref(), Ok(&worksite));
     drop(store);
-    assert_eq!(folder.open().places(), Ok(vec![place]));
+    assert_eq!(folder.open().worksites(), Ok(vec![worksite]));
 }
 
 #[test]
@@ -42,15 +42,15 @@ fn the_feed_answers_from_a_cursor_and_says_when_it_cannot() {
     });
     for (at, raw) in [(10, "/work/a"), (20, "/work/b"), (20, "/work/b")] {
         store
-            .add_place(&Caller::Human, &wanted(raw), at)
+            .add_worksite(&Caller::Human, &wanted(raw), at)
             .expect("add");
     }
     assert_eq!(told.load(Ordering::Relaxed), 2, "once for each change");
 
     let feed = store.changes_after(Some(start)).expect("read");
-    let places: Vec<_> = feed.changes.iter().map(|c| c.place.clone()).collect();
-    assert_eq!(places, [key("/work/a"), key("/work/b")]);
-    assert_eq!(feed.changes[0].body, ChangeBody::PlaceAdded);
+    let worksites: Vec<_> = feed.changes.iter().map(|c| c.worksite.clone()).collect();
+    assert_eq!(worksites, [key("/work/a"), key("/work/b")]);
+    assert_eq!(feed.changes[0].body, ChangeBody::WorksiteAdded);
     let next = store.changes_after(Some(feed.cursor)).expect("read");
     assert_eq!((next.changes.len(), next.resync), (0, false));
 
@@ -67,7 +67,7 @@ fn an_agent_is_who_the_records_say_until_its_job_closes() {
     let folder = Folder::new();
     let store = folder.open();
     store
-        .add_place(&Caller::Human, &wanted("/work/repo"), 1)
+        .add_worksite(&Caller::Human, &wanted("/work/repo"), 1)
         .expect("add");
     let (floor, job) = (FloorId::mint(1), JobId::mint(1));
     let (lead, operator) = (AgentId::mint(1), AgentId::mint(2));
@@ -85,7 +85,7 @@ fn an_agent_is_who_the_records_say_until_its_job_closes() {
     let caller = store.caller_for_agent(&operator).expect("an open job");
     assert_eq!(caller.job(), Some(&job));
     assert!(matches!(
-        store.add_place(&caller, &wanted("/work/other"), 4),
+        store.add_worksite(&caller, &wanted("/work/other"), 4),
         Err(StoreError::Refused(r)) if r.kind == RefusalKind::Forbidden
     ));
     store

@@ -460,7 +460,7 @@ fn a_session_end_frees_its_tickets_and_keeps_another_jobs_assignment() {
 }
 
 #[test]
-fn any_job_in_the_place_may_claim_a_ticket_assigned_to_another() {
+fn any_job_in_the_worksite_may_claim_a_ticket_assigned_to_another() {
     // An open question carried over from airport (its issue 390): an assignment is guidance, and a claim by someone
     // else uses it up. This test is here so that a change of mind is a visible change.
     let mut board = Board::new();

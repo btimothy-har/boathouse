@@ -2,8 +2,8 @@ use super::{Context, Git, GitError, Repository, first_line, real};
 use hopper_domain::printable_line;
 use std::path::{Path, PathBuf};
 
-/// The repository that `folder` is in. The folder may be the repository or lie inside it, may be reached through a link,
-/// and may be in a linked worktree, whose repository is still the person's main checkout.
+/// The repository that `folder` is in. The folder may be the repository or lie inside it, may be reached through a
+/// link, and may be in a linked worktree, whose repository is still the person's main checkout.
 ///
 /// The error is for the person, who chose the folder.
 pub fn find_repository(ctx: &Context<'_>, folder: &Path) -> Result<Repository, GitError> {
@@ -11,13 +11,13 @@ pub fn find_repository(ctx: &Context<'_>, folder: &Path) -> Result<Repository, G
     let shown = name(folder);
     if !folder.is_dir() {
         return Err(GitError::new(format!(
-            "there is no folder {shown}. Put it back, or choose another place"
+            "there is no folder {shown}. Put it back, or choose another worksite"
         )));
     }
     let folder = real(folder);
     let top = top_of(ctx, &folder)?.ok_or_else(|| {
         GitError::new(format!(
-            "{shown} is not in a git repository with files checked out. Run `git init` in it, or choose another place"
+            "{shown} is not in a git repository with files checked out. Run `git init` in it, or choose another worksite"
         ))
     })?;
     let git = Git { ctx, dir: &top };
@@ -41,7 +41,7 @@ pub fn find_repository(ctx: &Context<'_>, folder: &Path) -> Result<Repository, G
         return Ok(named(main));
     }
     Err(GitError::new(format!(
-        "{shown} is a worktree of {}, which has no files checked out. Choose a place in an ordinary clone",
+        "{shown} is a worktree of {}, which has no files checked out. Choose a worksite in an ordinary clone",
         name(&main)
     )))
 }
@@ -90,7 +90,7 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn a_place_leads_to_the_main_checkout() {
+    fn a_worksite_leads_to_the_main_checkout() {
         let s = Scratch::new("find");
         let ctx = s.ctx(&SandboxRunner);
         let link = s.root.join("link");
@@ -101,7 +101,7 @@ mod tests {
             let path = path.to_str().unwrap();
             run_git(&s.main_dir, &["worktree", "add", "-q", "--detach", path]);
         }
-        for place in [
+        for worksite in [
             s.main_dir.clone(),
             s.main_dir.join("areas/team-a"),
             link.join("team-a"),
@@ -109,11 +109,11 @@ mod tests {
             beside.join("areas/team-a"),
             within.join("areas/team-a"),
         ] {
-            let found = find_repository(&ctx, &place).unwrap();
-            assert_eq!(found, s.repository("alpha"), "{}", place.display());
-            let copy = make_copy(&ctx, &found, &place, None).unwrap();
-            let inside = place.ends_with("team-a").then_some("areas/team-a");
-            assert_eq!(copy.subfolder.as_deref(), inside, "{}", place.display());
+            let found = find_repository(&ctx, &worksite).unwrap();
+            assert_eq!(found, s.repository("alpha"), "{}", worksite.display());
+            let copy = make_copy(&ctx, &found, &worksite, None).unwrap();
+            let inside = worksite.ends_with("team-a").then_some("areas/team-a");
+            assert_eq!(copy.subfolder.as_deref(), inside, "{}", worksite.display());
         }
     }
 
@@ -129,16 +129,16 @@ mod tests {
     }
 
     #[test]
-    fn a_place_without_a_repository_is_refused_in_words() {
+    fn a_worksite_without_a_repository_is_refused_in_words() {
         let s = Scratch::new("find-none");
         let ctx = s.ctx(&SandboxRunner);
-        let refusal = |place: &Path| find_repository(&ctx, place).unwrap_err().message;
+        let refusal = |worksite: &Path| find_repository(&ctx, worksite).unwrap_err().message;
         assert!(refusal(&s.root.join("gone")).starts_with("there is no folder "));
         assert!(refusal(&s.main_dir.join("a.txt")).starts_with("there is no folder "));
         let plain = s.root.join("plain");
         fs::create_dir(&plain).unwrap();
-        for place in [&plain, &s.origin, &s.main_dir.join(".git")] {
-            let said = refusal(place);
+        for worksite in [&plain, &s.origin, &s.main_dir.join(".git")] {
+            let said = refusal(worksite);
             assert!(said.contains(" is not in a git repository"), "{said}");
         }
         let tree = s.root.join("tree");

@@ -18,8 +18,11 @@ pub fn two_engines(rig: &Rig, first: &str) {
     server.kill();
 
     rig.set("engines", &json!({"foreman": "fake", "operator": first}));
-    let place = rig.repository.display().to_string();
-    rig.set("place_engines", &json!({place: {"operator": "nowhere"}}));
+    let worksite = rig.repository.display().to_string();
+    rig.set(
+        "worksite_engines",
+        &json!({worksite: {"operator": "nowhere"}}),
+    );
     let server = rig.serve();
     let agents = ids.map(|id| server.agent(&id));
     for (agent, before) in agents.iter().zip(["from the floor", "from the job"]) {

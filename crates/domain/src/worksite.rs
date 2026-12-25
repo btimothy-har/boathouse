@@ -10,11 +10,11 @@ use std::fmt;
     derive(serde::Serialize, serde::Deserialize),
     serde(try_from = "String", into = "String")
 )]
-pub struct PlaceKey(String);
+pub struct WorksiteKey(String);
 
-impl PlaceKey {
+impl WorksiteKey {
     pub fn parse(raw: &str) -> Result<Self, Refusal> {
-        let refuse = |why: &str| Err(Refusal::invalid(format!("a place {why}")));
+        let refuse = |why: &str| Err(Refusal::invalid(format!("a worksite {why}")));
         if raw.chars().any(breaks_a_line) {
             return refuse("must not contain control characters or line breaks");
         }
@@ -46,19 +46,19 @@ impl PlaceKey {
         &self.0
     }
 
-    /// The folder's own name, for display when no floor gives the place a label.
+    /// The folder's own name, for display when no floor gives the worksite a label.
     pub fn folder_name(&self) -> &str {
         self.0.rsplit('/').next().unwrap_or(&self.0)
     }
 }
 
-impl fmt::Display for PlaceKey {
+impl fmt::Display for WorksiteKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
     }
 }
 
-impl TryFrom<String> for PlaceKey {
+impl TryFrom<String> for WorksiteKey {
     type Error = Refusal;
 
     fn try_from(raw: String) -> Result<Self, Refusal> {
@@ -66,9 +66,9 @@ impl TryFrom<String> for PlaceKey {
     }
 }
 
-impl From<PlaceKey> for String {
-    fn from(place: PlaceKey) -> String {
-        place.0
+impl From<WorksiteKey> for String {
+    fn from(worksite: WorksiteKey) -> String {
+        worksite.0
     }
 }
 
@@ -85,9 +85,9 @@ mod tests {
             ("/work/site.git", "site.git"),
             ("/work/with space", "with space"),
         ] {
-            let place = PlaceKey::parse(raw).expect(raw);
-            assert_eq!(place.as_str(), raw);
-            assert_eq!(place.folder_name(), name);
+            let worksite = WorksiteKey::parse(raw).expect(raw);
+            assert_eq!(worksite.as_str(), raw);
+            assert_eq!(worksite.folder_name(), name);
         }
     }
 
@@ -112,7 +112,7 @@ mod tests {
             ("/work/repo/.git", "git folder"),
             ("/work/repo/.git/modules/sub", "git folder"),
         ] {
-            let refusal = PlaceKey::parse(raw).expect_err(raw);
+            let refusal = WorksiteKey::parse(raw).expect_err(raw);
             assert!(
                 refusal.message.contains(why),
                 "{raw:?}: expected {why:?} in {:?}",
@@ -123,13 +123,13 @@ mod tests {
 
     #[test]
     fn unicode_line_breaks_are_refused() {
-        // Airport let these through (its issue 390), so a place could print as two lines.
+        // Airport let these through (its issue 390), so a worksite could print as two lines.
         for raw in [
             "/work/re\u{2028}po",
             "/work/re\u{2029}po",
             "/work/re\u{85}po",
         ] {
-            assert!(PlaceKey::parse(raw).is_err(), "raw={raw:?}");
+            assert!(WorksiteKey::parse(raw).is_err(), "raw={raw:?}");
         }
     }
 }

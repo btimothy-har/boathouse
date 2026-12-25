@@ -1,7 +1,7 @@
 //! Plans on the built server: an operator's calls, checks in a real repository, and the person's answers.
 
 use crate::machine::{Answer, Home, Server, send, until};
-use hopper_domain::{AgentId, FloorId, JobId, PlaceKey, SessionId, TokenId};
+use hopper_domain::{AgentId, FloorId, JobId, SessionId, TokenId, WorksiteKey};
 use hopper_store::{CopyRecord, NewToken, Store};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -40,15 +40,15 @@ impl Job {
         std::fs::write(folder.join("sum.txt"), "2 + 2 = 5\n").expect("a file");
         let server = home.serve();
         let key = folder.display().to_string();
-        server.post("/api/v1/places", &json!({"key": key}));
-        let ticket = json!({"place": key, "title": "Work", "body": "Do it."});
+        server.post("/api/v1/worksites", &json!({"key": key}));
+        let ticket = json!({"worksite": key, "title": "Work", "body": "Do it."});
         server.post("/api/v1/tickets", &ticket);
-        let place = PlaceKey::parse(&key).expect("a place");
+        let worksite = WorksiteKey::parse(&key).expect("a worksite");
         let store = Store::open(&home.path("state/hopper.db")).expect("open");
         let (floor, job) = (FloorId::mint(1), JobId::mint(1));
         let agents = [AgentId::mint(1), AgentId::mint(2)];
         store
-            .record_floor(&floor, &place, &agents[0], 1)
+            .record_floor(&floor, &worksite, &agents[0], 1)
             .expect("a floor");
         store
             .record_job(&job, &floor, "swift", &agents[1], 1)

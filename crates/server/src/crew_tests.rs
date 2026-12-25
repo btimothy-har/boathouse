@@ -13,7 +13,7 @@ use hopper_engine::{
 };
 use hopper_host::git::{Cleared, Removed};
 use hopper_host::terminals::News;
-use hopper_protocol::{ActOnPlan, ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
+use hopper_protocol::{ActOnPlan, ActOnTicket, AddWorksite, FileTicket, TicketAction, WritePost};
 use hopper_store::CopyRecord;
 use std::collections::VecDeque;
 use std::path::Path;
@@ -214,14 +214,14 @@ impl Machine for Shared {
         LIMIT
     }
 
-    fn engine_for(&self, _: &PlaceKey, work: Work) -> String {
+    fn engine_for(&self, _: &WorksiteKey, work: Work) -> String {
         let set = lock(&self.0.0).set.clone();
         let mut found = set.into_iter().filter(|(one, _)| *one == work);
         found.next().map_or("first".into(), |(_, name)| name)
     }
 
-    fn model_for(&self, place: &PlaceKey, engine: &str, runs: Runs) -> ModelChoice {
-        lock(&self.0.0).settings.model_for(place, engine, runs)
+    fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice {
+        lock(&self.0.0).settings.model_for(worksite, engine, runs)
     }
 
     fn engine(&self, name: &str) -> Result<Ready, String> {
@@ -238,7 +238,7 @@ impl Machine for Shared {
         Ok(PathBuf::from("/files"))
     }
 
-    fn make_copy(&self, _: &PlaceKey) -> Result<CopyRecord, String> {
+    fn make_copy(&self, _: &WorksiteKey) -> Result<CopyRecord, String> {
         let mut memory = lock(&self.0.0);
         if let Some(why) = memory.no_copy.take() {
             return Err(why);
@@ -254,30 +254,30 @@ impl Machine for Shared {
         })
     }
 
-    fn remove_copy(&self, _: &PlaceKey, _: &CopyRecord) -> String {
+    fn remove_copy(&self, _: &WorksiteKey, _: &CopyRecord) -> String {
         lock(&self.0.0).copies.pop();
         "removed".into()
     }
 
     fn close_copy(
         &self,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         copy: &CopyRecord,
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String> {
         assert!(is_ours(&copy.branch), "it was noted when it was made");
-        let line = self.remove_copy(place, copy);
+        let line = self.remove_copy(worksite, copy);
         let landed = lock(&self.0.0).landed;
         let deleted = landed.then(|| (copy.branch.clone(), "refs/kept/x".to_owned()));
         Ok((removed(line), deleted.into_iter().collect()))
     }
 
-    fn has_only_some_folders(&self, _: &PlaceKey) -> bool {
+    fn has_only_some_folders(&self, _: &WorksiteKey) -> bool {
         false
     }
 
-    fn repository(&self, place: &PlaceKey) -> Result<String, String> {
-        Ok(place.to_string())
+    fn repository(&self, worksite: &WorksiteKey) -> Result<String, String> {
+        Ok(worksite.to_string())
     }
 
     fn recording(
@@ -328,13 +328,13 @@ impl Machine for Shared {
         Ok(())
     }
 
-    fn floor_folder(&self, place: &PlaceKey, _: &FloorId) -> Result<PathBuf, String> {
-        Ok(PathBuf::from(place.as_str()))
+    fn floor_folder(&self, worksite: &WorksiteKey, _: &FloorId) -> Result<PathBuf, String> {
+        Ok(PathBuf::from(worksite.as_str()))
     }
 
     fn refresh_floor_folder(
         &self,
-        _: &PlaceKey,
+        _: &WorksiteKey,
         _: &FloorId,
         may_move: &dyn Fn() -> bool,
     ) -> Result<Option<LeftBehind>, String> {
@@ -344,7 +344,7 @@ impl Machine for Shared {
         Ok(memory.left_behind)
     }
 
-    fn remove_floor_folder(&self, _: &PlaceKey, _: &FloorId) -> Option<Removed> {
+    fn remove_floor_folder(&self, _: &WorksiteKey, _: &FloorId) -> Option<Removed> {
         Some(removed("the floor's checkout was removed".into()))
     }
 
@@ -458,12 +458,12 @@ impl World {
             crew,
             stop,
         };
-        let place = AddPlace {
-            key: world.place(),
+        let worksite = AddWorksite {
+            key: world.worksite(),
             label: None,
         };
-        let added = world.store.add_place(&Caller::Human, &place, 1);
-        added.expect("a place");
+        let added = world.store.add_worksite(&Caller::Human, &worksite, 1);
+        added.expect("a worksite");
         world
     }
 
@@ -482,18 +482,18 @@ impl World {
         std::thread::spawn(move || crew.follow(&stopped));
     }
 
-    fn place(&self) -> PlaceKey {
-        PlaceKey::parse(&self.folder.display().to_string()).expect("a place")
+    fn worksite(&self) -> WorksiteKey {
+        WorksiteKey::parse(&self.folder.display().to_string()).expect("a worksite")
     }
 
     fn floor(&self) -> AgentId {
-        let agent = self.crew.open_floor(&Caller::Human, &self.place());
+        let agent = self.crew.open_floor(&Caller::Human, &self.worksite());
         id(&agent.expect("a floor"))
     }
 
     fn job(&self, name: &str) -> AgentId {
         let wanted = OpenJob {
-            place: self.place(),
+            worksite: self.worksite(),
             name: name.into(),
             level: None,
         };
@@ -603,7 +603,7 @@ fn an_agent_starts_in_its_folder_with_a_key_and_shows_what_it_does() {
     assert_eq!(seen.copy.map(|copy| copy.branch), Some("job/x".into()));
     {
         let memory = world.memory();
-        assert_eq!(memory.started[0].1, Path::new(world.place().as_str()));
+        assert_eq!(memory.started[0].1, Path::new(world.worksite().as_str()));
         let (program, folder, key) = &memory.started[1];
         assert_eq!(*program, ["engine", "new"]);
         assert_eq!(*folder, std::env::temp_dir());
@@ -719,7 +719,7 @@ fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     let ids = (&JobId::mint(1), &AgentId::mint(1));
     let half = world.store.open_job(
         &Caller::Human,
-        &world.place(),
+        &world.worksite(),
         ("d", JobLevel::Default),
         ids,
         1,
@@ -762,7 +762,7 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
     let job = world.job("kestrel");
     let session = world.opened(&job, "talk");
     let ticket = FileTicket {
-        place: world.place(),
+        worksite: world.worksite(),
         title: "Work".into(),
         body: "Do it.".into(),
         parent: None,
@@ -782,7 +782,7 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
     };
     let done = world
         .store
-        .act_on_ticket(&Caller::Human, &world.place(), number, &close, 2);
+        .act_on_ticket(&Caller::Human, &world.worksite(), number, &close, 2);
     done.expect("close");
 
     assert!(
@@ -857,7 +857,7 @@ fn jobs_are_told_in_the_words_of_the_terminals_and_not_when_nobody_can_see_them(
     world.all();
     world.floor();
     let status = |job: &AgentId| {
-        let jobs = world.crew.jobs(&world.place()).expect("jobs");
+        let jobs = world.crew.jobs(&world.worksite()).expect("jobs");
         assert_eq!(jobs.len(), 2, "a job is there until it is closed");
         let found = jobs.into_iter().find(|(agent, _)| id(agent) == *job);
         found.expect("the job").1
@@ -905,7 +905,7 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person() {
     let session = world.opened(&job, "talk");
     let operator = world.store.caller_for_agent(&job).expect("a caller");
     let ticket = FileTicket {
-        place: world.place(),
+        worksite: world.worksite(),
         title: "Work".into(),
         body: "Do it.".into(),
         parent: None,
@@ -924,7 +924,7 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person() {
         };
         let done = world
             .store
-            .act_on_ticket(who, &world.place(), ticket.number, &act, 2);
+            .act_on_ticket(who, &world.worksite(), ticket.number, &act, 2);
         done.expect("act");
     };
     let waiting = || {
@@ -1006,7 +1006,7 @@ fn a_foreman_hears_once_of_an_operator_that_does_not_go_on() {
     assert!(heard().is_empty(), "it has nothing to do");
 
     let ticket = FileTicket {
-        place: world.place(),
+        worksite: world.worksite(),
         title: "Work".into(),
         body: "Do it.".into(),
         parent: None,
@@ -1025,7 +1025,7 @@ fn a_foreman_hears_once_of_an_operator_that_does_not_go_on() {
         };
         let done = world
             .store
-            .act_on_ticket(who, &world.place(), number, &act, 2);
+            .act_on_ticket(who, &world.worksite(), number, &act, 2);
         done.expect("act");
     };
     act(&Caller::Human, TicketAction::Promote { rank: None });
@@ -1092,7 +1092,7 @@ fn a_job_with_open_work_is_closed_at_the_second_call() {
 
     // What came since then is said once too.
     let ticket = FileTicket {
-        place: world.place(),
+        worksite: world.worksite(),
         title: "Work".into(),
         body: "Do it.".into(),
         parent: None,
@@ -1115,7 +1115,7 @@ fn a_job_with_open_work_is_closed_at_the_second_call() {
         };
         let done = world
             .store
-            .act_on_ticket(who, &world.place(), number, &act, 2);
+            .act_on_ticket(who, &world.worksite(), number, &act, 2);
         done.expect("act");
     }
     assert!(said(check()).contains("it holds ticket #1"));
@@ -1196,7 +1196,7 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
         reminders().len()
     };
     let ticket = FileTicket {
-        place: world.place(),
+        worksite: world.worksite(),
         title: "Work".into(),
         body: "Do it.".into(),
         parent: None,
@@ -1218,7 +1218,7 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
         };
         let done = world
             .store
-            .act_on_ticket(who, &world.place(), ticket.number, &act, 2);
+            .act_on_ticket(who, &world.worksite(), ticket.number, &act, 2);
         done.expect("act");
     }
     world.becomes(&boss, State::Working);
@@ -1252,7 +1252,7 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     };
     let found = world
         .store
-        .ticket(&Caller::Human, &world.place(), ticket.number);
+        .ticket(&Caller::Human, &world.worksite(), ticket.number);
     let there = found.expect("it").ticket.conversation_id;
     world
         .store

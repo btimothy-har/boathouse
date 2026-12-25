@@ -3,7 +3,7 @@ import type { Query } from "../src/data/api";
 import { Cache } from "../src/data/cache";
 import type { Change } from "../src/wire";
 
-const change = { id: 1, at: 0, place: "/a", type: "ticket_filed", number: 1 } satisfies Change;
+const change = { id: 1, at: 0, worksite: "/a", type: "ticket_filed", number: 1 } satisfies Change;
 const tickets: Query<string> = { path: "/t", touchedBy: (c) => c.type === "ticket_filed" };
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -48,7 +48,7 @@ test("a change that concerns something else reads nothing", async () => {
   cache.watch(tickets, () => {});
   asked[0]?.answer("one");
   await settle();
-  cache.changed({ id: 2, at: 0, place: "/a", type: "place_added" });
+  cache.changed({ id: 2, at: 0, worksite: "/a", type: "worksite_added" });
   expect(asked).toHaveLength(1);
 });
 

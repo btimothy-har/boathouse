@@ -84,7 +84,7 @@ fn a_model_is_one_word_that_no_program_reads_as_an_option() {
             let one = json!({"one": {"subagents": {field: word}}});
             for set in [
                 json!({"models": one}),
-                json!({"place_models": {"/work/a": one}}),
+                json!({"worksite_models": {"/work/a": one}}),
             ] {
                 let folder = Folder::new();
                 folder.write(&set.to_string());
@@ -100,18 +100,18 @@ fn a_change_counts_at_once_and_leaves_the_rest_of_the_file() {
     let folder = Folder::new();
     folder.write(
         r#"{"port": 7000, "backups": 7, "setup": {"/work/a": "make"},
-            "place_engines": {"/work/a": {"checker": "one"}, "/work/b": {"operator": "one"}}}"#,
+            "worksite_engines": {"/work/a": {"checker": "one"}, "/work/b": {"operator": "one"}}}"#,
     );
     let settings = folder.open();
-    let place = |raw: &str| PlaceKey::parse(raw).expect("a place");
+    let worksite = |raw: &str| WorksiteKey::parse(raw).expect("a worksite");
     let mut change = edit(&settings);
     change.engines = Some(operator("two"));
     change.check_minutes = Some(90);
     // What is said again is not written again, and one with nothing set goes.
     change.log_days = Some(7);
-    change.place_engines = Some(BTreeMap::from([
-        (place("/work/a"), operator("three")),
-        (place("/work/b"), EngineChoice::default()),
+    change.worksite_engines = Some(BTreeMap::from([
+        (worksite("/work/a"), operator("three")),
+        (worksite("/work/b"), EngineChoice::default()),
     ]));
     let model = |name: &str| ModelChoice {
         model: Some(name.into()),
@@ -128,15 +128,15 @@ fn a_change_counts_at_once_and_leaves_the_rest_of_the_file() {
     let all = all.map(|(engine, set)| (engine.to_owned(), set));
     change.models = Some(BTreeMap::from(all));
     let here = BTreeMap::from([("one".to_owned(), models(model("n")))]);
-    change.place_models = Some(BTreeMap::from([(place("/work/a"), here)]));
+    change.worksite_models = Some(BTreeMap::from([(worksite("/work/a"), here)]));
     let shown = settings.edit(change).expect("written");
     assert_eq!(shown, settings.show());
     assert_eq!(settings.now().check_minutes, 90);
     let wanted = json!({
         "port": 7000, "backups": 7, "setup": {"/work/a": "make"}, "check_minutes": 90,
-        "engines": {"operator": "two"}, "place_engines": {"/work/a": {"operator": "three"}},
+        "engines": {"operator": "two"}, "worksite_engines": {"/work/a": {"operator": "three"}},
         "models": {"one": {"job_high": {"model": "m"}}},
-        "place_models": {"/work/a": {"one": {"job_high": {"model": "n"}}}},
+        "worksite_models": {"/work/a": {"one": {"job_high": {"model": "n"}}}},
     });
     assert_eq!(folder.holds(), wanted);
 }
@@ -188,13 +188,13 @@ fn what_the_server_would_not_start_with_is_not_written() {
     let folder = Folder::new();
     folder.write(r#"{"backups": 3}"#);
     let settings = folder.open();
-    let place = PlaceKey::parse("/work/a").expect("a place");
+    let worksite = WorksiteKey::parse("/work/a").expect("a worksite");
     let copies = CopiesChoice {
         folder: Some("copies".into()),
         only: None,
     };
     let mut wrong = edit(&settings);
-    wrong.copies = Some(BTreeMap::from([(place, copies)]));
+    wrong.copies = Some(BTreeMap::from([(worksite, copies)]));
     let words = settings.edit(wrong).expect_err("no full path");
     let words = words.into_words().expect("words");
     assert!(words.contains("has to be a full path"), "{words}");
