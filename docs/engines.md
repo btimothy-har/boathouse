@@ -71,7 +71,7 @@ criterion of the step, or for a second look into the text of the answer that say
 | --- | --- |
 | finds a bug | `PLAY {"say": "{\"blocking\": [\"2 + 2 is not 5\"], \"suggestions\": [], \"fixes\": []}"}` |
 | finds nothing | The same with an empty `blocking` |
-| agrees that `B1` is fixed | The same with `\"fixes\": [{\"item\": \"B1\", \"holds\": true, \"remark\": \"yes\"}]` |
+| agrees that `B1` is fixed | The same with `\"fixes\": [{\"item\": \"B1\", \"fixed\": true, \"remark\": \"yes\"}]` |
 | crashes | `PLAY {"say": "I crashed"}`, or no script at all |
 | runs too long | `PLAY {"steps": [{"wait": 3660000}]}`. It answers at once that the hour is over |
 

@@ -134,7 +134,7 @@ impl Crew {
         let path = Path::new(&due.copy.path);
         let once = Once {
             prompt: prompt(&due.plan, (&from, &files), &changed),
-            schema: schema(),
+            schema: schema(&due.plan),
             cwd: due
                 .copy
                 .subfolder
@@ -154,7 +154,7 @@ impl Crew {
             let item = ItemId::parse(&fix.item).ok()?;
             Some(Fix {
                 item,
-                holds: fix.holds,
+                fixed: fix.fixed,
                 remark: fix.remark,
             })
         });
@@ -186,12 +186,21 @@ struct Said {
 #[derive(Deserialize)]
 struct SaidOfFix {
     item: String,
-    holds: bool,
+    fixed: bool,
     remark: String,
 }
 
-fn schema() -> Value {
+fn schema(plan: &Plan) -> Value {
     let words = json!({"type": "array", "items": {"type": "string"}});
+    let open = plan.plan.open_step().map(|at| &plan.plan.steps[at]);
+    let items = open.map_or(&[][..], |step| &step.items);
+    let fixed = items.iter().filter(|item| said_fixed(item).is_some());
+    let ids: Vec<String> = fixed.map(|item| item.id.to_string()).collect();
+    let mut item = json!({"type": "string"});
+    // Left open, a model writes the finding's text behind its id, and then nothing was said about it.
+    if !ids.is_empty() {
+        item["enum"] = json!(ids);
+    }
     json!({
         "type": "object",
         "properties": {
@@ -200,17 +209,25 @@ fn schema() -> Value {
             "fixes": {"type": "array", "items": {
                 "type": "object",
                 "properties": {
-                    "item": {"type": "string"},
-                    "holds": {"type": "boolean"},
+                    "item": item,
+                    "fixed": {"type": "boolean"},
                     "remark": {"type": "string"},
                 },
-                "required": ["item", "holds", "remark"],
+                "required": ["item", "fixed", "remark"],
                 "additionalProperties": false,
             }},
         },
         "required": ["blocking", "suggestions", "fixes"],
         "additionalProperties": false,
     })
+}
+
+/// The worker's words about a finding that the checker has to look at again.
+fn said_fixed(item: &Item) -> Option<&str> {
+    match (&item.id, &item.state) {
+        (ItemId::Blocking(_), ItemState::Fixed { answer }) => Some(answer),
+        _ => None,
+    }
 }
 
 fn prompt(plan: &Plan, (from, to): (&str, &str), changed: &[String]) -> String {
@@ -232,12 +249,12 @@ fn prompt(plan: &Plan, (from, to): (&str, &str), changed: &[String]) -> String {
     };
     part(
         "Earlier findings that are said to be fixed",
-        items(|item| match (&item.id, &item.state) {
-            (ItemId::Blocking(_), ItemState::Fixed { answer }) => Some(format!(
+        items(|item| {
+            let answer = said_fixed(item)?;
+            Some(format!(
                 "- {}: {}\n  The worker says: {answer}\n",
                 item.id, item.text
-            )),
-            _ => None,
+            ))
         }),
     );
     part(

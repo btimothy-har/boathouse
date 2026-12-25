@@ -29,9 +29,9 @@ fn about(fixes: &[(u32, bool)], blocking: usize) -> Outcome {
         suggestions: vec!["too late for this".into()],
         fixes: fixes
             .iter()
-            .map(|(n, holds)| Fix {
+            .map(|(n, fixed)| Fix {
                 item: ItemId::Blocking(*n),
-                holds: *holds,
+                fixed: *fixed,
                 remark: "looked".into(),
             })
             .collect(),
@@ -46,7 +46,7 @@ fn checked(plan: &Plan, outcome: &Outcome) -> Plan {
 }
 
 fn end(plan: &Plan) -> Plan {
-    end_step(plan, "did it").expect("ends")
+    end_step(plan, "did it", Files::Seen).expect("ends")
 }
 
 fn fix(plan: &Plan, ids: &[u32]) -> Plan {
@@ -122,7 +122,7 @@ fn steps_go_one_after_another_and_only_research_goes_unchecked() {
     assert!(plan.is_last_build());
     let plan = checked(&end(&plan), &report(0, 0));
     assert_eq!((plan.open_step(), &plan.stage), (None, &Stage::Finished));
-    assert!(end_step(&plan, "again").is_err());
+    assert!(end_step(&plan, "again", Files::Seen).is_err());
     assert!(stop(&plan, "late").is_err());
 }
 
@@ -130,7 +130,7 @@ fn steps_go_one_after_another_and_only_research_goes_unchecked() {
 fn what_must_be_fixed_is_looked_at_again() {
     let plan = checked(&end(&plan(&[StepKind::Build])), &report(2, 0));
     assert_eq!(plan.stage, Stage::Working);
-    let refused = end_step(&plan, "done").expect_err("open items");
+    let refused = end_step(&plan, "done", Files::Seen).expect_err("open items");
     assert!(refused.message.contains("B1, B2"), "{refused}");
     let again = checked(
         &end(&fix(&plan, &[1, 2])),
@@ -179,13 +179,16 @@ fn what_must_be_fixed_is_looked_at_again() {
 }
 
 #[test]
-fn suggestions_need_an_answer_and_no_second_look() {
+fn suggestions_need_an_answer_and_a_second_look_only_when_files_changed() {
     let plan = checked(&end(&plan(&[StepKind::Build])), &report(0, 9));
     assert_eq!(plan.steps[0].items.len(), 5);
-    assert!(end_step(&plan, "done").is_err());
+    assert!(end_step(&plan, "done", Files::Seen).is_err());
     let answered = (1..=5).fold(plan, |plan, n| decline(&plan, ItemId::Suggestion(n)));
     let done = end(&answered);
     assert_eq!(done.steps[0].ended, Some(Ended::Passed));
+    let other = end_step(&answered, "done", Files::Unseen).expect("ends");
+    assert!(matches!(other.stage, Stage::Checking { .. }));
+    assert_eq!(checked(&other, &report(0, 9)).stage, Stage::Finished);
 }
 
 #[test]
@@ -193,7 +196,7 @@ fn declining_what_must_be_fixed_holds_the_plan() {
     let found = checked(&end(&plan(&[StepKind::Build])), &report(2, 0));
     let plan = end(&decline(&fix(&found, &[1]), ItemId::Blocking(2)));
     assert_eq!(held(&plan).1, &Reason::Declined);
-    assert!(end_step(&plan, "x").is_err());
+    assert!(end_step(&plan, "x", Files::Seen).is_err());
     assert!(verdict(&plan, Verdict::Continue).is_err());
 
     // What was fixed is still looked at.
@@ -206,7 +209,7 @@ fn declining_what_must_be_fixed_holds_the_plan() {
 
     let refused = verdict(&plan, Verdict::Refuse).expect("refused");
     assert_eq!(refused.steps[0].items[1].state, ItemState::Open);
-    assert!(end_step(&refused, "x").is_err());
+    assert!(end_step(&refused, "x", Files::Seen).is_err());
 
     let all = end(&decline(
         &decline(&found, ItemId::Blocking(1)),
@@ -523,8 +526,9 @@ fn random_work_never_passes_a_step_unseen() {
         for _ in 0..60 {
             let before = plan.clone();
             let mut clean_report = false;
+            let files = [Files::Seen, Files::Unseen][roll(2) as usize];
             let next = match roll(8) {
-                0 | 1 => end_step(&plan, "did it"),
+                0 | 1 => end_step(&plan, "did it", files),
                 2 | 3 => {
                     let open = plan.open_step().map_or(&[][..], |at| &plan.steps[at].items);
                     let answers: Vec<_> = open
@@ -549,7 +553,7 @@ fn random_work_never_passes_a_step_unseen() {
                         })
                         .collect();
                     let new = [0, 0, 1][roll(3) as usize];
-                    clean_report = new == 0 && fixes.iter().all(|(_, holds)| *holds);
+                    clean_report = new == 0 && fixes.iter().all(|(_, fixed)| *fixed);
                     let outcome = match roll(6) {
                         0 => Outcome::Failed("x".into()),
                         1 => Outcome::FilesChanged,
@@ -592,7 +596,9 @@ fn random_work_never_passes_a_step_unseen() {
                     Ended::Unchecked => assert_eq!(step.kind, StepKind::Research),
                     Ended::Passed => {
                         assert!(!step.items.iter().any(is_declined));
-                        let settled = before.stage == Stage::Working && !before.steps[at].look_due;
+                        let settled = before.stage == Stage::Working
+                            && !before.steps[at].look_due
+                            && files == Files::Seen;
                         assert!(step.looks > 0 && (clean_report || settled), "{before:?}");
                     }
                     Ended::Approved { .. } => {

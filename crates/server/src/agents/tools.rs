@@ -333,8 +333,8 @@ fn goes_on(plan: &Plan) -> String {
             "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
         }
         Stage::Held { .. } => {
-            "The plan is held until your dockmaster or the person answers. End your turn: the answer starts the next \
-             one."
+            "The plan is held until your dockmaster or the person answers. Both see it already, so do not ask them as \
+             well. End your turn: the answer starts the next one."
                 .to_owned()
         }
         Stage::Finished => "The plan is finished, so finish its tickets.".to_owned(),

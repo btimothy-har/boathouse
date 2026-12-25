@@ -101,7 +101,7 @@ test("a plan with a planted bug is held, and goes on when the person has it fixe
   await expect(card(page)).toContainText("2 + 2 is not 5");
   await expect(card(page)).toContainText("I like 5.");
   // What the person says is the script for the Skipper's fix, and that one for the Checker's second look.
-  const holds = finds({ fixes: [{ item: "B1", holds: true, remark: "It is 4 now" }] });
+  const holds = finds({ fixes: [{ item: "B1", fixed: true, remark: "It is 4 now" }] });
   await answer(page, "Have it fixed", play([answerB1("fixed", holds), endStep("It is 4.")]));
   await expect(card(page)).toHaveCount(0);
 

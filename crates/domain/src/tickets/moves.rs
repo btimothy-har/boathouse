@@ -104,7 +104,8 @@ pub fn decide(
             None if text.is_empty() => return Ok(Decision::Unchanged),
             None => {
                 return Err(Refusal::conflict(format!(
-                    "you hold ticket {number} already: post in its conversation instead"
+                    "you hold ticket {number} already: post in its conversation instead. To link a \
+                     branch or a pull request, claim it again without a text"
                 )));
             }
         },

@@ -101,7 +101,7 @@ fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
     let report = Report {
         fixes: vec![boathouse_domain::plans::Fix {
             item: ItemId::Blocking(1),
-            holds: true,
+            fixed: true,
             remark: "yes".into(),
         }],
         ..Report::default()

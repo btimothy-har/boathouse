@@ -252,6 +252,14 @@ pub enum ItemAnswer {
     Declined,
 }
 
+/// The files when a step is ended, against those that the last check was about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Files {
+    Seen,
+    /// They are different, or nothing was checked yet.
+    Unseen,
+}
+
 /// What came of a check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -276,7 +284,7 @@ pub struct Report {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fix {
     pub item: ItemId,
-    pub holds: bool,
+    pub fixed: bool,
     pub remark: String,
 }
 
@@ -452,7 +460,7 @@ pub fn answer_items(
 }
 
 /// The skipper says that the open step is done.
-pub fn end_step(plan: &Plan, result: &str) -> Result<Plan, Refusal> {
+pub fn end_step(plan: &Plan, result: &str, files: Files) -> Result<Plan, Refusal> {
     let mut plan = plan.clone();
     let step = plan.working()?;
     let result = filled(result, MAX_TEXT, || {
@@ -471,6 +479,7 @@ pub fn end_step(plan: &Plan, result: &str) -> Result<Plan, Refusal> {
         )));
     }
     step.result = Some(result);
+    step.look_due |= files == Files::Unseen && step.kind != StepKind::Research;
     if step.kind == StepKind::Research {
         plan.end_open(Ended::Unchecked)?;
     } else if step.items.iter().any(is_declined) {
@@ -518,7 +527,7 @@ fn take_report(plan: &mut Plan, report: &Report) -> Result<(), String> {
         let mut said = report.fixes.iter().filter(|fix| fix.item == item.id);
         match (is_fixed, said.next(), said.next()) {
             (true, Some(fix), None) => {
-                item.state = if fix.holds {
+                item.state = if fix.fixed {
                     ItemState::Resolved
                 } else {
                     ItemState::Open

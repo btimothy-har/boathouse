@@ -253,13 +253,21 @@ async fn compacted(
     running: Running,
     Body(Nothing {}): Body<Nothing>,
 ) -> Result<Json<Reminder>, ApiError> {
+    if matches!(running.caller, Caller::Dockmaster { .. }) {
+        // It holds no tickets. What it keeps in mind is in its scratchpad and on the board.
+        let text = "Your conversation was shortened. Before you go on, read the standing rules and the newest notes \
+                    with search_notes, and see list_tickets and list_boats for what is under way.";
+        return Ok(Json(Reminder {
+            text: Some(text.to_owned()),
+        }));
+    }
     let (held, has_plan) = app
         .store(move |store| match &running.caller {
-            Caller::Dockmaster { agent, .. } | Caller::Skipper { agent, .. } => {
+            Caller::Skipper { agent, .. } => {
                 let plans = store.plans(None, Some(agent), false)?;
                 Ok((store.held_by(agent)?, !plans.is_empty()))
             }
-            Caller::Human => Ok((Vec::new(), false)),
+            Caller::Human | Caller::Dockmaster { .. } => Ok((Vec::new(), false)),
         })
         .await?;
     let plan = if has_plan {

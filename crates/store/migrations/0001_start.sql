@@ -211,6 +211,8 @@ CREATE TABLE plans (
     body TEXT NOT NULL,
     -- The files of the working copy when the open step began, as a git tree.
     step_tree TEXT NOT NULL,
+    -- The files that the last check with a result was about.
+    seen_tree TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     CHECK (body ->> 'stage' = stage)

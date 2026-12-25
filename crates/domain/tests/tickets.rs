@@ -250,7 +250,8 @@ fn which_updates_need_words() {
         board
             .refused(&skipper(1), ticket, Action::Claim, "halfway")
             .message,
-        "you hold ticket #1 already: post in its conversation instead"
+        "you hold ticket #1 already: post in its conversation instead. To link a branch or a pull \
+         request, claim it again without a text"
     );
 }
 
