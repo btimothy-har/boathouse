@@ -94,3 +94,28 @@ fn an_agent_that_cannot_start_says_why_and_can_be_tried_again() {
     let stranger = server.plain("GET", "/api/v1/agents", &[]);
     stranger.refused(401, "unauthorized");
 }
+
+#[test]
+fn a_folder_outside_git_has_a_dockmaster_and_refuses_boats_in_words() {
+    let home = Home::with_agents();
+    let folder = home.path("notes");
+    std::fs::create_dir(&folder).expect("a folder");
+    let server = home.serve();
+    server.post("/api/v1/places", &json!({"key": folder}));
+    // As far as a dockmaster of any other place gets here: nothing answers for the terminals.
+    let dock = server.post("/api/v1/docks", &json!({"place": folder}));
+    assert!(ended(&server, &dock).ends_with("not in a test"));
+
+    let boat = json!({"place": folder, "name": "kestrel"});
+    let boat = server.post("/api/v1/boats", &boat);
+    let why = ended(&server, &boat);
+    assert!(
+        why.contains("is not in a git repository") && why.contains("git init"),
+        "{why}"
+    );
+    assert_eq!(server.get(&path(&boat, ""))["copy"], Value::Null);
+    // Nobody has told it anything, so there is nothing for it to act on before it is given work.
+    let line = &boat["conversation_id"];
+    let posts = server.get(&format!("/api/v1/conversations/{line}/posts"));
+    assert_eq!(posts["posts"], json!([]));
+}
