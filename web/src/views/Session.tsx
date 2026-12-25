@@ -10,7 +10,7 @@ import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type { Agent, AgentId, PlaceKey, TerminalKey, TranscriptEntry } from "../wire";
 import { type AgentOffer, agentLine, agentOffers, clock, fullTime, personName } from "../words";
-import { FromTheEnd, PostComposer } from "./Conversation";
+import { FromTheEnd } from "./Conversation";
 
 const LIST = hrefTo({ view: "agents", agent: null });
 const POLL = 1500;
@@ -44,12 +44,6 @@ export function SessionPage({ id }: { id: AgentId }) {
             </button>
           ))}
         </div>
-      }
-      foot={
-        agent &&
-        agent.state !== "closed" && (
-          <PostComposer id={agent.conversation_id} label={`Write to ${name}`} />
-        )
       }
     >
       <div class="session">
@@ -99,9 +93,6 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
             </button>
           ),
         )}
-        <a class="button" href={hrefTo({ view: "channels", conversation: agent.conversation_id })}>
-          Direct line
-        </a>
         {plan && (
           <a class="button" href={hrefTo({ view: "plan", plan: plan.id })}>
             Float plan <PlanBadge plan={plan} />

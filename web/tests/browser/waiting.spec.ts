@@ -42,13 +42,34 @@ test("an open question shows in its conversation until its agent is closed", asy
 }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  const line = workspace.addAgent(REPO, SKIPPER);
-  workspace.ask(line, "Shall I go on?", SKIPPER);
-  await page.goto(`/#/channels/${line}`);
+  workspace.addAgent(REPO, SKIPPER);
+  const { conversation_id } = workspace.file({ place: REPO, title: "Queue", body: "Why." });
+  workspace.ask(conversation_id, "Shall I go on?", SKIPPER);
+  await page.goto(`/#/channels/${conversation_id}`);
   await expect(page.getByText("Waits for your answer")).toBeVisible();
   await expect.poll(() => server.feeds.size).toBe(1);
   await page.evaluate(() => fetch("/api/v1/agents/ag_1/close", { method: "POST" }));
   await expect(page.getByText("Not needed any more")).toBeVisible();
+});
+
+test("a question without a ticket is answered there, and leads to its agent", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  const line = workspace.addAgent(REPO, DOCKMASTER);
+  const post = workspace.ask(line, "Which first?", DOCKMASTER);
+  await page.goto("/#/waiting");
+  const asked = card(page, "Asked in Dockmaster");
+  await expect(asked.getByRole("link", { name: "Dockmaster" })).toHaveAttribute(
+    "href",
+    /^#\/agents\/ag_/,
+  );
+  await asked.getByRole("textbox", { name: "Answer Dockmaster" }).fill("The queue.");
+  await asked.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("Nothing waits for you")).toBeVisible();
+  expect(post.ask?.state).toBe("answered");
 });
 
 test("a held plan is answered where it is listed", async ({ page, server }) => {

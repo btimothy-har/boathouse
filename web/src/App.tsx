@@ -10,6 +10,7 @@ import { FileTicketView } from "./views/FileTicket";
 import { PlanPage } from "./views/Plan";
 import { TicketPage } from "./views/Ticket";
 import { WaitingView } from "./views/Waiting";
+import { unreadIn } from "./words";
 
 const TITLES: Partial<Record<Route["view"], string>> = {
   waiting: "Waiting on you",
@@ -52,9 +53,8 @@ function Workspace() {
   useFeed();
   const feed = useFeedStatus();
   const route = useRoute();
-  const places = useQuery(queries.places());
+  const conversations = useQuery(queries.conversations()).data?.conversations ?? [];
   const waiting = useQuery(queries.waiting()).data;
-  const unread = places.data?.places.reduce((sum, place) => sum + place.unread, 0) ?? 0;
 
   useEffect(() => {
     // Conversations and tickets name themselves once they are read.
@@ -65,7 +65,7 @@ function Workspace() {
   return (
     <Shell
       section={sectionOf(route)}
-      unread={unread}
+      unread={unreadIn(conversations)}
       waiting={waiting ? waiting.asks.length + waiting.plans.length + waiting.agents.length : 0}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
     >

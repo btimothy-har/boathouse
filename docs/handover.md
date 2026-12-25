@@ -37,8 +37,8 @@ with nobody attached on both. [headless-proof.md](headless-proof.md) is how that
   (decision 59). Today a Dockmaster hears of such a post only when it is mentioned, and then at once.
 
 To follow unless there is a reason against it: the person's posts come first in that line, a post of theirs stays open
-until the Dockmaster answered it and the app shows which are, and Stop stays a button. Direct lines stay as they are,
-since whether to keep them is still open.
+until the Dockmaster answered it and the app shows which are, and Stop stays a button. **The terminal is the direct
+line to an agent,** so the app has none (decision 66).
 
 **Working in a terminal stays,** and follows airport. [terminal.md](terminal.md) compares the two, lists what has to
 change, and starts with six questions for the owner. Lane 3 has taken steps 1 and 2 of its list, and lane 1 steps 3
@@ -62,7 +62,8 @@ Phase 6, acceptance: the checklist in [plan.md](plan.md), on local builds. It en
 is phase 7 and comes last: the workflow, the first release, and installing from it. Install and upgrade are built already.
 
 Lane 1: runs on a real model. Two tickets went through, see item 10 below.
-Lane 2: the web app in the style of Slack. The sidebar and Stop in a channel are done (decision 65).
+Lane 2: the web app in the style of Slack. The sidebar, Stop in a channel (decision 65)
+and leaving direct lines out (decision 66) are done.
 Next: open posts, which need the queue rules above from lane 1, and the other views.
 Lane 3: faults in omp's adapter that those runs show.
 

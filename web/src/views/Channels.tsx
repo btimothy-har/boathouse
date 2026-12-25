@@ -8,14 +8,17 @@ import { FoldIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
 import { Page, Split } from "../ui/Shell";
 import type { Conversation, Place } from "../wire";
-import { GENERAL, inCategory, personName } from "../words";
+import { agentId, GENERAL, inCategory } from "../words";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
 import { DockLine } from "./DockLine";
 import { AddPlaceDialog } from "./places";
+import { SessionPage } from "./Session";
 import { TicketPage } from "./Ticket";
 
 const LIST = hrefTo({ view: "channels", conversation: null });
 const SHOWN_TICKETS = 8;
+
+type Shown = Exclude<Conversation, { kind: "direct" }>;
 
 export function ChannelsView({ conversation }: { conversation: number | null }) {
   return (
@@ -90,12 +93,12 @@ function PlaceGroup({
   const [opening, setOpening] = useState(false);
   const [everything, setEverything] = useState(false);
   const [folded, setFolded] = useFolded(place.key);
-  const { channels, tickets, directs } = inCategory(conversations);
+  const { channels, tickets } = inCategory(conversations);
   const short = tickets.filter(
     (one, index) => everything || index < SHOWN_TICKETS || one.unread > 0 || one.id === open,
   );
   // What is new or open stays in sight, also in a folded category.
-  const shown = (all: Conversation[]) =>
+  const shown = (all: Shown[]) =>
     folded ? all.filter((one) => one.unread > 0 || one.id === open) : all;
 
   return (
@@ -128,7 +131,6 @@ function PlaceGroup({
           Show {tickets.length - short.length} more tickets
         </button>
       )}
-      <Rows name="Direct lines" titled conversations={shown(directs)} open={open} />
       {opening && <OpenChannelDialog place={place} onClose={() => setOpening(false)} />}
     </section>
   );
@@ -143,7 +145,7 @@ function Rows({
   name: string;
   /** Whether the name stands above them. The channels need none. */
   titled?: boolean;
-  conversations: Conversation[];
+  conversations: Shown[];
   open: number | null;
 }) {
   if (conversations.length === 0) return null;
@@ -172,14 +174,12 @@ function Rows({
   );
 }
 
-function rowMark(one: Conversation): string {
-  if (one.kind === "ticket") return `#${one.number}`;
-  return one.kind === "channel" ? "#" : "@";
+function rowMark(one: Shown): string {
+  return one.kind === "ticket" ? `#${one.number}` : "#";
 }
 
-function rowName(one: Conversation): string {
-  if (one.kind === "ticket") return one.title;
-  return one.kind === "channel" ? one.name : personName(one.agent);
+function rowName(one: Shown): string {
+  return one.kind === "ticket" ? one.title : one.name;
 }
 
 function OpenChannelDialog({ place, onClose }: { place: Place; onClose: () => void }) {
@@ -213,12 +213,18 @@ function OpenConversation({ id }: { id: number }) {
     return <TicketPage place={conversation.place} number={conversation.number} back={LIST} />;
   }
   if (conversation?.kind === "channel") return <Channel conversation={conversation} />;
-  if (conversation?.kind === "direct") return <DirectLine conversation={conversation} />;
+  if (conversation?.kind === "direct") return <AgentOf conversation={conversation} />;
   return (
     <Page title="Conversation" back={LIST}>
       <Loaded answer={answer}>{() => null}</Loaded>
     </Page>
   );
+}
+
+/** The app has no page for what Boathouse and an agent tell each other. Its session shows all of it. */
+function AgentOf({ conversation }: { conversation: Extract<Conversation, { kind: "direct" }> }) {
+  const id = agentId(conversation.agent);
+  return id && <SessionPage id={id} />;
 }
 
 type ChannelConversation = Extract<Conversation, { kind: "channel" }>;
@@ -272,28 +278,6 @@ function Channel({ conversation }: { conversation: ChannelConversation }) {
           )}
         </>
       }
-    >
-      <FromTheEnd>
-        <Posts id={id} />
-      </FromTheEnd>
-    </Page>
-  );
-}
-
-function DirectLine({ conversation }: { conversation: Extract<Conversation, { kind: "direct" }> }) {
-  const { id, agent } = conversation;
-  const name = personName(agent);
-
-  useEffect(() => {
-    document.title = `${name} · Boathouse`;
-  }, [name]);
-
-  return (
-    <Page
-      title={name}
-      back={LIST}
-      scrolls={false}
-      foot={<PostComposer id={id} label={`Write to ${name}`} />}
     >
       <FromTheEnd>
         <Posts id={id} />

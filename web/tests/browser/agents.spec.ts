@@ -76,18 +76,13 @@ test("a channel shows what its Dockmaster does, and stops it", async ({ page, se
   expect(workspace.agent("ag_1").asked).toEqual(["stop"]);
 });
 
-test("an agent is told something, stopped, restarted and closed", async ({ page, server }) => {
+test("an agent is stopped, restarted and closed", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  const line = workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, SKIPPER);
   workspace.setState("ag_1", { state: "working" });
   await page.goto("/#/agents/ag_1");
   await expect(about(page)).toContainText("Working");
-  await page.getByRole("textbox", { name: "Write to kestrel" }).fill("Mind the tests.");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect
-    .poll(() => workspace.conversations.find((one) => one.id === line)?.posts.length)
-    .toBe(1);
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(about(page)).toContainText("Turn ended");

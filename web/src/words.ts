@@ -55,6 +55,10 @@ export function conversationName(conversation: Conversation): string {
 /** The channel that every place has and keeps. */
 export const GENERAL = "general";
 
+/** Posts to read in what the app shows. Agents' direct lines carry news from Boathouse, which nobody has to read. */
+export const unreadIn = (conversations: readonly Conversation[]) =>
+  conversations.reduce((sum, one) => sum + (one.kind === "direct" ? 0 : one.unread), 0);
+
 /** The parts of a place's category in the sidebar, each in the order it is shown. */
 export function inCategory(conversations: readonly Conversation[]) {
   const channels = conversations.filter((one) => one.kind === "channel");
@@ -65,7 +69,6 @@ export function inCategory(conversations: readonly Conversation[]) {
       ...channels.filter((one) => one.name !== GENERAL),
     ],
     tickets: conversations.filter((one) => one.kind === "ticket"),
-    directs: conversations.filter((one) => one.kind === "direct"),
   };
 }
 

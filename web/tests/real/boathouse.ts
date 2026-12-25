@@ -6,9 +6,33 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
-import { test as base } from "@playwright/test";
+import { test as base, type Page } from "@playwright/test";
+import type { AgentsResponse } from "../../src/wire";
 
 export { expect, type Page } from "@playwright/test";
+
+/** Says something to an agent as its terminal would. The app has no such place, and typing needs a terminal. */
+export async function tell(page: Page, name: string, text: string): Promise<void> {
+  await page.evaluate(
+    async ([name, text]) => {
+      const ask = async (path: string, body?: object) => {
+        const answer = await fetch(`/api/v1/${path}`, {
+          ...(body && { method: "POST", body: JSON.stringify(body) }),
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!answer.ok) throw new Error(`${path}: ${await answer.text()}`);
+        return answer.json();
+      };
+      const { agents }: AgentsResponse = await ask("agents");
+      const agent = agents.find(({ person }) =>
+        person.kind === "skipper" ? person.boat.name === name : name === "Dockmaster",
+      );
+      if (!agent) throw new Error(`there is no ${name}`);
+      await ask(`conversations/${agent.conversation_id}/posts`, { text });
+    },
+    [name, text] as const,
+  );
+}
 
 const BINARY = resolve(
   process.env.BOATHOUSE_BINARY ?? join(import.meta.dirname, "../../../target/debug/boathouse"),

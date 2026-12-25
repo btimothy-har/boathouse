@@ -1,5 +1,5 @@
 import type { Boathouse } from "./boathouse";
-import { CORE, expect, type Page, test } from "./boathouse";
+import { CORE, expect, type Page, tell, test } from "./boathouse";
 
 type Step = { call: { tool: string; arguments: object } } | { write: string } | { wait: number };
 const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
@@ -17,14 +17,6 @@ const answerB1 = (answer: "fixed" | "declined", text: string) =>
 const about = (page: Page) => page.getByRole("region", { name: "About this agent" });
 const card = (page: Page) => page.getByRole("region", { name: "The plan of kestrel waits" });
 const steps = (page: Page) => page.getByRole("region", { name: "Steps" }).locator("details");
-
-async function tell(page: Page, name: string, text: string) {
-  await page.goto("/#/agents");
-  await page.getByRole("link", { name: new RegExp(`^${name}`) }).click({ timeout: 30_000 });
-  await page.getByRole("textbox", { name: `Write to ${name}` }).fill(text);
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByRole("textbox")).toHaveValue("");
-}
 
 /** What the person answers a held plan with, under Waiting on you. */
 async function answer(page: Page, name: string, text = "") {

@@ -152,7 +152,7 @@ export function PostComposer({
 }: {
   id: number;
   label: string;
-  /** Where to look for agents to tell. Left out on a direct line, which has one reader. */
+  /** Where to look for agents to tell. Left out for an answer to one agent alone. */
   mentions?: { place: PlaceKey; where: "channel" | "ticket" };
   onPosted?: () => void;
 }) {

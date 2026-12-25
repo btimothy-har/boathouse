@@ -215,7 +215,7 @@ A file comes with its tests, and its old names go in the same commit.
 | View | Shows | Can do |
 | --- | --- | --- |
 | Waiting on you | Asks, held plans, blocked or failed agents, and agents that stopped with open work, in every place | Answer, approve, refuse, open the conversation |
-| Channels | Places, channels and direct lines, with unread counts | Read, post, mention, open a channel |
+| Channels | Places with their channels and tickets, with unread counts | Read, post, mention, open a channel |
 | Ticket | Text, state, holder, links and conversation | Edit, post, assign, change state |
 | Board | Tickets by state, filtered by place, label or agent | File, move, assign |
 | Agents | State, ticket, last post, branch and working copy | Message, stop, restart, close, start one |

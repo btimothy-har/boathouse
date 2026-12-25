@@ -196,20 +196,21 @@ test("a long channel opens at its end and goes back page by page", async ({ page
   await expect(posts(page)).toHaveCount(121);
 });
 
-test("a direct line shows how far a post got with its agent", async ({ page, server }) => {
+test("a ticket shows how far a post got with the agent that holds it", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  const line = workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, SKIPPER);
+  const line = workspace.file(ticket("Talk")).conversation_id;
+  workspace.act(REPO, 1, { action: "promote" });
+  workspace.act(REPO, 1, { action: "claim" }, SKIPPER);
   await page.goto("/#/channels");
-  await page.getByRole("link", { name: /kestrel/ }).click();
-  await expect(heading(page).last()).toHaveText("kestrel");
-  await expect(page.getByText("Tell an agent")).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Write to kestrel" }).fill("How far are you?");
+  await page.getByRole("link", { name: /Talk/ }).click();
+  await page.getByRole("textbox", { name: "Write in #1" }).fill("How far are you?");
   await page.getByRole("button", { name: "Send" }).click();
   const seen = page.getByRole("list", { name: "Who has seen it" });
   await expect(seen).toHaveText("kestrel has not seen it yet");
   await expect.poll(() => server.feeds.size).toBe(1);
-  const post = workspace.conversations.find((one) => one.id === line)?.posts[0]?.id ?? 0;
+  const post = workspace.conversations.find((one) => one.id === line)?.posts.at(-1)?.id ?? 0;
   workspace.take(line, post, SKIPPER);
   await expect(seen).toContainText("kestrel has seen it");
   workspace.take(line, post, SKIPPER, "Half way.");
@@ -269,14 +270,11 @@ test("a channel is opened, archived and opened again", async ({ page, server }) 
   await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
 });
 
-test("a place is a category: general, other channels, tickets, then direct lines", async ({
-  page,
-  server,
-}) => {
+test("a place is a category: general, other channels, then tickets", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
   workspace.addPlace("/work/other");
-  workspace.addAgent(REPO, SKIPPER);
+  const line = workspace.addAgent(REPO, SKIPPER);
   workspace.file(ticket("Talk"));
   await page.goto("/#/channels");
   await page.getByRole("button", { name: "Open a channel in repo" }).click();
@@ -285,7 +283,7 @@ test("a place is a category: general, other channels, tickets, then direct lines
   await expect(heading(page).last()).toHaveText("#alpha");
   await page.goto("/#/channels");
   const rows = page.getByRole("region", { name: "repo", exact: true }).getByRole("link");
-  await expect(rows).toHaveText(["#general", "#alpha", "#1Talk", "@kestrel"]);
+  await expect(rows).toHaveText(["#general", "#alpha", "#1Talk"]);
 
   // Folded, it shows only what is new, and stays that way.
   const category = page.getByRole("button", { name: "repo", exact: true });
@@ -301,7 +299,15 @@ test("a place is a category: general, other channels, tickets, then direct lines
     page.getByRole("region", { name: "other", exact: true }).getByRole("link"),
   ).toHaveCount(1);
   await category.click();
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(3);
+
+  // What Boathouse tells an agent in its direct line is nothing to read, and its session shows it.
+  workspace.post(line, "Your plan goes on.", { kind: "program" });
+  await expect(page.getByRole("link", { name: /^Channels/ })).toContainText("1 unread");
+  await expect(rows).toHaveCount(3);
+  await page.goto(`/#/channels/${line}`);
+  await expect(heading(page).last()).toHaveText("kestrel");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
 });
 
 test("a post written while the server is down is there once it is back", async ({
