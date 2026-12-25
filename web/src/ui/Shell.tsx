@@ -1,7 +1,7 @@
 import type { ComponentChildren, ComponentType } from "preact";
 import { BOARD, hrefTo, type Section } from "../route";
 import { Unread } from "./bits";
-import { AgentsIcon, BackIcon, BoardIcon, ChannelsIcon, WaitingIcon } from "./icons";
+import { AgentsIcon, BackIcon, BoardIcon, ChannelsIcon, SettingsIcon, WaitingIcon } from "./icons";
 import { useTitle } from "./title";
 
 const SECTIONS: [Section, string, string, ComponentType][] = [
@@ -9,9 +9,10 @@ const SECTIONS: [Section, string, string, ComponentType][] = [
   ["channels", "Channels", hrefTo({ view: "channels", conversation: null }), ChannelsIcon],
   ["board", "Board", hrefTo(BOARD), BoardIcon],
   ["agents", "Agents", hrefTo({ view: "agents", agent: null }), AgentsIcon],
+  ["settings", "Settings", hrefTo({ view: "settings" }), SettingsIcon],
 ];
 
-/** The four sections, down the side on a wide screen and along the bottom on a phone, around the open one. */
+/** The sections, down the side on a wide screen and along the bottom on a phone, around the open one. */
 export function Shell({
   section,
   unread = 0,

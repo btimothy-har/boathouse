@@ -8,6 +8,7 @@ import { BoardView } from "./views/Board";
 import { ChannelsView } from "./views/Channels";
 import { FileTicketView } from "./views/FileTicket";
 import { PlanPage } from "./views/Plan";
+import { SettingsView } from "./views/Settings";
 import { TicketPage } from "./views/Ticket";
 import { WaitingView } from "./views/Waiting";
 import { unreadIn } from "./words";
@@ -89,6 +90,8 @@ function View({ route }: { route: Route }) {
       return <PlanPage key={route.plan} id={route.plan} />;
     case "waiting":
       return <WaitingView />;
+    case "settings":
+      return <SettingsView />;
     case "unknown":
       return (
         <Page title="Not found">

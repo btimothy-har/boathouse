@@ -197,8 +197,10 @@ anew. Left out on purpose:
 | Agents | State, tickets, branch and working copy | Start one, open its session |
 | Session | One agent's conversation as it happens, with tool calls folded, its terminal screen as plain text, and a Dockmaster's notes | Stop, restart, close, press Enter, Escape or arrow keys |
 | Plan | Steps, criteria, check results and holds | Continue, approve, refuse, stop |
+| Settings | What `settings.json` says and which engines are ready | Change it, but for set-up commands, the port and the host names (decision 78) |
 
-- On a phone, the same pages in one column with four tabs at the bottom: Waiting, Channels, Board, Agents.
+- On a phone, the same pages in one column with five tabs at the bottom: Waiting, Channels, Board, Agents,
+  Settings.
 - Airport refuses any address that is not local. Boathouse has a list of allowed host names from phase 1, so that it can
   be reached over a private network such as Tailscale.
 - The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.

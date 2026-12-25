@@ -8,7 +8,9 @@ import type {
   AssignTicket,
   ChangeBody,
   Conversation,
+  EditSettings,
   EditTicket,
+  EngineState,
   Entry,
   FileTicket,
   LabelsResponse,
@@ -19,6 +21,7 @@ import type {
   Post,
   PostsResponse,
   Receipt,
+  SettingsResponse,
   Ticket,
   TicketDetail,
   TicketRef,
@@ -79,6 +82,24 @@ export class Workspace {
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
   readonly plans: Plan[] = [];
+  /** The first does what nobody set. */
+  engines: EngineState[] = [{ name: "one", version: "1.2", problem: null }];
+  settings: SettingsResponse = {
+    file: "/home/me/.config/boathouse/settings.json",
+    version: "1",
+    problem: null,
+    engines: { dockmaster: null, skipper: null, checker: null },
+    place_engines: {},
+    copies: {},
+    check_minutes: 60,
+    leftover_days: 30,
+    backups: 7,
+    log_days: 7,
+    port: 7430,
+    hosts: [],
+    setup: {},
+    waits_for_restart: [],
+  };
   /** What was written with a key, by that key. */
   private readonly keys = new Map<string, unknown>();
   private lastPost = 0;
@@ -470,6 +491,20 @@ export class Workspace {
   }
 
   /** Answers a request, or `null` when it is about something else. */
+  /** Somebody saves the file of settings, in an editor or here. */
+  setSettings(change: Partial<SettingsResponse>): SettingsResponse {
+    const version = `${Number(this.settings.version) + 1}`;
+    this.settings = { ...this.settings, ...change, version };
+    return this.settings;
+  }
+
+  private editSettings({ version, ...change }: EditSettings): SettingsResponse {
+    if (version !== this.settings.version) {
+      throw new Refused("conflict", "the settings were changed meanwhile: look at them again");
+    }
+    return this.setSettings(change as Partial<SettingsResponse>);
+  }
+
   route(call: Call): { answer: unknown } | null {
     const { method, path, query, body } = call;
     const [, noun = "", id = "", verb = ""] =
@@ -484,6 +519,12 @@ export class Workspace {
       return answer(this.agentRoute(key, id, call));
     }
     switch (key) {
+      case "GET settings":
+        return answer(this.settings);
+      case "PATCH settings":
+        return answer(this.editSettings(body as EditSettings));
+      case "GET engines":
+        return answer({ engines: this.engines });
       case "GET places":
         return answer({ places: this.places });
       case "POST places": {

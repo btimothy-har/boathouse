@@ -3,7 +3,7 @@ import type { AgentId, PlaceKey, TicketNumber } from "./wire";
 
 // Addresses live after the `#`, so the server only ever has to answer `/`, and a sign-in that ends there works too.
 
-export type Section = "waiting" | "channels" | "board" | "agents";
+export type Section = "waiting" | "channels" | "board" | "agents" | "settings";
 
 export type Route =
   | { view: "waiting" }
@@ -19,6 +19,7 @@ export type Route =
   | { view: "file"; place: PlaceKey | null }
   | { view: "agents"; agent: AgentId | null }
   | { view: "plan"; plan: number }
+  | { view: "settings" }
   | { view: "unknown" };
 
 export type KnownRoute = Exclude<Route, { view: "unknown" }>;
@@ -79,6 +80,8 @@ export function parseRoute(hash: string): Route {
       return { view: "file", place };
     case "waiting":
       return { view: "waiting" };
+    case "settings":
+      return { view: "settings" };
     default:
       return UNKNOWN;
   }

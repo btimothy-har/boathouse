@@ -8,6 +8,7 @@ test("every section opens and says which one it is", async ({ page }) => {
     ["Waiting", "Waiting on you"],
     ["Channels", "Channels"],
     ["Agents", "Agents"],
+    ["Settings", "Settings"],
     ["Board", "Board"],
   ] as const) {
     await page.getByRole("link", { name: link, exact: true }).click();

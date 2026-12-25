@@ -79,3 +79,18 @@ test("a failed read keeps the last good answer, and a reset tries again", async 
   await settle();
   expect(cache.held(tickets)).toEqual({ data: "two", error: null });
 });
+
+test("what a write answered with is shown, and an older answer on its way is read again", async () => {
+  const { asked, cache } = server();
+  let drawn = 0;
+  cache.watch(tickets, () => {
+    drawn += 1;
+  });
+  cache.put(tickets, "written");
+  expect([drawn, cache.held(tickets).data]).toEqual([1, "written"]);
+  asked[0]?.answer("before");
+  await settle();
+  asked[1]?.answer("written");
+  await settle();
+  expect([asked.length, cache.held(tickets).data]).toEqual([2, "written"]);
+});

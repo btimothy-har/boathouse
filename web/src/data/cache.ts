@@ -48,6 +48,15 @@ export class Cache {
     return () => watched.listeners.delete(listener);
   }
 
+  /** Takes in what a write answered with. An answer that is on its way may be older, so it is read once more. */
+  put<T>(query: Query<T>, data: T): void {
+    const entry = this.entries.get(query.path);
+    if (!entry) return;
+    entry.held = { data, error: null };
+    if (entry.reading) entry.again = true;
+    for (const listener of [...entry.listeners]) listener();
+  }
+
   /** Reads one answer again. */
   again(path: string): void {
     const entry = this.entries.get(path);

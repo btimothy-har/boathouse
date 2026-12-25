@@ -11,7 +11,9 @@ import type {
   Conversation,
   ConversationsResponse,
   EditChannel,
+  EditSettings,
   EditTicket,
+  EnginesResponse,
   EntriesResponse,
   ErrorKind,
   ErrorResponse,
@@ -30,6 +32,7 @@ import type {
   PostsResponse,
   PressKey,
   Screen,
+  SettingsResponse,
   Ticket,
   TicketDetail,
   TicketNumber,
@@ -140,6 +143,13 @@ export const queries = {
     touchedBy: (change) => change.type === "place_added",
   }),
 
+  settings: (): Query<SettingsResponse> => ({
+    path: "/api/v1/settings",
+    touchedBy: () => false,
+  }),
+
+  engines: (): Query<EnginesResponse> => ({ path: "/api/v1/engines", touchedBy: () => false }),
+
   tickets: (filter: {
     place: PlaceKey | null;
     label?: string | null;
@@ -241,6 +251,8 @@ export function createApi(request: ReturnType<typeof createRequest>) {
   return {
     signOut: () => request<void>("POST", "/api/v1/sign-out"),
     addPlace: (body: AddPlace) => request<Place>("POST", "/api/v1/places", body),
+    editSettings: (body: EditSettings) =>
+      request<SettingsResponse>("PATCH", "/api/v1/settings", body),
     fileTicket: (body: FileTicket) => request<Ticket>("POST", "/api/v1/tickets", body),
     editTicket: (place: PlaceKey, number: TicketNumber, body: EditTicket) =>
       request<TicketDetail>("PATCH", ticketPath(place, number), body),
