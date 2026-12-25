@@ -5,7 +5,9 @@ use crate::conversations::{self, NewPost};
 use crate::people::{Named, People};
 use crate::tokens::{self, NewToken};
 use crate::{Result, Store, agents, changes, fleet, unreadable};
-use boathouse_domain::deliveries::{Answer, Ending, Origin, answer};
+use boathouse_domain::deliveries::{
+    Answer, Ending, Origin, SinceAsked, answer, dockmaster_hears_answer,
+};
 use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Actor, AgentId, PlaceKey, Refusal, SessionId};
 use boathouse_protocol::{ChangeBody, ConversationKind, Person};
@@ -323,9 +325,48 @@ impl Store {
                     |r| r.get(0),
                 )?
                 .collect::<rusqlite::Result<_>>()?;
+            tell_who_asked(tx, &agent, &answered, (after, by))?;
             answered.into_iter().try_for_each(|post| announce(tx, post, now))
         })
     }
+}
+
+/// Puts a skipper's answer `by` before its dockmaster, when one of the posts it answers is the dockmaster's.
+fn tell_who_asked(
+    tx: &Transaction<'_>,
+    skipper: &AgentId,
+    answered: &[i64],
+    (after, by): (i64, i64),
+) -> Result<()> {
+    let Some(over) = fleet::dockmaster_over(tx, &Actor::Agent(skipper.clone()))? else {
+        return Ok(());
+    };
+    let mut wrote = tx.prepare_cached("SELECT author_agent = ?2 FROM posts WHERE id = ?1")?;
+    let mut asked = false;
+    for post in answered {
+        let by_it: Option<bool> = wrote.query_row(params![post, over.as_str()], |r| r.get(0))?;
+        asked |= by_it == Some(true);
+    }
+    if !asked {
+        return Ok(());
+    }
+    let since = tx
+        .prepare_cached(
+            "SELECT COALESCE(MAX(s.change IS NOT NULL), 0), COALESCE(MAX(d.post_id IS NOT NULL), 0)
+             FROM posts s LEFT JOIN deliveries d ON d.post_id = s.id AND d.agent_id = ?3
+             WHERE s.id > ?1 AND s.author_agent = ?2",
+        )?
+        .query_row(params![after, skipper.as_str(), over.as_str()], |r| {
+            Ok(SinceAsked {
+                moved: r.get(0)?,
+                told: r.get(1)?,
+            })
+        })?;
+    if dockmaster_hears_answer(since) {
+        tx.prepare_cached("INSERT INTO deliveries (post_id, agent_id) VALUES (?1, ?2)")?
+            .execute(params![by, over.as_str()])?;
+    }
+    Ok(())
 }
 
 fn agent_of(db: &Connection, session: &SessionId) -> Result<AgentId> {

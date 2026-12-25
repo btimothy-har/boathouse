@@ -7,7 +7,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 
 | Part | Tests |
 | --- | --- |
-| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries, identities and Float plans | 68, two of them random work: on a board in memory, and on a plan |
+| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries, identities and Float plans | 69, two of them random work: on a board in memory, and on a plan |
 | `crates/host`: finding a place's repository, git working copies, their set-up commands, locks, patches, process runner | 29, on real git repositories |
 | `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
@@ -16,7 +16,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 6 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
 | `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, and what each role may write | 3, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
-| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 56. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
+| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 57. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 21, twelve of them on the crew with a machine in memory, and 39 that run the built binary. One kills it three times while eight clients write, nine are about agents and three about Float plans, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
@@ -28,19 +28,17 @@ with nobody attached on both. [headless-proof.md](headless-proof.md) is how that
 
 ## Open
 
-- **Question for the owner: which model may the one real ticket run on?** The run itself has their yes: one ticket, in a
-  throwaway repository on macOS. Lane 1 runs it once the model is confirmed, and lane 3 helps with faults in omp.
-
-Their latest answers:
+Nothing waits for the owner. Their latest answers:
 
 - **MCP servers and omp extensions stay off** for Boathouse's agents, for now. Both can open a dialog that waits for
   ever, and no setting limits it. Skills, rules, sign-ins and models stay the person's.
+- **Runs on a real model use DeepSeek through OpenRouter,** and no dearer model without asking.
 - **Publishing or releasing anything needs a separate yes.**
 
 ## Next step
 
 Lane 2: nothing is left until phase 6. A run on a real model may show something for it.
-Lane 1: phase 4's test on a real model, which waits for the owner to confirm the model. Then a Checker on one.
+Lane 1: nothing is left until phase 6. Two tickets on a real model went through, see item 10 below.
 Lane 3: phase 6.
 
 ## Lanes
@@ -79,10 +77,14 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
    the person's login shell and finds omp on its `PATH`.
 10. **Taken: the server side of phase 4.** Done: asks and `GET /api/v1/waiting`, the Dockmaster's tools
     for Boats, assignments, mentions and its scratchpad, and guards for the folders that agents write in. Phase 4's
-    test in the browser is lane 2's, with the fake engine. The run on a real model waits for an answer above.
+    test in the browser is lane 2's, with the fake engine. On macOS two small tickets went from filed to merged and
+    closed on a real model, DeepSeek V4.1 Flash, with real omp and a Float plan each. The first showed that a
+    Dockmaster never heard what its Skipper answered (decision 32). The second ran with that mended.
 11. **Taken: the server side of phase 5,** the Float plans. Done: the rules (`crates/domain/src/plans.rs`), the store,
-    the checks (`crates/server/src/checks.rs`), the tools, the routes and held plans in `GET /api/v1/waiting`. Not
-    tried: a Checker on a real model. A Checker and a set-up command end with their server, also when it is killed.
+    the checks (`crates/server/src/checks.rs`), the tools, the routes and held plans in `GET /api/v1/waiting`. On
+    a real model the Checker gave suggestions twice and had both plans pass. Not seen there: a bug that it must find, a
+    held plan, compaction, and a repository with a remote. A Checker and a set-up command end with their server, also
+    when it is killed.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.
