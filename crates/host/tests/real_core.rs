@@ -76,6 +76,7 @@ impl Core {
         let env = BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]);
         let program = ["/bin/sh".into(), "-c".into(), script.into()];
         let start = Start {
+            name: "boat-swift",
             session: id,
             program: &program,
             cwd: &self.folder,

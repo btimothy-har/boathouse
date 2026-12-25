@@ -21,6 +21,8 @@ pub(super) struct Core {
     /// Never answers this method.
     pub(super) mute: Option<&'static str>,
     pub(super) seq: u64,
+    /// Somebody else starts this session just before the next start.
+    pub(super) race: Option<String>,
     feeds: Vec<UnixStream>,
 }
 
@@ -144,6 +146,17 @@ impl Core {
                 Ok(json!({ "seq": self.seq, "terminals": self.matching(&params["labels"]) }))
             }
             "terminal.run" => {
+                if let Some(session) = self.race.take() {
+                    self.terminals.push(json!({
+                        "address": "t0", "state": "live", "name": params["name"],
+                        "labels": { OWNER: "me", SESSION: session },
+                    }));
+                }
+                let is_live = |t: &&Value| t["state"] == "live";
+                let mut live = self.terminals.iter().filter(is_live);
+                if live.any(|t| t["name"] == params["name"]) {
+                    return Err("name_taken");
+                }
                 let mut terminal = params.clone();
                 terminal["address"] = json!(format!("t{}", self.terminals.len() + 1));
                 terminal["state"] = json!("live");

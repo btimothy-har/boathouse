@@ -1,7 +1,7 @@
 //! Who may open and close docks and boats, and what a boat may be called.
 
 use crate::text::one_line;
-use crate::{Caller, DockId, Refusal};
+use crate::{Caller, DockId, PlaceKey, Refusal};
 
 const MAX_NAME: usize = 40;
 /// What agents call the dockmaster where they name a boat otherwise.
@@ -71,10 +71,49 @@ pub fn check_dock_may_close(open_boats: u32) -> Result<(), Refusal> {
     )))
 }
 
+/// How long the name of a terminal gets. What holds them allows 32, and this leaves room to tell two apart.
+const LONGEST_NAME: usize = 27;
+
+/// What an agent's terminal is called wherever terminals are listed: `boat-swift`, or `dock-` and the place's folder. It
+/// is for reading. Two agents may come out with the same one, and nothing finds a terminal by it.
+pub fn terminal_name(place: &PlaceKey, boat: Option<&str>) -> String {
+    let (kind, what) = match boat {
+        Some(name) => ("boat", name),
+        None => ("dock", place.folder_name()),
+    };
+    let plain = |c: char| c.is_ascii_alphanumeric();
+    let words = what.split(|c| !plain(c)).filter(|word| !word.is_empty());
+    let mut name = words.fold(kind.to_owned(), |name, word| {
+        format!("{name}-{}", word.to_ascii_lowercase())
+    });
+    name.truncate(LONGEST_NAME);
+    name.trim_end_matches('-').to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AgentId, BoatId, PlaceKey, RefusalKind};
+    use crate::{AgentId, BoatId, RefusalKind};
+
+    #[test]
+    fn a_terminal_has_a_name_to_read() {
+        let place = PlaceKey::parse("/work/My.Repo_2").expect("a place");
+        assert_eq!(terminal_name(&place, None), "dock-my-repo-2");
+        for (boat, name) in [
+            ("swift", "boat-swift"),
+            (" Fix the  log-in! ", "boat-fix-the-log-in"),
+            ("überall", "boat-berall"),
+            ("船", "boat"),
+            (
+                "a very long name for one boat",
+                "boat-a-very-long-name-for-o",
+            ),
+            ("twenty-one-letters-xx yes", "boat-twenty-one-letters-xx"),
+        ] {
+            assert_eq!(terminal_name(&place, Some(boat)), name);
+            assert!(name.len() <= LONGEST_NAME);
+        }
+    }
 
     #[test]
     fn a_name_is_one_short_line() {
