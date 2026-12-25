@@ -1,4 +1,4 @@
-use crate::{Conversation, Person, Plan, Post, TicketRef};
+use crate::{Person, Plan, TicketRef};
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::{PlaceKey, SessionId};
 use serde::{Deserialize, Serialize};
@@ -194,16 +194,8 @@ pub enum Said {
 /// Everything that does not go on without the person, in every place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingResponse {
-    /// Oldest first.
-    pub asks: Vec<OpenAsk>,
     /// Plans that are held, oldest first.
     pub plans: Vec<Plan>,
     /// Those that are blocked, failed or ended, and those that stopped with open work and wait for nothing.
     pub agents: Vec<Agent>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OpenAsk {
-    pub conversation: Conversation,
-    pub post: Post,
 }

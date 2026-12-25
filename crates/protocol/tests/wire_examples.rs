@@ -227,18 +227,6 @@ fn conversations() -> Vec<Conversation> {
     ]
 }
 
-fn ask(ask: Ask) -> Post {
-    Post {
-        id: 23,
-        author: operator(),
-        at: 1_800_000_010_000,
-        text: "Which order?".into(),
-        change: None,
-        receipts: vec![],
-        ask: Some(ask),
-    }
-}
-
 fn agents() -> Vec<Agent> {
     let line = "Sign in again".to_owned();
     let states = [
@@ -795,7 +783,6 @@ fn examples() -> String {
                     text: String::new(),
                     change: Some(UpdateKind::Filed),
                     receipts: vec![],
-                    ask: None,
                 },
                 Post {
                     id: 21,
@@ -818,10 +805,7 @@ fn examples() -> String {
                         progress,
                     })
                     .into(),
-                    ask: Some(Ask::Answered { by: 22 }),
                 },
-                ask(Ask::Open),
-                ask(Ask::Withdrawn),
             ],
             older: false,
         },
@@ -851,10 +835,6 @@ fn examples() -> String {
         "waiting",
         "WaitingResponse",
         WaitingResponse {
-            asks: vec![OpenAsk {
-                conversation: conversations().remove(1),
-                post: ask(Ask::Open),
-            }],
             plans: held(),
             agents: vec![agents().remove(4)],
         },

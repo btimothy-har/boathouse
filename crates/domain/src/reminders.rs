@@ -2,7 +2,6 @@
 //! else is shown it. So whatever it leaves lying comes back to it.
 
 use crate::fleet::Trouble;
-use crate::tickets::TicketNumber;
 
 /// How long something waits before a foreman is first reminded of it.
 pub const REMIND_AFTER_MS: i64 = 600_000;
@@ -14,12 +13,6 @@ pub enum Waiting {
     Held {
         job: String,
         hold: u32,
-    },
-    /// An operator asked it in a post.
-    Question {
-        job: String,
-        ticket: TicketNumber,
-        post: i64,
     },
     Stopped {
         job: String,
@@ -33,9 +26,6 @@ impl Waiting {
             Self::Held { job, .. } => {
                 format!("The plan of {job} is held: see read_plan, and answer with answer_hold.")
             }
-            Self::Question { job, ticket, .. } => {
-                format!("{job} asked you something in ticket {ticket}: answer there with post.")
-            }
             Self::Stopped { job, trouble } => match trouble {
                 Trouble::Ended => format!(
                     "The operator of {job} does not run, and it has work: use restart_job, or close the job and \
@@ -46,11 +36,11 @@ impl Waiting {
                 ),
                 Trouble::Waits => format!(
                     "Something at the terminal of the operator of {job} waits for an answer: see read_screen, and \
-                     tell the person with ask_person if you have not."
+                     tell the person in a channel if you have not."
                 ),
                 Trouble::Idle => format!(
-                    "The operator of {job} has ended its turn with its ticket still open: tell it there what to do \
-                     next."
+                    "The operator of {job} has ended its turn with its ticket still open: answer there what it \
+                     asked, or tell it what to do next."
                 ),
             },
         }
@@ -98,7 +88,7 @@ impl Reminders {
             said.push_str("\n- ");
             said.push_str(&item.what.told());
         }
-        said.push_str("\n\nWhat only the person can decide, ask them with ask_person.");
+        said.push_str("\n\nWhat only the person can decide, ask them in a channel.");
         Some(said)
     }
 }
@@ -132,16 +122,15 @@ mod tests {
     fn something_new_starts_its_own_time_and_puts_nothing_else_off() {
         let mut reminders = Reminders::default();
         reminders.update(vec![held(1)], 0);
-        let question = Waiting::Question {
+        let idle = Waiting::Stopped {
             job: "heron".into(),
-            ticket: TicketNumber(4),
-            post: 9,
+            trouble: Trouble::Idle,
         };
-        reminders.update(vec![held(1), question.clone()], 9 * MINUTE);
+        reminders.update(vec![held(1), idle], 9 * MINUTE);
         let said = reminders.due(10 * MINUTE).expect("the hold is due");
         assert!(said.contains("plan of swift is held"), "{said}");
         assert!(
-            said.contains("heron asked you something in ticket #4"),
+            said.contains("operator of heron has ended its turn"),
             "{said}"
         );
 
@@ -158,8 +147,8 @@ mod tests {
         for (trouble, does) in [
             (Trouble::Ended, "restart_job"),
             (Trouble::Failed, "restart_job"),
-            (Trouble::Waits, "ask_person"),
-            (Trouble::Idle, "tell it there"),
+            (Trouble::Waits, "in a channel"),
+            (Trouble::Idle, "answer there"),
         ] {
             let job = "swift".to_owned();
             let said = Waiting::Stopped { job, trouble }.told();

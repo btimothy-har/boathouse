@@ -5,7 +5,7 @@ use crate::script::{Script, Step};
 use crate::terminal::make_raw;
 use hopper_engine::wire::{
     self, Ask, Brief, Delivery, Ending, Guard, Mark, Next, Opened, Reference, Reminder, Taken,
-    ToolCall, ToolResult, TurnEnded, Typed,
+    ToolCall, ToolResult, TurnEnded,
 };
 use hopper_engine::{Entry, EntryKind};
 use serde::Serialize;
@@ -256,9 +256,6 @@ impl Agent {
                 self.record(EntryKind::Told {
                     text: typed.to_owned(),
                 });
-                let key = format!("{turn}-typed");
-                let text = typed.to_owned();
-                self.server.tell(wire::TYPED, &Typed { key, text })?;
                 Script::find(typed).unwrap_or_default()
             }
         };

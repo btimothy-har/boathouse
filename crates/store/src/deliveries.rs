@@ -5,7 +5,7 @@ use crate::conversations::{self, Audience, NewPost};
 use crate::people::{Named, People};
 use crate::sessions::agent_of;
 use crate::{Result, Store, changes, news, stored, unreadable};
-use hopper_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer, fitting};
+use hopper_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer};
 use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Actor, AgentId, PlaceKey, SessionId};
 use hopper_protocol::{ChangeBody, ConversationKind, Person};
@@ -203,37 +203,6 @@ impl Store {
             let agent = agent_of(tx, session)?;
             for mark in ended.posts {
                 answer_post(tx, session, &agent, mark, ended, now)?;
-            }
-            Ok(())
-        })
-    }
-
-    /// Takes what the person typed at an agent's terminal. It answers whatever that agent waits for the person with, and
-    /// joins the conversation there. Otherwise only the session has it.
-    pub fn typed(&self, session: &SessionId, key: &str, text: &str, now: i64) -> Result<()> {
-        self.write(|tx| {
-            let agent = agent_of(tx, session)?;
-            if text.trim().is_empty() || conversations::find_key(tx, key)?.is_some() {
-                return Ok(());
-            }
-            let (words, cut) = fitting(text.trim());
-            let words = marked(words, cut);
-            // One key names one post, and the rest are written with it or not at all.
-            let mut key = Some(key);
-            for conversation in conversations::asked_in(tx, &agent)? {
-                let holder = conversations::holder(tx, conversation)?;
-                let post = NewPost {
-                    text: &words,
-                    change: None,
-                    key: key.take(),
-                    origin: Origin::Written,
-                    audience: Audience {
-                        holder: holder.as_ref(),
-                        typed_to: Some(&agent),
-                        ..Audience::default()
-                    },
-                };
-                conversations::say(tx, conversation, &Actor::Human, &post, now)?;
             }
             Ok(())
         })

@@ -3,21 +3,20 @@
 mod read;
 mod say;
 
-pub(crate) use read::{asked_in, by_id, holder, update_kind};
+pub(crate) use read::{by_id, holder, update_kind};
 pub(crate) use say::{Audience, NewPost, find_key, key_taken, say};
 
 use crate::{Result, Store, changes, deliveries, fleet, news, places};
 use hopper_domain::conversations::{
-    self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_ask,
-    may_change_channels, may_mark_read, may_take_part, page,
+    self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_change_channels,
+    may_mark_read, may_take_part, page,
 };
 use hopper_domain::deliveries::{News, Origin, Way};
 use hopper_domain::{AgentId, Caller, PlaceKey, Refusal};
 use hopper_protocol::{
-    ChangeBody, Conversation, ConversationKind, OpenAsk, OpenChannel, Post, PostsResponse,
-    WritePost,
+    ChangeBody, Conversation, ConversationKind, OpenChannel, Post, PostsResponse, WritePost,
 };
-use read::{OPEN_ASKS, find, post, posts, select, topic};
+use read::{find, post, posts, select, topic};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 pub(crate) fn open_channel(
@@ -59,8 +58,7 @@ pub(crate) fn open_direct_line(
     Ok(())
 }
 
-/// Puts before a foreman what the person wrote in its place's channels and no foreman there has read. What one of
-/// them was typed at its terminal, it has read: that answers an ask, and was for nobody else.
+/// Puts before a foreman what the person wrote in its place's channels and no foreman there has read.
 pub(crate) fn catch_up(
     tx: &Transaction<'_>,
     place: &PlaceKey,
@@ -84,7 +82,6 @@ pub(crate) fn catch_up(
         .prepare_cached(&format!(
             "SELECT s.id {theirs}
                AND NOT EXISTS (SELECT 1 FROM deliveries x WHERE x.post_id = s.id AND x.agent_id IN ({of_the_place}))
-               AND NOT EXISTS (SELECT 1 FROM posts q WHERE q.answered_by = s.id)
              ORDER BY s.id"
         ))?
         .query_map([place.as_str()], |r| r.get(0))?
@@ -252,46 +249,6 @@ impl Store {
         wanted: &WritePost,
         now: i64,
     ) -> Result<Post> {
-        self.write_as(caller, id, wanted, Origin::Written, now)
-    }
-
-    /// Asks something: a foreman the person in a channel, and an operator its foreman in a ticket. It waits until they say something in that
-    /// conversation.
-    pub fn ask(&self, caller: &Caller, id: i64, wanted: &WritePost, now: i64) -> Result<Post> {
-        let about = self.read(|db| by_id(db, id))?;
-        may_ask(caller, topic(&about))?;
-        self.write_as(caller, id, wanted, Origin::Asked, now)
-    }
-
-    /// The questions that nobody answered in every place, oldest first. A foreman's are for the person.
-    pub fn open_asks(&self) -> Result<Vec<OpenAsk>> {
-        self.read(|db| {
-            let found: Vec<(i64, i64)> = db
-                .prepare_cached(&format!(
-                    "SELECT s.conversation_id, s.id {OPEN_ASKS} ORDER BY s.id"
-                ))?
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            found
-                .into_iter()
-                .map(|(conversation, ask)| {
-                    Ok(OpenAsk {
-                        conversation: by_id(db, conversation)?,
-                        post: post(db, conversation, ask)?,
-                    })
-                })
-                .collect()
-        })
-    }
-
-    fn write_as(
-        &self,
-        caller: &Caller,
-        id: i64,
-        wanted: &WritePost,
-        origin: Origin,
-        now: i64,
-    ) -> Result<Post> {
         let text = rules::post(&wanted.text)?;
         let key = wanted.key.as_deref().map(rules::key).transpose()?;
         let author = caller.as_actor();
@@ -322,12 +279,11 @@ impl Store {
                 text: &text,
                 change: None,
                 key: key.as_deref(),
-                origin,
+                origin: Origin::Written,
                 audience: Audience {
                     holder: holder.as_ref(),
                     addressed,
                     mentioned: &wanted.mentions,
-                    typed_to: None,
                 },
             };
             let post_id = say(tx, id, &author, &new, now)?;

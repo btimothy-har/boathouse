@@ -50,19 +50,6 @@ pub struct Post {
     pub change: Option<UpdateKind>,
     /// The agents it is for, and how far it got with each.
     pub receipts: Vec<Receipt>,
-    /// Set when an agent asks the person something with it.
-    pub ask: Option<Ask>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub enum Ask {
-    /// It waits for the person.
-    Open,
-    /// The person answered with the post `by`.
-    Answered { by: i64 },
-    /// The agent was closed before there was an answer.
-    Withdrawn,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -25,7 +25,6 @@ pub enum Call {
     ActOnTicket(TicketNumber, ActOnTicket),
     ReadPosts(ReadPosts),
     Post(Post),
-    Ask(Ask),
     ListJobs,
     ReadScreen(String),
     OpenJob(OpenJob),
@@ -180,13 +179,6 @@ pub struct Post {
     pub mentions: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ask {
-    /// Without one, a foreman asks in the channel that every place has, and an operator in the ticket it holds.
-    pub at: Option<Where>,
-    pub text: String,
-}
-
 /// Reads a call as this role may make it. The error is for the agent that made the call.
 pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
     let known = of(role).into_iter().find(|tool| tool.name == call.name);
@@ -228,14 +220,6 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
                 text: raw.text,
                 mentions: raw.mentions,
             }))
-        }
-        ASK_PERSON | ASK_FOREMAN => {
-            let raw: RawAsk = fits(arguments)?;
-            let at = match (raw.ticket, raw.channel) {
-                (None, None) => None,
-                (ticket, channel) => Some(place_of(ticket, channel)?),
-            };
-            Ok(Call::Ask(Ask { at, text: raw.text }))
         }
         LIST_JOBS => fits::<Nothing>(arguments).map(|_| Call::ListJobs),
         READ_SCREEN => fits(arguments).map(|OneJob { job }| Call::ReadScreen(job)),
@@ -285,14 +269,6 @@ struct RawPost {
     text: String,
     #[serde(default)]
     mentions: Vec<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawAsk {
-    ticket: Option<TicketNumber>,
-    channel: Option<String>,
-    text: String,
 }
 
 #[derive(Deserialize)]
@@ -367,8 +343,6 @@ const EDIT_TICKET: &str = "edit_ticket";
 const ACT_ON_TICKET: &str = "act_on_ticket";
 const READ_POSTS: &str = "read_posts";
 const POST: &str = "post";
-const ASK_PERSON: &str = "ask_person";
-const ASK_FOREMAN: &str = "ask_foreman";
 const LIST_JOBS: &str = "list_jobs";
 const READ_SCREEN: &str = "read_screen";
 const OPEN_JOB: &str = "open_job";
@@ -511,14 +485,8 @@ mod tests {
             assert!(refused(tool, json!({})).contains("no such tool"), "{tool}");
         }
         let both = json!({"text": "hi", "ticket": 1, "channel": "general"});
-        assert!(refused(ASK_FOREMAN, both).contains("either a ticket or a channel"));
-        assert!(refused(ASK_PERSON, json!({"text": "hi"})).contains("no such tool"));
+        assert!(refused(POST, both).contains("either a ticket or a channel"));
         assert!(refused(LIST_TICKETS, json!({"place": "/x"})).contains("unknown field"));
-        // The person looks for questions in channels alone, so a foreman is offered nothing else.
-        let ask = of(Role::Foreman).into_iter().find(|t| t.name == ASK_PERSON);
-        let fields = ask.expect("the tool").parameters["properties"].clone();
-        assert_eq!(fields["ticket"], Value::Null);
-        assert_eq!(fields["channel"]["type"], "string");
     }
 
     /// Models fill in what they mean to leave out.

@@ -20,7 +20,7 @@ use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Caller, FloorId, SessionId, TokenId, deliveries, fleet};
 use hopper_engine::wire::{
     self, Ask, Brief, Delivery, Ending, Guard, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder,
-    Taken, ToolCall, ToolResult, TurnEnded, Typed,
+    Taken, ToolCall, ToolResult, TurnEnded,
 };
 use hopper_engine::{Role, tools as offered};
 use hopper_protocol::{ConversationKind, Person};
@@ -30,19 +30,15 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// A turn's last words come whole, as does what a person typed, and refusing long ones would make the session send them
+/// A turn's last words come whole, and refusing long ones would make the session send them
 /// for ever.
 const MAX_REPORT: usize = 8 * 1024 * 1024;
 
-pub(crate) fn routes() -> [(&'static str, MethodRouter<App>); 7] {
+pub(crate) fn routes() -> [(&'static str, MethodRouter<App>); 6] {
     [
         (wire::SESSION, post(session)),
         (wire::NEXT, post(next)),
         (wire::TAKEN, post(taken)),
-        (
-            wire::TYPED,
-            post(typed).layer(DefaultBodyLimit::max(MAX_REPORT)),
-        ),
         (
             wire::TURN_ENDED,
             post(turn_ended).layer(DefaultBodyLimit::max(MAX_REPORT)),
@@ -306,16 +302,6 @@ async fn taken(
     Body(taken): Body<Taken>,
 ) -> Result<Json<Value>, ApiError> {
     app.store(move |store| store.take(&running.session, taken.mark.as_str(), now()))
-        .await?;
-    Ok(Json(json!({})))
-}
-
-async fn typed(
-    State(app): State<App>,
-    running: Running,
-    Body(typed): Body<Typed>,
-) -> Result<Json<Value>, ApiError> {
-    app.store(move |store| store.typed(&running.session, &typed.key, &typed.text, now()))
         .await?;
     Ok(Json(json!({})))
 }

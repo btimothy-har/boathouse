@@ -23,8 +23,6 @@ pub const SESSION: &str = "/agent/v1/session";
 pub const NEXT: &str = "/agent/v1/next";
 /// Takes [`Taken`].
 pub const TAKEN: &str = "/agent/v1/taken";
-/// Takes [`Typed`].
-pub const TYPED: &str = "/agent/v1/typed";
 /// Takes [`TurnEnded`].
 pub const TURN_ENDED: &str = "/agent/v1/turn-ended";
 /// Takes an empty object and answers with [`Reminder`].
@@ -175,14 +173,6 @@ impl Delivery {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Taken {
     pub mark: Mark,
-}
-
-/// A person typed something at the terminal, and it entered a turn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Typed {
-    /// Made up by the adapter for these words. The same key again is the same words.
-    pub key: String,
-    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
