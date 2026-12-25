@@ -43,7 +43,7 @@ async function planned(page: Page, hopper: Hopper, criteria: string[]) {
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto("/#/agents");
-  await page.getByRole("button", { name: "Open a floor" }).click();
+  await page.getByRole("button", { name: "Start a Foreman" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
   await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
   const files = play([

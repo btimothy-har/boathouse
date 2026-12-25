@@ -96,7 +96,7 @@ function PlaceAgents({
         })}
       </ul>
       <button type="button" class="link" onClick={() => setOpening(hasFloor ? "job" : "floor")}>
-        {hasFloor ? "Open a job" : "Open a floor"}
+        {hasFloor ? "Open a job" : "Start a Foreman"}
       </button>
       {opening === "floor" && (
         <OpenFloorDialog place={place} onOpened={show} onClose={() => setOpening(null)} />
@@ -123,7 +123,7 @@ export const OpenFloorDialog = ({
   onClose: () => void;
 }) => (
   <FormDialog
-    title={`Open a floor in ${place.label}`}
+    title={`Start a Foreman in ${place.label}`}
     submit="Open"
     onClose={onClose}
     onSubmit={async () => onOpened(await api.openFloor({ place: place.key }))}

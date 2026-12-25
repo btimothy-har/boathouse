@@ -36,7 +36,7 @@ export function FloorLine({ place }: { place: PlaceKey }) {
         <>
           <span class="quiet">No floor is open here.</span>
           <button type="button" class="button small" onClick={() => setOpening(true)}>
-            Open a floor
+            Start a Foreman
           </button>
         </>
       )}

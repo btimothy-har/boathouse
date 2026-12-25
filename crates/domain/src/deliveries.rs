@@ -217,16 +217,14 @@ pub fn count_line(waiting: &[News]) -> String {
                     format!("{n}{noun} {}", done_to_it(change))
                 }
                 News::Plan => format!("{n} plan{} held", s(n)),
-                News::Job(trouble) => {
-                    let how = match (trouble, n) {
-                        (Trouble::Ended, _) => "ended",
-                        (Trouble::Failed, _) => "failed",
-                        (Trouble::Waits, 1) => "waits at a dialog",
-                        (Trouble::Waits, _) => "wait at a dialog",
-                        (Trouble::Idle, _) => "idle with work",
-                    };
-                    format!("{n} Job{} {how}", s(n))
-                }
+                News::Job(trouble) => match (trouble, n) {
+                    // The job itself is still open.
+                    (Trouble::Ended, _) => format!("{n} Operator{} stopped", s(n)),
+                    (Trouble::Failed, _) => format!("{n} Job{} failed", s(n)),
+                    (Trouble::Waits, 1) => "1 Job waits at a dialog".to_owned(),
+                    (Trouble::Waits, _) => format!("{n} Jobs wait at a dialog"),
+                    (Trouble::Idle, _) => format!("{n} Job{} idle with work", s(n)),
+                },
                 News::Question => format!("{n} question{}", s(n)),
                 News::Folder => "your folder is behind".to_owned(),
                 News::Message => format!("{n} new message{}", s(n)),
@@ -546,7 +544,7 @@ mod tests {
         let [ended, _, waits, idle] = Trouble::ALL.map(Job);
         assert_eq!(
             count_line(&[idle, waits, ended, ended, waits]),
-            "5 updates: 2 Jobs ended, 2 Jobs wait at a dialog, 1 Job idle with work"
+            "5 updates: 2 Operators stopped, 2 Jobs wait at a dialog, 1 Job idle with work"
         );
     }
 
