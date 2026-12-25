@@ -24,8 +24,8 @@ pub struct RunOptions<'a> {
     pub env_remove: &'a [&'a str],
     pub timeout: Option<Duration>,
     pub stdin_file: Option<&'a Path>,
-    /// End the program when this process ends, even by a crash. For what takes minutes or costs
-    /// money.
+    /// End the program when this process ends, even by a crash, and what it started when it fails.
+    /// For what takes minutes or costs money.
     pub ends_with_us: bool,
 }
 
@@ -188,6 +188,10 @@ fn run_with_grace(
     loop {
         match child.try_wait() {
             Ok(Some(st)) => {
+                // Before the reads, which would otherwise wait for what holds the output open.
+                if options.ends_with_us && !st.success() {
+                    stop_group(&mut child, grace);
+                }
                 // The same deadline bounds the reads: something the program left behind may still hold its output open.
                 let left = || deadline.saturating_duration_since(Instant::now());
                 let out = out_rx.recv_timeout(left());
@@ -378,6 +382,41 @@ mod tests {
         }
         assert!(!is_alive(pid), "the child outlived the timeout");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failure_stops_what_the_program_started() {
+        // One child holds the output open, which must not hold up the answer. The other has let go of it.
+        for output in ["", ">/dev/null 2>&1"] {
+            let dir = temp_dir("failure");
+            let pid_file = dir.join("pid");
+            let script = format!(
+                "sleep 30 {output} & echo $! > {}; echo no such package >&2; exit 3",
+                pid_file.display()
+            );
+            let start = Instant::now();
+            let out = run_with_grace(
+                "/bin/sh",
+                &["-c", &script],
+                RunOptions {
+                    timeout: Some(Duration::from_secs(10)),
+                    ends_with_us: true,
+                    ..Default::default()
+                },
+                Duration::from_millis(500),
+            );
+            let pid: i32 = fs::read_to_string(&pid_file)
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
+            let outlived = is_alive(pid);
+            let _ = SystemRunner.run("kill", &[&pid.to_string()], RunOptions::default());
+            let _ = fs::remove_dir_all(&dir);
+            assert_eq!((out.code, out.stderr.as_str()), (3, "no such package\n"));
+            assert!(!outlived, "the child outlived the failure");
+            assert!(start.elapsed() < Duration::from_secs(5));
+        }
     }
 
     #[test]
