@@ -7,7 +7,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 
 | Part | Tests |
 | --- | --- |
-| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries, identities and Float plans | 68, two of them random work: on a board in memory, and on a plan |
+| `crates/domain`: rules for tickets, queue, assignments, labels, scratchpad, conversations, deliveries, identities and Float plans | 69, two of them random work: on a board in memory, and on a plan |
 | `crates/host`: finding a place's repository, git working copies, their set-up commands, locks, patches, process runner | 29, on real git repositories |
 | `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
@@ -16,7 +16,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 6 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
 | `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, and what each role may write | 3, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
-| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 56. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
+| `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 57. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 21, twelve of them on the crew with a machine in memory, and 39 that run the built binary. One kills it three times while eight clients write, nine are about agents and three about Float plans, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
@@ -28,13 +28,11 @@ with nobody attached on both. [headless-proof.md](headless-proof.md) is how that
 
 ## Open
 
-- **Question for the owner: which model may the one real ticket run on?** The run itself has their yes: one ticket, in a
-  throwaway repository on macOS. Lane 1 runs it once the model is confirmed, and lane 3 helps with faults in omp.
-
-Their latest answers:
+Nothing waits for the owner. Their latest answers:
 
 - **MCP servers and omp extensions stay off** for Boathouse's agents, for now. Both can open a dialog that waits for
   ever, and no setting limits it. Skills, rules, sign-ins and models stay the person's.
+- **Runs on a real model use DeepSeek through OpenRouter,** and no dearer model without asking.
 - **Publishing or releasing anything needs a separate yes.**
 
 ## Next step
