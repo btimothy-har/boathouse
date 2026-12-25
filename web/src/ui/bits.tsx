@@ -57,25 +57,13 @@ export const Labels = ({ labels }: { labels: readonly TicketLabel[] }) => (
   </>
 );
 
-/** What there is to read. It has another colour, and is there without a number too, on what waits for the person. */
-export function Unread({
-  count,
-  what = "unread",
-  needsYou = false,
-}: {
-  count: number;
-  what?: string;
-  needsYou?: boolean;
-}) {
-  if (count === 0 && !needsYou) return null;
-  const looks = ["unread", needsYou && "needs-you", count === 0 && "dot"];
+/** How much there is to read or to look at. */
+export function Unread({ count, what = "unread" }: { count: number; what?: string }) {
+  if (count === 0) return null;
   return (
-    <span class={looks.filter(Boolean).join(" ")} title={needsYou ? "Needs you" : undefined}>
-      {count > 99 ? "99+" : count || null}
-      <span class="hidden">
-        {count > 0 && ` ${what}`}
-        {needsYou && " needs you"}
-      </span>
+    <span class="unread">
+      {count > 99 ? "99+" : count}
+      <span class="hidden"> {what}</span>
     </span>
   );
 }

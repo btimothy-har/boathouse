@@ -1,7 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { ApiError, createApi, createRequest, queries, withQuery } from "../src/data/api";
-import type { Ask, PostsResponse } from "../src/wire";
-import { changes, people, posts, refused, ticketDetail } from "./wire/examples";
+import { changes, posts, refused, ticketDetail } from "./wire/examples";
 
 const answering = (body: BodyInit | null, init: ResponseInit) => {
   const signedOut = vi.fn();
@@ -69,14 +68,5 @@ test("each change is read again by the answers it can alter", () => {
   const all = touching(queries.agents({ place: null }), { agents: [] });
   expect(all).toEqual([...tickets, ...agents].sort());
   expect(touching(queries.agents({ place: "/work/other" }), { agents: [] })).toEqual([]);
-  // An agent that is closed withdraws what it asked, so a conversation with an open ask follows its agent.
-  const [asked] = posts.posts.filter((post) => (post.ask as Ask | null)?.state === "open");
-  const asker = (id: string) =>
-    ({ ...posts, posts: [{ ...asked, author: { ...people[3], agent_id: id } }] }) as PostsResponse;
-  const [moved] = changes.filter((one) => one.type === "agent_changed");
-  expect(touching(queries.posts(9), asker(moved?.agent_id ?? ""))).toContain(moved?.id);
-  expect(touching(queries.posts(9), asker("ag_other"))).not.toContain(moved?.id);
-  const calls = touching(queries.waiting(), { asks: [], plans: [], agents: [] });
-  expect(calls).toEqual(expect.arrayContaining([...tickets, ...agents]));
   expect(touching(queries.places(), { places: [] })).toEqual([47]);
 });

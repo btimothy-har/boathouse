@@ -4,34 +4,6 @@ import { FOREMAN, OPERATOR } from "./workspace";
 const REPO = "/work/repo";
 const section = (page: Page, name: string) =>
   page.getByRole("link", { name: new RegExp(`^${name}`) });
-const posts = (page: Page) => page.getByRole("list", { name: "Posts" }).getByRole("listitem");
-
-test("a question in a channel marks the channel until it is answered there", async ({
-  page,
-  server,
-}) => {
-  const { workspace } = server;
-  workspace.addPlace(REPO);
-  workspace.addAgent(REPO, FOREMAN);
-  await page.goto("/#/channels");
-  const row = page.getByRole("link", { name: /general/ });
-  await expect(row).toBeVisible();
-  await expect(row).not.toContainText("needs you");
-  await expect.poll(() => server.feeds.size).toBe(1);
-
-  const asked = workspace.ask(1, "Which order?", FOREMAN);
-  await expect(row).toContainText("needs you");
-  await expect(section(page, "Channels")).toContainText("1");
-  await row.click();
-  await expect(posts(page).last()).toContainText("Which order?");
-  // Reading it is no answer.
-  await expect(section(page, "Channels")).toContainText("1");
-  await page.getByRole("textbox", { name: "Write in #general" }).fill("Newest first.");
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(posts(page).last()).toContainText("Newest first.");
-  await expect(section(page, "Channels")).toHaveText("Channels");
-  expect(asked.ask?.state).toBe("answered");
-});
 
 test("an agent that cannot go on is counted, and one that only rests is not", async ({
   page,
@@ -53,11 +25,11 @@ test("an agent that cannot go on is counted, and one that only rests is not", as
   );
 });
 
-test("a long question is no wider than its screen", async ({ page, server }) => {
+test("a long message is no wider than its screen", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO, "a-place-with-quite-a-long-name-to-show");
   workspace.addAgent(REPO, FOREMAN);
-  workspace.ask(1, `${"long".repeat(80)}\n\n    ${"code ".repeat(60)}`, FOREMAN);
+  workspace.post(1, `${"long".repeat(80)}\n\n    ${"code ".repeat(60)}`, FOREMAN);
   workspace.setState("ag_2", { state: "blocked", on: "question", line: "wide".repeat(80) });
   for (const [path, text] of [
     ["channels/1", /^long/],

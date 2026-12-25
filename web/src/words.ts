@@ -202,6 +202,10 @@ export function terminalCommand({ person, place }: Pick<Agent, "person" | "place
     : `cd ${quoted(place)} && hopper open`;
 }
 
+/** Whether an agent cannot go on by itself, so that somebody should look at it. */
+export const isStuck = ({ state }: Pick<Agent, "state">) =>
+  state === "blocked" || state === "failed";
+
 export type AgentOffer = "stop" | "restart" | "close";
 
 /** Which buttons there are for an agent. The server decides whether one goes through. */

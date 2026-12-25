@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { checkSignIn, queries, useFeed, useFeedStatus, useQuery, useSignIn } from "./data";
-import { needsOf } from "./needs";
 import { BOARD, hrefTo, type Route, sectionOf, useRoute } from "./route";
 import { SignInPage } from "./SignIn";
 import { Empty, Page, Shell } from "./ui/Shell";
@@ -9,7 +8,7 @@ import { BoardView } from "./views/Board";
 import { ChannelsView } from "./views/Channels";
 import { FileTicketView } from "./views/FileTicket";
 import { SettingsView } from "./views/Settings";
-import { channelsIn } from "./words";
+import { isStuck } from "./words";
 
 export function App() {
   const signIn = useSignIn();
@@ -44,18 +43,15 @@ function Workspace() {
   const feed = useFeedStatus();
   const route = useRoute();
   const conversations = useQuery(queries.conversations()).data?.conversations ?? [];
-  const needs = needsOf(useQuery(queries.waiting()).data);
-  // A question stays until it is answered, also when it was read.
-  const channels = channelsIn(conversations).map(
-    (one) => one.unread || (needs.channels.get(one.id) ?? 0),
-  );
+  const channels = conversations.filter((one) => one.kind === "channel");
+  const agents = useQuery(queries.agents({ place: null })).data?.agents ?? [];
 
   return (
     <Shell
       section={sectionOf(route)}
       counts={{
-        channels: channels.reduce((sum, one) => sum + one, 0),
-        agents: needs.stuck.size,
+        channels: channels.reduce((sum, { unread }) => sum + unread, 0),
+        agents: agents.filter(isStuck).length,
       }}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
     >

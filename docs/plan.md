@@ -183,14 +183,14 @@ anew. Left out on purpose:
 - **Answers come back by themselves:** when a post starts a turn and the agent posts nothing, its final answer is added
   to that conversation.
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
-- **Asks:** a Foreman's post in a channel can ask the person something, and marks the channel until it is answered. An
-  Operator asks its Foreman in the ticket. Held plans and stopped Operators are the Foreman's too (decision 84).
+- **Asks:** what a Foreman asks the person is a message in a channel like any other. An Operator asks its Foreman in
+  the ticket. Held plans and stopped Operators are the Foreman's too (decision 84).
 
 ## The web app
 
 | View | Shows | Can do |
 | --- | --- | --- |
-| Channels | Worksites with their channels, how each one's Foreman is, unread counts and which channel has a question | Read, write, add a worksite, open a channel, read a ticket beside it |
+| Channels | Worksites with their channels, how each one's Foreman is, and unread counts | Read, write, add a worksite, open a channel, read a ticket beside it |
 | Ticket | Text, state, holder, links and what the agents said, beside the board or the channel it was opened from | Edit, assign, change state |
 | Board | Tickets by state, filtered by worksite and label. One with others under it has a board of those | File, drag to another state or place in the queue |
 | Agents | State, tickets, branch and working copy | Open its session |

@@ -5,6 +5,7 @@ import {
   agentOffers,
   channelsIn,
   dayName,
+  isStuck,
   offersFor,
   personName,
   readLabels,
@@ -96,6 +97,12 @@ test.each<[TicketState, Person | null, string[]]>([
   ["closed", null, []],
 ])("what the person can do with a %s ticket", (state, holder, actions) => {
   expect(offersFor({ state, holder }).map((offer) => offer.action)).toEqual(actions);
+});
+
+test("only an agent that cannot go on by itself is stuck", () => {
+  const states = ["starting", "idle", "working", "blocked", "done", "failed", "ended", "closed"];
+  const stuck = states.filter((state) => isStuck({ state } as AgentState));
+  expect(stuck).toEqual(["blocked", "failed"]);
 });
 
 test("days near today have a name", () => {

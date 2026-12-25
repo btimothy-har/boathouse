@@ -1077,20 +1077,6 @@ a.button {
   font-weight: 600;
 }
 
-.unread.needs-you {
-  background: light-dark(#f0a92e, #f2b84b);
-  color: #2c1f00;
-}
-
-.unread.dot {
-  flex: none;
-  width: 0.625rem;
-  min-width: 0;
-  height: 0.625rem;
-  padding: 0;
-  border-radius: 50%;
-}
-
 /* While a card is dragged */
 
 .board.dragging .column.refuses {

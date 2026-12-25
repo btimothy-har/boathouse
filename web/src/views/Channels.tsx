@@ -1,7 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
 import { useFolded } from "../folded";
-import { needsOf } from "../needs";
 import { go, hrefTo, parseRoute, type Route } from "../route";
 import { Unread } from "../ui/bits";
 import { Failure, Field, FormDialog, useSending } from "../ui/Dialog";
@@ -121,10 +120,9 @@ function PlaceGroup({
   const [opening, setOpening] = useState(false);
   const [folded, setFolded] = useFolded(place.key);
   const foreman = useForeman(place.key);
-  const needs = needsOf(useQuery(queries.waiting()).data).channels;
   // What is new or open stays in sight, also in a folded category.
   const shown = channelsIn(conversations).filter(
-    (one) => !folded || one.unread > 0 || needs.has(one.id) || one.id === open,
+    (one) => !folded || one.unread > 0 || one.id === open,
   );
 
   return (
@@ -162,7 +160,7 @@ function PlaceGroup({
               <span class="row-mark">#</span>
               <span class="row-name">{one.name}</span>
               {one.archived_at !== null && <span class="quiet">archived</span>}
-              <Unread count={one.unread} needsYou={needs.has(one.id)} />
+              <Unread count={one.unread} />
             </a>
           </li>
         ))}

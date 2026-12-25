@@ -70,15 +70,13 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   await expect(about(page)).toContainText(/Idle|Done/, { timeout: 30_000 });
   // The Foreman is told only how many updates wait, and the fake engine follows nothing but a script.
   const question = { channel: "general", text: "It is done. Shall I merge it?" };
-  await tell(page, "Foreman", play([call("ask_person", question)]));
+  await tell(page, "Foreman", play([call("post", question)]));
   await page.goto("/#/channels");
   const general = page.getByRole("link", { name: /general/ });
-  await expect(general).toContainText("needs you", { timeout: 30_000 });
+  await expect(general).toContainText("1 unread", { timeout: 30_000 });
   await general.click();
   await expect(page.getByRole("list", { name: "Posts" })).toContainText("Shall I merge it?");
   await write(page, "Yes, merge it.");
-  await page.goto("/#/channels");
-  await expect(general).not.toContainText("needs you");
   const note = call("write_note", { text: "The person merges on a yes.", standing_rule: true });
   await tell(page, "Foreman", play([call("read_posts", {}), note]));
   await openAgent(page, "Foreman");

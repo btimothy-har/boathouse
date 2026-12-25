@@ -808,8 +808,9 @@ A Foreman that itself failed or ended hears of nothing until somebody starts it 
 
 The owner tried a prototype and settled this design, one change after another.
 
-- **There is no page of what waits for the person.** The Foreman asks in a channel, as a message like any other, and the
-  channel has an amber mark until it is answered. Agents that are blocked or have failed are counted under Agents.
+- **There is no page of what waits for the person.** What the Foreman asks is a message in a channel
+  like any other, so nothing marks a question or keeps it open. Agents that are blocked or have failed are counted under
+  Agents.
 - **Tickets are where agents talk to each other.** The person reads them, and can file, edit, assign, close and drag
   them, but the app has no place to write on one. Nothing on a ticket counts as unread.
 - **The app shows no plans.** They are between an Operator and its Foreman, who answers a held one (decision 84). The

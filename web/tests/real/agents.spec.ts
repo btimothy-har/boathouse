@@ -58,29 +58,6 @@ test.describe("in a real core", () => {
   test.use({ agents: "in a core" });
   test.skip(!CORE, "HOPPER_TEST_CORE does not name a program that keeps terminals");
 
-  test("a question from the Foreman marks its channel, and it hears the answer", async ({
-    page,
-    hopper,
-  }) => {
-    await openBoth(page, hopper);
-    await page.goto("/#/agents");
-    await page.getByRole("link", { name: /^Foreman/ }).click();
-    await expect(about(page)).toContainText(/Idle|Done/, { timeout: 30_000 });
-    // It asks in a channel, which is #general unless it names another.
-    const question = { tool: "ask_person", arguments: { text: "Which order?" } };
-    await tell(page, "Foreman", play({ steps: [{ call: question }] }));
-    await page.goto("/#/channels");
-    const general = page.getByRole("link", { name: /general/ });
-    await expect(general).toContainText("needs you", { timeout: 30_000 });
-    await write(page, "Newest first.");
-    await page.goto("/#/channels");
-    await expect(general).not.toContainText("needs you");
-    await tell(page, "Foreman", play({ steps: [{ call: { tool: "read_posts", arguments: {} } }] }));
-    await page.goto("/#/agents");
-    await page.getByRole("link", { name: /^Foreman/ }).click();
-    await expect(session(page)).toContainText("Newest first.", { timeout: 30_000 });
-  });
-
   test("a message brings a Foreman online, which then reads it, also when it was closed since", async ({
     page,
     hopper,

@@ -133,7 +133,7 @@ export function fill(workspace: Workspace): void {
   taken(general, "Can search wait until next week?", FOREMAN, "Yes. I moved it below the basket.");
   say(general, "heron has the stock numbers working. The wording is next.", FOREMAN);
   taken(general, "One more thing: no deploys after four today.", FOREMAN);
-  workspace.ask(
+  say(
     general,
     "kestrel wants to leave vouchers out of #2, because the ticket does not name them. Is that fine?",
     FOREMAN,
@@ -154,11 +154,7 @@ export function fill(workspace: Workspace): void {
     FOREMAN,
   );
   const suppliers = workspace.addChannel(SHOP, "suppliers");
-  workspace.ask(
-    suppliers,
-    "Which address may the shop send receipts from? #6 waits for it.",
-    FOREMAN,
-  );
+  say(suppliers, "Which address may the shop send receipts from? #6 waits for it.", FOREMAN);
   const ideas = workspace.addChannel(NOTES, "ideas");
   say(ideas, "Sketches next to the text, like in a paper notebook.");
 
@@ -178,7 +174,7 @@ export function fill(workspace: Workspace): void {
     KESTREL,
     "The merge works. The Checker found one thing.",
   );
-  workspace.ask(lineOf(mail), "Which address should receipts come from?", SWIFT);
+  say(lineOf(mail), "Which address should receipts come from?", SWIFT);
 
   sessions(workspace);
   spread(workspace);
