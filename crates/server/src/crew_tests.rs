@@ -4,8 +4,10 @@ use super::follow::{LONGEST_START, STOPPING};
 use super::*;
 use crate::machine::{Ready, Watching};
 use boathouse_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Unsaved};
+use boathouse_domain::leftovers::{Thing, Touch};
 use boathouse_domain::tickets::CloseReason;
 use boathouse_engine::{Can, Command, Engine, Entry, File, Once, Page};
+use boathouse_host::git::{Cleared, Removed};
 use boathouse_host::terminals::News;
 use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
 use boathouse_store::CopyRecord;
@@ -17,6 +19,8 @@ use tokio::sync::watch;
 
 #[path = "checks_tests.rs"]
 mod checks;
+#[path = "leftovers_tests.rs"]
+mod leftovers;
 
 const LIMIT: Duration = Duration::from_secs(77);
 
@@ -85,7 +89,20 @@ struct Memory {
     /// What each session was started with: its arguments, its folder and its key.
     started: Vec<(Vec<String>, PathBuf, String)>,
     pressed: Vec<Key>,
+    /// What each session was told about recording.
+    recording: Vec<String>,
     copies: Vec<String>,
+    /// What git's hooks recorded and nobody has read yet.
+    recorded: Vec<Touch>,
+    /// What is not in the repository any more.
+    missing: Vec<Thing>,
+    renamed: Option<String>,
+    /// Whether the work of a boat that closes has landed.
+    landed: bool,
+    /// What was to be cleared away, and what comes of that. It is gone when nothing is said.
+    cleared: Vec<Thing>,
+    clearing: VecDeque<Cleared>,
+    forgotten: Vec<String>,
     /// Each time a dockmaster's checkout was to be brought up to date, and whether it might be moved.
     refreshed: Vec<bool>,
     left_behind: Option<LeftBehind>,
@@ -120,6 +137,17 @@ impl Pretend {
 }
 
 struct Shared(Arc<Pretend>);
+
+fn removed(line: String) -> Removed {
+    Removed {
+        path: PathBuf::from("/copy"),
+        line,
+        kept: false,
+        patch_path: None,
+        branch: None,
+        new_branch: None,
+    }
+}
 
 impl Machine for Shared {
     fn ready(&self) -> Result<Ready, String> {
@@ -157,6 +185,71 @@ impl Machine for Shared {
         "removed".into()
     }
 
+    fn close_copy(
+        &self,
+        place: &PlaceKey,
+        copy: &CopyRecord,
+        is_ours: &dyn Fn(&str) -> bool,
+    ) -> Result<(Removed, Vec<(String, String)>), String> {
+        assert!(is_ours(&copy.branch), "it was noted when it was made");
+        let line = self.remove_copy(place, copy);
+        let landed = lock(&self.0.0).landed;
+        let deleted = landed.then(|| (copy.branch.clone(), "refs/kept/x".to_owned()));
+        Ok((removed(line), deleted.into_iter().collect()))
+    }
+
+    fn repository(&self, place: &PlaceKey) -> Result<String, String> {
+        Ok(place.to_string())
+    }
+
+    fn recording(
+        &self,
+        repository: &str,
+        boat: Option<&BoatId>,
+        session: &SessionId,
+        count: Option<&str>,
+    ) -> Result<Vec<(String, String)>, String> {
+        let boat = boat.map_or("no boat", BoatId::as_str);
+        let words = format!("{repository} {boat} {session} {}", count.unwrap_or("0"));
+        Ok(vec![("RECORDING".into(), words)])
+    }
+
+    fn take_records(&self, keep: &dyn Fn(Vec<Touch>) -> Result<(), String>) -> Result<(), String> {
+        let recorded = std::mem::take(&mut lock(&self.0.0).recorded);
+        keep(recorded)
+    }
+
+    fn renamed(&self, _: &str, _: &str) -> Option<String> {
+        lock(&self.0.0).renamed.clone()
+    }
+
+    fn missing(&self, _: &str, things: &[(Thing, i64)]) -> Result<Vec<Thing>, String> {
+        let missing = lock(&self.0.0).missing.clone();
+        let here = things.iter().map(|(thing, _)| thing);
+        Ok(here
+            .filter(|thing| missing.contains(thing))
+            .cloned()
+            .collect())
+    }
+
+    fn clear(&self, _: &str, thing: &Thing, _: i64) -> Result<Cleared, String> {
+        let mut memory = lock(&self.0.0);
+        memory.cleared.push(thing.clone());
+        let usual = match thing {
+            Thing::Worktree(_) => Cleared::Worktree { branch: None },
+            Thing::Branch(name) => Cleared::Branch {
+                kept: format!("refs/kept/{name}"),
+            },
+            Thing::Kept(_) => return Err("not this".into()),
+        };
+        Ok(memory.clearing.pop_front().unwrap_or(usual))
+    }
+
+    fn forget_kept(&self, _: &str, kept: &str) -> Result<(), String> {
+        lock(&self.0.0).forgotten.push(kept.to_owned());
+        Ok(())
+    }
+
     fn dock_folder(&self, place: &PlaceKey, _: &DockId) -> Result<PathBuf, String> {
         Ok(PathBuf::from(place.as_str()))
     }
@@ -173,8 +266,8 @@ impl Machine for Shared {
         Ok(memory.left_behind)
     }
 
-    fn remove_dock_folder(&self, _: &PlaceKey, _: &DockId) -> Option<String> {
-        Some("the dock's checkout was removed".into())
+    fn remove_dock_folder(&self, _: &PlaceKey, _: &DockId) -> Option<Removed> {
+        Some(removed("the dock's checkout was removed".into()))
     }
 
     fn tree(&self, _: &CopyRecord) -> Result<String, String> {
@@ -216,6 +309,7 @@ impl Machine for Shared {
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
         let mut memory = self.0.reach()?;
         let key = start.env["KEY"].clone();
+        memory.recording.push(start.env["RECORDING"].clone());
         memory
             .started
             .push((start.program.to_vec(), start.cwd.to_owned(), key));

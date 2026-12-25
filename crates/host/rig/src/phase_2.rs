@@ -122,5 +122,7 @@ fn close_with_unsaved_work(rig: &Rig, boat: &Agent<'_>, folder: &std::path::Path
     assert!(patch.contains("unsaved.txt"), "{patch}");
     assert!(!folder.exists());
     let branch = branch.as_str().expect("a branch");
-    rig.git(&rig.repository, &["rev-parse", "--verify", branch]);
+    // It had no commit of its own, so nothing of it is missing on the default branch.
+    assert!(note.contains(&format!("{branch} was deleted")), "{note}");
+    assert_eq!(rig.git(&rig.repository, &["branch", "--list", branch]), "");
 }

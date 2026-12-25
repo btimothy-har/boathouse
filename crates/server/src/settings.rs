@@ -20,6 +20,8 @@ pub struct Settings {
     pub setup: BTreeMap<PlaceKey, String>,
     /// How long the check of a Float plan's step may take, in minutes.
     pub check_minutes: u64,
+    /// How many days a branch or worktree that an agent made stays after it was last used. 0 keeps them all.
+    pub leftover_days: u32,
 }
 
 impl Default for Settings {
@@ -31,6 +33,7 @@ impl Default for Settings {
             log_days: 7,
             setup: BTreeMap::new(),
             check_minutes: 60,
+            leftover_days: 30,
         }
     }
 }
