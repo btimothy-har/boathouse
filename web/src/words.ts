@@ -72,11 +72,14 @@ export function inCategory(conversations: readonly Conversation[]) {
   };
 }
 
-export const askWords: Record<Ask["state"], string> = {
-  open: "Waits for your answer",
-  answered: "You answered",
-  withdrawn: "Not needed any more: the agent was closed",
-};
+/** What became of a question. A Skipper asks its Dockmaster, and only a Dockmaster asks the person. */
+export function askLine({ state }: Ask, author: Person): string {
+  if (state === "withdrawn") return "Not needed any more: the agent was closed";
+  if (author.kind === "skipper") {
+    return state === "open" ? "Waits for the Dockmaster" : "Answered";
+  }
+  return state === "open" ? "Waits for your answer" : "You answered";
+}
 
 /** How far a post got with one agent, after the agent's name. */
 export const progressWords: Record<Receipt["progress"], string> = {
