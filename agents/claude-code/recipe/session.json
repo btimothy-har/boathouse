@@ -4,7 +4,7 @@
     "allow": [
       "Agent", "Bash", "Edit", "Glob", "Grep", "LSP", "Monitor", "NotebookEdit", "Read", "Skill", "TaskCreate", "TaskGet",
       "TaskList", "TaskOutput", "TaskStop", "TaskUpdate", "TodoWrite", "ToolSearch", "WebFetch", "WebSearch", "Write",
-      "mcp__boathouse"
+      "mcp__hopper"
     ],
     "deny": [
       "AskUserQuestion", "EnterPlanMode", "ExitPlanMode", "EnterWorktree", "ExitWorktree",

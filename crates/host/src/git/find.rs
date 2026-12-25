@@ -1,5 +1,5 @@
 use super::{Context, Git, GitError, Repository, first_line, real};
-use boathouse_domain::printable_line;
+use hopper_domain::printable_line;
 use std::path::{Path, PathBuf};
 
 /// The repository that `folder` is in. The folder may be the repository or lie inside it, may be reached through a link,

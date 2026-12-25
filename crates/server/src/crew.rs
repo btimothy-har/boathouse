@@ -9,19 +9,19 @@ use crate::answer::ApiError;
 use crate::engines::Work;
 use crate::machine::Machine;
 use crate::{now, random, secret};
-use boathouse_domain::fleet::{Looked, Standing, Status, terminal_name, waits_for_person};
-use boathouse_domain::plans::Stage;
-use boathouse_domain::{
-    AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
+use hopper_domain::fleet::{Looked, Standing, Status, terminal_name, waits_for_person};
+use hopper_domain::plans::Stage;
+use hopper_domain::{
+    AgentId, Caller, FloorId, JobId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
 };
-use boathouse_engine::wire::{Key as SessionKey, Reference};
-use boathouse_engine::{EngineError, EntryKind, Launch, Position, Role};
-use boathouse_host::terminals::{End, Key, Session, Start, State, TerminalError, Wait};
-use boathouse_protocol::{
-    Agent, AgentState, AgentTerminal, Copy, EngineState, OpenBoat, Person, Said, TranscriptEntry,
+use hopper_engine::wire::{Key as SessionKey, Reference};
+use hopper_engine::{EngineError, EntryKind, Launch, Position, Role};
+use hopper_host::terminals::{End, Key, Session, Start, State, TerminalError, Wait};
+use hopper_protocol::{
+    Agent, AgentState, AgentTerminal, Copy, EngineState, OpenJob, Person, Said, TranscriptEntry,
     TranscriptResponse, WaitingResponse, WaitsFor,
 };
-use boathouse_store::{AgentRecord, NewToken, Run, Store, StoreError};
+use hopper_store::{AgentRecord, NewToken, Run, Store, StoreError};
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
@@ -53,9 +53,9 @@ pub(crate) struct Crew {
     /// Held by whoever starts what holds the terminals, so that it is tried once at a time.
     waking: Mutex<()>,
     busy: Mutex<HashMap<AgentId, Arc<Mutex<()>>>>,
-    /// What each dockmaster was told that a boat leaves behind, so that it hears of that once.
+    /// What each foreman was told that a job leaves behind, so that it hears of that once.
     left_open: Mutex<HashMap<AgentId, String>>,
-    /// When each dockmaster's checkout was last looked at, and whether it was told that it stays behind.
+    /// When each foreman's checkout was last looked at, and whether it was told that it stays behind.
     looked: Mutex<HashMap<AgentId, (Looked, bool)>>,
 }
 
@@ -73,7 +73,7 @@ fn session_of(record: &AgentRecord) -> Option<&SessionId> {
 fn words(error: &StoreError) -> String {
     match error {
         StoreError::Refused(refusal) => refusal.message.clone(),
-        StoreError::Broken(_) => "Boathouse's store failed".to_owned(),
+        StoreError::Broken(_) => "Hopper's store failed".to_owned(),
     }
 }
 
@@ -122,7 +122,7 @@ fn why_it_ended(end: End) -> String {
     match end {
         End::Exited(0) => "Its program ended by itself".to_owned(),
         End::Exited(code) => format!("Its program ended by itself with exit code {code}"),
-        End::Killed => "Its program was ended by something other than Boathouse".to_owned(),
+        End::Killed => "Its program was ended by something other than Hopper".to_owned(),
         End::Lost => "Its terminal was lost".to_owned(),
     }
 }
@@ -241,15 +241,15 @@ impl Crew {
         Ok(found.into_iter().map(|record| self.view(record)).collect())
     }
 
-    /// The open boats of a place, and how each is.
-    pub fn boats(&self, place: &PlaceKey) -> Result<Vec<(Agent, Status)>, ApiError> {
+    /// The open jobs of a place, and how each is.
+    pub fn jobs(&self, place: &PlaceKey) -> Result<Vec<(Agent, Status)>, ApiError> {
         let mut found = self.store.agents(Some(place), false)?;
-        found.retain(|record| matches!(record.person, Person::Skipper { .. }));
-        let boats = found.into_iter().map(|record| {
+        found.retain(|record| matches!(record.person, Person::Operator { .. }));
+        let jobs = found.into_iter().map(|record| {
             let status = self.status(&record);
             (self.view(record), status)
         });
-        Ok(boats.collect())
+        Ok(jobs.collect())
     }
 
     fn status(&self, record: &AgentRecord) -> Status {
@@ -288,12 +288,12 @@ impl Crew {
                 | AgentState::Ended { .. } => Standing::Stuck,
             };
             let has_asked = asks.iter().any(|ask| ask.post.author == agent.person);
-            let plan_waits = plans.iter().any(|plan| plan.skipper == agent.person);
+            let plan_waits = plans.iter().any(|plan| plan.operator == agent.person);
             waits_for_person(standing, !agent.holds.is_empty(), has_asked || plan_waits)
         });
         plans.retain(|plan| matches!(plan.plan.stage, Stage::Held { .. }));
-        // A skipper's question waits for its dockmaster.
-        asks.retain(|ask| matches!(ask.post.author, Person::Dockmaster { .. }));
+        // An operator's question waits for its foreman.
+        asks.retain(|ask| matches!(ask.post.author, Person::Foreman { .. }));
         plans.reverse();
         Ok(WaitingResponse {
             asks,
@@ -306,20 +306,20 @@ impl Crew {
         Ok(self.view(self.store.agent(agent)?))
     }
 
-    pub fn open_dock(self: &Arc<Self>, who: &Caller, place: &PlaceKey) -> Result<Agent, ApiError> {
-        let ids = (&DockId::mint(random()), &AgentId::mint(random()));
-        let (record, is_new) = self.store.open_dock(who, place, ids, now())?;
+    pub fn open_floor(self: &Arc<Self>, who: &Caller, place: &PlaceKey) -> Result<Agent, ApiError> {
+        let ids = (&FloorId::mint(random()), &AgentId::mint(random()));
+        let (record, is_new) = self.store.open_floor(who, place, ids, now())?;
         if is_new {
             self.launch_soon(&record.id);
         }
         Ok(self.view(record))
     }
 
-    pub fn open_boat(self: &Arc<Self>, who: &Caller, wanted: &OpenBoat) -> Result<Agent, ApiError> {
-        let ids = (&BoatId::mint(random()), &AgentId::mint(random()));
+    pub fn open_job(self: &Arc<Self>, who: &Caller, wanted: &OpenJob) -> Result<Agent, ApiError> {
+        let ids = (&JobId::mint(random()), &AgentId::mint(random()));
         let record = self
             .store
-            .open_boat(who, &wanted.place, &wanted.name, ids, now())?;
+            .open_job(who, &wanted.place, &wanted.name, ids, now())?;
         self.launch_soon(&record.id);
         Ok(self.view(record))
     }
@@ -351,8 +351,8 @@ impl Crew {
         // Only the engine that had its conversation can go on with it, whatever was set since.
         let last = self.store.last_talk(agent).map_err(store)?;
         let work = match &record.person {
-            Person::Skipper { .. } => Work::Skipper,
-            _ => Work::Dockmaster,
+            Person::Operator { .. } => Work::Operator,
+            _ => Work::Foreman,
         };
         let engine = match &last {
             Some(last) => last.engine.clone(),
@@ -360,28 +360,28 @@ impl Crew {
         };
         let ready = self.machine.engine(&engine)?.check()?;
         let (role, cwd) = match &record.person {
-            Person::Skipper { boat, .. } => {
+            Person::Operator { job, .. } => {
                 let copy = match record.copy {
                     Some(copy) => copy,
                     None => {
                         let copy = self.machine.make_copy(&record.place)?;
-                        self.store.keep_copy(&boat.id, &copy, now()).map_err(|e| {
+                        self.store.keep_copy(&job.id, &copy, now()).map_err(|e| {
                             let gone = self.machine.remove_copy(&record.place, &copy);
                             format!("{}. {gone}", words(&e))
                         })?;
-                        self.note_copy(&record.place, &boat.id, &copy);
+                        self.note_copy(&record.place, &job.id, &copy);
                         copy
                     }
                 };
                 let path = PathBuf::from(copy.path);
                 (
-                    Role::Skipper,
+                    Role::Operator,
                     copy.subfolder.map_or(path.clone(), |sub| path.join(sub)),
                 )
             }
-            Person::Dockmaster { dock_id, .. } => (
-                Role::Dockmaster,
-                self.machine.dock_folder(&record.place, dock_id)?,
+            Person::Foreman { floor_id, .. } => (
+                Role::Foreman,
+                self.machine.floor_folder(&record.place, floor_id)?,
             ),
             Person::Human | Person::Program => return Err("Only an agent can be started".into()),
         };
@@ -402,7 +402,7 @@ impl Crew {
             key: SessionKey::new(secret.clone()),
         };
         let command = match ready.engine.command(&launch) {
-            // Its conversation is gone. What it was told is still in Boathouse, so it starts a new one.
+            // Its conversation is gone. What it was told is still in Hopper, so it starts a new one.
             Err(EngineError::NoConversation) => {
                 launch.resume = None;
                 ready.engine.command(&launch)
@@ -414,12 +414,12 @@ impl Crew {
             .chain(command.args)
             .collect();
         let mut env: BTreeMap<String, String> = ready.env.into_iter().chain(command.env).collect();
-        let boat = match &record.person {
-            Person::Skipper { boat, .. } => Some(boat),
+        let job = match &record.person {
+            Person::Operator { job, .. } => Some(job),
             _ => None,
         };
         let count = env.get("GIT_CONFIG_COUNT").map(String::as_str);
-        let recording = self.recording(&record.place, boat.map(|boat| &boat.id), &session, count);
+        let recording = self.recording(&record.place, job.map(|job| &job.id), &session, count);
         env.extend(recording);
         // Known to the store before it runs, so that no session is ever a stranger.
         let token = NewToken {
@@ -429,7 +429,7 @@ impl Crew {
         self.store
             .start_session(&session, agent, &engine, &token, now())
             .map_err(store)?;
-        let name = terminal_name(&record.place, boat.map(|boat| boat.name.as_str()));
+        let name = terminal_name(&record.place, job.map(|job| job.name.as_str()));
         let start = Start {
             name: &name,
             session: &session,
@@ -494,15 +494,15 @@ impl Crew {
         Ok(self.view(record))
     }
 
-    /// Refuses once when closing a boat would cut its work off, so that its skipper can wrap up first. The same words
+    /// Refuses once when closing a job would cut its work off, so that its operator can wrap up first. The same words
     /// are not said twice: whoever asks again wants it closed as it is.
-    pub fn check_wrapped_up(&self, skipper: &AgentId) -> Result<(), ApiError> {
-        let record = self.store.agent(skipper)?;
+    pub fn check_wrapped_up(&self, operator: &AgentId) -> Result<(), ApiError> {
+        let record = self.store.agent(operator)?;
         let mut open: Vec<String> = Vec::new();
         for ticket in &record.holds {
             open.push(format!("it holds ticket {}", ticket.number));
         }
-        if !self.store.plans(None, Some(skipper), false)?.is_empty() {
+        if !self.store.plans(None, Some(operator), false)?.is_empty() {
             open.push("its plan is not finished".to_owned());
         }
         // What git cannot say now, closing looks at again and keeps.
@@ -517,12 +517,12 @@ impl Crew {
             return Ok(());
         }
         let open = open.join(", ");
-        let told = lock(&self.left_open).insert(skipper.clone(), open.clone());
+        let told = lock(&self.left_open).insert(operator.clone(), open.clone());
         if told.as_ref() == Some(&open) {
             return Ok(());
         }
         Err(Refusal::conflict(format!(
-            "not closed yet: {open}. Have its skipper commit and say in the ticket where it stands. Call close_boat \
+            "not closed yet: {open}. Have its operator commit and say in the ticket where it stands. Call close_job \
              again to close it as it is"
         ))
         .into())
@@ -537,11 +537,11 @@ impl Crew {
             self.store.check_may_close(who, agent)?;
             self.end_last(agent)?;
             let note = match (&record.person, &record.copy) {
-                (Person::Dockmaster { dock_id, .. }, _) => {
-                    self.close_dock_folder(&record.place, dock_id)
+                (Person::Foreman { floor_id, .. }, _) => {
+                    self.close_floor_folder(&record.place, floor_id)
                 }
-                (Person::Skipper { boat, .. }, Some(copy)) => {
-                    Some(self.close_copy(&record.place, &boat.id, copy))
+                (Person::Operator { job, .. }, Some(copy)) => {
+                    Some(self.close_copy(&record.place, &job.id, copy))
                 }
                 _ => None,
             };
@@ -588,7 +588,7 @@ impl Crew {
     }
 }
 
-fn entry(entry: boathouse_engine::Entry) -> TranscriptEntry {
+fn entry(entry: hopper_engine::Entry) -> TranscriptEntry {
     TranscriptEntry {
         at: entry.at,
         said: match entry.kind {

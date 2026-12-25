@@ -1,6 +1,6 @@
 //! The rig's tests with the fake engine in the server.
 
-use boathouse_rig::{
+use hopper_rig::{
     AfterStop, Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2,
     phase_3, two_engines, upgrade,
 };
@@ -41,7 +41,7 @@ fn a_person_works_from_a_terminal() {
 }
 
 #[test]
-fn a_workspace_shows_a_dockmaster_with_its_skippers() {
+fn a_workspace_shows_a_foreman_with_its_operators() {
     if let Some(rig) = Rig::new(Binary::WithTheFake, &[]) {
         in_a_workspace(&rig);
     }

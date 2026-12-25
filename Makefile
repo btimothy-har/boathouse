@@ -23,10 +23,10 @@ web:
 adapter:
 	set -e; for each in agents/*/adapter; do (cd $$each && pnpm install --frozen-lockfile && pnpm check); done
 
-# The binary with the web app inside, in target/release/boathouse.
+# The binary with the web app inside, in target/release/hopper.
 build:
 	cd web && pnpm install --frozen-lockfile && pnpm build
-	cargo build --locked --release -p boathouse
+	cargo build --locked --release -p hopper
 
 # The release file for this machine, in target/release-files. Uploads nothing.
 release:
@@ -34,4 +34,4 @@ release:
 
 # Writes the examples that the web app checks its types against. Run it after changing crates/protocol.
 wire:
-	BOATHOUSE_WRITE_WIRE=1 cargo test --locked -p boathouse-protocol --test wire_examples
+	HOPPER_WRITE_WIRE=1 cargo test --locked -p hopper-protocol --test wire_examples

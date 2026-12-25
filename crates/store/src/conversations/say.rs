@@ -2,11 +2,11 @@
 
 use super::read::{OPEN_ASKS, update_kind};
 use crate::{Result, changes, deliveries, fleet, news, people, stored, unreadable};
-use boathouse_domain::deliveries::{Origin, Said, answers, judge_of, recipients, way};
-use boathouse_domain::plans::Judge;
-use boathouse_domain::tickets::{TicketNumber, UpdateKind};
-use boathouse_domain::{Actor, AgentId, PlaceKey, Refusal};
-use boathouse_protocol::ChangeBody;
+use hopper_domain::deliveries::{Origin, Said, answers, judge_of, recipients, way};
+use hopper_domain::plans::Judge;
+use hopper_domain::tickets::{TicketNumber, UpdateKind};
+use hopper_domain::{Actor, AgentId, PlaceKey, Refusal};
+use hopper_protocol::ChangeBody;
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 pub(crate) struct NewPost<'a> {
@@ -17,7 +17,7 @@ pub(crate) struct NewPost<'a> {
     pub audience: Audience<'a>,
 }
 
-/// Agents that a post may be for. `boathouse-domain` decides which of them it is.
+/// Agents that a post may be for. `hopper-domain` decides which of them it is.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Audience<'a> {
     pub holder: Option<&'a AgentId>,
@@ -48,7 +48,7 @@ pub(crate) fn say(
     let post_id = insert_post(tx, conversation, author, post, now)?;
     let judge = match author {
         Actor::Human => Some(Judge::Person),
-        Actor::Agent(agent) if fleet::is_dockmaster(tx, agent)? => Some(Judge::Dockmaster),
+        Actor::Agent(agent) if fleet::is_foreman(tx, agent)? => Some(Judge::Foreman),
         Actor::Agent(_) | Actor::Program => None,
     };
     let asked_by = match judge {
@@ -69,7 +69,7 @@ pub(crate) fn say(
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })?;
     let over = if in_channel || ticket.is_some() {
-        fleet::dockmaster_of(tx, &place)?
+        fleet::foreman_of(tx, &place)?
     } else {
         None
     };
@@ -86,7 +86,7 @@ pub(crate) fn say(
         typed_to: post.audience.typed_to,
     };
     for agent in recipients(said) {
-        let way = way(said, &agent, fleet::is_dockmaster(tx, &agent)?);
+        let way = way(said, &agent, fleet::is_foreman(tx, &agent)?);
         news::deliver(tx, post_id, &agent, way)?;
     }
     if let Actor::Agent(agent) = author
@@ -138,7 +138,7 @@ fn answer_asks(
 ) -> Result<Vec<AgentId>> {
     let open: Vec<(i64, String, bool)> = tx
         .prepare_cached(&format!(
-            "SELECT s.id, s.author_agent, a.kind = 'dockmaster' {OPEN_ASKS} AND s.conversation_id = ?1
+            "SELECT s.id, s.author_agent, a.kind = 'foreman' {OPEN_ASKS} AND s.conversation_id = ?1
              AND (?2 IS NULL OR s.author_agent = ?2) ORDER BY s.id"
         ))?
         .query_map(params![conversation, of.map(AgentId::as_str)], |r| {
@@ -146,7 +146,7 @@ fn answer_asks(
         })?
         .collect::<rusqlite::Result<_>>()?;
     open.into_iter()
-        .filter(|(_, _, is_dockmaster)| answers(judge_of(*is_dockmaster)))
+        .filter(|(_, _, is_foreman)| answers(judge_of(*is_foreman)))
         .map(|(ask, agent, _)| {
             tx.prepare_cached("UPDATE posts SET answered_by = ?2 WHERE id = ?1")?
                 .execute([ask, answer])?;

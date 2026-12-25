@@ -3,13 +3,13 @@
 
 mod common;
 
-use boathouse_domain::Caller::Human;
-use boathouse_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
-use boathouse_domain::tickets::{CloseReason, LinkKind, TicketNumber, TicketState, UpdateKind};
-use boathouse_domain::{AgentId, BoatId};
-use boathouse_protocol::*;
-use boathouse_store::{Store, TicketFilter};
 use common::*;
+use hopper_domain::Caller::Human;
+use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
+use hopper_domain::tickets::{CloseReason, LinkKind, TicketNumber, TicketState, UpdateKind};
+use hopper_domain::{AgentId, JobId};
+use hopper_protocol::*;
+use hopper_store::{Store, TicketFilter};
 
 const CLAIM: TicketAction = TicketAction::Claim;
 const CLOSE: TicketAction = TicketAction::Close {
@@ -39,7 +39,7 @@ fn a_filed_ticket_reads_back_whole_and_outlives_the_process() {
     new.waits_for = vec![first];
     new.labels = vec!["Web".into(), "api".into(), "web".into()];
     let ticket = store
-        .file_ticket(&dockmaster(1), &new, 0x0503, 12)
+        .file_ticket(&foreman(1), &new, 0x0503, 12)
         .expect("file");
     assert_eq!((ticket.number.0, ticket.title.as_str()), (2, "second"));
     assert_eq!(ticket.state, TicketState::New);
@@ -51,7 +51,7 @@ fn a_filed_ticket_reads_back_whole_and_outlives_the_process() {
     assert_eq!(labels, ["api", "web"]);
     assert_ne!(ticket.labels[0].colour, ticket.labels[1].colour);
     assert!(
-        matches!(&ticket.filed_by, Person::Dockmaster { agent_id, .. } if *agent_id == dock_agent(1))
+        matches!(&ticket.filed_by, Person::Foreman { agent_id, .. } if *agent_id == floor_agent(1))
     );
     assert_eq!(kinds(&store, &ticket), [Some(UpdateKind::Filed)]);
     drop(store);
@@ -91,11 +91,11 @@ fn numbers_count_in_each_place_and_links_stay_inside_it() {
     };
     assert_eq!(refused(store.file_ticket(&Human, &unknown, 0, 1)), NotFound);
     assert_eq!(
-        refused(store.file_ticket(&skipper(5), &wanted("x"), 0, 1)),
+        refused(store.file_ticket(&operator(5), &wanted("x"), 0, 1)),
         Forbidden
     );
     assert_eq!(
-        refused(store.ticket(&skipper(5), &repo(), second)),
+        refused(store.ticket(&operator(5), &repo(), second)),
         Forbidden
     );
     assert_eq!(
@@ -116,7 +116,7 @@ fn filing_again_with_the_same_key_files_once() {
     let first = store.file_ticket(&Human, &new, 0, 1).expect("file");
     assert_eq!(store.file_ticket(&Human, &new, 0, 2), Ok(first.clone()));
     assert_eq!(
-        refused(store.file_ticket(&dockmaster(1), &new, 0, 3)),
+        refused(store.file_ticket(&foreman(1), &new, 0, 3)),
         Conflict
     );
     let elsewhere = FileTicket {
@@ -155,13 +155,13 @@ fn the_queue_is_one_list_whatever_moves() {
         TicketAction::Rerank { rank: 1 },
     );
     assert_eq!(queue(&store), [(4, 1), (1, 2), (2, 3), (3, 4)]);
-    let claimed = moved(&store, &skipper(1), TicketNumber(1), CLAIM);
+    let claimed = moved(&store, &operator(1), TicketNumber(1), CLAIM);
     assert_eq!((claimed.rank, claimed.held_since), (None, Some(20)));
     assert_eq!(queue(&store), [(4, 1), (2, 2), (3, 3)]);
     // Airport put a released ticket beside the one that had its rank by then.
     moved(
         &store,
-        &skipper(1),
+        &operator(1),
         TicketNumber(1),
         TicketAction::Release { rank: None },
     );
@@ -198,12 +198,12 @@ fn an_action_leaves_its_words_its_links_and_an_entry() {
     let number = ready(&store, "work");
     let start = store.changes_after(None).expect("start").cursor;
     let mut claim = act(CLAIM, "");
-    claim.branch = Some(" boat/one ".into());
+    claim.branch = Some(" job/one ".into());
     let ticket = store
-        .act_on_ticket(&skipper(1), &repo(), number, &claim, 30)
+        .act_on_ticket(&operator(1), &repo(), number, &claim, 30)
         .expect("claim");
-    assert_eq!(ticket.branch.as_deref(), Some("boat/one"));
-    assert!(matches!(&ticket.holder, Some(Person::Skipper { boat, .. }) if boat.name == "boat-1"));
+    assert_eq!(ticket.branch.as_deref(), Some("job/one"));
+    assert!(matches!(&ticket.holder, Some(Person::Operator { job, .. }) if job.name == "job-1"));
     let told: Vec<_> = store
         .changes_after(Some(start))
         .expect("read")
@@ -224,24 +224,24 @@ fn an_action_leaves_its_words_its_links_and_an_entry() {
     // Claiming what you hold writes nothing, but a new branch is still kept, and an old one can be the newest again.
     let quiet = store.changes_after(None).expect("start").cursor;
     assert_eq!(
-        store.act_on_ticket(&skipper(1), &repo(), number, &claim, 40),
+        store.act_on_ticket(&operator(1), &repo(), number, &claim, 40),
         Ok(ticket.clone())
     );
     assert_eq!(store.changes_after(None).expect("start").cursor, quiet);
-    for branch in ["boat/two", "boat/one"] {
+    for branch in ["job/two", "job/one"] {
         claim.branch = Some(branch.into());
         let ticket = store
-            .act_on_ticket(&skipper(1), &repo(), number, &claim, 50)
+            .act_on_ticket(&operator(1), &repo(), number, &claim, 50)
             .expect("claim");
         assert_eq!(ticket.branch.as_deref(), Some(branch));
     }
     let mut finish = act(TicketAction::Finish, "all done");
     finish.pull = Some("https://example.com/pull/1".into());
     let ticket = store
-        .act_on_ticket(&skipper(1), &repo(), number, &finish, 60)
+        .act_on_ticket(&operator(1), &repo(), number, &finish, 60)
         .expect("finish");
     assert!(
-        matches!(&ticket.done_by, Some(Person::Skipper { boat, .. }) if boat.id == BoatId::mint(1))
+        matches!(&ticket.done_by, Some(Person::Operator { job, .. }) if job.id == JobId::mint(1))
     );
     assert_eq!((ticket.holder, ticket.held_since), (None, None));
     let detail = store.ticket(&Human, &repo(), number).expect("get");
@@ -253,8 +253,8 @@ fn an_action_leaves_its_words_its_links_and_an_entry() {
     assert_eq!(
         links,
         [
-            (LinkKind::Branch, "boat/two"),
-            (LinkKind::Branch, "boat/one"),
+            (LinkKind::Branch, "job/two"),
+            (LinkKind::Branch, "job/one"),
             (LinkKind::Pull, "https://example.com/pull/1")
         ]
     );
@@ -338,7 +338,7 @@ fn an_edit_changes_what_it_names_and_an_empty_one_nothing() {
         Invalid
     );
     assert_eq!(
-        refused(store.edit_ticket(&skipper(1), &repo(), a, &up, 0, 60)),
+        refused(store.edit_ticket(&operator(1), &repo(), a, &up, 0, 60)),
         Forbidden
     );
 }
@@ -425,7 +425,7 @@ fn lists_are_ordered_filtered_and_cut() {
     assert!(store.tickets(&Human, &two).expect("list").more);
     assert_eq!(numbers(&store, &two), [1, 3]);
     let theirs = store
-        .tickets(&skipper(5), &TicketFilter::default())
+        .tickets(&operator(5), &TicketFilter::default())
         .expect("list");
     assert!(theirs.tickets.iter().all(|t| t.place == other()));
 }
@@ -437,23 +437,23 @@ fn an_assignment_is_told_undone_and_withdrawn() {
     crew(&store);
     let number = ready(&store, "work");
     let to = |n: u64, text: Option<&str>| AssignTicket {
-        boat_id: BoatId::mint(n),
+        job_id: JobId::mint(n),
         text: text.map(str::to_owned),
         seen_holder: None,
         key: None,
     };
-    let assign = |caller: &boathouse_domain::Caller, n, text| {
+    let assign = |caller: &hopper_domain::Caller, n, text| {
         store.assign_ticket(caller, &repo(), number, &to(n, text), 30)
     };
-    let one = assign(&dockmaster(1), 1, Some("please")).expect("assign");
+    let one = assign(&foreman(1), 1, Some("please")).expect("assign");
     assert_eq!(
         one.response
             .ticket
             .assigned_to
             .as_ref()
-            .expect("a boat")
+            .expect("a job")
             .name,
-        "boat-1"
+        "job-1"
     );
     let posts = store
         .posts(&Human, one.response.ticket.conversation_id, None, None)
@@ -461,30 +461,30 @@ fn an_assignment_is_told_undone_and_withdrawn() {
     let last = posts.posts.last().expect("a post");
     assert_eq!((last.text.as_str(), last.change), ("please", None));
 
-    // Something else moves in between. Airport then left the ticket with a boat that never heard of it.
-    let two = assign(&dockmaster(1), 2, None).expect("assign");
+    // Something else moves in between. Airport then left the ticket with a job that never heard of it.
+    let two = assign(&foreman(1), 2, None).expect("assign");
     ready(&store, "unrelated");
-    let undo = |assigned: &boathouse_store::Assigned| {
+    let undo = |assigned: &hopper_store::Assigned| {
         let undo = assigned.undo.as_ref().expect("assigned");
         store.undo_assignment(&repo(), number, undo, 40)
     };
     assert_eq!(undo(&two), Ok(true));
     let now = || store.ticket(&Human, &repo(), number).expect("get").ticket;
-    assert_eq!(now().assigned_to.expect("a boat").id, BoatId::mint(1));
+    assert_eq!(now().assigned_to.expect("a job").id, JobId::mint(1));
     assert_eq!(undo(&two), Ok(false));
 
     let ticket = store
-        .withdraw_assignment(&dockmaster(1), &repo(), number, 50)
+        .withdraw_assignment(&foreman(1), &repo(), number, 50)
         .expect("withdraw");
     assert_eq!(ticket.assigned_to, None);
     let claim = act(CLAIM, "");
     assert_eq!(
-        refused(store.act_on_ticket(&skipper(1), &repo(), number, &claim, 51)),
+        refused(store.act_on_ticket(&operator(1), &repo(), number, &claim, 51)),
         Forbidden
     );
-    assign(&dockmaster(1), 1, None).expect("assign again");
+    assign(&foreman(1), 1, None).expect("assign again");
     store
-        .act_on_ticket(&skipper(1), &repo(), number, &claim, 52)
+        .act_on_ticket(&operator(1), &repo(), number, &claim, 52)
         .expect("claim");
 
     // Somebody the caller did not see holds it: nothing changes.
@@ -502,10 +502,10 @@ fn a_session_end_frees_everything_its_agent_held() {
     crew(&store);
     let held: Vec<_> = ["a", "b", "c"].iter().map(|t| ready(&store, t)).collect();
     for number in &held[..2] {
-        moved(&store, &skipper(1), *number, CLAIM);
+        moved(&store, &operator(1), *number, CLAIM);
     }
-    moved(&store, &skipper(1), held[1], TicketAction::Block);
-    moved(&store, &skipper(2), held[2], CLAIM);
+    moved(&store, &operator(1), held[1], TicketAction::Block);
+    moved(&store, &operator(2), held[2], CLAIM);
     let released = store
         .release_held_by(&AgentId::mint(1), 30)
         .expect("release");

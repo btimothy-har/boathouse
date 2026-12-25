@@ -1,84 +1,84 @@
-//! Docks, boats and their agents: only the records that tickets and conversations need to say who somebody is.
+//! Floors, jobs and their agents: only the records that tickets and conversations need to say who somebody is.
 
 use crate::{Result, Store, conversations, people, places, stored, unreadable};
-use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, Refusal};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 impl Store {
-    /// Records a dock and its dockmaster as they are given, for tests that need more docks than [`Store::open_dock`]
+    /// Records a floor and its foreman as they are given, for tests that need more floors than [`Store::open_floor`]
     /// allows in one place.
-    pub fn record_dock(
+    pub fn record_floor(
         &self,
-        dock: &DockId,
+        floor: &FloorId,
         place: &PlaceKey,
-        dockmaster: &AgentId,
+        foreman: &AgentId,
         now: i64,
     ) -> Result<()> {
         self.write(|tx| {
             places::check_exists(tx, place)?;
-            insert_dock(tx, dock, place, dockmaster, now)
+            insert_floor(tx, floor, place, foreman, now)
         })
     }
 
-    /// Records a boat of a certain dock and its skipper, for the same tests.
-    pub fn record_boat(
+    /// Records a job of a certain floor and its operator, for the same tests.
+    pub fn record_job(
         &self,
-        boat: &BoatId,
-        dock: &DockId,
+        job: &JobId,
+        floor: &FloorId,
         name: &str,
-        skipper: &AgentId,
+        operator: &AgentId,
         now: i64,
     ) -> Result<()> {
-        self.write(|tx| insert_boat(tx, boat, dock, name, skipper, now))
+        self.write(|tx| insert_job(tx, job, floor, name, operator, now))
     }
 
     /// The place an agent works in. The person works in none.
     pub fn place_of(&self, caller: &Caller) -> Result<Option<PlaceKey>> {
-        self.read(|db| caller.dock().map(|dock| place_of(db, dock)).transpose())
+        self.read(|db| caller.floor().map(|floor| place_of(db, floor)).transpose())
     }
 
-    /// Who an agent is to the rules. Refused once its dock has ended or its boat is closed.
+    /// Who an agent is to the rules. Refused once its floor has ended or its job is closed.
     pub fn caller_for_agent(&self, agent: &AgentId) -> Result<Caller> {
         self.read(|db| caller(db, agent))
     }
 }
 
-pub(crate) fn insert_dock(
+pub(crate) fn insert_floor(
     tx: &Transaction<'_>,
-    dock: &DockId,
+    floor: &FloorId,
     place: &PlaceKey,
-    dockmaster: &AgentId,
+    foreman: &AgentId,
     now: i64,
 ) -> Result<()> {
     tx.execute(
-        "INSERT INTO docks (id, place, created_at) VALUES (?1, ?2, ?3)",
-        params![dock.as_str(), place.as_str(), now],
+        "INSERT INTO floors (id, place, created_at) VALUES (?1, ?2, ?3)",
+        params![floor.as_str(), place.as_str(), now],
     )?;
     tx.execute(
-        "INSERT INTO agents (id, kind, dock_id, created_at) VALUES (?1, 'dockmaster', ?2, ?3)",
-        params![dockmaster.as_str(), dock.as_str(), now],
+        "INSERT INTO agents (id, kind, floor_id, created_at) VALUES (?1, 'foreman', ?2, ?3)",
+        params![foreman.as_str(), floor.as_str(), now],
     )?;
-    conversations::open_direct_line(tx, place, dockmaster, now)?;
-    conversations::catch_up(tx, place, dockmaster, now)
+    conversations::open_direct_line(tx, place, foreman, now)?;
+    conversations::catch_up(tx, place, foreman, now)
 }
 
-pub(crate) fn insert_boat(
+pub(crate) fn insert_job(
     tx: &Transaction<'_>,
-    boat: &BoatId,
-    dock: &DockId,
+    job: &JobId,
+    floor: &FloorId,
     name: &str,
-    skipper: &AgentId,
+    operator: &AgentId,
     now: i64,
 ) -> Result<()> {
     tx.execute(
-        "INSERT INTO boats (id, dock_id, name, created_at) VALUES (?1, ?2, ?3, ?4)",
-        params![boat.as_str(), dock.as_str(), name, now],
+        "INSERT INTO jobs (id, floor_id, name, created_at) VALUES (?1, ?2, ?3, ?4)",
+        params![job.as_str(), floor.as_str(), name, now],
     )?;
     tx.execute(
-        "INSERT INTO agents (id, kind, dock_id, boat_id, created_at) VALUES (?1, 'skipper', ?2, ?3, ?4)",
-        params![skipper.as_str(), dock.as_str(), boat.as_str(), now],
+        "INSERT INTO agents (id, kind, floor_id, job_id, created_at) VALUES (?1, 'operator', ?2, ?3, ?4)",
+        params![operator.as_str(), floor.as_str(), job.as_str(), now],
     )?;
-    conversations::open_direct_line(tx, &place_of(tx, dock)?, skipper, now)
+    conversations::open_direct_line(tx, &place_of(tx, floor)?, operator, now)
 }
 
 pub(crate) fn caller(db: &rusqlite::Connection, agent: &AgentId) -> Result<Caller> {
@@ -87,7 +87,7 @@ pub(crate) fn caller(db: &rusqlite::Connection, agent: &AgentId) -> Result<Calle
     let (place, ended): (String, bool) = db
         .prepare_cached(
             "SELECT d.place, d.ended_at IS NOT NULL OR b.closed_at IS NOT NULL
-             FROM agents a JOIN docks d ON d.id = a.dock_id LEFT JOIN boats b ON b.id = a.boat_id
+             FROM agents a JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
              WHERE a.id = ?1",
         )?
         .query_row([agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -97,52 +97,50 @@ pub(crate) fn caller(db: &rusqlite::Connection, agent: &AgentId) -> Result<Calle
         return Err(Refusal::forbidden("your work here has been closed").into());
     }
     match people::holder(&person)? {
-        boathouse_domain::Holder::Human => Err(unreadable("an agent")),
-        boathouse_domain::Holder::Dockmaster { agent, dock } => {
-            Ok(Caller::Dockmaster { agent, dock })
-        }
-        boathouse_domain::Holder::Skipper { agent, boat, dock } => Ok(Caller::Skipper {
+        hopper_domain::Holder::Human => Err(unreadable("an agent")),
+        hopper_domain::Holder::Foreman { agent, floor } => Ok(Caller::Foreman { agent, floor }),
+        hopper_domain::Holder::Operator { agent, job, floor } => Ok(Caller::Operator {
             agent,
-            boat,
-            dock,
+            job,
+            floor,
             place: stored::place_key(&place)?,
         }),
     }
 }
 
-pub(crate) fn skipper_of(db: &rusqlite::Connection, boat: &BoatId) -> Result<AgentId> {
+pub(crate) fn operator_of(db: &rusqlite::Connection, job: &JobId) -> Result<AgentId> {
     let agent: String = db
-        .prepare_cached("SELECT id FROM agents WHERE boat_id = ?1")?
-        .query_row([boat.as_str()], |r| r.get(0))?;
+        .prepare_cached("SELECT id FROM agents WHERE job_id = ?1")?
+        .query_row([job.as_str()], |r| r.get(0))?;
     stored::agent_id(&agent)
 }
 
-/// The dockmaster of a skipper.
-pub(crate) fn dockmaster_over(
+/// The foreman of an operator.
+pub(crate) fn foreman_over(
     db: &rusqlite::Connection,
-    skipper: &AgentId,
+    operator: &AgentId,
 ) -> Result<Option<AgentId>> {
     let agent: Option<String> = db
         .prepare_cached(
-            "SELECT m.id FROM agents a JOIN agents m ON m.dock_id = a.dock_id AND m.kind = 'dockmaster'
-             WHERE a.id = ?1 AND a.kind = 'skipper'",
+            "SELECT m.id FROM agents a JOIN agents m ON m.floor_id = a.floor_id AND m.kind = 'foreman'
+             WHERE a.id = ?1 AND a.kind = 'operator'",
         )?
-        .query_row([skipper.as_str()], |r| r.get(0))
+        .query_row([operator.as_str()], |r| r.get(0))
         .optional()?;
     agent.map(|raw| stored::agent_id(&raw)).transpose()
 }
 
-pub(crate) fn is_dockmaster(db: &rusqlite::Connection, agent: &AgentId) -> Result<bool> {
+pub(crate) fn is_foreman(db: &rusqlite::Connection, agent: &AgentId) -> Result<bool> {
     Ok(db
-        .prepare_cached("SELECT kind = 'dockmaster' FROM agents WHERE id = ?1")?
+        .prepare_cached("SELECT kind = 'foreman' FROM agents WHERE id = ?1")?
         .query_row([agent.as_str()], |r| r.get(0))?)
 }
 
-/// The dockmaster of the dock that is open over a place, if there is one.
-pub(crate) fn dockmaster_of(db: &rusqlite::Connection, place: &str) -> Result<Option<AgentId>> {
+/// The foreman of the floor that is open over a place, if there is one.
+pub(crate) fn foreman_of(db: &rusqlite::Connection, place: &str) -> Result<Option<AgentId>> {
     let agent: Option<String> = db
         .prepare_cached(
-            "SELECT m.id FROM docks d JOIN agents m ON m.dock_id = d.id AND m.kind = 'dockmaster'
+            "SELECT m.id FROM floors d JOIN agents m ON m.floor_id = d.id AND m.kind = 'foreman'
              WHERE d.place = ?1 AND d.ended_at IS NULL",
         )?
         .query_row([place], |r| r.get(0))
@@ -150,12 +148,12 @@ pub(crate) fn dockmaster_of(db: &rusqlite::Connection, place: &str) -> Result<Op
     agent.map(|raw| stored::agent_id(&raw)).transpose()
 }
 
-/// The place a dock works in.
-pub(crate) fn place_of(db: &rusqlite::Connection, dock: &DockId) -> Result<PlaceKey> {
+/// The place a floor works in.
+pub(crate) fn place_of(db: &rusqlite::Connection, floor: &FloorId) -> Result<PlaceKey> {
     let place: String = db
-        .prepare_cached("SELECT place FROM docks WHERE id = ?1")?
-        .query_row([dock.as_str()], |r| r.get(0))
+        .prepare_cached("SELECT place FROM floors WHERE id = ?1")?
+        .query_row([floor.as_str()], |r| r.get(0))
         .optional()?
-        .ok_or_else(|| Refusal::not_found("there is no such dock"))?;
+        .ok_or_else(|| Refusal::not_found("there is no such floor"))?;
     stored::place_key(&place)
 }

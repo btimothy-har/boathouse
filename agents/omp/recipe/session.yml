@@ -1,6 +1,6 @@
 # Read by the omp of every agent through --config, which wins over the person's settings and the project's. It holds only
 # what an agent needs to run with nobody at its terminal. Models, sign-ins, skills and rules stay the person's.
-# What only one role needs is in a file of that role's: dockmaster.yml.
+# What only one role needs is in a file of that role's: foreman.yml.
 # docs/headless-proof.md has what happens without each of these.
 
 # Nothing asks. A tool that the person's own settings ask about is allowed by the adapter.
@@ -19,7 +19,7 @@ bash: { enabled: true }
 # A form from a server waits for ever, and no setting limits it.
 mcp: { allowedServers: ["none"] }
 
-# Boathouse makes the working copy.
+# Hopper makes the working copy.
 worktree: { onStart: "off" }
 # How the host learns what the agent is doing.
 terminal: { programStatus: true }
@@ -29,9 +29,9 @@ composer: { predictions: false }
 todo: { reminders: false }
 
 task:
-  # A subagent may work in a copy of its own, and its changes are put back. A Dockmaster's are not: dockmaster.yml.
+  # A subagent may work in a copy of its own, and its changes are put back. A Foreman's are not: foreman.yml.
   isolation: { enabled: true, apply: true }
-  # Agents talk through Boathouse.
+  # Agents talk through Hopper.
   crossInstance: false
   # An agent may say how hard a subagent should think.
   enableEffort: true

@@ -16,8 +16,8 @@ A server can hold several engines, each under a name. `main.rs` lists them, and 
 
 ```json
 {
-  "engines": {"dockmaster": "omp", "skipper": "omp", "checker": "omp"},
-  "place_engines": {"/path/to/a/place": {"skipper": "omp"}}
+  "engines": {"foreman": "omp", "operator": "omp", "checker": "omp"},
+  "place_engines": {"/path/to/a/place": {"operator": "omp"}}
 }
 ```
 
@@ -30,7 +30,7 @@ To add one, implement `Engine` in `agents/<engine>/`, and add `.and(NAME, make)`
 ## What an adapter sends
 
 Every request is a `POST` of JSON with the session's key as `Authorization: Bearer`. The key says which session is
-asking. The address and the key are in `BOATHOUSE_SERVER` and `BOATHOUSE_KEY`. An adapter hides the key from the
+asking. The address and the key are in `HOPPER_SERVER` and `HOPPER_KEY`. An adapter hides the key from the
 commands the agent runs, so that `env` does not print it into the conversation. That is tidiness and no protection: the
 agent runs as the same user and could find it, so the server lets a key do only what its agent may.
 
@@ -52,7 +52,7 @@ agent runs as the same user and could find it, so the server lets a key do only 
   conversation before a crash, the adapter finds its mark there and reports it as taken, without another turn.
 - **A mark is minted when the post is first handed out,** and kept with it. The post's words are older, so nobody can
   have written the mark into them.
-- **A Dockmaster also gets a line that counts the updates that wait,** as a delivery like any other. It has a mark, and
+- **A Foreman also gets a line that counts the updates that wait,** as a delivery like any other. It has a mark, and
   `taken` says that the line was seen. It belongs to no conversation, so nothing answers it.
 - **Where an agent stands is put before it without starting a turn:** straight after its conversation was shortened, and
   when a session goes on from an earlier one. The server writes it from its records (decision 64).
@@ -71,9 +71,9 @@ agent runs as the same user and could find it, so the server lets a key do only 
 
 ## Tools
 
-`boathouse_engine::tools::of(role)` is the list for a role, and `tools::read` turns a call into a typed `Call` or a
+`hopper_engine::tools::of(role)` is the list for a role, and `tools::read` turns a call into a typed `Call` or a
 refusal to show the agent. The server does what the `Call` says. The list covers tickets, conversations, asks and
-Float plans, and for a Dockmaster Boats and the scratchpad too.
+Plans, and for a Foreman Jobs and the scratchpad too.
 
 ## Testing an engine
 
@@ -81,10 +81,10 @@ Float plans, and for a Dockmaster Boats and the scratchpad too.
 answers and go down, and the contract tests. An engine's crate runs the same tests on itself:
 
 ```rust
-boathouse_fake_engine::contract_tests!(rig);
+hopper_fake_engine::contract_tests!(rig);
 ```
 
-`crates/host/rig` runs the built server in a private core that nobody is attached to. `boathouse_rig::phase_2` is phase
+`crates/host/rig` runs the built server in a private core that nobody is attached to. `hopper_rig::phase_2` is phase
 2's test: five agents at once, one killed, the server killed and started again, and unsaved work kept. The fake runs it
 there and omp in its own tests, which also cause every stop that a person's settings can. `phase_3` is phase 3's: a post
 to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket. `upgrade` works on a
@@ -94,11 +94,11 @@ ticket while its server is upgraded, `comes_back` starts a core again, `two_engi
 An engine that is not in the binary yet can have an example of its own that is the whole binary with it, and
 `Binary::Example` runs that. `AfterStop` says what the engine does with a post once its turn was stopped.
 
-The fake speaks to a real server too, and `crates/boathouse/examples/fake-boathouse.rs` is the whole binary with it. It
-has omp as well, and `BOATHOUSE_FIRST` puts that first. Give the server `Fake::new(program, folder)` as an engine and
+The fake speaks to a real server too, and `crates/hopper/examples/fake-hopper.rs` is the whole binary with it. It
+has omp as well, and `HOPPER_FIRST` puts that first. Give the server `Fake::new(program, folder)` as an engine and
 post `Script::then_say(steps, "words").words()`.
 
-It plays the Checker of a Float plan too, and follows the first script it finds in what the server asks. Put it into a
+It plays the Checker of a Plan too, and follows the first script it finds in what the server asks. Put it into a
 criterion of the step, or for a second look into the text of the answer that says an item is fixed:
 
 | The Checker | The criterion |
@@ -109,4 +109,4 @@ criterion of the step, or for a second look into the text of the answer that say
 | crashes | `PLAY {"say": "I crashed"}`, or no script at all |
 | runs too long | `PLAY {"steps": [{"wait": 3660000}]}`. It answers at once that the hour is over |
 
-`crates/boathouse/tests/binary/plans.rs` does all of these.
+`crates/hopper/tests/binary/plans.rs` does all of these.

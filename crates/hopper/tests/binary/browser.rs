@@ -69,7 +69,7 @@ fn nothing_is_told_without_a_credential() {
         let path = format!("/api/v1/{path}");
         for headers in [
             &[][..],
-            &["Cookie: boathouse_session=guess"],
+            &["Cookie: hopper_session=guess"],
             &[&wrong],
             &["Authorization: Basic x"],
         ] {
@@ -212,7 +212,7 @@ fn the_page_is_inside_the_binary() {
         Some("text/html; charset=utf-8")
     );
     assert_eq!(page.header("cache-control"), Some("no-cache"));
-    assert!(page.body.contains("Boathouse"));
+    assert!(page.body.contains("Hopper"));
     let policy = page.header("content-security-policy").expect("a policy");
     assert!(policy.contains("default-src 'self'") && policy.contains("frame-ancestors 'none'"));
 

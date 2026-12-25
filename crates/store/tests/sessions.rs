@@ -2,13 +2,13 @@
 
 mod common;
 
-use boathouse_domain::RefusalKind::{Conflict, Forbidden};
-use boathouse_domain::deliveries::{COUNT_EVERY_MS, Ending, READ_AT_ONCE, count_line};
-use boathouse_domain::tickets::{CloseReason, TicketNumber};
-use boathouse_domain::{AgentId, BoatId, Caller, DockId, SessionId, TokenId};
-use boathouse_protocol::*;
-use boathouse_store::{Ended, NewToken, Next, Store, StoreError, Talk, TokenKind};
 use common::*;
+use hopper_domain::RefusalKind::{Conflict, Forbidden};
+use hopper_domain::deliveries::{COUNT_EVERY_MS, Ending, READ_AT_ONCE, count_line};
+use hopper_domain::tickets::{CloseReason, TicketNumber};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, SessionId, TokenId};
+use hopper_protocol::*;
+use hopper_store::{Ended, NewToken, Next, Store, StoreError, Talk, TokenKind};
 
 fn start(store: &Store, session: u64, agent: &AgentId) -> Result<SessionId, StoreError> {
     let id = SessionId::mint(session);
@@ -34,7 +34,7 @@ fn post(store: &Store, by: &Caller, conversation: i64, text: &str, to: &[AgentId
         .id
 }
 
-/// Hands out the next post under a mark of its own. Nothing is counted for a skipper.
+/// Hands out the next post under a mark of its own. Nothing is counted for an operator.
 fn next(
     store: &Store,
     session: &SessionId,
@@ -94,17 +94,17 @@ fn line(store: &Store, agent: &AgentId) -> i64 {
         .expect("list");
     let of = |c: &Conversation| match &c.about {
         ConversationKind::Direct {
-            agent: Person::Skipper { agent_id, .. } | Person::Dockmaster { agent_id, .. },
+            agent: Person::Operator { agent_id, .. } | Person::Foreman { agent_id, .. },
         } => agent_id == agent,
         _ => false,
     };
     all.iter().find(|c| of(c)).expect("a line").id
 }
 
-/// A ticket held by the skipper of boat 1, with its conversation.
+/// A ticket held by the operator of job 1, with its conversation.
 fn held(store: &Store) -> (TicketNumber, i64) {
     let number = ready(store, "work");
-    let ticket = moved(store, &skipper(1), number, TicketAction::Claim);
+    let ticket = moved(store, &operator(1), number, TicketAction::Claim);
     (number, ticket.conversation_id)
 }
 
@@ -148,7 +148,7 @@ fn the_last_words_of_a_turn_answer_the_post_that_started_it() {
     let agent = AgentId::mint(1);
     let (_, conversation) = held(&store);
     let session = start(&store, 1, &agent).expect("start");
-    let asked = post(&store, &dockmaster(1), conversation, "How far?", &[]);
+    let asked = post(&store, &foreman(1), conversation, "How far?", &[]);
     let joined = post(&store, &Caller::Human, conversation, "And when?", &[]);
     for mark in ["m1", "m2"] {
         assert!(next(&store, &session, &[], mark).is_some());
@@ -160,11 +160,11 @@ fn the_last_words_of_a_turn_answer_the_post_that_started_it() {
     let posts = read(&store, conversation);
     let answer = posts.last().expect("posts");
     assert_eq!(answer.text, "Half way.");
-    assert!(matches!(&answer.author, Person::Skipper { agent_id, .. } if *agent_id == agent));
-    // For the dockmaster, whose question it answers, and for nobody else.
+    assert!(matches!(&answer.author, Person::Operator { agent_id, .. } if *agent_id == agent));
+    // For the foreman, whose question it answers, and for nobody else.
     assert!(
-        matches!(&answer.receipts[..], [Receipt { agent: Person::Dockmaster { agent_id, .. }, progress: Progress::Posted }]
-            if *agent_id == dock_agent(1))
+        matches!(&answer.receipts[..], [Receipt { agent: Person::Foreman { agent_id, .. }, progress: Progress::Posted }]
+            if *agent_id == floor_agent(1))
     );
     let by = answer.id;
     for id in [asked, joined] {
@@ -185,15 +185,15 @@ fn a_turn_answers_every_post_that_was_read_in_it() {
     let (_, ticket) = held(&store);
     let session = start(&store, 1, &agent).expect("start");
     post(&store, &Caller::Human, line, "Go on.", &[]);
-    post(&store, &dockmaster(1), ticket, "How far?", &[]);
-    post(&store, &dockmaster(1), ticket, "And when?", &[]);
+    post(&store, &foreman(1), ticket, "How far?", &[]);
+    post(&store, &foreman(1), ticket, "And when?", &[]);
     let marks = ["m1", "m2", "m3"];
     for mark in &marks[..2] {
         next(&store, &session, &[], mark);
         store.take(&session, mark, 300).expect("take");
     }
     // This is no answer to a question that it takes later.
-    post(&store, &skipper(1), ticket, "Half way.", &[]);
+    post(&store, &operator(1), ticket, "Half way.", &[]);
     next(&store, &session, &[], "m3");
     store.take(&session, "m3", 300).expect("take");
     for _ in 0..2 {
@@ -211,7 +211,7 @@ fn a_turn_answers_every_post_that_was_read_in_it() {
     };
     assert_eq!(answer(line, "Go on."), ("Tomorrow.".into(), 0));
     assert_eq!(answer(ticket, "How far?").0, "Half way.");
-    // The dockmaster hears it, since its question is answered there.
+    // The foreman hears it, since its question is answered there.
     assert_eq!(answer(ticket, "And when?"), ("Tomorrow.".into(), 1));
     for conversation in [line, ticket] {
         let said = read(&store, conversation);
@@ -230,7 +230,7 @@ fn what_the_person_types_answers_what_that_agent_asked() {
     let other = other.ticket.conversation_id;
     let (_, ticket) = held(&store);
     let session = start(&store, 1, &agent).expect("start");
-    let boss = start(&store, 2, &dock_agent(1)).expect("start");
+    let boss = start(&store, 2, &floor_agent(1)).expect("start");
     let ask = |by: &Caller, conversation: i64, text: &str| {
         let wanted = WritePost {
             text: text.into(),
@@ -251,14 +251,14 @@ fn what_the_person_types_answers_what_that_agent_asked() {
     typed(&session, "t0", "hello");
     assert_eq!(read(&store, ticket).len(), before);
 
-    ask(&skipper(1), other, "Which colour?");
-    ask(&skipper(1), ticket, "Which size?");
-    ask(&dockmaster(1), ticket, "Shall I merge?");
+    ask(&operator(1), other, "Which colour?");
+    ask(&operator(1), ticket, "Which size?");
+    ask(&foreman(1), ticket, "Shall I merge?");
     typed(&session, "t1", "  ");
     assert_eq!(open().len(), 3);
     typed(&session, "t1", " Blue, and large.\n");
     assert_eq!(open(), ["Shall I merge?"], "it was typed to somebody else");
-    // The agent has read it, and it is news for the dockmaster.
+    // The agent has read it, and it is news for the foreman.
     for conversation in [other, ticket] {
         let last = read(&store, conversation).pop().expect("a post");
         assert_eq!(last.text, "Blue, and large.");
@@ -267,11 +267,11 @@ fn what_the_person_types_answers_what_that_agent_asked() {
     }
 
     // The same report again answers nothing that was asked since.
-    ask(&skipper(1), other, "Which shade?");
+    ask(&operator(1), other, "Which shade?");
     typed(&session, "t1", " Blue, and large.\n");
     assert_eq!(open(), ["Shall I merge?", "Which shade?"]);
 
-    // Whoever holds the ticket hears what the person told the dockmaster there.
+    // Whoever holds the ticket hears what the person told the foreman there.
     typed(&boss, "t2", &"x".repeat(40_000));
     assert_eq!(open(), ["Which shade?"]);
     let last = read(&store, ticket).pop().expect("a post");
@@ -287,11 +287,11 @@ fn an_agent_that_posted_itself_is_not_repeated() {
     let (number, conversation) = held(&store);
     let session = start(&store, 1, &AgentId::mint(1)).expect("start");
     // What it wrote before it took the post is no answer to it.
-    post(&store, &skipper(1), conversation, "Starting.", &[]);
+    post(&store, &operator(1), conversation, "Starting.", &[]);
     post(&store, &Caller::Human, conversation, "Finish it", &[]);
     next(&store, &session, &[], "m1");
     store.take(&session, "m1", 300).expect("take");
-    moved(&store, &skipper(1), number, TicketAction::Finish);
+    moved(&store, &operator(1), number, TicketAction::Finish);
     end(&store, &session, &["m1"], Some("I finished it."));
     let posts = read(&store, conversation);
     let last = posts.last().expect("posts");
@@ -346,13 +346,13 @@ fn a_post_is_for_the_holder_the_named_and_the_assigned() {
         let posts = read(&store, conversation);
         let post = posts.into_iter().find(|p| p.id == id).expect("the post");
         let agent = |r: Receipt| match r.agent {
-            Person::Skipper { agent_id, .. } | Person::Dockmaster { agent_id, .. } => agent_id,
+            Person::Operator { agent_id, .. } | Person::Foreman { agent_id, .. } => agent_id,
             other => panic!("{other:?}"),
         };
         let all: Vec<AgentId> = post.receipts.into_iter().map(agent).collect();
-        // The dockmaster hears of everything in a ticket, which has its own test.
-        assert!(all.contains(&dock_agent(1)));
-        all.into_iter().filter(|a| *a != dock_agent(1)).collect()
+        // The foreman hears of everything in a ticket, which has its own test.
+        assert!(all.contains(&floor_agent(1)));
+        all.into_iter().filter(|a| *a != floor_agent(1)).collect()
     };
     let [one, two] = [1, 2].map(AgentId::mint);
     let named = post(
@@ -363,7 +363,7 @@ fn a_post_is_for_the_holder_the_named_and_the_assigned() {
         &[two.clone(), two.clone()],
     );
     assert_eq!(receipts(named), [one.clone(), two.clone()]);
-    let own = post(&store, &skipper(1), conversation, "to myself", &[]);
+    let own = post(&store, &operator(1), conversation, "to myself", &[]);
     assert!(receipts(own).is_empty());
 
     // Somebody else takes the ticket away: the one who held it has to hear.
@@ -379,17 +379,17 @@ fn a_post_is_for_the_holder_the_named_and_the_assigned() {
 
     let number = ready(&store, "more");
     let to = AssignTicket {
-        boat_id: BoatId::mint(2),
+        job_id: JobId::mint(2),
         text: Some("Yours.".into()),
         seen_holder: None,
         key: None,
     };
-    let done = store.assign_ticket(&dockmaster(1), &repo(), number, &to, 50);
+    let done = store.assign_ticket(&foreman(1), &repo(), number, &to, 50);
     let conversation = done.expect("assign").response.ticket.conversation_id;
     let post = read(&store, conversation).pop().expect("a post");
     assert_eq!(post.text, "Yours.");
     assert!(
-        matches!(&post.receipts[0].agent, Person::Skipper { agent_id, .. } if *agent_id == two)
+        matches!(&post.receipts[0].agent, Person::Operator { agent_id, .. } if *agent_id == two)
     );
 }
 
@@ -411,18 +411,18 @@ fn only_somebody_who_can_read_a_post_can_be_named_in_it() {
     assert_eq!(
         refused(write(general, 1)),
         Forbidden,
-        "a skipper in a channel"
+        "an operator in a channel"
     );
     assert_eq!(
         refused(write(ticket, 5)),
         Forbidden,
-        "a skipper of another place"
+        "an operator of another place"
     );
     write(ticket, 2).expect("one of this place");
     store
         .close_agent(&Caller::Human, &AgentId::mint(2), None, 60)
         .expect("close");
-    assert_eq!(refused(write(ticket, 2)), Forbidden, "its boat is closed");
+    assert_eq!(refused(write(ticket, 2)), Forbidden, "its job is closed");
 }
 
 #[test]
@@ -431,8 +431,8 @@ fn a_direct_line_is_between_the_person_and_one_agent() {
     let store = folder.open();
     crew(&store);
     let line = line(&store, &AgentId::mint(1));
-    post(&store, &skipper(1), line, "hello", &[]);
-    for other in [skipper(2), dockmaster(1)] {
+    post(&store, &operator(1), line, "hello", &[]);
+    for other in [operator(2), foreman(1)] {
         assert_eq!(refused(store.posts(&other, line, None, None)), Forbidden);
         let own = store.conversations(&other, None, false).expect("list");
         let lines = own
@@ -441,7 +441,7 @@ fn a_direct_line_is_between_the_person_and_one_agent() {
         assert_eq!(lines.count(), 1);
         assert!(own.iter().all(|c| c.id != line));
     }
-    // Once the boat is closed the line stays while something in it is unread.
+    // Once the job is closed the line stays while something in it is unread.
     let listed = || {
         let all = store
             .conversations(&Caller::Human, None, false)
@@ -482,7 +482,7 @@ fn an_agent_runs_once_at_a_time_and_its_credential_ends_with_the_run() {
     assert_eq!(last(), None);
     let one = start(&store, 1, &agent).expect("start");
     assert_eq!(refused(start(&store, 2, &agent)), Conflict);
-    let own = Some((TokenKind::Session(one.clone()), skipper(1)));
+    let own = Some((TokenKind::Session(one.clone()), operator(1)));
     assert_eq!(kind("session 1"), own);
     store.open_session(&one, "talk-1", 110).expect("open");
     store.open_session(&one, "talk-2", 120).expect("moved on");
@@ -500,7 +500,7 @@ fn an_agent_runs_once_at_a_time_and_its_credential_ends_with_the_run() {
     assert_eq!(last(), Some(talk));
     assert_eq!(
         kind("session 2"),
-        Some((TokenKind::Session(two), skipper(1)))
+        Some((TokenKind::Session(two), operator(1)))
     );
     store
         .close_agent(&Caller::Human, &AgentId::mint(1), None, 150)
@@ -509,7 +509,7 @@ fn an_agent_runs_once_at_a_time_and_its_credential_ends_with_the_run() {
     assert_eq!(refused(start(&store, 3, &agent)), Forbidden);
 }
 
-/// What a dockmaster's session is told next: under which mark, and what waits. Or when to look again.
+/// What a foreman's session is told next: under which mark, and what waits. Or when to look again.
 fn count(
     store: &Store,
     session: &SessionId,
@@ -531,14 +531,14 @@ fn line_of(mark: &str, line: &str) -> Result<(String, String), Option<i64>> {
 }
 
 #[test]
-fn a_dockmaster_is_told_how_many_updates_wait_and_takes_them_by_reading() {
+fn a_foreman_is_told_how_many_updates_wait_and_takes_them_by_reading() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
-    let session = start(&store, 1, &dock_agent(1)).expect("start");
+    let session = start(&store, 1, &floor_agent(1)).expect("start");
     assert_eq!(count(&store, &session, &[], "c0", 0), Err(None));
     // What it does itself is no news to it.
-    let own = store.file_ticket(&dockmaster(1), &wanted("mine"), 0, 1);
+    let own = store.file_ticket(&foreman(1), &wanted("mine"), 0, 1);
     own.expect("file");
     assert_eq!(count(&store, &session, &[], "c0", 1), Err(None));
 
@@ -550,7 +550,7 @@ fn a_dockmaster_is_told_how_many_updates_wait_and_takes_them_by_reading() {
     );
     // The answer was lost, so the same line comes again, with what came since.
     store
-        .file_ticket(&skipper(1), &wanted("found it"), 0, 10)
+        .file_ticket(&operator(1), &wanted("found it"), 0, 10)
         .expect("file");
     let first = "4 updates: 2 tickets filed, 1 put into the queue, 1 claimed";
     assert_eq!(
@@ -566,8 +566,8 @@ fn a_dockmaster_is_told_how_many_updates_wait_and_takes_them_by_reading() {
     assert_eq!(told(&store, conversation)[0].1, [Progress::Posted]);
 
     // Something new waits for the end of the window, and is counted with what is still there.
-    post(&store, &skipper(1), conversation, "It is slow.", &[]);
-    moved(&store, &skipper(1), number, TicketAction::Finish);
+    post(&store, &operator(1), conversation, "It is slow.", &[]);
+    moved(&store, &operator(1), number, TicketAction::Finish);
     let end = 1000 + COUNT_EVERY_MS;
     assert_eq!(count(&store, &session, &[], "c2", end - 1), Err(Some(end)));
     let all =
@@ -597,28 +597,28 @@ fn end_with(store: &Store, session: &SessionId, mark: &str) {
 }
 
 #[test]
-fn the_next_session_of_a_dockmaster_hears_of_what_nobody_read() {
+fn the_next_session_of_a_foreman_hears_of_what_nobody_read() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
     held(&store);
-    let one = start(&store, 1, &dock_agent(1)).expect("start");
+    let one = start(&store, 1, &floor_agent(1)).expect("start");
     let line = "3 updates: 1 ticket filed, 1 put into the queue, 1 claimed";
     assert_eq!(count(&store, &one, &[], "c1", 1), line_of("c1", line));
     store.take(&one, "c1", 2).expect("take");
     store
-        .agent_ended(&dock_agent(1), "it stopped", 3)
+        .agent_ended(&floor_agent(1), "it stopped", 3)
         .expect("end");
-    let two = start(&store, 2, &dock_agent(1)).expect("start");
+    let two = start(&store, 2, &floor_agent(1)).expect("start");
     assert_eq!(count(&store, &two, &[], "c2", 4), line_of("c2", line));
 }
 
 #[test]
-fn what_the_person_says_to_a_dockmaster_is_not_counted() {
+fn what_the_person_says_to_a_foreman_is_not_counted() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
-    let boss = dock_agent(1);
+    let boss = floor_agent(1);
     let session = start(&store, 1, &boss).expect("start");
     let (_, conversation) = held(&store);
     post(&store, &Caller::Human, conversation, "aside", &[]);
@@ -629,8 +629,8 @@ fn what_the_person_says_to_a_dockmaster_is_not_counted() {
     assert_eq!(next(&store, &session, &[], "m1"), pair("m1", "hello"));
     let held = &["m1"];
     assert_eq!(next(&store, &session, held, "m2"), pair("m2", "and you?"));
-    // A skipper that names it is counted, like everybody else.
-    post(&store, &skipper(1), conversation, "look", &to);
+    // An operator that names it is counted, like everybody else.
+    post(&store, &operator(1), conversation, "look", &to);
     let line = "1 from the person, 4 updates: 1 ticket filed, 1 put into the queue, 1 claimed, 1 new message";
     let holding = &["m1", "m2"];
     assert_eq!(
@@ -655,7 +655,7 @@ fn what_the_person_writes_in_a_channel_comes_first_and_stays_open_until_it_is_an
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
-    let boss = dock_agent(3);
+    let boss = floor_agent(3);
     let session = start(&store, 1, &boss).expect("start");
     for title in ["a", "b", "c", "d", "e"] {
         let wanted = FileTicket {
@@ -663,7 +663,7 @@ fn what_the_person_writes_in_a_channel_comes_first_and_stays_open_until_it_is_an
             ..wanted(title)
         };
         store
-            .file_ticket(&skipper(5), &wanted, 0, 10)
+            .file_ticket(&operator(5), &wanted, 0, 10)
             .expect("file");
     }
     let general = channel(&store, "general");
@@ -684,7 +684,7 @@ fn what_the_person_writes_in_a_channel_comes_first_and_stays_open_until_it_is_an
 
     // One that it has not read yet stays open.
     post(&store, &Caller::Human, general, "later", &[]);
-    let by = post(&store, &dockmaster(3), general, "Will do.", &[]);
+    let by = post(&store, &foreman(3), general, "Will do.", &[]);
     let answered = Progress::Answered { at: 300, by };
     let expected = [
         ("plain", vec![answered]),
@@ -700,11 +700,11 @@ fn what_the_person_writes_in_a_channel_comes_first_and_stays_open_until_it_is_an
 }
 
 #[test]
-fn a_new_dock_hears_of_what_no_dockmaster_has_read_in_the_channels() {
+fn a_new_floor_hears_of_what_no_foreman_has_read_in_the_channels() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
-    let boss = dock_agent(3);
+    let boss = floor_agent(3);
     let general = channel(&store, "general");
     let wanted = OpenChannel {
         place: other(),
@@ -723,7 +723,7 @@ fn a_new_dock_hears_of_what_no_dockmaster_has_read_in_the_channels() {
         mentions: vec![],
     };
     store
-        .ask(&dockmaster(3), general, &question, 301)
+        .ask(&foreman(3), general, &question, 301)
         .expect("ask");
     store.typed(&session, "k", "typed", 302).expect("type");
     say(general, "left");
@@ -742,9 +742,9 @@ fn a_new_dock_hears_of_what_no_dockmaster_has_read_in_the_channels() {
     archive(true, 320);
     assert_eq!(unanswered(&store, general), 2, "not what was typed to it");
 
-    let (dock, next) = (DockId::mint(9), dock_agent(9));
+    let (floor, next) = (FloorId::mint(9), floor_agent(9));
     store
-        .open_dock(&Caller::Human, &other(), (&dock, &next), 330)
+        .open_floor(&Caller::Human, &other(), (&floor, &next), 330)
         .expect("open");
     let session = start(&store, 2, &next).expect("start");
     let reads = |call| {
@@ -769,8 +769,8 @@ fn a_post_reaches_whoever_finished_the_ticket_until_it_is_closed() {
     crew(&store);
     let (number, conversation) = held(&store);
     let session = start(&store, 1, &AgentId::mint(1)).expect("start");
-    moved(&store, &skipper(1), number, TicketAction::Finish);
-    let by = &dockmaster(1);
+    moved(&store, &operator(1), number, TicketAction::Finish);
+    let by = &foreman(1);
     post(&store, by, conversation, "one more thing", &[]);
     let hears = pair("m1", "one more thing");
     assert_eq!(next(&store, &session, &[], "m1"), hears);
@@ -784,20 +784,20 @@ fn a_post_reaches_whoever_finished_the_ticket_until_it_is_closed() {
 }
 
 #[test]
-fn an_assignment_that_is_sent_twice_tells_the_skipper_once() {
+fn an_assignment_that_is_sent_twice_tells_the_operator_once() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
     let number = ready(&store, "t");
     let to = AssignTicket {
-        boat_id: BoatId::mint(1),
+        job_id: JobId::mint(1),
         text: Some("Yours.".into()),
         seen_holder: None,
         key: Some("k".into()),
     };
     let assign = |by: &Caller| store.assign_ticket(by, &repo(), number, &to, 50);
-    let first = assign(&dockmaster(1)).expect("assign").response;
-    let again = assign(&dockmaster(1)).expect("again").response;
+    let first = assign(&foreman(1)).expect("assign").response;
+    let again = assign(&foreman(1)).expect("again").response;
     assert_eq!(first, again);
     let said = read(&store, first.ticket.conversation_id);
     assert_eq!(said.iter().filter(|p| p.text == "Yours.").count(), 1);
@@ -805,7 +805,7 @@ fn an_assignment_that_is_sent_twice_tells_the_skipper_once() {
 }
 
 #[test]
-fn a_dockmaster_hears_what_a_skipper_answers_in_a_ticket_and_not_the_other_way_round() {
+fn a_foreman_hears_what_an_operator_answers_in_a_ticket_and_not_the_other_way_round() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
@@ -824,15 +824,15 @@ fn a_dockmaster_hears_what_a_skipper_answers_in_a_ticket_and_not_the_other_way_r
             end(&store, &session, &[mark], Some(words));
         }
     };
-    turn(&dockmaster(1), "merge it", "It is merged.");
+    turn(&foreman(1), "merge it", "It is merged.");
     assert_eq!(hearers("It is merged."), 1);
     turn(&Caller::Human, "and you?", "Fine.");
     assert_eq!(hearers("Fine."), 1);
-    moved(&store, &skipper(1), number, TicketAction::Finish);
+    moved(&store, &operator(1), number, TicketAction::Finish);
 
-    // The dockmaster's own last words wake nobody, so the two never go on by themselves.
-    let boss = start(&store, 2, &dock_agent(1)).expect("start");
-    let to = [dock_agent(1)];
+    // The foreman's own last words wake nobody, so the two never go on by themselves.
+    let boss = start(&store, 2, &floor_agent(1)).expect("start");
+    let to = [floor_agent(1)];
     post(&store, &Caller::Human, conversation, "look", &to);
     assert_eq!(next(&store, &boss, &[], "d1"), pair("d1", "look"));
     store.take(&boss, "d1", 400).expect("take");

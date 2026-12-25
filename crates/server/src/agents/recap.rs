@@ -1,33 +1,34 @@
-//! Where an agent stands, from Boathouse's own records.
+//! Where an agent stands, from Hopper's own records.
 
 use super::Running;
 use crate::App;
 use crate::answer::ApiError;
-use boathouse_domain::fleet::Status;
-use boathouse_domain::plans::{ItemState, Reason, Stage};
-use boathouse_domain::recap::{self, Section};
-use boathouse_domain::tickets::TicketState;
-use boathouse_domain::{AgentId, Caller, DockId, PlaceKey, deliveries};
-use boathouse_engine::{Role, tools as offered};
-use boathouse_protocol::{Agent, BoatRef, ConversationKind, OpenAsk, Person, Plan, Ticket};
-use boathouse_store::{EntrySearch, TicketFilter};
+use hopper_domain::fleet::Status;
+use hopper_domain::plans::{ItemState, Reason, Stage};
+use hopper_domain::recap::{self, Section};
+use hopper_domain::tickets::TicketState;
+use hopper_domain::{AgentId, Caller, FloorId, PlaceKey, deliveries};
+use hopper_engine::{Role, tools as offered};
+use hopper_protocol::{Agent, ConversationKind, JobRef, OpenAsk, Person, Plan, Ticket};
+use hopper_store::{EntrySearch, TicketFilter};
 
 const BEFORE: &str = "Your conversation was shortened, or goes on in a new session. This is how things stand now, by \
-                      Boathouse's records. Where you remember it differently, this is right.";
-const AFTER_DOCKMASTER: &str = "What the person settled is in the tickets and the notes. Read a ticket again before you act on it.";
-const AFTER_SKIPPER: &str = "Read your ticket and its posts again before you go on.";
+                      Hopper's records. Where you remember it differently, this is right.";
+const AFTER_FOREMAN: &str = "What the person settled is in the tickets and the notes. Read a ticket again before you act on it.";
+const AFTER_OPERATOR: &str = "Read your ticket and its posts again before you go on.";
 
 /// `None` when there is nothing to say.
 pub(super) fn of(app: &App, running: &Running) -> Result<Option<String>, ApiError> {
     let (sections, after) = match &running.caller {
-        Caller::Dockmaster { agent, dock } => {
+        Caller::Foreman { agent, floor } => {
             let place = app.store.agent(agent)?.place;
-            let who = (agent, dock, &place);
-            (dockmaster(app, &running.caller, who)?, AFTER_DOCKMASTER)
+            let who = (agent, floor, &place);
+            (foreman(app, &running.caller, who)?, AFTER_FOREMAN)
         }
-        Caller::Skipper { agent, place, .. } => {
-            (skipper(app, &running.caller, agent, place)?, AFTER_SKIPPER)
-        }
+        Caller::Operator { agent, place, .. } => (
+            operator(app, &running.caller, agent, place)?,
+            AFTER_OPERATOR,
+        ),
         Caller::Human => return Ok(None),
     };
     debug_assert!(
@@ -51,10 +52,10 @@ fn section(heading: &'static str, tool: &'static str, lines: Vec<String>) -> Sec
     }
 }
 
-fn dockmaster(
+fn foreman(
     app: &App,
     caller: &Caller,
-    (agent, dock, place): (&AgentId, &DockId, &PlaceKey),
+    (agent, floor, place): (&AgentId, &FloorId, &PlaceKey),
 ) -> Result<Vec<Section>, ApiError> {
     let store = &app.store;
     let filter = TicketFilter {
@@ -67,15 +68,15 @@ fn dockmaster(
         std::cmp::Reverse(TicketState::ALL.iter().position(|s| *s == ticket.state))
     });
     let plans = store.plans(Some(place), None, false)?;
-    let boats = app.crew.boats(place)?;
-    let boats = boats
+    let jobs = app.crew.jobs(place)?;
+    let jobs = jobs
         .iter()
-        .filter_map(|(agent, status)| boat(agent, *status, &tickets, &plans));
+        .filter_map(|(agent, status)| job(agent, *status, &tickets, &plans));
 
     let mut asks = store.open_asks()?;
     asks.retain(|ask| ask.conversation.place == *place);
     let asked = asks.iter().map(|ask| match name(&ask.post.author) {
-        Some(boat) => format!("{boat} asks you {}", question(ask)),
+        Some(job) => format!("{job} asks you {}", question(ask)),
         None => format!("you asked the person {}", question(ask)),
     });
 
@@ -83,7 +84,7 @@ fn dockmaster(
         let Stage::Held { because, .. } = &plan.plan.stage else {
             return None;
         };
-        let whose = name(&plan.skipper).unwrap_or_default();
+        let whose = name(&plan.operator).unwrap_or_default();
         Some(format!(
             "{whose}, {}: {}",
             step(plan),
@@ -94,12 +95,12 @@ fn dockmaster(
     let notes = |standing_rules_only| {
         let search = EntrySearch {
             standing_rules_only,
-            limit: Some(boathouse_domain::scratchpad::MAX_LIMIT),
+            limit: Some(hopper_domain::scratchpad::MAX_LIMIT),
             ..EntrySearch::default()
         };
-        store.search_entries(caller, dock, &search)
+        store.search_entries(caller, floor, &search)
     };
-    let note = |entry: &boathouse_protocol::Entry| format!("[{}] {}", entry.id, entry.text);
+    let note = |entry: &hopper_protocol::Entry| format!("[{}] {}", entry.id, entry.text);
     let rules = notes(true)?;
     let newest = notes(false)?;
     let news = store.unread(agent)?;
@@ -116,7 +117,7 @@ fn dockmaster(
         },
         section("Questions without an answer", "read_posts", asked.collect()),
         section("Held plans", "read_plan", held.collect()),
-        section("Boats", "list_boats", boats.collect()),
+        section("Jobs", "list_jobs", jobs.collect()),
         section(
             "Tickets that are not closed",
             "list_tickets",
@@ -139,7 +140,7 @@ fn dockmaster(
     ])
 }
 
-fn skipper(
+fn operator(
     app: &App,
     caller: &Caller,
     agent: &AgentId,
@@ -151,8 +152,7 @@ fn skipper(
         ..TicketFilter::default()
     };
     let me = store.agent(agent)?.person;
-    let mine =
-        |boat: &BoatRef| matches!(&me, Person::Skipper { boat: own, .. } if own.id == boat.id);
+    let mine = |job: &JobRef| matches!(&me, Person::Operator { job: own, .. } if own.id == job.id);
     let tickets = store.tickets(caller, &filter)?.tickets;
     let own = tickets.iter().filter_map(|ticket| {
         let how = match ticket.state {
@@ -196,7 +196,7 @@ fn skipper(
     asks.retain(|ask| ask.post.author == me);
     let asks = asks
         .iter()
-        .map(|ask| format!("you asked your dockmaster {}", question(ask)));
+        .map(|ask| format!("you asked your foreman {}", question(ask)));
     Ok(vec![
         section("Your tickets", "read_ticket", own.collect()),
         section("Your plan", "read_plan", plan),
@@ -206,8 +206,8 @@ fn skipper(
 
 fn name(person: &Person) -> Option<&str> {
     match person {
-        Person::Skipper { boat, .. } => Some(&boat.name),
-        Person::Human | Person::Program | Person::Dockmaster { .. } => None,
+        Person::Operator { job, .. } => Some(&job.name),
+        Person::Human | Person::Program | Person::Foreman { .. } => None,
     }
 }
 
@@ -224,7 +224,7 @@ fn ticket(ticket: &Ticket) -> String {
     let who = match (&ticket.holder, &ticket.done_by, &ticket.assigned_to) {
         (Some(holder), _, _) => format!(", held by {}", name(holder).unwrap_or("the person")),
         (None, Some(by), _) => format!(", finished by {}", name(by).unwrap_or("the person")),
-        (None, None, Some(boat)) => format!(", assigned to {}", boat.name),
+        (None, None, Some(job)) => format!(", assigned to {}", job.name),
         (None, None, None) => String::new(),
     };
     let labels = ticket
@@ -253,7 +253,7 @@ fn links(ticket: &Ticket) -> String {
     }
 }
 
-fn boat(agent: &Agent, status: Status, tickets: &[Ticket], plans: &[Plan]) -> Option<String> {
+fn job(agent: &Agent, status: Status, tickets: &[Ticket], plans: &[Plan]) -> Option<String> {
     let name = name(&agent.person)?;
     let status = status.as_str();
     let of = |which: &dyn Fn(&Ticket) -> bool| {
@@ -264,7 +264,7 @@ fn boat(agent: &Agent, status: Status, tickets: &[Ticket], plans: &[Plan]) -> Op
         numbers.collect::<Vec<_>>().join(" ")
     };
     let holds = of(&|t| t.holder.as_ref() == Some(&agent.person));
-    let assigned = of(&|t| t.assigned_to.as_ref().is_some_and(|boat| boat.name == name));
+    let assigned = of(&|t| t.assigned_to.as_ref().is_some_and(|job| job.name == name));
     let holds = match holds.as_str() {
         "" => "holds no ticket".to_owned(),
         holds => format!("holds {holds}"),
@@ -273,7 +273,7 @@ fn boat(agent: &Agent, status: Status, tickets: &[Ticket], plans: &[Plan]) -> Op
         "" => String::new(),
         assigned => format!(", was assigned {assigned}"),
     };
-    let plan = plans.iter().find(|plan| plan.skipper == agent.person);
+    let plan = plans.iter().find(|plan| plan.operator == agent.person);
     let plan = plan.map_or(String::new(), |plan| {
         format!("; its plan is {}", stands(&plan.plan.stage))
     });
@@ -305,12 +305,12 @@ fn stands(stage: &Stage) -> &'static str {
 fn held_because(reason: &Reason) -> String {
     match reason {
         Reason::Declined => {
-            "held, because its skipper declined what the checker wants fixed".into()
+            "held, because its operator declined what the checker wants fixed".into()
         }
         Reason::NotSettled => {
             "held, because the checker still finds something after several looks".into()
         }
         Reason::CheckFailed { why } => format!("held, because the check gave no result: {why}"),
-        Reason::ChangeAsked { .. } => "held, because its skipper wants to change the plan".into(),
+        Reason::ChangeAsked { .. } => "held, because its operator wants to change the plan".into(),
     }
 }

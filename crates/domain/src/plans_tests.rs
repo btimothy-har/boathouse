@@ -83,7 +83,7 @@ fn verdict(plan: &Plan, verdict: Verdict) -> Result<Plan, Refusal> {
 }
 
 #[test]
-fn a_plan_is_for_tickets_the_skipper_holds_and_every_checked_step_has_criteria() {
+fn a_plan_is_for_tickets_the_operator_holds_and_every_checked_step_has_criteria() {
     let goals = ["g".to_owned()];
     let (one, two) = (TicketNumber(1), TicketNumber(2));
     let build = [step(StepKind::Build)];
@@ -167,7 +167,7 @@ fn what_must_be_fixed_is_looked_at_again() {
         )
         .is_err()
     );
-    // The third look is the last one the skipper settles alone.
+    // The third look is the last one the operator settles alone.
     let third = checked(
         &end(&fix(&again, &[2, 3])),
         &about(&[(2, true), (3, false)], 0),
@@ -267,9 +267,9 @@ fn no_report_is_never_a_pass() {
         );
         assert_eq!((after.steps[0].looks, &after.steps[0].items), (0, &vec![]));
         let hold = held(&after).0;
-        // The dockmaster may let it pass without the person, but not without a reason that stays on the plan.
+        // The foreman may let it pass without the person, but not without a reason that stays on the plan.
         let approve = |judge, why| answer_hold(&after, judge, hold, Verdict::Approve, why);
-        let by = Judge::Dockmaster;
+        let by = Judge::Foreman;
         assert_eq!(approve(by, " ").unwrap_err().kind, RefusalKind::Invalid);
         let why = "I ran the tests myself";
         let passed = approve(by, why).expect("passes");
@@ -278,7 +278,7 @@ fn no_report_is_never_a_pass() {
         assert_eq!(passed.steps[0].ended, Some(Ended::Approved { by, text }));
         let by_person = approve(Judge::Person, "").expect("passes");
         assert_eq!(by_person.stage, Stage::Finished);
-        let again = answer_hold(&after, Judge::Dockmaster, hold, Verdict::Continue, "");
+        let again = answer_hold(&after, Judge::Foreman, hold, Verdict::Continue, "");
         assert!(matches!(
             again.expect("again").stage,
             Stage::Checking { .. }
@@ -449,29 +449,29 @@ fn items_are_known_by_letter_and_number() {
 }
 
 #[test]
-fn skippers_write_and_others_judge() {
-    let (own, other) = (DockId::mint(1), DockId::mint(2));
-    let (boat, far) = (BoatId::mint(1), BoatId::mint(2));
-    let dockmaster = Caller::Dockmaster {
+fn operators_write_and_others_judge() {
+    let (own, other) = (FloorId::mint(1), FloorId::mint(2));
+    let (job, far) = (JobId::mint(1), JobId::mint(2));
+    let foreman = Caller::Foreman {
         agent: AgentId::mint(1),
-        dock: own.clone(),
+        floor: own.clone(),
     };
-    let skipper = Caller::Skipper {
+    let operator = Caller::Operator {
         agent: AgentId::mint(2),
-        boat: boat.clone(),
-        dock: own.clone(),
+        job: job.clone(),
+        floor: own.clone(),
         place: PlaceKey::parse("/work/repo").expect("a place"),
     };
-    let writes = |who, boat| check_writes(who, boat).is_ok();
-    assert!(writes(&skipper, &boat) && !writes(&skipper, &far));
-    assert!(!writes(&dockmaster, &boat) && !writes(&Caller::Human, &boat));
+    let writes = |who, job| check_writes(who, job).is_ok();
+    assert!(writes(&operator, &job) && !writes(&operator, &far));
+    assert!(!writes(&foreman, &job) && !writes(&Caller::Human, &job));
     assert_eq!(check_judges(&Caller::Human, &other), Ok(Judge::Person));
-    assert_eq!(check_judges(&dockmaster, &own), Ok(Judge::Dockmaster));
-    assert!(check_judges(&dockmaster, &other).is_err());
-    assert!(check_judges(&skipper, &own).is_err());
-    let reads = |who, boat, dock| check_reads(who, boat, dock).is_ok();
-    assert!(reads(&skipper, &boat, &own) && !reads(&skipper, &far, &own));
-    assert!(reads(&dockmaster, &far, &own) && !reads(&dockmaster, &far, &other));
+    assert_eq!(check_judges(&foreman, &own), Ok(Judge::Foreman));
+    assert!(check_judges(&foreman, &other).is_err());
+    assert!(check_judges(&operator, &own).is_err());
+    let reads = |who, job, floor| check_reads(who, job, floor).is_ok();
+    assert!(reads(&operator, &job, &own) && !reads(&operator, &far, &own));
+    assert!(reads(&foreman, &far, &own) && !reads(&foreman, &far, &other));
 }
 
 #[test]
@@ -481,20 +481,20 @@ fn whoever_could_not_know_is_told() {
     let tell = |before: &Plan, after: &Plan, by| {
         let told = notices(before, after, by, "kestrel", "mind the gap");
         (
-            told.skipper.unwrap_or_default(),
-            told.dockmaster.unwrap_or_default(),
+            told.operator.unwrap_or_default(),
+            told.foreman.unwrap_or_default(),
         )
     };
     let none = (String::new(), String::new());
-    assert_eq!(tell(&start, &checking, Mover::Skipper), none);
+    assert_eq!(tell(&start, &checking, Mover::Operator), none);
 
     let passed = checked(&checking, &report(0, 0));
-    let (skipper, dockmaster) = tell(&checking, &passed, Mover::Checker);
+    let (operator, foreman) = tell(&checking, &passed, Mover::Checker);
     assert!(
-        skipper.contains("Step 1 passed") && skipper.contains("Step 2 is open"),
-        "{skipper}"
+        operator.contains("Step 1 passed") && operator.contains("Step 2 is open"),
+        "{operator}"
     );
-    assert_eq!(dockmaster, "");
+    assert_eq!(foreman, "");
     let found = checked(&checking, &report(1, 0));
     assert!(
         tell(&checking, &found, Mover::Checker)
@@ -504,24 +504,21 @@ fn whoever_could_not_know_is_told() {
 
     // It would only wait on, and the answer tells it.
     let failed = checked(&checking, &Outcome::Failed("x".into()));
-    let (skipper, dockmaster) = tell(&checking, &failed, Mover::Checker);
-    assert_eq!(skipper, "");
-    assert!(
-        dockmaster.contains("kestrel is held at step 1"),
-        "{dockmaster}"
-    );
+    let (operator, foreman) = tell(&checking, &failed, Mover::Checker);
+    assert_eq!(operator, "");
+    assert!(foreman.contains("kestrel is held at step 1"), "{foreman}");
     let go_on = Mover::Judge(Judge::Person, Verdict::Approve);
     let let_pass = verdict(&failed, Verdict::Approve).expect("passes");
-    let (skipper, dockmaster) = tell(&failed, &let_pass, go_on);
+    let (operator, foreman) = tell(&failed, &let_pass, go_on);
     assert!(
-        skipper.contains("The person approved at step 1"),
-        "{skipper}"
+        operator.contains("The person approved at step 1"),
+        "{operator}"
     );
     assert!(
-        skipper.contains("mind the gap") && skipper.contains("Step 2 is open"),
-        "{skipper}"
+        operator.contains("mind the gap") && operator.contains("Step 2 is open"),
+        "{operator}"
     );
-    assert_eq!(dockmaster, "");
+    assert_eq!(foreman, "");
     let last = checked(&end(&passed), &report(0, 0));
     assert!(
         tell(&end(&passed), &last, Mover::Checker)

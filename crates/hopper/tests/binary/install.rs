@@ -1,7 +1,7 @@
 //! Installing, upgrading and uninstalling, with the system's own login service.
 //!
-//! Skipped where the user has none, such as in most containers. `BOATHOUSE_REQUIRE_SERVICE=1` makes that a failure
-//! instead. Everything is in a temporary `BOATHOUSE_HOME`, and the service has a name made from it.
+//! Skipped where the user has none, such as in most containers. `HOPPER_REQUIRE_SERVICE=1` makes that a failure
+//! instead. Everything is in a temporary `HOPPER_HOME`, and the service has a name made from it.
 
 use crate::machine::{Answer, Home, example, send};
 use serde_json::json;
@@ -22,10 +22,10 @@ fn has_service() -> bool {
             .output()
     };
     let found = asked.is_ok_and(|out| out.status.success());
-    let is_required = std::env::var_os("BOATHOUSE_REQUIRE_SERVICE").is_some();
+    let is_required = std::env::var_os("HOPPER_REQUIRE_SERVICE").is_some();
     assert!(
         found || !is_required,
-        "BOATHOUSE_REQUIRE_SERVICE is set and there is no login service"
+        "HOPPER_REQUIRE_SERVICE is set and there is no login service"
     );
     if !found {
         eprintln!("skipped: this user has no login service");
@@ -44,7 +44,7 @@ impl Installed {
     }
 
     fn program(&self) -> PathBuf {
-        self.0.path("bin/boathouse")
+        self.0.path("bin/hopper")
     }
 
     fn ask(&self, method: &str, path: &str, body: Option<&serde_json::Value>) -> Answer {
@@ -99,7 +99,7 @@ fn installing_twice_keeps_everything_and_uninstalling_leaves_the_data() {
     let key = home.0.key();
 
     // Another program of the same version stands for a newer one.
-    let newer = example("fake-boathouse");
+    let newer = example("fake-hopper");
     assert!(!same(&home.program(), &newer));
     let said = home.0.command(&["install"]);
     let mut upgrade = Command::new(&newer);
@@ -120,8 +120,8 @@ fn installing_twice_keeps_everything_and_uninstalling_leaves_the_data() {
         (home.titles(), home.0.key()),
         (vec!["Before".to_owned()], key.clone())
     );
-    assert!(!home.0.path("bin/.boathouse.old").exists());
-    assert!(!home.0.path("bin/.boathouse.new").exists());
+    assert!(!home.0.path("bin/.hopper.old").exists());
+    assert!(!home.0.path("bin/.hopper.new").exists());
 
     home.0.say(&["off"]);
     assert!(home.0.fail(&["status"]).contains("not running"));
@@ -148,7 +148,7 @@ fn installing_twice_keeps_everything_and_uninstalling_leaves_the_data() {
     assert_eq!(left("bin"), [""; 0]);
     assert_eq!(left("service"), [""; 0]);
     assert_eq!(left("config"), ["key", "settings.json"]);
-    assert_eq!(left("state"), ["backups", "boathouse.db"]);
+    assert_eq!(left("state"), ["backups", "hopper.db"]);
     assert_eq!(home.0.key(), key);
 
     // What was left is taken up again.
@@ -170,8 +170,8 @@ fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
         ("serve", "does not answer"),
     ] {
         let known = home.0.command(&["install"]);
-        let mut upgrade = Command::new(example("broken-boathouse"));
-        upgrade.arg("install").env("BOATHOUSE_BROKEN", how);
+        let mut upgrade = Command::new(example("broken-hopper"));
+        upgrade.arg("install").env("HOPPER_BROKEN", how);
         for (name, value) in known.get_envs() {
             upgrade.env(name, value.expect("a value"));
         }
@@ -189,12 +189,12 @@ fn release(home: &Home, version: &str) {
     let folder = home.path("releases");
     std::fs::create_dir_all(&folder).expect("a folder");
     let script = format!(
-        "#!/bin/sh\nif [ \"$1\" = version ]; then echo boathouse {version}; else echo \"$1\" >\"$BOATHOUSE_HOME/did\"; fi\n"
+        "#!/bin/sh\nif [ \"$1\" = version ]; then echo hopper {version}; else echo \"$1\" >\"$HOPPER_HOME/did\"; fi\n"
     );
-    std::fs::write(folder.join("boathouse"), script).expect("write");
-    let pack = "chmod +x boathouse; os=linux; [ \"$(uname -s)\" = Darwin ] && os=macos
-        arch=$(uname -m); [ \"$arch\" = arm64 ] && arch=aarch64; file=boathouse-$os-$arch.tar.gz
-        tar -czf $file boathouse
+    std::fs::write(folder.join("hopper"), script).expect("write");
+    let pack = "chmod +x hopper; os=linux; [ \"$(uname -s)\" = Darwin ] && os=macos
+        arch=$(uname -m); [ \"$arch\" = arm64 ] && arch=aarch64; file=hopper-$os-$arch.tar.gz
+        tar -czf $file hopper
         if command -v sha256sum; then sha256sum $file; else shasum -a 256 $file; fi | tail -1 >$file.sha256";
     let packed = Command::new("/bin/sh")
         .args(["-c", pack])
@@ -209,7 +209,7 @@ fn an_upgrade_takes_a_newer_release_and_nothing_else() {
     let folder = home.path("releases");
     let upgrade = || {
         let mut command = home.command(&["upgrade"]);
-        command.env("BOATHOUSE_RELEASES", format!("file://{}", folder.display()));
+        command.env("HOPPER_RELEASES", format!("file://{}", folder.display()));
         let out = command.output().expect("run");
         let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
         (out.status.success(), said.into_owned())

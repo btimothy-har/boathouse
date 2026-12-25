@@ -23,8 +23,8 @@ pub fn own_folders(rig: &Rig) {
 
     let server = rig.serve();
     let agents = [
-        server.open_dock(&rig.repository),
-        server.open_boat(&rig.repository, "avocet"),
+        server.open_floor(&rig.repository),
+        server.open_job(&rig.repository, "avocet"),
     ];
     for agent in &agents {
         agent.reaches(&["idle", "done"]);

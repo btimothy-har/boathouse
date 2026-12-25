@@ -2,7 +2,7 @@
 //!
 //! The hooks are set in the environment of a session and nowhere else, so the person's repository and git settings stay
 //! as they are, and what the person does themselves is not recorded. The hooks run beside those of the repository. They
-//! need git 2.54. An older git passes over the settings, and then only what Boathouse makes itself is recorded.
+//! need git 2.54. An older git passes over the settings, and then only what Hopper makes itself is recorded.
 //!
 //! git calls no hook when a branch is renamed (only the old name is seen to go), nor when a worktree is moved or removed.
 //! [`super::leftovers`] makes up for that.
@@ -10,8 +10,8 @@
 use super::{Checkout, Context, Git, GitError, Repository, real};
 use crate::random::SystemRandom;
 use crate::run::SystemRunner;
-use boathouse_domain::leftovers::{Change, Thing, Touch};
-use boathouse_domain::{BoatId, SessionId};
+use hopper_domain::leftovers::{Change, Thing, Touch};
+use hopper_domain::{JobId, SessionId};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -29,7 +29,7 @@ pub struct Recording<'a> {
     /// What calls [`record`] with the words that follow it.
     pub program: &'a [String],
     pub file: &'a Path,
-    pub boat: Option<&'a BoatId>,
+    pub job: Option<&'a JobId>,
     pub session: &'a SessionId,
 }
 
@@ -52,12 +52,12 @@ pub fn recording_env(
         dir: &repository.main,
     })
     .ok_or_else(|| GitError::new("git does not say where the repository keeps its files"))?;
-    let boat = recording.boat.map_or("-", BoatId::as_str);
+    let job = recording.job.map_or("-", JobId::as_str);
     let file = recording.file.to_string_lossy();
     let common = common.to_string_lossy();
     let main = repository.main.to_string_lossy();
     let words = recording.program.iter().map(String::as_str);
-    let words = words.chain([&file, &common, &main, boat, recording.session.as_str()]);
+    let words = words.chain([&file, &common, &main, job, recording.session.as_str()]);
     let call: Vec<String> = words.map(quoted).collect();
     let call = call.join(" ");
     let mut env = Vec::new();
@@ -68,7 +68,7 @@ pub fn recording_env(
         for (key, value) in [("command", command.as_str()), ("event", event)] {
             env.push((
                 format!("GIT_CONFIG_KEY_{at}"),
-                format!("hook.boathouse-{event}.{key}"),
+                format!("hook.hopper-{event}.{key}"),
             ));
             env.push((format!("GIT_CONFIG_VALUE_{at}"), value.to_owned()));
             at += 1;
@@ -93,7 +93,7 @@ fn common_dir(git: &Git<'_>) -> Option<PathBuf> {
 struct Line {
     at: i64,
     repository: String,
-    boat: Option<String>,
+    job: Option<String>,
     session: String,
     kind: Kind,
     name: String,
@@ -122,7 +122,7 @@ pub fn record(args: &[OsString]) {
         .iter()
         .map(|word| word.to_string_lossy().into_owned())
         .collect();
-    let [file, common, main, boat, session, event, rest @ ..] = words.as_slice() else {
+    let [file, common, main, job, session, event, rest @ ..] = words.as_slice() else {
         return;
     };
     let mut said = String::new();
@@ -153,7 +153,7 @@ pub fn record(args: &[OsString]) {
     let line = |(kind, name, change)| Line {
         at: i64::try_from(at.as_millis()).unwrap_or(i64::MAX),
         repository: main.clone(),
-        boat: (boat != "-").then(|| boat.clone()),
+        job: (job != "-").then(|| job.clone()),
         session: session.clone(),
         kind,
         name,
@@ -161,7 +161,7 @@ pub fn record(args: &[OsString]) {
     };
     let lines: Vec<Line> = found.into_iter().map(line).collect();
     if let Err(e) = write(Path::new(file), &lines) {
-        eprintln!("boathouse: cannot record this: {e}");
+        eprintln!("hopper: cannot record this: {e}");
     }
 }
 
@@ -256,7 +256,7 @@ impl Hook<'_> {
     fn is_here(&self) -> bool {
         let common = common_dir(&self.git);
         if common.is_none() {
-            eprintln!("boathouse: git does not say which repository this is");
+            eprintln!("hopper: git does not say which repository this is");
         }
         common.is_some_and(|common| common == self.common)
     }
@@ -352,7 +352,7 @@ fn touch(line: &str) -> Option<Touch> {
             Did::Touched => Change::Touched,
             Did::Gone => Change::Gone,
         },
-        boat: line.boat.and_then(|id| BoatId::parse(&id).ok()),
+        job: line.job.and_then(|id| JobId::parse(&id).ok()),
         session: Some(SessionId::parse(&line.session).ok()?),
         at: line.at,
     })

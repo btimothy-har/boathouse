@@ -37,7 +37,7 @@ export const BoardIcon = () => (
 
 export const AgentsIcon = () => (
   <Icon>
-    <path d="M3 15h18l-2.5 5h-13zM11 4v8H5zM13.5 6v6H18z" />
+    <path d="M3 18h18M5 18v-3a7 7 0 0 1 14 0v3M10 12V5.5h4V12" />
   </Icon>
 );
 

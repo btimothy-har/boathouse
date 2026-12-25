@@ -3,7 +3,7 @@
 
 use super::{TerminalError, Terminals};
 use crate::run::{CommandRunner, RunOptions};
-use boathouse_domain::printable_line;
+use hopper_domain::printable_line;
 use serde_json::Value;
 use std::path::Path;
 use std::thread;
@@ -81,7 +81,7 @@ fn run(runner: &dyn CommandRunner, env: &[(String, String)], args: &[&str]) -> R
     let own: Vec<String> = std::env::vars_os()
         .filter_map(|(name, _)| name.into_string().ok())
         .filter(|name| is_theirs(name))
-        .filter(|name| name.starts_with("BOATHOUSE_") || name.starts_with("HC_"))
+        .filter(|name| name.starts_with("HOPPER_") || name.starts_with("HC_"))
         .collect();
     let options = RunOptions {
         cwd: Some(Path::new("/")),

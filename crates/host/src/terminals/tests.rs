@@ -14,7 +14,7 @@ fn id(raw: &str) -> SessionId {
 fn start(terminals: &Terminals, session: &str) -> Result<(), TerminalError> {
     let env = BTreeMap::from([("PATH".into(), "/bin".into()), ("X".into(), "1".into())]);
     terminals.start(&Start {
-        name: "boat-swift",
+        name: "job-swift",
         session: &id(session),
         program: &["engine".into(), "--fast".into()],
         cwd: Path::new("/work"),
@@ -46,7 +46,7 @@ fn a_start_goes_through_the_launcher_and_carries_the_session() {
     assert_eq!(asked["argv"], json!(["/hold", "engine", "--fast"]));
     assert_eq!(
         (&asked["cwd"], &asked["name"]),
-        (&json!("/work"), &json!("boat-swift"))
+        (&json!("/work"), &json!("job-swift"))
     );
     assert_eq!(asked["labels"], json!({ OWNER: "me", SESSION: A }));
     assert_eq!(
@@ -69,7 +69,7 @@ fn a_session_starts_once() {
 fn a_name_that_somebody_else_has_gets_an_ending() {
     let core = Standin::start();
     let terminals = core.terminals();
-    let theirs = json!({ "labels": {}, "name": "boat-swift" });
+    let theirs = json!({ "labels": {}, "name": "job-swift" });
     core.has("t1", A, theirs);
     start(&terminals, B).unwrap();
     let names: Vec<_> = core
@@ -80,8 +80,8 @@ fn a_name_that_somebody_else_has_gets_an_ending() {
     assert_eq!(
         names,
         [
-            "boat-swift".to_owned(),
-            format!("boat-swift-{}", &B[B.len() - 4..])
+            "job-swift".to_owned(),
+            format!("job-swift-{}", &B[B.len() - 4..])
         ]
     );
 

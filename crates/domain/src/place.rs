@@ -1,7 +1,7 @@
 use crate::{Refusal, text::breaks_a_line};
 use std::fmt;
 
-/// The folder that a dock, its tickets and its scratchpad belong to: a normalised absolute path, compared byte for
+/// The folder that a floor, its tickets and its scratchpad belong to: a normalised absolute path, compared byte for
 /// byte. The rules never touch the disk with it. Which machine the folder is on is still an open decision, see
 /// `docs/decisions.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -46,7 +46,7 @@ impl PlaceKey {
         &self.0
     }
 
-    /// The folder's own name, for display when no dock gives the place a label.
+    /// The folder's own name, for display when no floor gives the place a label.
     pub fn folder_name(&self) -> &str {
         self.0.rsplit('/').next().unwrap_or(&self.0)
     }

@@ -25,11 +25,9 @@ export function SessionPage({ id }: { id: AgentId }) {
   const agent = answer.data;
   const name = agent ? personName(agent.person) : "Agent";
   const [tab, setTab] = useState<Tab>("Session");
-  // Only a Dockmaster keeps notes.
+  // Only a Foreman keeps notes.
   const tabs: Tab[] =
-    agent?.person.kind === "dockmaster"
-      ? ["Session", "Terminal", "Notes"]
-      : ["Session", "Terminal"];
+    agent?.person.kind === "foreman" ? ["Session", "Terminal", "Notes"] : ["Session", "Terminal"];
 
   return (
     <Page
@@ -97,7 +95,7 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
         )}
         {plan && (
           <a class="button" href={hrefTo({ view: "plan", plan: plan.id })}>
-            Float plan <PlanBadge plan={plan} />
+            Plan <PlanBadge plan={plan} />
           </a>
         )}
       </div>
@@ -163,7 +161,7 @@ function SureDialog({
   offer: "restart" | "close";
   onClose: () => void;
 }) {
-  const boat = agent.person.kind === "skipper";
+  const job = agent.person.kind === "operator";
   return (
     <FormDialog
       title={`${OFFER_NAMES[offer]} ${personName(agent.person)}`}
@@ -185,15 +183,15 @@ function SureDialog({
           It goes on with the same conversation in a new session. A turn that runs now is cut off.
         </p>
       )}
-      {offer === "close" && boat && (
+      {offer === "close" && job && (
         <p>
           Its session ends, its tickets go back to the queue and its working copy is removed. Work
           that was not committed is saved as a patch first, and the branch stays. This can take a
           while.
         </p>
       )}
-      {offer === "close" && !boat && (
-        <p>The dock ends with its Dockmaster. Its boats have to be closed first.</p>
+      {offer === "close" && !job && (
+        <p>The floor ends with its Foreman. Its jobs have to be closed first.</p>
       )}
     </FormDialog>
   );

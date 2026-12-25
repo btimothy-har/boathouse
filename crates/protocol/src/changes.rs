@@ -1,5 +1,5 @@
-use boathouse_domain::tickets::{TicketNumber, TicketState};
-use boathouse_domain::{AgentId, BoatId, PlaceKey};
+use hopper_domain::tickets::{TicketNumber, TicketState};
+use hopper_domain::{AgentId, JobId, PlaceKey};
 use serde::{Deserialize, Serialize};
 
 /// Something that changed. It names what to read again and carries no text that anyone wrote.
@@ -30,7 +30,7 @@ pub enum ChangeBody {
     TicketAssigned {
         number: TicketNumber,
         /// Absent when the assignment was withdrawn.
-        boat_id: Option<BoatId>,
+        job_id: Option<JobId>,
     },
     ScratchpadChanged {
         entry: i64,
@@ -61,7 +61,7 @@ pub enum ChangeBody {
     AgentChanged {
         agent_id: AgentId,
     },
-    /// A float plan was filed, or anything about it is different.
+    /// A plan was filed, or anything about it is different.
     PlanChanged {
         plan_id: i64,
     },

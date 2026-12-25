@@ -1,6 +1,6 @@
 [package]
-name = "boathouse-domain"
-description = "Boathouse's rules: identities, tickets and the scratchpad. No IO, no clock, no randomness."
+name = "hopper-domain"
+description = "Hopper's rules: identities, tickets and the scratchpad. No IO, no clock, no randomness."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

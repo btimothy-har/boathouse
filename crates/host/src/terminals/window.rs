@@ -2,7 +2,7 @@
 //!
 //! What is shown there is a view: a terminal of its own that is attached to the agent's. Herdr ends a terminal when its
 //! tab is closed, and says once and for all which terminal it belongs below. An agent has to outlive a tab, and the
-//! Dockmaster's terminal changes with every restart. A view may end at any time, and the next one is as good.
+//! Foreman's terminal changes with every restart. A view may end at any time, and the next one is as good.
 
 use super::wire::{Line, Terminal};
 use super::{Limits, TerminalError};
@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 
 const APP_PROGRAM: &str = "herdr-app";
 /// Whose view it is, as `owner` of [`Terminals`](super::Terminals), and of which agent.
-const OWNER: &str = "boathouse.viewer";
-const VIEW: &str = "boathouse.view";
+const OWNER: &str = "hopper.viewer";
+const VIEW: &str = "hopper.view";
 /// The app gives a terminal with this label a tab in that workspace.
 const SPACE: &str = "herdr.space";
 const APPEARING: Duration = Duration::from_secs(10);
@@ -26,7 +26,7 @@ const APPEARING: Duration = Duration::from_secs(10);
 /// One view of an agent, and the program that shows it.
 #[derive(Debug, Clone, Copy)]
 pub struct View<'a> {
-    /// The agent's id. There is one view of an agent on its own, and one below its Dockmaster's.
+    /// The agent's id. There is one view of an agent on its own, and one below its Foreman's.
     pub of: &'a str,
     /// As [`Start::name`](super::Start::name).
     pub name: &'a str,
@@ -190,7 +190,7 @@ impl Window {
 pub fn mark_trouble(is_there: bool) {
     let clear = "\x1b]7501;clear\x07";
     let trouble = if is_there {
-        "\x1b]7501;state=error:app=boathouse\x07"
+        "\x1b]7501;state=error:app=hopper\x07"
     } else {
         ""
     };

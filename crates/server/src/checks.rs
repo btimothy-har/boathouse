@@ -1,19 +1,19 @@
-//! Runs the checks of Float plans. A checker is one question to the engine, in the boat's own working copy. It gets no
+//! Runs the checks of Plans. A checker is one question to the engine, in the job's own working copy. It gets no
 //! credential: its answer comes back here, and only this hands it to the store.
 
 use crate::answer::ApiError;
 use crate::crew::Crew;
 use crate::engines::Work;
 use crate::now;
-use boathouse_domain::plans::{
+use hopper_domain::plans::{
     Change, Evidence, Finding, Fix, Item, ItemAnswer, ItemId, ItemState, NewStep, Outcome, Report,
     Seen, Stage,
 };
-use boathouse_domain::tickets::TicketNumber;
-use boathouse_domain::{AgentId, Caller, Refusal};
-use boathouse_engine::Once;
-use boathouse_protocol::{ActOnPlan, Person, Plan};
-use boathouse_store::{CopyRecord, DueCheck, StoreError};
+use hopper_domain::tickets::TicketNumber;
+use hopper_domain::{AgentId, Caller, Refusal};
+use hopper_engine::Once;
+use hopper_protocol::{ActOnPlan, Person, Plan};
+use hopper_store::{CopyRecord, DueCheck, StoreError};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::fmt::Write;
@@ -29,14 +29,14 @@ const MOST_NAMED: usize = 200;
 const PAUSE: Duration = Duration::from_secs(5);
 
 impl Crew {
-    fn copy_of(&self, skipper: &AgentId) -> Result<CopyRecord, ApiError> {
-        let copy = self.store.agent(skipper)?.copy;
-        Ok(copy.ok_or_else(|| Refusal::conflict("that boat has no working copy yet"))?)
+    fn copy_of(&self, operator: &AgentId) -> Result<CopyRecord, ApiError> {
+        let copy = self.store.agent(operator)?.copy;
+        Ok(copy.ok_or_else(|| Refusal::conflict("that job has no working copy yet"))?)
     }
 
-    /// How the files in a skipper's working copy are now.
-    fn files_of(&self, skipper: &AgentId) -> Result<String, ApiError> {
-        let tree = self.machine.tree(&self.copy_of(skipper)?);
+    /// How the files in an operator's working copy are now.
+    fn files_of(&self, operator: &AgentId) -> Result<String, ApiError> {
+        let tree = self.machine.tree(&self.copy_of(operator)?);
         tree.map_err(unreadable)
     }
 
@@ -77,11 +77,11 @@ impl Crew {
         wanted: &ActOnPlan,
     ) -> Result<Plan, ApiError> {
         let plan = self.store.plan(who, id)?;
-        let files = match (wanted, &plan.skipper) {
+        let files = match (wanted, &plan.operator) {
             // A plan can be stopped whatever became of its files.
             (ActOnPlan::Stop { .. }, _) => String::new(),
-            (_, Person::Skipper { agent_id, .. }) => self.files_of(agent_id)?,
-            _ => return Err(ApiError::internal("a plan without a skipper")),
+            (_, Person::Operator { agent_id, .. }) => self.files_of(agent_id)?,
+            _ => return Err(ApiError::internal("a plan without an operator")),
         };
         let plan = self.store.act_on_plan(who, id, wanted, &files, now())?;
         Ok(self.checking(plan))
@@ -114,8 +114,8 @@ impl Crew {
             };
             // A plan must never wait for a check that nobody runs any more, whatever went wrong with it.
             let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due)))
-                .unwrap_or_else(|_| Err("Boathouse itself failed during the check".to_owned()));
-            // A checker may try things out in the files, and none of it is the skipper's work.
+                .unwrap_or_else(|_| Err("Hopper itself failed during the check".to_owned()));
+            // A checker may try things out in the files, and none of it is the operator's work.
             let back = crew.machine.put_back(&due.copy, &due.end_tree);
             let outcome = back.and(done).unwrap_or_else(Outcome::Failed);
             let take = || {
@@ -180,9 +180,9 @@ fn unreadable(why: String) -> ApiError {
 
 fn own(who: &Caller) -> Result<&AgentId, ApiError> {
     match who {
-        Caller::Skipper { agent, .. } => Ok(agent),
-        Caller::Human | Caller::Dockmaster { .. } => {
-            Err(Refusal::forbidden("only a skipper has a plan").into())
+        Caller::Operator { agent, .. } => Ok(agent),
+        Caller::Human | Caller::Foreman { .. } => {
+            Err(Refusal::forbidden("only an operator has a plan").into())
         }
     }
 }

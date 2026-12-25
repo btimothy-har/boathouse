@@ -1,13 +1,9 @@
 use super::{closed_as, load};
 use crate::people::{Named, People};
 use crate::{Result, Store, places, stored, unreadable};
-use boathouse_domain::tickets::{
-    LinkKind, TicketNumber, TicketState, check_place, label, list_limit,
-};
-use boathouse_domain::{Caller, PlaceKey};
-use boathouse_protocol::{
-    BoatRef, ChildCount, Link, Ticket, TicketDetail, TicketRef, TicketsResponse,
-};
+use hopper_domain::tickets::{LinkKind, TicketNumber, TicketState, check_place, label, list_limit};
+use hopper_domain::{Caller, PlaceKey};
+use hopper_protocol::{ChildCount, JobRef, Link, Ticket, TicketDetail, TicketRef, TicketsResponse};
 use rusqlite::{Connection, Params, Row, params};
 use serde::de::DeserializeOwned;
 
@@ -27,7 +23,7 @@ impl Store {
         let limit = list_limit(filter.limit)?;
         let label = filter.label.as_deref().map(label).transpose()?;
         let place = match (&filter.place, caller) {
-            (None, Caller::Skipper { place, .. }) => Some(place),
+            (None, Caller::Operator { place, .. }) => Some(place),
             (place, _) => place.as_ref(),
         };
         if let Some(place) = place {
@@ -177,7 +173,7 @@ SELECT t.place, t.number, c.id, t.title, t.body, t.state, t.rank, t.held_since, 
 FROM tickets t
 JOIN conversations c ON c.ticket_id = t.id
 LEFT JOIN tickets p ON p.id = t.parent
-LEFT JOIN boats b ON b.id = t.assigned_boat
+LEFT JOIN jobs b ON b.id = t.assigned_job
 LEFT JOIN posts d ON t.state = 'done' AND d.id =
     (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id AND s.change = 'done')
 ";
@@ -219,8 +215,8 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Ticke
 
 fn raw(r: &Row<'_>) -> Result<Raw> {
     let assigned_to = match r.get::<_, Option<String>>(12)? {
-        Some(id) => Some(BoatRef {
-            id: stored::boat_id(&id)?,
+        Some(id) => Some(JobRef {
+            id: stored::job_id(&id)?,
             name: r.get(13)?,
         }),
         None => None,
@@ -238,7 +234,7 @@ fn raw(r: &Row<'_>) -> Result<Raw> {
         assigned_to,
         done_by: None,
         closed_as: closed_as(r.get::<_, Option<String>>(8)?.as_deref())?,
-        filed_by: boathouse_protocol::Person::Human,
+        filed_by: hopper_protocol::Person::Human,
         parent: r.get::<_, Option<u32>>(9)?.map(TicketNumber),
         children: ChildCount {
             all: r.get(20)?,

@@ -1,8 +1,8 @@
 use super::RowId;
 use crate::{Result, Store, places, unreadable};
-use boathouse_domain::tickets::{LabelColour, check_place};
-use boathouse_domain::{Caller, PlaceKey};
-use boathouse_protocol::TicketLabel;
+use hopper_domain::tickets::{LabelColour, check_place};
+use hopper_domain::{Caller, PlaceKey};
+use hopper_protocol::TicketLabel;
 use rusqlite::{Transaction, params};
 
 impl Store {

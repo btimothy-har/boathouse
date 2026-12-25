@@ -2,10 +2,10 @@
 
 mod common;
 
-use boathouse_domain::RefusalKind::Forbidden;
-use boathouse_domain::{Caller, TokenId};
-use boathouse_store::{BROWSER_LIFE, LINK_LIFE, NewToken, Store, TokenKind};
 use common::*;
+use hopper_domain::RefusalKind::Forbidden;
+use hopper_domain::{Caller, TokenId};
+use hopper_store::{BROWSER_LIFE, LINK_LIFE, NewToken, Store, TokenKind};
 
 fn token(n: u64, secret: &str) -> NewToken<'_> {
     NewToken {
@@ -77,7 +77,7 @@ fn no_secret_is_in_the_file_and_old_ones_are_forgotten() {
     store
         .add_link(&token(2, "a-very-secret-link"), 0)
         .expect("link");
-    for name in ["boathouse.db", "boathouse.db-wal"] {
+    for name in ["hopper.db", "hopper.db-wal"] {
         let bytes = std::fs::read(folder.0.join(name)).expect("read");
         let text = String::from_utf8_lossy(&bytes);
         assert!(!text.contains("a-very-secret"), "{name}");

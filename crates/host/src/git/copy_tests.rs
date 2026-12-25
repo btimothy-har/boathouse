@@ -140,7 +140,7 @@ fn start_point_handles_ls_remote_errors_hook_cleanup_and_local_fallbacks() {
         .filter(|l| l.starts_with("worktree "))
         .count();
     assert_eq!(wt_count, wt_before + 1);
-    let branches = run_git(&s.main_dir, &["branch", "--list", "boat/*"]);
+    let branches = run_git(&s.main_dir, &["branch", "--list", "job/*"]);
     assert_eq!(branches.lines().count(), wt_before);
     run_git(&s.main_dir, &["config", "--unset", "core.hooksPath"]);
 
@@ -217,7 +217,7 @@ fn atomic_claim_resampling_and_non_eexist_failure_match_rules() {
     fs::write(dir.join(format!("{ts}-{:016x}.patch", ids[1])), "x").unwrap();
     run_git(
         &s.main_dir,
-        &["branch", &format!("boat/{ts}-{:016x}", ids[2])],
+        &["branch", &format!("job/{ts}-{:016x}", ids[2])],
     );
     let numbers = Dealt::new(&ids);
     let copy = make_copy(
@@ -240,7 +240,7 @@ fn atomic_claim_resampling_and_non_eexist_failure_match_rules() {
                 "show-ref",
                 "--verify",
                 "--quiet",
-                &format!("refs/heads/boat/{ts}-{:016x}", ids[2])
+                &format!("refs/heads/job/{ts}-{:016x}", ids[2])
             ]
         ),
         0
@@ -339,7 +339,7 @@ fn worktrees(s: &Scratch) -> usize {
 }
 
 fn branches(s: &Scratch) -> String {
-    run_git(&s.main_dir, &["branch", "--list", "boat/*"])
+    run_git(&s.main_dir, &["branch", "--list", "job/*"])
 }
 
 fn make_with(s: &Scratch, command: &str, limit: Duration) -> Result<WorkingCopy, GitError> {
@@ -358,9 +358,9 @@ fn make_with(s: &Scratch, command: &str, limit: Duration) -> Result<WorkingCopy,
 fn a_setup_command_runs_in_the_copy_before_its_branch_exists() {
     let s = Scratch::new("setup");
     let command = concat!(
-        r#"git show-ref --quiet "refs/heads/$BOATHOUSE_BRANCH" && touch early; "#,
-        r#"printf '%s|' "$PWD" "$BOATHOUSE_COPY" "$BOATHOUSE_WORK_DIR" "$BOATHOUSE_BRANCH" "#,
-        r#""$BOATHOUSE_MAIN" "$FROM_THE_SHELL" > seen"#
+        r#"git show-ref --quiet "refs/heads/$HOPPER_BRANCH" && touch early; "#,
+        r#"printf '%s|' "$PWD" "$HOPPER_COPY" "$HOPPER_WORK_DIR" "$HOPPER_BRANCH" "#,
+        r#""$HOPPER_MAIN" "$FROM_THE_SHELL" > seen"#
     );
     let copy = make_with(&s, command, Duration::from_secs(20)).unwrap();
     assert!(!copy.path.join("early").exists());
@@ -398,14 +398,14 @@ fn a_setup_command_that_fails_leaves_nothing_behind() {
 #[test]
 fn a_branch_that_the_setup_command_made_is_kept() {
     let s = Scratch::new("setup-branch");
-    let command = r#"git update-ref "refs/heads/$BOATHOUSE_BRANCH" HEAD"#;
+    let command = r#"git update-ref "refs/heads/$HOPPER_BRANCH" HEAD"#;
     let error = make_with(&s, command, Duration::from_secs(20)).unwrap_err();
     assert!(
-        error.message.starts_with("cannot start the branch boat/"),
+        error.message.starts_with("cannot start the branch job/"),
         "{error}"
     );
     assert_eq!((folders(&s), worktrees(&s)), (0, 1));
-    assert!(branches(&s).starts_with("boat/"));
+    assert!(branches(&s).starts_with("job/"));
 }
 
 #[test]

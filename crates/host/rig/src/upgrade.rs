@@ -1,11 +1,11 @@
 use crate::{Rig, Server, programs_in, until, until_or};
-use boathouse_fake_engine::{Script, Step};
+use hopper_fake_engine::{Script, Step};
 use serde_json::json;
 use std::process::Command;
 
 const READY: &[&str] = &["idle", "done"];
 
-/// Whether the system can keep a server running for this user. `BOATHOUSE_REQUIRE_SERVICE=1` makes a no a failure.
+/// Whether the system can keep a server running for this user. `HOPPER_REQUIRE_SERVICE=1` makes a no a failure.
 fn has_service(rig: &Rig) -> bool {
     let asked = if cfg!(target_os = "macos") {
         let user = Command::new("id").arg("-u").output().expect("run id");
@@ -18,10 +18,10 @@ fn has_service(rig: &Rig) -> bool {
             .output()
     };
     let found = asked.is_ok_and(|out| out.status.success());
-    let is_required = std::env::var_os("BOATHOUSE_REQUIRE_SERVICE").is_some();
+    let is_required = std::env::var_os("HOPPER_REQUIRE_SERVICE").is_some();
     assert!(
         found || !is_required,
-        "BOATHOUSE_REQUIRE_SERVICE is set and there is no login service"
+        "HOPPER_REQUIRE_SERVICE is set and there is no login service"
     );
     if !found {
         eprintln!("skipped: this user has no login service");
@@ -48,15 +48,15 @@ pub fn upgrade(rig: &Rig) {
     if !has_service(rig) {
         return;
     }
-    // `BOATHOUSE_TEST_UPGRADE` is a newer release. Otherwise the same program is installed again.
-    let newer = std::env::var_os("BOATHOUSE_TEST_UPGRADE").map(std::path::PathBuf::from);
+    // `HOPPER_TEST_UPGRADE` is a newer release. Otherwise the same program is installed again.
+    let newer = std::env::var_os("HOPPER_TEST_UPGRADE").map(std::path::PathBuf::from);
     let newer = newer.as_deref().unwrap_or(&rig.program);
     let run = |program: &std::path::Path, args: &[&str]| {
         let out = rig
             .command(program)
             .args(args)
             .output()
-            .expect("run boathouse");
+            .expect("run hopper");
         let said = String::from_utf8_lossy(&out.stdout) + String::from_utf8_lossy(&out.stderr);
         (out.status.success(), said.into_owned())
     };
@@ -73,9 +73,9 @@ pub fn upgrade(rig: &Rig) {
     assert!(!said.contains("Agents cannot start"), "{said}");
 
     let server = Server::installed(&rig.home);
-    server.open_dock(&rig.repository).reaches(READY);
-    let boat = server.open_boat(&rig.repository, "avocet");
-    boat.reaches(READY);
+    server.open_floor(&rig.repository).reaches(READY);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(READY);
     let place = rig.repository.display().to_string();
     let wanted = json!({"place": place, "title": "Work", "body": "Do it.", "key": "1"});
     let ticket = server.post("/api/v1/tickets", &wanted);
@@ -89,7 +89,7 @@ pub fn upgrade(rig: &Rig) {
         tool: "act_on_ticket".to_owned(),
         arguments: json!({"number": ticket["number"], "action": action, "text": text}),
     };
-    let folder = boat.folder();
+    let folder = job.folder();
     // Before the turn, whose own commands come and go.
     let running = programs_in(&folder);
     assert!(!running.is_empty());
@@ -99,37 +99,37 @@ pub fn upgrade(rig: &Rig) {
         Step::Wait(3000),
         act("finish", "It is done."),
     ];
-    let post = boat.tell(&Script::then_say(steps, "worked through"));
+    let post = job.tell(&Script::then_say(steps, "worked through"));
     let state = |server: &Server| {
         let found = server.get(&format!("{path}?place={place}"));
         found["state"].as_str().expect("a state").to_owned()
     };
     let claimed = || (state(&server) == "claimed").then_some(());
-    until_or("the claim", claimed, || boat.explain());
-    let id = boat.id.clone();
+    until_or("the claim", claimed, || job.explain());
+    let id = job.id.clone();
 
     let (is_done, said) = run(newer, &["install"]);
     assert!(is_done && said.contains("is up to date"), "{said}");
     let server = Server::installed(&rig.home);
-    let boat = server.agent(&id);
-    boat.progress(post, "answered");
-    boat.said_once("worked through");
+    let job = server.agent(&id);
+    job.progress(post, "answered");
+    job.said_once("worked through");
     assert_eq!(state(&server), "done");
     // A git of the server may still be there for a moment.
     until("the programs that ran before, and no others", || {
         (programs_in(&folder) == running).then_some(())
     });
-    boat.answers("after the upgrade");
+    job.answers("after the upgrade");
 
     let (is_done, said) = run(newer, &["uninstall"]);
     assert!(!is_done && said.contains("2 agents are running"), "{said}");
-    boat.answers("still here");
+    job.answers("still here");
     // Any command that needs the server starts it.
     let (is_done, said) = run(newer, &["off"]);
     assert!(is_done, "{said}");
-    let (is_done, said) = run(newer, &["boats"]);
+    let (is_done, said) = run(newer, &["jobs"]);
     assert!(
-        is_done && said.contains("Starting Boathouse's server") && said.contains("avocet"),
+        is_done && said.contains("Starting Hopper's server") && said.contains("avocet"),
         "{said}"
     );
     let (is_done, said) = run(newer, &["uninstall", "--stop-agents"]);
@@ -144,9 +144,9 @@ pub fn upgrade(rig: &Rig) {
         names.sort();
         names
     };
-    assert_eq!(left("state"), ["backups", "boathouse.db", "copies"]);
+    assert_eq!(left("state"), ["backups", "copies", "hopper.db"]);
     assert_eq!(left("config"), ["key", "settings.json"]);
-    assert!(!bin.join("boathouse").exists());
+    assert!(!bin.join("hopper").exists());
     assert!(
         folder.join("unsaved.txt").exists(),
         "what nobody saved is still there"

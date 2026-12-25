@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./stand";
-import { DOCKMASTER, SKIPPER } from "./workspace";
+import { FOREMAN, OPERATOR } from "./workspace";
 
 const REPO = "/work/repo";
 const card = (page: Page, name: string) => page.getByRole("region", { name });
@@ -11,14 +11,14 @@ test("a question is answered where it is listed, and its asker hears of it", asy
 }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, DOCKMASTER);
+  workspace.addAgent(REPO, FOREMAN);
   const { conversation_id } = workspace.file({ place: REPO, title: "Queue", body: "Why." });
   await page.goto("/#/waiting");
   await expect(page.getByText("Nothing waits for you")).toBeVisible();
   await expect.poll(() => server.feeds.size).toBe(1);
 
-  workspace.ask(conversation_id, "Which order?", DOCKMASTER);
-  const second = workspace.ask(conversation_id, "And **how many**?", DOCKMASTER);
+  workspace.ask(conversation_id, "Which order?", FOREMAN);
+  const second = workspace.ask(conversation_id, "And **how many**?", FOREMAN);
   await expect(badge(page)).toContainText("2 waiting for you");
   // One answer goes to both, so there is one place to write it.
   await expect(card(page, "Asked in #1 Queue")).toContainText("Which order?");
@@ -32,7 +32,7 @@ test("a question is answered where it is listed, and its asker hears of it", asy
   await page.goto(`/#/channels/${conversation_id}`);
   await expect(page.getByText("You answered")).toHaveCount(2);
   await expect(page.getByRole("list", { name: "Who has seen it" })).toHaveText(
-    "Dockmaster has not seen it yet",
+    "Foreman has not seen it yet",
   );
 });
 
@@ -42,12 +42,12 @@ test("an open question shows in its conversation until its agent is closed", asy
 }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, OPERATOR);
   const { conversation_id } = workspace.file({ place: REPO, title: "Queue", body: "Why." });
-  workspace.ask(conversation_id, "Shall I go on?", SKIPPER);
+  workspace.ask(conversation_id, "Shall I go on?", OPERATOR);
   await page.goto(`/#/channels/${conversation_id}`);
-  await expect(page.getByText("Waits for the Dockmaster")).toBeVisible();
-  // Its Dockmaster answers it, so the person is not asked to.
+  await expect(page.getByText("Waits for the Foreman")).toBeVisible();
+  // Its Foreman answers it, so the person is not asked to.
   await expect(badge(page)).not.toContainText("waiting for you");
   await expect.poll(() => server.feeds.size).toBe(1);
   await page.evaluate(() => fetch("/api/v1/agents/ag_1/close", { method: "POST" }));
@@ -60,15 +60,15 @@ test("a question without a ticket is answered there, and leads to its agent", as
 }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  const line = workspace.addAgent(REPO, DOCKMASTER);
-  const post = workspace.ask(line, "Which first?", DOCKMASTER);
+  const line = workspace.addAgent(REPO, FOREMAN);
+  const post = workspace.ask(line, "Which first?", FOREMAN);
   await page.goto("/#/waiting");
-  const asked = card(page, "Asked in Dockmaster");
-  await expect(asked.getByRole("link", { name: "Dockmaster" })).toHaveAttribute(
+  const asked = card(page, "Asked in Foreman");
+  await expect(asked.getByRole("link", { name: "Foreman" })).toHaveAttribute(
     "href",
     /^#\/agents\/ag_/,
   );
-  await asked.getByRole("textbox", { name: "Answer Dockmaster" }).fill("The queue.");
+  await asked.getByRole("textbox", { name: "Answer Foreman" }).fill("The queue.");
   await asked.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Nothing waits for you")).toBeVisible();
   expect(post.ask?.state).toBe("answered");
@@ -77,11 +77,11 @@ test("a question without a ticket is answered there, and leads to its agent", as
 test("a held plan is answered where it is listed", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, OPERATOR);
   workspace.file({ place: REPO, title: "Fix it", body: "Why." });
   workspace.act(REPO, 1, { action: "promote" });
-  workspace.act(REPO, 1, { action: "claim" }, SKIPPER);
-  const plan = workspace.addPlan(REPO, SKIPPER);
+  workspace.act(REPO, 1, { action: "claim" }, OPERATOR);
+  const plan = workspace.addPlan(REPO, OPERATOR);
   await page.goto("/#/waiting");
   await expect(card(page, "kestrel waits")).toBeVisible();
   await expect.poll(() => server.feeds.size).toBe(1);
@@ -105,15 +105,15 @@ test("a held plan is answered where it is listed", async ({ page, server }) => {
 test("agents that cannot go on are listed, and lead to their page", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, DOCKMASTER);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, FOREMAN);
+  workspace.addAgent(REPO, OPERATOR);
   workspace.file({ place: REPO, title: "Fix it", body: "Why." });
   workspace.act(REPO, 1, { action: "promote" });
-  workspace.act(REPO, 1, { action: "claim" }, SKIPPER);
+  workspace.act(REPO, 1, { action: "claim" }, OPERATOR);
   workspace.setState("ag_2", { state: "failed", line: "The sign-in ran out." });
   await page.goto("/#/waiting");
   await expect(badge(page)).toContainText("2 waiting for you");
-  await expect(card(page, "Dockmaster waits")).toContainText("The sign-in ran out.");
+  await expect(card(page, "Foreman waits")).toContainText("The sign-in ran out.");
   await expect(card(page, "kestrel waits")).toContainText("Stopped with open work");
   await expect(card(page, "kestrel waits")).toContainText("#1 Fix it");
   await card(page, "kestrel waits").getByRole("link", { name: "kestrel" }).click();
@@ -123,8 +123,8 @@ test("agents that cannot go on are listed, and lead to their page", async ({ pag
 test("a long question is no wider than its screen", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO, "a-place-with-quite-a-long-name-to-show");
-  const line = workspace.addAgent(REPO, SKIPPER);
-  workspace.ask(line, `${"long".repeat(80)}\n\n    ${"code ".repeat(60)}`, SKIPPER);
+  const line = workspace.addAgent(REPO, OPERATOR);
+  workspace.ask(line, `${"long".repeat(80)}\n\n    ${"code ".repeat(60)}`, OPERATOR);
   workspace.setState("ag_1", { state: "blocked", on: "question", line: "wide".repeat(80) });
   await page.goto("/#/waiting");
   await expect(card(page, "kestrel waits")).toBeVisible();

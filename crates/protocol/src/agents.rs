@@ -1,9 +1,9 @@
 use crate::{Conversation, Person, Plan, Post, TicketRef};
-use boathouse_domain::{PlaceKey, SessionId};
+use hopper_domain::{PlaceKey, SessionId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// A dockmaster or a skipper, with how it is doing.
+/// A foreman or an operator, with how it is doing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Agent {
     pub person: Person,
@@ -16,7 +16,7 @@ pub struct Agent {
     pub since: Option<i64>,
     /// The tickets it holds. One that is idle or done and still has some stopped with open work.
     pub holds: Vec<TicketRef>,
-    /// A skipper's own checkout, once there is one.
+    /// An operator's own checkout, once there is one.
     pub copy: Option<Copy>,
 }
 
@@ -72,19 +72,19 @@ pub struct AgentsResponse {
     pub agents: Vec<Agent>,
 }
 
-/// Opens a dock over a place, which starts its dockmaster.
+/// Opens a floor over a place, which starts its foreman.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct OpenDock {
+pub struct OpenFloor {
     pub place: PlaceKey,
 }
 
-/// Opens a boat in the place's dock, which makes a working copy and starts a skipper in it.
+/// Opens a job in the place's floor, which makes a working copy and starts an operator in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct OpenBoat {
+pub struct OpenJob {
     pub place: PlaceKey,
-    /// No other open boat in the place has it, so sending this again opens no second one.
+    /// No other open job in the place has it, so sending this again opens no second one.
     pub name: String,
 }
 
@@ -190,7 +190,7 @@ pub enum Said {
 pub struct WaitingResponse {
     /// Oldest first.
     pub asks: Vec<OpenAsk>,
-    /// Float plans that are held, oldest first.
+    /// Plans that are held, oldest first.
     pub plans: Vec<Plan>,
     /// Those that are blocked, failed or ended, and those that stopped with open work and wait for nothing.
     pub agents: Vec<Agent>,

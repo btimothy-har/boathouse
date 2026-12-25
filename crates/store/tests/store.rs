@@ -2,10 +2,10 @@
 
 mod common;
 
-use boathouse_domain::{AgentId, BoatId, Caller, DockId, RefusalKind};
-use boathouse_protocol::{AddPlace, ChangeBody};
-use boathouse_store::StoreError;
 use common::{Folder, key};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, RefusalKind};
+use hopper_protocol::{AddPlace, ChangeBody};
+use hopper_store::StoreError;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -63,34 +63,34 @@ fn the_feed_answers_from_a_cursor_and_says_when_it_cannot() {
 }
 
 #[test]
-fn an_agent_is_who_the_records_say_until_its_boat_closes() {
+fn an_agent_is_who_the_records_say_until_its_job_closes() {
     let folder = Folder::new();
     let store = folder.open();
     store
         .add_place(&Caller::Human, &wanted("/work/repo"), 1)
         .expect("add");
-    let (dock, boat) = (DockId::mint(1), BoatId::mint(1));
-    let (lead, skipper) = (AgentId::mint(1), AgentId::mint(2));
+    let (floor, job) = (FloorId::mint(1), JobId::mint(1));
+    let (lead, operator) = (AgentId::mint(1), AgentId::mint(2));
     store
-        .record_dock(&dock, &key("/work/repo"), &lead, 2)
-        .expect("dock");
+        .record_floor(&floor, &key("/work/repo"), &lead, 2)
+        .expect("floor");
     store
-        .record_boat(&boat, &dock, "kestrel", &skipper, 3)
-        .expect("boat");
-    let expected = Caller::Dockmaster {
+        .record_job(&job, &floor, "kestrel", &operator, 3)
+        .expect("job");
+    let expected = Caller::Foreman {
         agent: lead.clone(),
-        dock: dock.clone(),
+        floor: floor.clone(),
     };
     assert_eq!(store.caller_for_agent(&lead), Ok(expected));
-    let caller = store.caller_for_agent(&skipper).expect("an open boat");
-    assert_eq!(caller.boat(), Some(&boat));
+    let caller = store.caller_for_agent(&operator).expect("an open job");
+    assert_eq!(caller.job(), Some(&job));
     assert!(matches!(
         store.add_place(&caller, &wanted("/work/other"), 4),
         Err(StoreError::Refused(r)) if r.kind == RefusalKind::Forbidden
     ));
     store
-        .close_agent(&Caller::Human, &skipper, None, 5)
+        .close_agent(&Caller::Human, &operator, None, 5)
         .expect("close");
-    assert!(store.caller_for_agent(&skipper).is_err());
+    assert!(store.caller_for_agent(&operator).is_err());
     assert!(store.caller_for_agent(&lead).is_ok());
 }

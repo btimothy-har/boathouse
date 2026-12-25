@@ -1,7 +1,7 @@
 //! Credentials. A secret is drawn by the caller and given out once. Only its hash is kept.
 
 use crate::{Result, Store, fleet, stored, unreadable};
-use boathouse_domain::{Caller, Refusal, SessionId, TokenId};
+use hopper_domain::{Caller, Refusal, SessionId, TokenId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use sha2::{Digest, Sha256};
 

@@ -22,7 +22,7 @@ pub fn check_place(caller: &Caller, place: &PlaceKey) -> Result<(), Refusal> {
         Ok(())
     } else {
         Err(Refusal::forbidden(
-            "a skipper reaches only the tickets of its own place",
+            "an operator reaches only the tickets of its own place",
         ))
     }
 }
@@ -66,12 +66,12 @@ pub struct Family {
     pub closed: bool,
 }
 
-/// Refuses an edit of a ticket's title, text, parent, waits or labels. A skipper may change only labels.
+/// Refuses an edit of a ticket's title, text, parent, waits or labels. An operator may change only labels.
 pub fn may_edit(caller: &Caller, place: &PlaceKey, only_labels: bool) -> Result<(), Refusal> {
     check_place(caller, place)?;
     if !only_labels && !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "a skipper may change a ticket's labels only",
+            "an operator may change a ticket's labels only",
         ));
     }
     Ok(())

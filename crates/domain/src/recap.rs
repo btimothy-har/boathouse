@@ -104,17 +104,17 @@ mod tests {
     fn stays_short_and_no_section_crowds_out_another() {
         let sections = [
             section("Rules", 500, 900, 0),
-            section("Boats", 3, 20, 0),
+            section("Jobs", 3, 20, 0),
             section("Notes", 500, 900, 7),
         ];
         let said = recap("Now.", &sections, "Go on.").expect("a text");
         assert!(said.chars().count() <= LONGEST);
-        for (heading, lines) in [("Rules", 5), ("Boats", 3), ("Notes", 8)] {
+        for (heading, lines) in [("Rules", 5), ("Jobs", 3), ("Notes", 8)] {
             let part = said.split(heading).nth(1).expect(heading);
             let part = part.split("\n\n").next().expect("a part");
             let shown = part.lines().filter(|l| l.contains('é')).count();
             assert!(shown >= lines, "{heading}: {shown}");
-            assert_eq!(part.contains("more, not shown"), heading != "Boats");
+            assert_eq!(part.contains("more, not shown"), heading != "Jobs");
         }
         // What was left out is counted, with what was never loaded.
         let shown = said.split("Notes").nth(1).expect("notes");

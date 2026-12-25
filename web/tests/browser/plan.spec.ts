@@ -1,7 +1,7 @@
 import type { Plan, Step } from "../../src/wire";
 import { expect, type Page, test } from "./stand";
 import type { StandIn } from "./stand-in";
-import { SKIPPER } from "./workspace";
+import { OPERATOR } from "./workspace";
 
 const REPO = "/work/repo";
 
@@ -26,11 +26,11 @@ const BUG = {
   answer: "The queue is never empty.",
 } as const;
 
-/** Held because the Skipper will not fix a bug in its second step. */
+/** Held because the Operator will not fix a bug in its second step. */
 function heldPlan({ workspace }: StandIn, more: Partial<Plan> = {}): Plan {
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
-  return workspace.addPlan(REPO, SKIPPER, {
+  workspace.addAgent(REPO, OPERATOR);
+  return workspace.addPlan(REPO, OPERATOR, {
     steps: [
       step("Read the ranks", { ended: { how: "passed" } }),
       step("Show the queue", { result: "The board reads them.", looks: 1, items: [BUG] }),
@@ -54,8 +54,8 @@ test("a held plan is found from its agent, shows the bug, and goes on when it is
 }) => {
   const plan = heldPlan(server);
   await page.goto("/#/agents/ag_1");
-  await page.getByRole("link", { name: "Float plan Waits for an answer" }).click();
-  await expect(page.getByRole("heading", { level: 1 }).last()).toHaveText("Float plan of kestrel");
+  await page.getByRole("link", { name: "Plan Waits for an answer" }).click();
+  await expect(page.getByRole("heading", { level: 1 }).last()).toHaveText("Plan of kestrel");
   await expect(hold(page)).toContainText("It breaks on an empty queue.");
   await expect(hold(page)).toContainText("The Checker ran it and saw it");
   await expect(hold(page)).toContainText("Run queue --empty.");
@@ -66,7 +66,7 @@ test("a held plan is found from its agent, shows the bug, and goes on when it is
   await expect(steps(page).nth(2)).toContainText("Later");
 
   await hold(page).getByRole("button", { name: "Let it be" }).click();
-  await page.getByRole("textbox", { name: /^What to tell the Skipper/ }).fill("Fine for now.");
+  await page.getByRole("textbox", { name: /^What to tell the Operator/ }).fill("Fine for now.");
   await send(page, "Let it be");
   await expect(hold(page)).toHaveCount(0);
   // It did not pass, and never reads as if it had.
@@ -83,7 +83,7 @@ test("an answer to a hold that is over is refused, and its words are kept", asyn
   await page.goto(`/#/plans/${plan.id}`);
   await expect.poll(() => server.feeds.size).toBe(1);
   await hold(page).getByRole("button", { name: "Let it be" }).click();
-  await page.getByRole("textbox", { name: /^What to tell the Skipper/ }).fill("Fine for now.");
+  await page.getByRole("textbox", { name: /^What to tell the Operator/ }).fill("Fine for now.");
   // The page hears of the new hold while the form is open. What is approved is still the old one.
   server.workspace.setPlan(plan.id, {
     stage: "held",
@@ -135,7 +135,7 @@ test("a change to the plan is shown beside what it replaces, and needs a reason 
   await send(page, "Refuse");
   await expect(page.getByRole("dialog")).toBeVisible();
   expect(server.calls).not.toContain(`POST /api/v1/plans/${plan.id}/act`);
-  await page.getByRole("textbox", { name: "What to tell the Skipper" }).fill("There is one.");
+  await page.getByRole("textbox", { name: "What to tell the Operator" }).fill("There is one.");
   await send(page, "Refuse");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(hold(page)).toHaveCount(0);
@@ -148,7 +148,7 @@ test("a stopped plan shows as stopped, even when the answer to that got lost", a
   const plan = heldPlan(server, { stage: "working" });
   await page.goto(`/#/plans/${plan.id}`);
   await page.getByRole("button", { name: "Stop this plan" }).click();
-  await page.getByRole("textbox", { name: "What to tell the Skipper" }).fill("Not needed.");
+  await page.getByRole("textbox", { name: "What to tell the Operator" }).fill("Not needed.");
   server.loseNextAnswer = true;
   await send(page, "Stop this plan");
   await expect(page.getByText("Not needed.", { exact: true }).last()).toBeVisible();

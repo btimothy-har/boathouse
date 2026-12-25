@@ -4,15 +4,15 @@
 //! terminal. Nothing below it can then ask a person for a password or a yes: opening `/dev/tty` fails at once. Without
 //! this, `ssh` or `sudo` waits at a terminal nobody looks at while the engine reports that it is working.
 //!
-//! It also leaves the engine only the environment that Boathouse gave it, and passes signals and the exit code on.
+//! It also leaves the engine only the environment that Hopper gave it, and passes signals and the exit code on.
 
 use std::ffi::{OsStr, OsString};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, ExitCode};
 use std::sync::atomic::{AtomicI32, Ordering};
 
-/// Names the variables that Boathouse set, separated by commas. The rest came from whatever started the core.
-pub(crate) const KEEP: &str = "BOATHOUSE_ENV";
+/// Names the variables that Hopper set, separated by commas. The rest came from whatever started the core.
+pub(crate) const KEEP: &str = "HOPPER_ENV";
 
 const SIGNALS: [libc::c_int; 5] = [
     libc::SIGHUP,
@@ -56,7 +56,7 @@ fn kept(name: &OsStr, keep: &str) -> bool {
 #[allow(unsafe_code)]
 pub fn hold(args: &[OsString]) -> ExitCode {
     let Some((program, rest)) = args.split_first() else {
-        eprintln!("boathouse: name the program to run");
+        eprintln!("hopper: name the program to run");
         return ExitCode::from(2);
     };
     let mut command = Command::new(program);
@@ -85,7 +85,7 @@ pub fn hold(args: &[OsString]) -> ExitCode {
     let mut engine = match command.spawn() {
         Ok(engine) => engine,
         Err(error) => {
-            eprintln!("boathouse: cannot start {}: {error}", program.display());
+            eprintln!("hopper: cannot start {}: {error}", program.display());
             return ExitCode::from(127);
         }
     };
@@ -109,7 +109,7 @@ pub fn hold(args: &[OsString]) -> ExitCode {
             ExitCode::from(u8::try_from(code).unwrap_or(1))
         }
         Err(error) => {
-            eprintln!("boathouse: lost sight of the engine: {error}");
+            eprintln!("hopper: lost sight of the engine: {error}");
             ExitCode::from(1)
         }
     }

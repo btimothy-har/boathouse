@@ -1,5 +1,5 @@
-//! The Dockmaster's own checkout: a worktree on no branch, at the default branch. It is named after its dock, so that a
-//! dock finds it again.
+//! The Foreman's own checkout: a worktree on no branch, at the default branch. It is named after its floor, so that a
+//! floor finds it again.
 
 use super::copy::{add_worktree, give_up, place_inside};
 use super::fetch::{known_start_point, start_point};
@@ -10,22 +10,22 @@ use super::{
     Context, Git, GitError, Removed, Repository, TREE_TIMEOUT, WorkingCopy, find_repository,
     first_line, private_dir, remove_copy,
 };
-use boathouse_domain::DockId;
-use boathouse_domain::fleet::{LeftBehind, Unsaved};
+use hopper_domain::FloorId;
+use hopper_domain::fleet::{LeftBehind, Unsaved};
 use std::path::{Path, PathBuf};
 
-fn name(dock: &DockId) -> String {
-    format!("dock-{dock}")
+fn name(floor: &FloorId) -> String {
+    format!("floor-{floor}")
 }
 
-/// The folder a dock over `place` works in: its own checkout, or the folder in it that matches the place. It is made
+/// The folder a floor over `place` works in: its own checkout, or the folder in it that matches the place. It is made
 /// when it is not there. Outside git it is the place itself.
-pub fn dock_folder(ctx: &Context<'_>, place: &Path, dock: &DockId) -> Result<PathBuf, GitError> {
+pub fn floor_folder(ctx: &Context<'_>, place: &Path, floor: &FloorId) -> Result<PathBuf, GitError> {
     if !is_in_repository(ctx, place)? {
         return Ok(place.to_owned());
     }
     let repository = find_repository(ctx, place)?;
-    let path = path_of(ctx, &repository, dock)?;
+    let path = path_of(ctx, &repository, floor)?;
     let inside = place_inside(ctx, place);
     if !path.exists() {
         let root = ctx.checkouts_for(&repository);
@@ -45,29 +45,33 @@ pub fn dock_folder(ctx: &Context<'_>, place: &Path, dock: &DockId) -> Result<Pat
     Ok(inside.filter(|folder| folder.is_dir()).unwrap_or(path))
 }
 
-/// Where a dock's checkout is, or is to be. One that was made before another folder was set stays where it is.
-fn path_of(ctx: &Context<'_>, repository: &Repository, dock: &DockId) -> Result<PathBuf, GitError> {
-    let path = ctx.checkouts_for(repository).join(name(dock));
+/// Where a floor's checkout is, or is to be. One that was made before another folder was set stays where it is.
+fn path_of(
+    ctx: &Context<'_>,
+    repository: &Repository,
+    floor: &FloorId,
+) -> Result<PathBuf, GitError> {
+    let path = ctx.checkouts_for(repository).join(name(floor));
     if path.exists() {
         return Ok(path);
     }
-    let known = present(ctx, repository)?.named(&name(dock));
+    let known = present(ctx, repository)?.named(&name(floor));
     Ok(known.unwrap_or(path))
 }
 
-/// Moves a dock's checkout to the default branch as the remote has it now. One that would lose something stays as it is,
+/// Moves a floor's checkout to the default branch as the remote has it now. One that would lose something stays as it is,
 /// and the answer says why. `may_move` is asked last, since fetching can take a while.
-pub fn refresh_dock_folder(
+pub fn refresh_floor_folder(
     ctx: &Context<'_>,
     place: &Path,
-    dock: &DockId,
+    floor: &FloorId,
     may_move: &dyn Fn() -> bool,
 ) -> Result<Option<LeftBehind>, GitError> {
     if !is_in_repository(ctx, place)? {
         return Ok(None);
     }
     let repository = find_repository(ctx, place)?;
-    let path = path_of(ctx, &repository, dock)?;
+    let path = path_of(ctx, &repository, floor)?;
     if !is_linked_worktree(ctx, &repository, &path).map_err(GitError::new)? {
         return Ok(None);
     }
@@ -114,13 +118,13 @@ pub fn refresh_dock_folder(
     Ok(None)
 }
 
-/// Removes a dock's own checkout as [`remove_copy`] does, so nothing in it is lost. `None` when it has none.
-pub fn remove_dock_folder(ctx: &Context<'_>, place: &Path, dock: &DockId) -> Option<Removed> {
+/// Removes a floor's own checkout as [`remove_copy`] does, so nothing in it is lost. `None` when it has none.
+pub fn remove_floor_folder(ctx: &Context<'_>, place: &Path, floor: &FloorId) -> Option<Removed> {
     let repository = find_repository(ctx, place).ok()?;
-    let path = path_of(ctx, &repository, dock).ok()?;
+    let path = path_of(ctx, &repository, floor).ok()?;
     let copy = WorkingCopy {
         // Commits that nothing else holds get a branch whose name starts with this.
-        branch: format!("boat/{}", name(dock)),
+        branch: format!("job/{}", name(floor)),
         base: String::new(),
         subfolder: None,
         path,
@@ -137,13 +141,13 @@ mod tests {
     use crate::git::test_support::*;
     use std::fs;
 
-    fn dock() -> DockId {
-        DockId::mint(7)
+    fn floor() -> FloorId {
+        FloorId::mint(7)
     }
 
     #[test]
-    fn a_dock_has_one_checkout_of_the_default_branch_for_all_its_life() {
-        let s = Scratch::new("dock");
+    fn a_floor_has_one_checkout_of_the_default_branch_for_all_its_life() {
+        let s = Scratch::new("floor");
         let ctx = s.ctx(&SandboxRunner);
         // The person is in the middle of something else.
         run_git(&s.main_dir, &["checkout", "-q", "-b", "theirs"]);
@@ -153,30 +157,30 @@ mod tests {
         run_git(&s.peer, &["push", "-q", "origin", "main"]);
 
         let place = s.main_dir.join("areas/team-a");
-        let folder = dock_folder(&ctx, &place, &dock()).unwrap();
-        assert!(folder.ends_with(format!("dock-{}/areas/team-a", dock())));
+        let folder = floor_folder(&ctx, &place, &floor()).unwrap();
+        assert!(folder.ends_with(format!("floor-{}/areas/team-a", floor())));
         assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), pushed);
         assert_ne!(git_exit(&folder, &["symbolic-ref", "-q", "HEAD"]), 0);
         let status = run_git(&s.main_dir, &["status", "--porcelain"]);
         assert_eq!(status.trim(), "?? open.txt");
 
         fs::write(folder.join("mine.txt"), "mine").unwrap();
-        assert_eq!(dock_folder(&ctx, &place, &dock()).unwrap(), folder);
+        assert_eq!(floor_folder(&ctx, &place, &floor()).unwrap(), folder);
         assert!(folder.join("mine.txt").exists());
-        let other = dock_folder(&ctx, &place, &DockId::mint(8)).unwrap();
+        let other = floor_folder(&ctx, &place, &FloorId::mint(8)).unwrap();
         assert_ne!(other, folder);
 
         let top = folder.ancestors().nth(2).unwrap().to_owned();
         fs::remove_dir_all(&top).unwrap();
-        assert_eq!(dock_folder(&ctx, &place, &dock()).unwrap(), folder);
+        assert_eq!(floor_folder(&ctx, &place, &floor()).unwrap(), folder);
         assert!(!folder.join("mine.txt").exists());
     }
 
     #[test]
     fn a_checkout_follows_the_default_branch_and_loses_nothing() {
-        let s = Scratch::new("dock-moves");
+        let s = Scratch::new("floor-moves");
         let ctx = s.ctx(&SandboxRunner);
-        let folder = dock_folder(&ctx, &s.main_dir, &dock()).unwrap();
+        let folder = floor_folder(&ctx, &s.main_dir, &floor()).unwrap();
         let theirs = run_git(&s.main_dir, &["rev-parse", "HEAD"]);
         let head = || run_git(&folder, &["rev-parse", "HEAD"]);
         let push = |file: &str| {
@@ -184,7 +188,7 @@ mod tests {
             run_git(&s.peer, &["push", "-q", "origin", "main"]);
             commit
         };
-        let refresh = |may: bool| refresh_dock_folder(&ctx, &s.main_dir, &dock(), &|| may);
+        let refresh = |may: bool| refresh_floor_folder(&ctx, &s.main_dir, &floor(), &|| may);
         let left = |by, because| Ok(Some(LeftBehind { by, because }));
 
         assert_eq!(refresh(true), Ok(None));
@@ -223,82 +227,82 @@ mod tests {
 
     #[test]
     fn a_removed_checkout_loses_neither_changes_nor_commits() {
-        let s = Scratch::new("dock-gone");
+        let s = Scratch::new("floor-gone");
         let ctx = s.ctx(&SandboxRunner);
-        assert_eq!(remove_dock_folder(&ctx, &s.main_dir, &dock()), None);
-        let folder = dock_folder(&ctx, &s.main_dir, &dock()).unwrap();
+        assert_eq!(remove_floor_folder(&ctx, &s.main_dir, &floor()), None);
+        let folder = floor_folder(&ctx, &s.main_dir, &floor()).unwrap();
         let commit = commit_file(&folder, "c.txt", "kept");
         fs::write(folder.join("open.txt"), "open").unwrap();
-        let removed = remove_dock_folder(&ctx, &s.main_dir, &dock()).unwrap();
+        let removed = remove_floor_folder(&ctx, &s.main_dir, &floor()).unwrap();
         assert!(!removed.kept && !folder.exists(), "{}", removed.line);
         let patch = fs::read_to_string(removed.patch_path.unwrap()).unwrap();
         assert!(patch.contains("open.txt"));
         let holds = run_git(&s.main_dir, &["branch", "--contains", &commit]);
-        assert!(holds.contains("boat/dock-"), "{holds}");
+        assert!(holds.contains("job/floor-"), "{holds}");
     }
 
     #[test]
-    fn without_its_remote_a_dock_starts_from_what_was_fetched_last() {
-        let s = Scratch::new("dock-away");
+    fn without_its_remote_a_floor_starts_from_what_was_fetched_last() {
+        let s = Scratch::new("floor-away");
         let ctx = s.ctx(&SandboxRunner);
         let known = run_git(&s.main_dir, &["rev-parse", "refs/remotes/origin/main"]);
         fs::rename(&s.origin, s.root.join("away")).unwrap();
-        let folder = dock_folder(&ctx, &s.main_dir, &dock()).unwrap();
+        let folder = floor_folder(&ctx, &s.main_dir, &floor()).unwrap();
         assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), known);
     }
 
     #[test]
-    fn outside_git_a_dock_works_in_its_place() {
-        let s = Scratch::new("dock-plain");
+    fn outside_git_a_floor_works_in_its_place() {
+        let s = Scratch::new("floor-plain");
         let ctx = s.ctx(&SandboxRunner);
         let plain = s.root.join("plain");
         fs::create_dir(&plain).unwrap();
-        assert_eq!(dock_folder(&ctx, &plain, &dock()).unwrap(), plain);
-        assert_eq!(remove_dock_folder(&ctx, &plain, &dock()), None);
+        assert_eq!(floor_folder(&ctx, &plain, &floor()).unwrap(), plain);
+        assert_eq!(remove_floor_folder(&ctx, &plain, &floor()), None);
         assert!(plain.is_dir());
     }
 
     #[test]
     fn a_folder_of_somebody_elses_under_that_name_is_left_alone() {
-        let s = Scratch::new("dock-taken");
+        let s = Scratch::new("floor-taken");
         let ctx = s.ctx(&SandboxRunner);
-        let folder = dock_folder(&ctx, &s.main_dir, &DockId::mint(8)).unwrap();
-        let taken = folder.with_file_name(name(&dock()));
+        let folder = floor_folder(&ctx, &s.main_dir, &FloorId::mint(8)).unwrap();
+        let taken = folder.with_file_name(name(&floor()));
         fs::create_dir_all(&taken).unwrap();
         fs::write(taken.join("x"), "x").unwrap();
-        let refused = dock_folder(&ctx, &s.main_dir, &dock()).unwrap_err();
+        let refused = floor_folder(&ctx, &s.main_dir, &floor()).unwrap_err();
         assert!(refused.message.contains("is in the way"), "{refused}");
         assert!(taken.join("x").exists());
     }
 
     #[test]
-    fn a_dock_stays_where_it_is_when_another_folder_is_set() {
-        let s = Scratch::new("dock-set");
+    fn a_floor_stays_where_it_is_when_another_folder_is_set() {
+        let s = Scratch::new("floor-set");
         let mut ctx = s.ctx(&SandboxRunner);
         let place = s.main_dir.join("areas/team-a");
-        let before = dock_folder(&ctx, &place, &dock()).unwrap();
+        let before = floor_folder(&ctx, &place, &floor()).unwrap();
         fs::write(before.join("mine.txt"), "mine").unwrap();
         ctx.checkout = Checkout {
             folder: Some(s.root.join("elsewhere")),
             only: Some(Vec::new()),
         };
-        assert_eq!(dock_folder(&ctx, &place, &dock()).unwrap(), before);
+        assert_eq!(floor_folder(&ctx, &place, &floor()).unwrap(), before);
 
-        let other = DockId::mint(8);
-        let folder = dock_folder(&ctx, &place, &other).unwrap();
+        let other = FloorId::mint(8);
+        let folder = floor_folder(&ctx, &place, &other).unwrap();
         assert!(folder.starts_with(s.root.join("elsewhere")));
         assert!(folder.join("a.txt").exists());
         assert!(!folder.join("../team-b").exists());
         commit_file(&s.peer, "areas/team-b/b.txt", "newer");
         let pushed = commit_file(&s.peer, "areas/team-a/a.txt", "newer");
         run_git(&s.peer, &["push", "-q", "origin", "main"]);
-        let refreshed = refresh_dock_folder(&ctx, &place, &other, &|| true);
+        let refreshed = refresh_floor_folder(&ctx, &place, &other, &|| true);
         assert_eq!(refreshed, Ok(None));
         assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), pushed);
         assert!(!folder.join("../team-b").exists());
 
-        for (id, folder) in [(dock(), before), (other, folder)] {
-            let removed = remove_dock_folder(&ctx, &place, &id).unwrap();
+        for (id, folder) in [(floor(), before), (other, folder)] {
+            let removed = remove_floor_folder(&ctx, &place, &id).unwrap();
             assert!(!removed.kept && !folder.exists(), "{}", removed.line);
         }
     }

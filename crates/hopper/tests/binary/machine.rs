@@ -1,4 +1,4 @@
-//! A Boathouse of its own in a temporary folder, and a client that sends exactly what a test says.
+//! A Hopper of its own in a temporary folder, and a client that sends exactly what a test says.
 
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -17,17 +17,10 @@ static NEXT: AtomicU32 = AtomicU32::new(0);
 pub fn example(name: &str) -> PathBuf {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
     let build = || {
-        let binary = PathBuf::from(env!("CARGO_BIN_EXE_boathouse"));
+        let binary = PathBuf::from(env!("CARGO_BIN_EXE_hopper"));
         let folder = binary.parent().expect("a folder");
         let mut cargo = Command::new(env!("CARGO"));
-        cargo.args([
-            "build",
-            "--quiet",
-            "--locked",
-            "-p",
-            "boathouse",
-            "--examples",
-        ]);
+        cargo.args(["build", "--quiet", "--locked", "-p", "hopper", "--examples"]);
         cargo
             .arg("--target-dir")
             .arg(folder.parent().expect("the target folder"));
@@ -51,7 +44,7 @@ pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
     }
 }
 
-/// Where one Boathouse keeps its files. Outlives the servers started on it.
+/// Where one Hopper keeps its files. Outlives the servers started on it.
 pub struct Home {
     folder: PathBuf,
     program: PathBuf,
@@ -64,14 +57,14 @@ impl Home {
 
     pub fn with(settings: &str) -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("boathouse-run-{}-{n}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("hopper-run-{}-{n}", std::process::id()));
         std::fs::create_dir_all(path.join("config")).expect("make a folder");
         std::fs::write(path.join("config/settings.json"), settings).expect("write settings");
         // The login shell finds this one first, so that no test ever starts a core.
         std::fs::create_dir_all(path.join("tools")).expect("make a folder");
         let core = path
             .join("tools")
-            .join(boathouse_host::terminals::CORE_PROGRAM);
+            .join(hopper_host::terminals::CORE_PROGRAM);
         let refuses =
             "#!/bin/sh\n[ \"$1\" = --version ] || { echo 'not in a test' >&2; exit 5; }\n";
         std::fs::write(&core, refuses).expect("write a program");
@@ -79,7 +72,7 @@ impl Home {
         std::fs::set_permissions(&core, mode).expect("make it run");
         std::fs::write(path.join(".profile"), "PATH=\"$HOME/tools:$PATH\"\n").expect("write");
         Self {
-            program: env!("CARGO_BIN_EXE_boathouse").into(),
+            program: env!("CARGO_BIN_EXE_hopper").into(),
             folder: path,
         }
     }
@@ -87,7 +80,7 @@ impl Home {
     /// With the fake engine for its agents.
     pub fn with_agents() -> Self {
         let mut home = Self::new();
-        home.program = example("fake-boathouse");
+        home.program = example("fake-hopper");
         home
     }
 
@@ -97,7 +90,7 @@ impl Home {
 
     pub fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(&self.program);
-        command.args(args).env("BOATHOUSE_HOME", &self.folder);
+        command.args(args).env("HOPPER_HOME", &self.folder);
         // Never the terminals, the shell or the settings of the person who runs these tests.
         command
             .env("HC_SOCKET", self.path("no-core.sock"))
@@ -107,7 +100,7 @@ impl Home {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
-        self.command(args).output().expect("run boathouse")
+        self.command(args).output().expect("run hopper")
     }
 
     /// The output of a command that has to work.

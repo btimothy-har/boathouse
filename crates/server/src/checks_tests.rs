@@ -1,16 +1,14 @@
-//! The checks of Float plans, on a machine in memory.
+//! The checks of Plans, on a machine in memory.
 
 use super::*;
-use boathouse_domain::plans::{
-    Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind,
-};
-use boathouse_protocol::{ActOnPlan, Plan};
+use hopper_domain::plans::{Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind};
+use hopper_protocol::{ActOnPlan, Plan};
 use serde_json::{Value, json};
 
 struct Work {
     world: World,
-    skipper: Caller,
-    boat: AgentId,
+    operator: Caller,
+    job: AgentId,
 }
 
 fn nothing() -> Value {
@@ -26,15 +24,15 @@ fn step(kind: StepKind) -> NewStep {
 }
 
 impl Work {
-    /// A skipper that holds ticket 1 and has filed a plan while the files were at `start`.
+    /// An operator that holds ticket 1 and has filed a plan while the files were at `start`.
     fn new(kinds: &[StepKind]) -> Self {
         let world = World::new();
         world.follow();
         world.all();
-        world.dock();
-        let boat = world.boat("kestrel");
-        world.opened(&boat, "talk");
-        let skipper = world.store.caller_for_agent(&boat).expect("a caller");
+        world.floor();
+        let job = world.job("kestrel");
+        world.opened(&job, "talk");
+        let operator = world.store.caller_for_agent(&job).expect("a caller");
         let place = world.place();
         let ticket = FileTicket {
             place: place.clone(),
@@ -49,7 +47,7 @@ impl Work {
         let number = number.expect("a ticket").number;
         for (who, action) in [
             (&Caller::Human, TicketAction::Promote { rank: None }),
-            (&skipper, TicketAction::Claim),
+            (&operator, TicketAction::Claim),
         ] {
             let act = ActOnTicket {
                 action,
@@ -63,11 +61,11 @@ impl Work {
         world.memory().files = "start".into();
         let steps: Vec<NewStep> = kinds.iter().map(|kind| step(*kind)).collect();
         let wanted = (&["it works".to_owned()][..], &[number][..], &steps[..]);
-        world.crew.file_plan(&skipper, wanted).expect("a plan");
+        world.crew.file_plan(&operator, wanted).expect("a plan");
         Self {
             world,
-            skipper,
-            boat,
+            operator,
+            job,
         }
     }
 
@@ -80,12 +78,12 @@ impl Work {
 
     fn end(&self, files: &str) -> Plan {
         self.world.memory().files = files.into();
-        let ended = self.world.crew.end_step(&self.skipper, "I did it");
+        let ended = self.world.crew.end_step(&self.operator, "I did it");
         ended.expect("ends")
     }
 
     fn plan(&self) -> Plan {
-        let plan = self.world.store.plan_of(&self.skipper, &self.boat);
+        let plan = self.world.store.plan_of(&self.operator, &self.job);
         plan.expect("a plan")
     }
 
@@ -145,7 +143,7 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
         ItemAnswer::Fixed,
         "added it".to_owned(),
     )];
-    let noted = work.world.crew.answer_items(&work.skipper, &fixed);
+    let noted = work.world.crew.answer_items(&work.operator, &fixed);
     noted.expect("answers");
     let fixed = json!({"item": "B1", "fixed": true, "remark": "seen"});
     let good = json!({"blocking": [], "suggestions": [], "fixes": [fixed]});
@@ -187,7 +185,7 @@ fn files_that_no_checker_has_seen_are_looked_at_again() {
         work.end("built");
         assert_eq!(work.after_check().plan.steps[0].items.len(), 1);
         let taken = [(ItemId::Suggestion(1), ItemAnswer::Fixed, "done".to_owned())];
-        let noted = work.world.crew.answer_items(&work.skipper, &taken);
+        let noted = work.world.crew.answer_items(&work.operator, &taken);
         noted.expect("answers");
         work
     };
@@ -305,11 +303,11 @@ fn a_new_server_runs_the_checks_that_the_last_one_left() {
 }
 
 #[test]
-fn a_skipper_that_waits_for_a_check_does_not_wait_for_the_person() {
+fn an_operator_that_waits_for_a_check_does_not_wait_for_the_person() {
     let work = Work::new(&[StepKind::Build]);
-    let session = work.world.session(&work.boat);
+    let session = work.world.session(&work.job);
     work.world.becomes(&session, State::Done);
-    work.world.reaches(&work.boat, &AgentState::Done);
+    work.world.reaches(&work.job, &AgentState::Done);
     let waiting = || {
         let found = work.world.crew.waiting().expect("reads");
         (found.plans.len(), found.agents.len())

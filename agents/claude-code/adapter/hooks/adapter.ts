@@ -1,4 +1,4 @@
-// Boathouse's side of a Claude Code session. Claude Code loads this file as it is, in an environment of its own without
+// Hopper's side of a Claude Code session. Claude Code loads this file as it is, in an environment of its own without
 // Node: everything outside is reached through `$`, which only functions at the top level of this file may be given.
 //
 // It only passes things along: posts into turns, answers and tool calls out. What it has to remember outlives it in the
@@ -139,7 +139,7 @@ let ended = false;
 
 /** Longer than the server keeps a request open. */
 const PATIENCE = 30_000;
-/** A tool may work for a while, such as one that closes a boat. */
+/** A tool may work for a while, such as one that closes a job. */
 const TOOL_PATIENCE = 240_000;
 
 /** Lets time pass without spending what a hook may take. */
@@ -311,11 +311,11 @@ async function openNext($: Claude): Promise<void> {
 }
 
 async function start($: Claude): Promise<void> {
-  address = await $.env.get("BOATHOUSE_SERVER");
-  key ??= await $.env.get("BOATHOUSE_KEY");
+  address = await $.env.get("HOPPER_SERVER");
+  key ??= await $.env.get("HOPPER_KEY");
   if (!address || !key) return;
   // The agent's own commands have no use for it, and `env` would print it into the conversation.
-  await $.env.set("BOATHOUSE_KEY", undefined);
+  await $.env.set("HOPPER_KEY", undefined);
   await open($);
 }
 
@@ -406,12 +406,12 @@ const began = new Map<string, string>();
 
 /**
  * Makes a subagent's copy where Claude Code makes them for an ordinary repository. In a git worktree, as every agent of
- * Boathouse has one, it would make them in the person's own folder, and then refuse to write there.
+ * Hopper has one, it would make them in the person's own folder, and then refuse to write there.
  */
 async function isolate($: Claude, from: string, name: string): Promise<{ path: string }> {
   const flat = name.replaceAll("/", "+");
   const parent = `${await git($, from, "rev-parse", "--show-toplevel")}/.claude/worktrees`;
-  const copy = { path: `${parent}/${flat}`, vcs: "boathouse", branch: `worktree-${flat}` };
+  const copy = { path: `${parent}/${flat}`, vcs: "hopper", branch: `worktree-${flat}` };
   if (began.has(copy.path)) return copy;
   const start = await git($, from, "rev-parse", "HEAD");
   // Or the copies would pass for changes of the agent's.
@@ -483,7 +483,7 @@ async function delegate(
 
 // ---- Tools ----
 
-const PREFIX = "mcp__boathouse__";
+const PREFIX = "mcp__hopper__";
 
 async function callTool(
   $: Claude,
@@ -513,14 +513,14 @@ export function register(on: On): void {
   on("session.end", async ($, event, next) => {
     if (event.reason === "clear" || event.reason === "resume") openNext($).catch(() => {});
     // It may start itself again, with this environment.
-    else await $.env.set("BOATHOUSE_KEY", key);
+    else await $.env.set("HOPPER_KEY", key);
     return next(event);
   });
 
   on("prompt.compose", async (_, event, next) => {
     const { sections } = await next(event);
     if (!brief) return { sections };
-    const rules = { id: "boathouse:rules", text: brief.rules, scope: "session" };
+    const rules = { id: "hopper:rules", text: brief.rules, scope: "session" };
     return { sections: [...sections, rules] };
   });
 
@@ -592,7 +592,7 @@ export function register(on: On): void {
     if (event.tool === "Agent") return delegate($, event, next);
     const reason = await refusal($, event);
     return reason === undefined ? next(event) : { deny: reason };
-  }).catch(() => ({ deny: "Boathouse could not check this call. Try it again." }));
+  }).catch(() => ({ deny: "Hopper could not check this call. Try it again." }));
 
   on("tool.describe", async (_, event, next) => {
     const said = await next(event);

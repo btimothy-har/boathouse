@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./stand";
-import { SKIPPER } from "./workspace";
+import { OPERATOR } from "./workspace";
 
 // Channel 1 is `general` in the first place, and channel 2 in the second.
 test.beforeEach(({ server }) => {
@@ -117,7 +117,7 @@ test("what an agent writes stays text, and long parts scroll by themselves", asy
       "",
       `\`\`\`sh\ncargo test ${"--and-a-long-flag ".repeat(12)}\n\`\`\``,
     ].join("\n"),
-    SKIPPER,
+    OPERATOR,
   );
   await open(page);
   await expect(page.getByRole("table")).toBeVisible();

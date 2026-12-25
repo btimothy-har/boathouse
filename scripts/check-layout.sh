@@ -25,7 +25,7 @@ refuse "Only agents/omp/ may name omp, its flags or its files:" \
   '(?<![A-Za-z])(omp|OMP|Omp)(?![a-z])|(?<=[a-z])Omp(?![a-z])|(?i:oh-my-pi)' \
   . ':!agents/omp/' ':!Cargo.toml' "${prose[@]}"
 # The workspace has to say where the recipe is, and nothing more.
-refuse "Cargo.toml may name omp only as the path of boathouse-recipe:" \
+refuse "Cargo.toml may name omp only as the path of hopper-recipe:" \
   '(?i)(?<![a-z])omp(?![a-z])(?!/recipe" \}$)|(?i:oh-my-pi)' Cargo.toml
 
 # The lock file has the name of its crate.
@@ -38,7 +38,7 @@ refuse "Only crates/store/ may use SQLite:" '(?i)rusqlite|libsqlite' \
   . ':!crates/store/' ':!Cargo.toml' ':!Cargo.lock' "${prose[@]}"
 
 # Comments may say what airport did and why this differs. Names in the code may not come back.
-refuse "These are airport's words, not Boathouse's (see the glossary in AGENTS.md):" \
+refuse "These are airport's words, not Hopper's (see the glossary in AGENTS.md):" \
   '^(?!\s*(//|#|\*|/\*|--)).*(?i:airport|(?<![a-z])(tower|pilot|flight)s?(?![a-z]))' \
   crates agents web "${prose[@]}"
 
@@ -51,21 +51,21 @@ depends() {
       failed=1
     fi
   done < <(cargo tree --locked -p "$crate" -e normal --prefix none --format '{p}' --all-features |
-    awk '{print $1}' | grep '^boathouse-' | sort -u | grep -vx "$crate" || true)
+    awk '{print $1}' | grep '^hopper-' | sort -u | grep -vx "$crate" || true)
 }
 
-depends boathouse-domain ""
-depends boathouse-protocol "boathouse-domain"
-depends boathouse-host "boathouse-domain"
-depends boathouse-store "boathouse-domain boathouse-protocol"
-depends boathouse-engine "boathouse-domain boathouse-protocol"
-depends boathouse-server "boathouse-domain boathouse-engine boathouse-host boathouse-protocol boathouse-store"
+depends hopper-domain ""
+depends hopper-protocol "hopper-domain"
+depends hopper-host "hopper-domain"
+depends hopper-store "hopper-domain hopper-protocol"
+depends hopper-engine "hopper-domain hopper-protocol"
+depends hopper-server "hopper-domain hopper-engine hopper-host hopper-protocol hopper-store"
 # The fake engine never ships.
-depends boathouse "boathouse-domain boathouse-engine boathouse-host boathouse-protocol boathouse-recipe boathouse-server boathouse-store"
+depends hopper "hopper-domain hopper-engine hopper-host hopper-protocol hopper-recipe hopper-server hopper-store"
 
-extra=$(cargo tree --locked -p boathouse-domain -e normal --prefix none | tail -n +2)
+extra=$(cargo tree --locked -p hopper-domain -e normal --prefix none | tail -n +2)
 if [[ -n $extra ]]; then
-  printf 'boathouse-domain must build with no dependency at all:\n%s\n\n' "$extra" >&2
+  printf 'hopper-domain must build with no dependency at all:\n%s\n\n' "$extra" >&2
   failed=1
 fi
 

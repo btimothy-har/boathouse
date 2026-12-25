@@ -16,12 +16,12 @@ pub struct Said<'a> {
     pub origin: Origin,
     /// What it did to its ticket, if anything.
     pub change: Option<UpdateKind>,
-    /// The dockmaster of the place, when it is an entry in a ticket or a channel.
+    /// The foreman of the place, when it is an entry in a ticket or a channel.
     pub over: Option<&'a AgentId>,
     pub in_channel: bool,
     /// Who held the ticket before this entry, when an agent did, or who finished it.
     pub holder: Option<&'a AgentId>,
-    /// Whose direct line it is, or whose boat the ticket is being assigned to.
+    /// Whose direct line it is, or whose job the ticket is being assigned to.
     pub addressed: Option<&'a AgentId>,
     pub mentioned: &'a [AgentId],
     /// Those whose asks it answers.
@@ -36,13 +36,13 @@ pub enum Origin {
     Written,
     /// An agent asks the person something with it.
     Asked,
-    /// The last words of a turn, added by Boathouse.
+    /// The last words of a turn, added by Hopper.
     Captured,
-    /// Boathouse tells an agent something that it waits for.
+    /// Hopper tells an agent something that it waits for.
     Told(News),
 }
 
-/// What an update to a dockmaster is about, from what was recorded and never from what it says.
+/// What an update to a foreman is about, from what was recorded and never from what it says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum News {
     /// The person wrote it. It comes before everything else.
@@ -50,10 +50,10 @@ pub enum News {
     Ticket(UpdateKind),
     /// A plan is held.
     Plan,
-    /// A skipper does not go on.
-    Boat(Trouble),
+    /// An operator does not go on.
+    Job(Trouble),
     Question,
-    /// A dockmaster's own checkout stays behind.
+    /// A foreman's own checkout stays behind.
     Folder,
     Message,
 }
@@ -64,7 +64,7 @@ impl News {
             Self::Person => "person",
             Self::Ticket(change) => change.as_str(),
             Self::Plan => "plan",
-            Self::Boat(trouble) => trouble.as_str(),
+            Self::Job(trouble) => trouble.as_str(),
             Self::Question => "question",
             Self::Folder => "folder",
             Self::Message => "message",
@@ -80,7 +80,7 @@ impl News {
             "message" => Some(Self::Message),
             other => UpdateKind::parse(other)
                 .map(Self::Ticket)
-                .or_else(|| Trouble::parse(other).map(Self::Boat)),
+                .or_else(|| Trouble::parse(other).map(Self::Job)),
         }
     }
 }
@@ -96,8 +96,8 @@ pub enum Way {
 
 /// The agents an entry is for, each once.
 ///
-/// A dockmaster hears of everything in the tickets of its place, and of what the person writes in its channels. For
-/// everybody else last words are for nobody, since two agents would answer each other for ever. What Boathouse itself
+/// A foreman hears of everything in the tickets of its place, and of what the person writes in its channels. For
+/// everybody else last words are for nobody, since two agents would answer each other for ever. What Hopper itself
 /// records wakes nobody else either, unless it was written to tell them, and nobody hears of what they wrote themselves
 /// or were told at their terminal.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
@@ -121,14 +121,14 @@ pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
     found
 }
 
-/// How an entry reaches one of its recipients. The person is talking to a dockmaster, and agents that post would each cut
-/// in. So it hears only what the person says to it at once, and a channel is for what can wait. A skipper has one piece of
+/// How an entry reaches one of its recipients. The person is talking to a foreman, and agents that post would each cut
+/// in. So it hears only what the person says to it at once, and a channel is for what can wait. An operator has one piece of
 /// work, and a post is about that.
-pub fn way(said: Said<'_>, to: &AgentId, is_dockmaster: bool) -> Way {
+pub fn way(said: Said<'_>, to: &AgentId, is_foreman: bool) -> Way {
     let named = said.addressed.into_iter().chain(said.mentioned);
     let to_it = named.chain(said.asked_by).any(|agent| agent == to);
     let by_person = *said.author == Actor::Human;
-    if !is_dockmaster || (by_person && to_it && !said.in_channel) {
+    if !is_foreman || (by_person && to_it && !said.in_channel) {
         return Way::Whole;
     }
     Way::Counted(match (said.change, said.origin) {
@@ -140,7 +140,7 @@ pub fn way(said: Said<'_>, to: &AgentId, is_dockmaster: bool) -> Way {
     })
 }
 
-/// How long a dockmaster is left alone after it was told how many updates wait.
+/// How long a foreman is left alone after it was told how many updates wait.
 pub const COUNT_EVERY_MS: i64 = 10_000;
 
 /// How many updates an agent reads at a time.
@@ -217,7 +217,7 @@ pub fn count_line(waiting: &[News]) -> String {
                     format!("{n}{noun} {}", done_to_it(change))
                 }
                 News::Plan => format!("{n} plan{} held", s(n)),
-                News::Boat(trouble) => {
+                News::Job(trouble) => {
                     let how = match (trouble, n) {
                         (Trouble::Ended, _) => "ended",
                         (Trouble::Failed, _) => "failed",
@@ -225,7 +225,7 @@ pub fn count_line(waiting: &[News]) -> String {
                         (Trouble::Waits, _) => "wait at a dialog",
                         (Trouble::Idle, _) => "idle with work",
                     };
-                    format!("{n} Boat{} {how}", s(n))
+                    format!("{n} Job{} {how}", s(n))
                 }
                 News::Question => format!("{n} question{}", s(n)),
                 News::Folder => "your folder is behind".to_owned(),
@@ -252,24 +252,24 @@ fn done_to_it(change: UpdateKind) -> &'static str {
         UpdateKind::Block => "blocked",
         UpdateKind::Done => "finished",
         UpdateKind::Release => "released",
-        UpdateKind::ReleaseSessionEnd => "released by a Boat's end",
+        UpdateKind::ReleaseSessionEnd => "released by a Job's end",
         UpdateKind::Return => "returned to the queue",
         UpdateKind::Close => "closed",
     }
 }
 
-/// Who an agent asks. What only the person can decide, a skipper's dockmaster brings to them.
-pub fn judge_of(is_dockmaster: bool) -> Judge {
-    if is_dockmaster {
+/// Who an agent asks. What only the person can decide, an operator's foreman brings to them.
+pub fn judge_of(is_foreman: bool) -> Judge {
+    if is_foreman {
         Judge::Person
     } else {
-        Judge::Dockmaster
+        Judge::Foreman
     }
 }
 
 /// Whether an entry `by` one of them answers the questions for `asked` that are open in its conversation. Whatever they
 /// say there next does: they have just read them, and an answer has no other mark. The person can answer every question.
-/// A dockmaster that asks the person there passes the question on, and that is no answer.
+/// A foreman that asks the person there passes the question on, and that is no answer.
 pub fn answers(by: Judge, asked: Judge, origin: Origin, text: &str) -> bool {
     let may = by == Judge::Person || by == asked;
     may && origin == Origin::Written && !text.trim().is_empty()
@@ -368,14 +368,14 @@ mod tests {
     }
 
     #[test]
-    fn a_dockmaster_answers_its_skippers_and_the_person_everybody() {
-        use Judge::{Dockmaster, Person};
-        assert_eq!((judge_of(true), judge_of(false)), (Person, Dockmaster));
+    fn a_foreman_answers_its_operators_and_the_person_everybody() {
+        use Judge::{Foreman, Person};
+        assert_eq!((judge_of(true), judge_of(false)), (Person, Foreman));
         for (by, asked, may) in [
             (Person, Person, true),
-            (Person, Dockmaster, true),
-            (Dockmaster, Dockmaster, true),
-            (Dockmaster, Person, false),
+            (Person, Foreman, true),
+            (Foreman, Foreman, true),
+            (Foreman, Person, false),
         ] {
             assert_eq!(answers(by, asked, Origin::Written, "yes"), may);
             // Moving a ticket without a word, last words, or passing the question on are no answer.
@@ -416,10 +416,10 @@ mod tests {
     }
 
     #[test]
-    fn a_dockmaster_hears_of_every_entry_in_its_tickets_but_its_own() {
-        let [boss, skipper] = [1, 2].map(AgentId::mint);
+    fn a_foreman_hears_of_every_entry_in_its_tickets_but_its_own() {
+        let [boss, operator] = [1, 2].map(AgentId::mint);
         let own = Actor::Agent(boss.clone());
-        let theirs = Actor::Agent(skipper.clone());
+        let theirs = Actor::Agent(operator.clone());
         for (author, origin, hears) in [
             (&Actor::Human, Origin::Written, true),
             (&Actor::Program, Origin::Written, true),
@@ -438,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn a_dockmaster_hears_of_what_the_person_writes_in_a_channel() {
+    fn a_foreman_hears_of_what_the_person_writes_in_a_channel() {
         let [boss, other] = [1, 2].map(AgentId::mint);
         let theirs = Actor::Agent(other);
         for (author, hears) in [(&Actor::Human, true), (&theirs, false)] {
@@ -452,9 +452,9 @@ mod tests {
     }
 
     #[test]
-    fn only_what_the_person_says_to_a_dockmaster_reaches_it_whole() {
-        let [boss, skipper] = [1, 2].map(AgentId::mint);
-        let theirs = Actor::Agent(skipper.clone());
+    fn only_what_the_person_says_to_a_foreman_reaches_it_whole() {
+        let [boss, operator] = [1, 2].map(AgentId::mint);
+        let theirs = Actor::Agent(operator.clone());
         let names_it = [boss.clone()];
         let to_boss = |said| way(said, &boss, true);
         let message = Way::Counted(News::Message);
@@ -490,7 +490,7 @@ mod tests {
                 ..said(&theirs, &names_it)
             };
             assert_eq!(to_boss(entry), Way::Counted(news));
-            assert_eq!(way(entry, &skipper, false), Way::Whole);
+            assert_eq!(way(entry, &operator, false), Way::Whole);
         }
     }
 
@@ -519,10 +519,10 @@ mod tests {
 
     #[test]
     fn a_count_says_what_waits_by_type() {
-        use News::{Boat, Folder, Message, Person, Plan, Question, Ticket};
+        use News::{Folder, Job, Message, Person, Plan, Question, Ticket};
         let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
         for news in changes
-            .chain(Trouble::ALL.map(Boat))
+            .chain(Trouble::ALL.map(Job))
             .chain([Person, Plan, Question, Folder, Message])
         {
             assert_eq!(News::parse(news.as_str()), Some(news));
@@ -543,10 +543,10 @@ mod tests {
             count_line(&[Question, Plan]),
             "2 updates: 1 plan held, 1 question"
         );
-        let [ended, _, waits, idle] = Trouble::ALL.map(Boat);
+        let [ended, _, waits, idle] = Trouble::ALL.map(Job);
         assert_eq!(
             count_line(&[idle, waits, ended, ended, waits]),
-            "5 updates: 2 Boats ended, 2 Boats wait at a dialog, 1 Boat idle with work"
+            "5 updates: 2 Jobs ended, 2 Jobs wait at a dialog, 1 Job idle with work"
         );
     }
 

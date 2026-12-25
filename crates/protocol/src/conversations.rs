@@ -1,6 +1,6 @@
 use crate::Person;
-use boathouse_domain::tickets::{TicketNumber, TicketState, UpdateKind};
-use boathouse_domain::{AgentId, PlaceKey};
+use hopper_domain::tickets::{TicketNumber, TicketState, UpdateKind};
+use hopper_domain::{AgentId, PlaceKey};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,7 +27,7 @@ pub struct Conversation {
     pub about: ConversationKind,
     /// Posts by others that the person has not read.
     pub unread: u32,
-    /// Posts by the person that no agent has answered. In a channel also those that no Dockmaster has had yet.
+    /// Posts by the person that no agent has answered. In a channel also those that no Foreman has had yet.
     pub unanswered: u32,
     /// The newest post the person has read, or 0.
     pub read_through: i64,

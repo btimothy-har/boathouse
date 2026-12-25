@@ -1,35 +1,35 @@
-//! Float plans as they are kept: one for a boat at a time, checked by number, and told to whoever has to know.
+//! Plans as they are kept: one for a job at a time, checked by number, and told to whoever has to know.
 
 mod common;
 
-use boathouse_domain::RefusalKind::{Conflict, Forbidden, NotFound};
-use boathouse_domain::plans::{
+use common::*;
+use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
+use hopper_domain::plans::{
     Change, Evidence, Finding, ItemAnswer, ItemId, ItemState, Outcome, Report, Seen, Stage,
     StepKind,
 };
-use boathouse_domain::tickets::{TicketNumber, TicketState};
-use boathouse_domain::{AgentId, BoatId, Caller::Human, PlaceKey};
-use boathouse_protocol::*;
-use boathouse_store::{CopyRecord, Store};
-use common::*;
+use hopper_domain::tickets::{TicketNumber, TicketState};
+use hopper_domain::{AgentId, Caller::Human, JobId, PlaceKey};
+use hopper_protocol::*;
+use hopper_store::{CopyRecord, Store};
 
-/// Boat 1 holds a ticket and has a working copy.
+/// Job 1 holds a ticket and has a working copy.
 fn start(store: &Store) -> TicketNumber {
     crew(store);
     let copy = CopyRecord {
         path: "/copies/1".into(),
-        branch: "boat/1".into(),
+        branch: "job/1".into(),
         base: "refs/heads/main".into(),
         subfolder: None,
     };
-    store.keep_copy(&BoatId::mint(1), &copy, 5).expect("a copy");
+    store.keep_copy(&JobId::mint(1), &copy, 5).expect("a copy");
     let number = ready(store, "work");
-    moved(store, &skipper(1), number, TicketAction::Claim);
+    moved(store, &operator(1), number, TicketAction::Claim);
     number
 }
 
 fn end(store: &Store, tree: &str) -> Plan {
-    let ended = store.end_plan_step(&skipper(1), "did it", tree, 40);
+    let ended = store.end_plan_step(&operator(1), "did it", tree, 40);
     ended.expect("ends")
 }
 
@@ -55,7 +55,7 @@ fn found(what: &str) -> Report {
     }
 }
 
-/// What Boathouse told an agent in its direct line.
+/// What Hopper told an agent in its direct line.
 fn told(store: &Store, agent: &AgentId) -> Vec<String> {
     let line = store.agent(agent).expect("an agent").conversation_id;
     let posts = store.posts(&Human, line, None, None).expect("posts").posts;
@@ -101,12 +101,12 @@ fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
         "added one".to_owned(),
     )];
     store
-        .answer_plan_items(&skipper(1), &fix, 45)
+        .answer_plan_items(&operator(1), &fix, 45)
         .expect("answers");
     let again = end(&store, "later");
     assert_eq!(store.due_checks().expect("reads")[0].step_tree, "start");
     let report = Report {
-        fixes: vec![boathouse_domain::plans::Fix {
+        fixes: vec![hopper_domain::plans::Fix {
             item: ItemId::Blocking(1),
             fixed: true,
             remark: "yes".into(),
@@ -131,7 +131,7 @@ fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
 }
 
 #[test]
-fn a_boat_has_one_open_plan_and_its_tickets_wait_for_it() {
+fn a_job_has_one_open_plan_and_its_tickets_wait_for_it() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
@@ -141,7 +141,7 @@ fn a_boat_has_one_open_plan_and_its_tickets_wait_for_it() {
         Conflict
     );
     assert_eq!(
-        refused(store.end_plan_step(&skipper(1), "x", "t", 30)),
+        refused(store.end_plan_step(&operator(1), "x", "t", 30)),
         Conflict
     );
     let plan = file_plan(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a plan");
@@ -151,12 +151,12 @@ fn a_boat_has_one_open_plan_and_its_tickets_wait_for_it() {
     );
 
     let finish = act(TicketAction::Finish, "done");
-    let try_it = || store.act_on_ticket(&skipper(1), &repo(), ticket, &finish, 32);
+    let try_it = || store.act_on_ticket(&operator(1), &repo(), ticket, &finish, 32);
     assert_eq!(refused(try_it()), Conflict);
     checked(&store, &end(&store, "t"), Report::default(), "t");
     assert_eq!(try_it().expect("finished").state, TicketState::Done);
 
-    moved(&store, &skipper(1), free, TicketAction::Claim);
+    moved(&store, &operator(1), free, TicketAction::Claim);
     let next = file_plan(&store, 1, &[free], &[StepKind::Build], 60).expect("another plan");
     let ids = |place: Option<PlaceKey>, agent: Option<AgentId>, over| {
         let all = store
@@ -178,7 +178,7 @@ fn a_boat_has_one_open_plan_and_its_tickets_wait_for_it() {
 }
 
 #[test]
-fn a_held_plan_waits_for_the_person_or_its_own_dockmaster() {
+fn a_held_plan_waits_for_the_person_or_its_own_foreman() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
@@ -190,36 +190,36 @@ fn a_held_plan_waits_for_the_person_or_its_own_dockmaster() {
     assert_eq!(store.plan_checked(plan.id, 1, &failed, "t", 51), Ok(None));
     assert_eq!(checking.plan.steps, held.plan.steps);
     assert_eq!(told(&store, &AgentId::mint(1)), [""; 0]);
-    let heard = told(&store, &dock_agent(1));
+    let heard = told(&store, &floor_agent(1));
     assert!(
-        heard.len() == 1 && heard[0].contains("boat-1 is held"),
+        heard.len() == 1 && heard[0].contains("job-1 is held"),
         "{heard:?}"
     );
-    assert_eq!(told(&store, &dock_agent(2)), [""; 0]);
+    assert_eq!(told(&store, &floor_agent(2)), [""; 0]);
 
     let go_on = ActOnPlan::Continue {
         hold: hold(&held),
         text: String::new(),
     };
     let answer = |who: &_, what: &ActOnPlan| store.act_on_plan(who, plan.id, what, "now", 60);
-    for stranger in [skipper(1), skipper(2), dockmaster(2)] {
+    for stranger in [operator(1), operator(2), foreman(2)] {
         assert_eq!(refused(answer(&stranger, &go_on)), Forbidden);
     }
-    let again = answer(&dockmaster(1), &go_on).expect("checked again");
+    let again = answer(&foreman(1), &go_on).expect("checked again");
     assert_eq!(again.plan.stage, Stage::Checking { check: 3 });
     // A result of the first check comes too late for the third.
     assert_eq!(store.plan_checked(plan.id, 1, &failed, "t", 61), Ok(None));
     assert_eq!(refused(answer(&Human, &go_on)), Conflict);
     let words = told(&store, &AgentId::mint(1));
     assert!(
-        words[0].starts_with("The dockmaster had the plan go on"),
+        words[0].starts_with("The foreman had the plan go on"),
         "{words:?}"
     );
 
     let stop = ActOnPlan::Stop {
         text: "not needed".into(),
     };
-    assert_eq!(refused(answer(&skipper(1), &stop)), Forbidden);
+    assert_eq!(refused(answer(&operator(1), &stop)), Forbidden);
     let stopped = answer(&Human, &stop).expect("stops");
     assert!(matches!(stopped.plan.stage, Stage::Stopped { .. }));
     assert_eq!(store.plan_checked(plan.id, 3, &failed, "t", 70), Ok(None));
@@ -234,14 +234,14 @@ fn a_plan_is_read_by_those_who_work_with_it() {
     let store = folder.open();
     let ticket = start(&store);
     let one = AgentId::mint(1);
-    assert_eq!(refused(store.plan_of(&skipper(1), &one)), NotFound);
+    assert_eq!(refused(store.plan_of(&operator(1), &one)), NotFound);
     let plan = file_plan(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a plan");
     for (who, may) in [
         (Human, true),
-        (dockmaster(1), true),
-        (skipper(1), true),
-        (skipper(2), false),
-        (dockmaster(2), false),
+        (foreman(1), true),
+        (operator(1), true),
+        (operator(2), false),
+        (foreman(2), false),
     ] {
         assert_eq!(store.plan(&who, plan.id).is_ok(), may, "{who:?}");
         assert_eq!(store.plan_of(&who, &one).is_ok(), may, "{who:?}");
@@ -256,7 +256,7 @@ fn a_plan_is_read_by_those_who_work_with_it() {
 }
 
 #[test]
-fn a_plan_ends_with_its_boat() {
+fn a_plan_ends_with_its_job() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
@@ -327,7 +327,7 @@ fn a_plan_that_was_stored_before_findings_had_evidence_still_opens_and_goes_on()
         ("no example", &None)
     );
     let fix = [(ItemId::Blocking(1), ItemAnswer::Fixed, "done".to_owned())];
-    let gone_on = store.answer_plan_items(&skipper(1), &fix, 45);
+    let gone_on = store.answer_plan_items(&operator(1), &fix, 45);
     gone_on.expect("answers");
     assert!(matches!(
         end(&store, "again").plan.stage,

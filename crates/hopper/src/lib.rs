@@ -6,34 +6,34 @@ mod terminal;
 
 pub use install::{UpgradeStore, upgrade_store};
 
-use boathouse_protocol::LinkResponse;
-use boathouse_server::{Engines, Folders, HOLD, RECORD, Settings, kept, now, serve};
+use hopper_protocol::LinkResponse;
+use hopper_server::{Engines, Folders, HOLD, RECORD, Settings, kept, now, serve};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 const HELP: &str = "\
-Boathouse runs a crew of coding agents on your repositories.
+Hopper runs a crew of coding agents on your repositories.
 
-  boathouse open [BOAT]        Talk to the Dockmaster of the repository you are in, or of this folder,
-                               or to the Skipper of a Boat. Starts whatever is missing. In the app
-                               that holds your terminals it opens a tab, with the Boats listed below
-  boathouse boats              List the Boats
-                               Ctrl+\\ leaves a Dockmaster or a Skipper, who goes on without you
-  boathouse install            Put this program in place and keep its server running from login on.
-                               Brings an older one up to date, and puts it back if that fails
-  boathouse upgrade            Download the newest release and install it
-  boathouse uninstall          Remove everything but your data. Refuses while agents run, unless
-                               you add --stop-agents
-  boathouse on                 Start the installed server
-  boathouse off                Stop it. Agents go on
-  boathouse web                Sign a browser on this machine in
-  boathouse link [ADDRESS]     Print a sign-in link, for example for a phone. ADDRESS is what the
-                               other device calls this server, such as https://box.example.net
-  boathouse status             Say whether the server runs, and where
-  boathouse restore            List the backups
-  boathouse restore DAY|FILE   Put a backup in place of the store. The server has to be stopped
-  boathouse serve              Run the server here until it is told to stop
-  boathouse version            Say which version this is
+  hopper open [JOB]        Talk to the Foreman of the repository you are in, or of this folder,
+                           or to the Operator of a Job. Starts whatever is missing. In the app
+                           that holds your terminals it opens a tab, with the Jobs listed below
+  hopper jobs              List the Jobs
+                           Ctrl+\\ leaves a Foreman or an Operator, who goes on without you
+  hopper install           Put this program in place and keep its server running from login on.
+                           Brings an older one up to date, and puts it back if that fails
+  hopper upgrade           Download the newest release and install it
+  hopper uninstall         Remove everything but your data. Refuses while agents run, unless
+                           you add --stop-agents
+  hopper on                Start the installed server
+  hopper off               Stop it. Agents go on
+  hopper web               Sign a browser on this machine in
+  hopper link [ADDRESS]    Print a sign-in link, for example for a phone. ADDRESS is what the
+                           other device calls this server, such as https://box.example.net
+  hopper status            Say whether the server runs, and where
+  hopper restore           List the backups
+  hopper restore DAY|FILE  Put a backup in place of the store. The server has to be stopped
+  hopper serve             Run the server here until it is told to stop
+  hopper version           Say which version this is
 ";
 
 /// `engines` are made with the environment of the person's login shell.
@@ -48,11 +48,11 @@ pub fn run_with(engines: Engines, upgrade_store: UpgradeStore) -> ExitCode {
     // First, because this process stands between a terminal and an engine and must do nothing else.
     let mut raw = std::env::args_os().skip(1);
     if raw.next().is_some_and(|first| first == HOLD) {
-        return boathouse_host::hold::hold(&raw.collect::<Vec<_>>());
+        return hopper_host::hold::hold(&raw.collect::<Vec<_>>());
     }
     let mut raw = std::env::args_os().skip(1);
     if raw.next().is_some_and(|first| first == RECORD) {
-        boathouse_host::git::record(&raw.collect::<Vec<_>>());
+        hopper_host::git::record(&raw.collect::<Vec<_>>());
         return ExitCode::SUCCESS;
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -65,9 +65,9 @@ pub fn run_with(engines: Engines, upgrade_store: UpgradeStore) -> ExitCode {
         ["on"] => install::on(),
         ["off"] => install::off(),
         ["open"] => terminal::open(None),
-        ["open", boat] => terminal::open(Some(boat)),
+        ["open", job] => terminal::open(Some(job)),
         [terminal::VIEW, agent] => terminal::view(agent),
-        ["boats"] => terminal::boats(),
+        ["jobs"] => terminal::jobs(),
         ["serve"] => run_server(engines),
         ["web"] => web(),
         ["link"] => link(None).map(|link| println!("{link}")),
@@ -76,7 +76,7 @@ pub fn run_with(engines: Engines, upgrade_store: UpgradeStore) -> ExitCode {
         ["restore"] => list_backups(),
         ["restore", from] => restore(from),
         ["version" | "--version" | "-V"] => {
-            println!("boathouse {}", env!("CARGO_PKG_VERSION"));
+            println!("hopper {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         ["help" | "--help" | "-h"] => {
@@ -91,7 +91,7 @@ pub fn run_with(engines: Engines, upgrade_store: UpgradeStore) -> ExitCode {
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
-            eprintln!("boathouse: {why}");
+            eprintln!("hopper: {why}");
             ExitCode::FAILURE
         }
     }
@@ -182,12 +182,12 @@ fn restore(from: &str) -> Result<(), String> {
         .map_or_else(|| Path::new(from).to_owned(), |kept| kept.path);
     if !backup.is_file() {
         return Err(format!(
-            "there is no backup {}: `boathouse restore` lists them",
+            "there is no backup {}: `hopper restore` lists them",
             backup.display()
         ));
     }
     let done =
-        boathouse_store::restore(&backup, &folders.database(), now()).map_err(|e| e.to_string())?;
+        hopper_store::restore(&backup, &folders.database(), now()).map_err(|e| e.to_string())?;
     println!(
         "Restored {}. Sign in again after starting the server.",
         backup.display()

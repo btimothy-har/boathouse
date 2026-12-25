@@ -49,13 +49,13 @@ Start with [docs/handover.md](docs/handover.md): where the work stands, what is 
 | Word | Meaning | In airport |
 | --- | --- | --- |
 | Place | A repository, or a folder in one, that tickets belong to | place |
-| Dock | One working session over a place, led by a Dockmaster | tower |
-| Dockmaster | The agent that files, orders and hands out tickets | controller |
-| Boat | One piece of work with its own copy of the repository | flight |
-| Skipper | The agent in a Boat | pilot |
-| Float plan | A Skipper's plan for its Boat | flight plan |
-| Checker | The agent that checks a Boat's work | validator |
-| Scratchpad | The Dockmaster's notes, kept between Docks | scratchpad |
+| Floor | One working session over a place, led by a Foreman | tower |
+| Foreman | The agent that files, orders and hands out tickets | controller |
+| Job | One piece of work with its own copy of the repository | flight |
+| Operator | The agent in a Job | pilot |
+| Plan | An Operator's plan for its Job | flight plan |
+| Checker | The agent that checks a Job's work | validator |
+| Scratchpad | The Foreman's notes, kept between Floors | scratchpad |
 | Human | You, on the wire | human |
 
-Branches that Boathouse makes start with `boat/`.
+Branches that Hopper makes start with `job/`.

@@ -1,4 +1,4 @@
-use boathouse_domain::PlaceKey;
+use hopper_domain::PlaceKey;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

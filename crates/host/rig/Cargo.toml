@@ -1,5 +1,5 @@
 [package]
-name = "boathouse-rig"
+name = "hopper-rig"
 description = "The built server with real terminals, and phase 2's test for whichever engine is in it. It never ships."
 version.workspace = true
 edition.workspace = true
@@ -7,8 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-boathouse-engine.workspace = true
-boathouse-fake-engine.workspace = true
+hopper-engine.workspace = true
+hopper-fake-engine.workspace = true
 serde_json.workspace = true
 
 [lints]

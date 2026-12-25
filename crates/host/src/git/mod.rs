@@ -1,11 +1,11 @@
-//! git working copies: one per boat and one per dock, cut from the freshly fetched default branch, and never removed
+//! git working copies: one per job and one per floor, cut from the freshly fetched default branch, and never removed
 //! before what was not committed is saved.
 
 mod branches;
 mod copy;
-mod dock;
 mod fetch;
 mod find;
+mod floor;
 mod leftovers;
 mod locks;
 mod record;
@@ -16,8 +16,8 @@ mod trees;
 
 pub use branches::{Standing, delete_branch, standing};
 pub use copy::{Setup, WorkingCopy, make_copy, subfolder_of};
-pub use dock::{dock_folder, refresh_dock_folder, remove_dock_folder};
 pub use find::find_repository;
+pub use floor::{floor_folder, refresh_floor_folder, remove_floor_folder};
 pub use leftovers::{
     Cleared, Present, clear_branch, clear_worktree, forget_kept, present, renamed,
 };
@@ -27,7 +27,7 @@ pub use trees::{base_commit, capture_tree, changed_paths, put_back};
 
 use crate::Random;
 use crate::run::{CommandOutput, CommandRunner, RunOptions};
-use boathouse_domain::printable_line;
+use hopper_domain::printable_line;
 use std::fs;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
@@ -63,7 +63,7 @@ impl std::error::Error for GitError {}
 /// A repository on this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Repository {
-    /// Its main checkout, where the person works. Boathouse never changes a file in it.
+    /// Its main checkout, where the person works. Hopper never changes a file in it.
     pub main: PathBuf,
     /// The name its working copies are filed under.
     pub label: String,

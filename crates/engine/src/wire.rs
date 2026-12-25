@@ -13,9 +13,9 @@ use std::fmt;
 use std::path::PathBuf;
 
 /// Where the server listens, in the adapter's environment.
-pub const SERVER_VARIABLE: &str = "BOATHOUSE_SERVER";
+pub const SERVER_VARIABLE: &str = "HOPPER_SERVER";
 /// The session's key, in the adapter's environment.
-pub const KEY_VARIABLE: &str = "BOATHOUSE_KEY";
+pub const KEY_VARIABLE: &str = "HOPPER_KEY";
 
 /// Takes [`Opened`] and answers with [`Brief`].
 pub const SESSION: &str = "/agent/v1/session";
@@ -164,7 +164,7 @@ pub struct Delivery {
 
 impl Delivery {
     /// Frames the words of a post so that the agent can tell where they start and end, and who wrote them. `heading`
-    /// says so in Boathouse's own words, on one line.
+    /// says so in Hopper's own words, on one line.
     pub fn new(mark: Mark, heading: &str, words: &str) -> Self {
         let text = format!("[{0} {heading}]\n{words}\n[end of {0}]", mark.0);
         Self { mark, text }

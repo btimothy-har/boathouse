@@ -1,5 +1,5 @@
-import type { Boathouse } from "./boathouse";
-import { CORE, expect, type Page, tell, test } from "./boathouse";
+import type { Hopper } from "./hopper";
+import { CORE, expect, type Page, tell, test } from "./hopper";
 
 type Step = { call: { tool: string; arguments: object } } | { write: string } | { wait: number };
 const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
@@ -31,21 +31,19 @@ async function answer(page: Page, name: string, text = "") {
 async function openPlan(page: Page) {
   await page.goto("/#/agents");
   await page.getByRole("link", { name: /^kestrel/ }).click();
-  await about(page)
-    .getByRole("link", { name: /^Float plan/ })
-    .click();
+  await about(page).getByRole("link", { name: /^Plan/ }).click();
 }
 
-/** A dock with a Skipper that has claimed a ticket and filed a plan with these criteria, one step for each. */
-async function planned(page: Page, boathouse: Boathouse, criteria: string[]) {
-  const repository = await boathouse.repository();
-  await page.goto(await boathouse.run("link"));
+/** A floor with an Operator that has claimed a ticket and filed a plan with these criteria, one step for each. */
+async function planned(page: Page, hopper: Hopper, criteria: string[]) {
+  const repository = await hopper.repository();
+  await page.goto(await hopper.run("link"));
   await page.getByRole("button", { name: "Add a place" }).click();
   await page.getByLabel(/^Folder/).fill(repository);
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto("/#/agents");
-  await page.getByRole("button", { name: "Open a dock" }).click();
+  await page.getByRole("button", { name: "Open a floor" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
   await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
   const files = play([
@@ -62,29 +60,29 @@ async function planned(page: Page, boathouse: Boathouse, criteria: string[]) {
   ]);
   await tell(
     page,
-    "Dockmaster",
+    "Foreman",
     play([
       call("file_ticket", { title: "Add it up", body: "What is 2 + 2?" }),
       call("act_on_ticket", { number: 1, action: "promote" }),
-      call("open_boat", { boat: "kestrel" }),
-      call("assign_ticket", { number: 1, boat: "kestrel", text: files }),
+      call("open_job", { job: "kestrel" }),
+      call("assign_ticket", { number: 1, job: "kestrel", text: files }),
     ]),
   );
   await page.goto("/#/agents");
   await page.getByRole("link", { name: /^kestrel #1/ }).click({ timeout: 30_000 });
-  await expect(about(page).getByRole("link", { name: /^Float plan/ })).toContainText("Under way", {
+  await expect(about(page).getByRole("link", { name: /^Plan/ })).toContainText("Under way", {
     timeout: 30_000,
   });
 }
 
 test.use({ agents: "in a core" });
-test.skip(!CORE, "BOATHOUSE_TEST_CORE does not name a program that keeps terminals");
+test.skip(!CORE, "HOPPER_TEST_CORE does not name a program that keeps terminals");
 
 test("a plan with a planted bug is held, and goes on when the person has it fixed", async ({
   page,
-  boathouse,
+  hopper,
 }) => {
-  await planned(page, boathouse, [finds({ blocking: [BUG] })]);
+  await planned(page, hopper, [finds({ blocking: [BUG] })]);
   await tell(page, "kestrel", play([endStep("It is 5.")]));
   await openPlan(page);
   // What it found is in the criterion too, since that is the Checker's script. Only the finding has a number.
@@ -93,10 +91,10 @@ test("a plan with a planted bug is held, and goes on when the person has it fixe
   await tell(page, "kestrel", play([answerB1("declined", "I like 5."), endStep("It is 5.")]));
 
   await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });
-  // The link counts the Skipper that has stopped until the plan is held.
+  // The link counts the Operator that has stopped until the plan is held.
   await expect(card(page)).toContainText("2 + 2 is not 5", { timeout: 30_000 });
   await expect(card(page)).toContainText("I like 5.");
-  // What the person says is the script for the Skipper's fix, and that one for the Checker's second look.
+  // What the person says is the script for the Operator's fix, and that one for the Checker's second look.
   const holds = finds({ fixes: [{ item: "B1", fixed: true, remark: "It is 4 now" }] });
   await answer(page, "Have it fixed", play([answerB1("fixed", holds), endStep("It is 4.")]));
   await expect(card(page)).toHaveCount(0);
@@ -108,11 +106,8 @@ test("a plan with a planted bug is held, and goes on when the person has it fixe
   await expect(page.getByText("Finished", { exact: true })).toBeVisible();
 });
 
-test("a Checker that crashes or runs too long never counts as a pass", async ({
-  page,
-  boathouse,
-}) => {
-  await planned(page, boathouse, [play([], "I crashed"), play([{ wait: HOUR + 60_000 }])]);
+test("a Checker that crashes or runs too long never counts as a pass", async ({ page, hopper }) => {
+  await planned(page, hopper, [play([], "I crashed"), play([{ wait: HOUR + 60_000 }])]);
   await tell(page, "kestrel", play([endStep("One.")]));
   await page.goto("/#/waiting");
   await expect(card(page)).toContainText("Step 1 of 2", { timeout: 30_000 });

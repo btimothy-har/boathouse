@@ -31,7 +31,7 @@ test("the agents to tell are kept, even before a word is written", () => {
 test.each(["", "null", "7", "{", '{"text":7}'])(
   "what cannot be read counts as empty: %s",
   (value) => {
-    stored.set("boathouse:draft:x", value);
+    stored.set("hopper:draft:x", value);
     expect(loadDraft("x")).toEqual({ text: "" });
   },
 );

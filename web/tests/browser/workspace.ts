@@ -34,14 +34,14 @@ import type {
 import { type Call, Refused } from "./stand-in";
 
 const HUMAN: Person = { kind: "human" };
-export const SKIPPER: Person = {
-  kind: "skipper",
+export const OPERATOR: Person = {
+  kind: "operator",
   agent_id: "ag_1",
-  dock_id: "dk_1",
-  boat: { id: "bt_1", name: "kestrel" },
+  floor_id: "fl_1",
+  job: { id: "jb_1", name: "kestrel" },
 };
 
-export const DOCKMASTER: Person = { kind: "dockmaster", agent_id: "ag_2", dock_id: "dk_1" };
+export const FOREMAN: Person = { kind: "foreman", agent_id: "ag_2", floor_id: "fl_1" };
 
 interface StoredAgent {
   agent: Omit<Agent, "holds">;
@@ -85,10 +85,10 @@ export class Workspace {
   /** The first does what nobody set. */
   engines: EngineState[] = [{ name: "one", version: "1.2", problem: null }];
   settings: SettingsResponse = {
-    file: "/home/me/.config/boathouse/settings.json",
+    file: "/home/me/.config/hopper/settings.json",
     version: "1",
     problem: null,
-    engines: { dockmaster: null, skipper: null, checker: null },
+    engines: { foreman: null, operator: null, checker: null },
     place_engines: {},
     copies: {},
     check_minutes: 60,
@@ -122,8 +122,8 @@ export class Workspace {
     const conversation_id = this.converse(place, { direct: agent }).id;
     const now = Date.now();
     const copy =
-      agent.kind === "skipper"
-        ? { path: `/copies/${agent.boat.name}`, branch: `boat/${agent.boat.name}` }
+      agent.kind === "operator"
+        ? { path: `/copies/${agent.job.name}`, branch: `job/${agent.job.name}` }
         : null;
     this.agents.push({
       agent: {
@@ -153,7 +153,7 @@ export class Workspace {
     const { notes, agent } = this.agent(id);
     const note: Entry = {
       id: notes.length + 1,
-      dock_id: "dk_1",
+      floor_id: "fl_1",
       text,
       standing_rule: false,
       at: Date.now(),
@@ -187,19 +187,19 @@ export class Workspace {
     const known =
       holder === null ||
       (seen?.kind === holder.kind &&
-        (seen.kind !== "skipper" ||
-          (holder.kind === "skipper" && seen.boat_id === holder.boat.id)));
+        (seen.kind !== "operator" ||
+          (holder.kind === "operator" && seen.job_id === holder.job.id)));
     if (known) {
-      const boat = this.agents
+      const job = this.agents
         .map((one) => one.agent.person)
-        .flatMap((one) => (one.kind === "skipper" ? [one.boat] : []))
-        .find((one) => one.id === request.boat_id);
-      if (!boat) throw new Refused("not_found", "there is no such boat");
-      ticket.assigned_to = boat;
+        .flatMap((one) => (one.kind === "operator" ? [one.job] : []))
+        .find((one) => one.id === request.job_id);
+      if (!job) throw new Refused("not_found", "there is no such job");
+      ticket.assigned_to = job;
       if (request.text) {
         this.enter(this.conversation(ticket.conversation_id), HUMAN, request.text, null);
       }
-      this.tell({ type: "ticket_assigned", number, boat_id: boat.id, place });
+      this.tell({ type: "ticket_assigned", number, job_id: job.id, place });
     }
     return { assigned: known, ticket: this.view(ticket) };
   }
@@ -213,20 +213,20 @@ export class Workspace {
             .filter((one) => !query.get("place") || one.agent.place === query.get("place"))
             .map((one) => this.seen(one)),
         };
-      case "POST docks":
-      case "POST boats": {
+      case "POST floors":
+      case "POST jobs": {
         const { place, name } = body as { place: string; name?: string };
         const agent_id: AgentId = `ag_${this.agents.length + 1}`;
         this.addAgent(
           place,
           name
             ? {
-                kind: "skipper",
+                kind: "operator",
                 agent_id,
-                dock_id: "dk_1",
-                boat: { id: `bt_${this.agents.length + 1}`, name },
+                floor_id: "fl_1",
+                job: { id: `jb_${this.agents.length + 1}`, name },
               }
-            : { kind: "dockmaster", agent_id, dock_id: "dk_1" },
+            : { kind: "foreman", agent_id, floor_id: "fl_1" },
         );
         this.setState(agent_id, { state: "starting" });
         return this.seen(this.agent(agent_id));
@@ -267,12 +267,12 @@ export class Workspace {
   }
 
   /** A plan of one agent, with one build step unless `more` says otherwise. */
-  addPlan(place: string, skipper: Person, more: Partial<Plan> = {}): Plan {
+  addPlan(place: string, operator: Person, more: Partial<Plan> = {}): Plan {
     const now = Date.now();
     const plan = {
       id: this.plans.length + 1,
       place,
-      skipper,
+      operator,
       goals: ["The board shows what comes next"],
       tickets: [],
       steps: [
@@ -324,7 +324,7 @@ export class Workspace {
     const { kind } = plan.because;
     const again = kind === "check_failed" && request.action === "continue";
     if (!text && !again && request.action !== "approve") {
-      throw new Refused("invalid", "say what the skipper should do");
+      throw new Refused("invalid", "say what the operator should do");
     }
     if (again) return this.setPlan(id, { stage: "checking", check: plan.hold + 1 });
     const step = plan.steps.find((one) => one.ended === null);
@@ -335,7 +335,7 @@ export class Workspace {
     return this.setPlan(id, { stage: over ? "finished" : "working" });
   }
 
-  /** A Dockmaster asks the person something, or a Skipper its Dockmaster. */
+  /** A Foreman asks the person something, or an Operator its Foreman. */
   ask(conversation: number, text: string, agent: Person): Post {
     const post = this.enter(this.conversation(conversation), agent, text, null);
     post.ask = { state: "open" };
@@ -345,14 +345,14 @@ export class Workspace {
   private waiting(): WaitingResponse {
     const asks = this.conversations.flatMap((one) =>
       one.posts
-        .filter((post) => post.ask?.state === "open" && post.author.kind === "dockmaster")
+        .filter((post) => post.ask?.state === "open" && post.author.kind === "foreman")
         .map((post) => ({ conversation: this.about(one), post })),
     );
     const plans = this.plans.filter((one) => one.stage === "held");
     const checking = this.plans.filter((one) => one.stage === "checking");
     const waits = new Set([
       ...asks.map(({ post }) => idOf(post.author)),
-      ...[...plans, ...checking].map((one) => idOf(one.skipper)),
+      ...[...plans, ...checking].map((one) => idOf(one.operator)),
     ]);
     const agents = this.agents
       .map((one) => this.seen(one))
@@ -515,7 +515,7 @@ export class Workspace {
 
     const key = `${method} ${noun}${id && "/id"}${verb && `/${verb}`}`;
     if (key === "GET waiting") return answer(this.waiting());
-    if (["agents", "docks", "boats"].includes(noun)) {
+    if (["agents", "floors", "jobs"].includes(noun)) {
       return answer(this.agentRoute(key, id, call));
     }
     switch (key) {
@@ -568,7 +568,7 @@ export class Workspace {
           plans: this.plans.filter(
             (one) =>
               (!place || one.place === place) &&
-              (!query.get("agent") || idOf(one.skipper) === query.get("agent")) &&
+              (!query.get("agent") || idOf(one.operator) === query.get("agent")) &&
               (query.get("over") === "true" || !["finished", "stopped"].includes(one.stage)),
           ),
         });
@@ -642,7 +642,7 @@ export class Workspace {
     return made;
   }
 
-  /** Who a post is for: the ticket's holder, a channel's Dockmaster, the agent of a direct line, and who is named. */
+  /** Who a post is for: the ticket's holder, a channel's Foreman, the agent of a direct line, and who is named. */
   private readers(conversation: StoredConversation, author: Person, mentions: AgentId[]): Person[] {
     const { place, about } = conversation;
     const asked = author.kind === "human" ? this.answerAsks(conversation) : [];
@@ -652,8 +652,8 @@ export class Workspace {
     const mentioned = mentions.map((id) => {
       const agent = agents.find((one) => idOf(one) === id);
       if (!agent) throw new Refused("not_found", "there is no such agent");
-      if ("channel" in about && agent.kind === "skipper") {
-        throw new Refused("forbidden", "a skipper talks in tickets, not in channels");
+      if ("channel" in about && agent.kind === "operator") {
+        throw new Refused("forbidden", "an operator talks in tickets, not in channels");
       }
       return agent;
     });
@@ -662,7 +662,7 @@ export class Workspace {
         ? about.direct
         : "ticket" in about
           ? this.ticket(place, about.ticket).holder
-          : (agents.find((one) => author.kind === "human" && one.kind === "dockmaster") ?? null);
+          : (agents.find((one) => author.kind === "human" && one.kind === "foreman") ?? null);
     const ids = new Set([own, ...mentioned, ...asked].map(idOf));
     ids.delete(idOf(author));
     return [own, ...mentioned, ...asked].filter(

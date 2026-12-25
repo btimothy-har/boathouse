@@ -1,6 +1,6 @@
 # Plan
 
-One launch version of Boathouse, installed as one binary. Until then only its data has to stay readable: no shims and no
+One launch version of Hopper, installed as one binary. Until then only its data has to stay readable: no shims and no
 half-ported old paths. There are no dates. A phase ends when its test passes, and the next one builds on it.
 [handover.md](handover.md) says where the work stands.
 
@@ -23,11 +23,11 @@ the server mints, only the agent's own side can say that a post was taken, and a
 
 | Phase | What works at the end | Test that ends it |
 | --- | --- | --- |
-| 1. Foundation | One `boathouse` binary that serves the web app: sign-in, Board, tickets and channels | File a ticket and post in it from a phone-sized screen. Kill the server in the middle of a write, start it again, and nothing is lost. Restore yesterday's backup |
+| 1. Foundation | One `hopper` binary that serves the web app: sign-in, Board, tickets and channels | File a ticket and post in it from a phone-sized screen. Kill the server in the middle of a write, start it again, and nothing is lost. Restore yesterday's backup |
 | 2. Headless agents | The Herdr module, the engine contract, the fake engine and the omp adapter. Start, stop and close from the Agents view, and the terminal screen with its keys | On Linux with only Herdr's core and nothing attached: start five agents at once in one repository, kill one, restart the server and take the rest back, and close one with unsaved work. Then cause, on purpose, every stop under "Where an agent can stop for a person" that Linux can have |
 | 3. Conversations and sessions | Ticket conversations, channels and direct lines reach agents, with receipts and captured answers. A session can be read in the browser | Post to an idle agent, a busy one and a restarted one: each post arrives once. Stop ends a long turn, and the next post still lands. A plain answer appears in the ticket. The same tests pass on the fake engine and omp |
-| 4. Dockmaster | It opens on a folder, files tickets, sends Skippers and asks the person things. Waiting on you is complete | One ticket goes from filed to merged in a throwaway repository, with a person using only the browser |
-| 5. Float plans | Plans with checks run by the server, and the Plan view | A plan with a planted bug is held, and the person answers it from a phone. A checker that crashes or runs too long never counts as a pass |
+| 4. Foreman | It opens on a folder, files tickets, sends Operators and asks the person things. Waiting on you is complete | One ticket goes from filed to merged in a throwaway repository, with a person using only the browser |
+| 5. Plans | Plans with checks run by the server, and the Plan view | A plan with a planted bug is held, and the person answers it from a phone. A checker that crashes or runs too long never counts as a pass |
 | 6. Acceptance | Everything but the release is ready, tried from local builds. Installing, upgrading and uninstalling from one are part of it | The acceptance checklist below, which ends with the owner trying a local build |
 | 7. Release | A workflow that builds the files for macOS on Apple silicon and Linux, the first release, and installing from it | The release checklist below. It starts with the owner's go-ahead |
 
@@ -44,11 +44,11 @@ Three rules hold in every phase:
 
 - **Inside:** the server, the command line, the web app, the prompts and the built omp adapter. The machine needs no
   Node, pnpm or Rust.
-- **Outside:** `herdr-core` and omp. They update on their own. Boathouse checks their versions at start and says what is
+- **Outside:** `herdr-core` and omp. They update on their own. Hopper checks their versions at start and says what is
   wrong.
 - **Files an engine must read** (adapter, prompts, settings) are unpacked into a folder per version of them. An upgrade
   never changes files under a running session, and a session keeps its version until it restarts.
-- **Install:** one command puts the binary in place, makes Boathouse's own folders and starts it at login, through
+- **Install:** one command puts the binary in place, makes Hopper's own folders and starts it at login, through
   launchd on macOS and systemd on Linux.
 - **Upgrade:** back up, swap the binary, upgrade the database, restart, and take the running sessions back. If the
   database upgrade fails, the old binary and the backup are put back.
@@ -59,14 +59,14 @@ Three rules hold in every phase:
 
 It shares a machine with airport, so it takes nothing of airport's: its own port (7430, airport has 7420), state, data
 and working-copy folders, person key file, cookie name, login agent label, environment prefix, terminal labels and
-branch prefix (`boat/`). One repository belongs to one of the two at a time, since git locks live inside each server.
+branch prefix (`job/`). One repository belongs to one of the two at a time, since git locks live inside each server.
 
 ## The Herdr boundary
 
 Herdr is a module in `crates/host`, `terminals`. It starts, ends, lists and watches sessions, types a line, presses
 keys, reads the screen and attaches a person. Nothing else names Herdr, and agents and adapters never know it is there.
 It speaks to `herdr-core` alone, and nothing may need the Herdr app. The app shows no terminal that was started this
-way, so `boathouse open` attaches to it, in a tab of the app when it runs in one (decision 62).
+way, so `hopper open` attaches to it, in a tab of the app when it runs in one (decision 62).
 
 | Herdr's core, for every engine | The adapter in the session |
 | --- | --- |
@@ -102,7 +102,7 @@ omp is the first engine, a scripted fake engine is the second, and Claude Code c
 | --- | --- | --- |
 | `command` | Engine recipe in the server | The program, settings and files that start or resume a session. Herdr runs it |
 | `run_once` | Engine recipe in the server | A prompt and a JSON schema, for the checker. Answers with a result that fits, or an error |
-| `transcript` | Engine recipe in the server | Entries in Boathouse's own format, for the session view |
+| `transcript` | Engine recipe in the server | Entries in Hopper's own format, for the session view |
 | `session` | Adapter to server | The session reference, at the start and whenever the conversation changes. The server answers with the role's tools, guards and prompt text |
 | `deliver` | Server to adapter | One post, for an idle or a busy agent |
 | `taken` | Adapter to server | Which post entered a turn. The only proof that a post landed |
@@ -131,7 +131,7 @@ Nothing may wait at a terminal, since nobody may be there. All but the last thre
 19.8.11 on macOS, and [headless-proof.md](headless-proof.md) has what happened. The tests in `agents/omp/recipe` repeat
 those that a command, a setting, a sign-in or a missing model can cause, on macOS and on Linux.
 
-| Stop | What Boathouse does |
+| Stop | What Hopper does |
 | --- | --- |
 | Tool approval | `tools.approvalMode` is `yolo` for the role, and no folder is restricted. The adapter allows, once, what the person's own settings still ask about. What they forbid stays forbidden |
 | A question to the person | The `ask` tool is off, since an open dialog holds back every post. The agent asks in a post, answered in the browser or by typing (decision 44) |
@@ -155,7 +155,7 @@ keys. Herdr has both calls, and airport's client has only the one that reads.
 ## What came from airport
 
 The half that stores things was ported with its tests: sign-in, the change feed, backups, tickets, the scratchpad,
-working copies and Float plans. Messages, starting and stopping agents, the omp extension and the prompts were made
+working copies and Plans. Messages, starting and stopping agents, the omp extension and the prompts were made
 anew. Left out on purpose:
 
 - layouts, keys and folder choosers in Herdr, and `/park`,
@@ -166,42 +166,42 @@ anew. Left out on purpose:
 
 - **Place:** a repository, or a folder in one. It names its store, always `local` for now. When a remote store comes, it
   is the only source of truth and the local server forwards to it. Ticket numbers count per place for that reason.
-- **Dock, Boat, agent:** ids the server mints. An agent keeps its id across restarts. A session is one run of it.
+- **Floor, Job, agent:** ids the server mints. An agent keeps its id across restarts. A session is one run of it.
 - **Ticket:** state, queue rank, holder and assignment. `crates/domain` decides every change.
 - **Conversation:** a channel, a ticket's own, or the direct line to one agent. Everything anybody says is a post in
   one of these, and a ticket's changes are entries in the same timeline.
 - **Change:** what the live feed sends. It names what to read again and carries nobody's words.
-- **Scratchpad:** private to the Dockmaster. The person can read it from that agent's page.
+- **Scratchpad:** private to the Foreman. The person can read it from that agent's page.
 - **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
   can.
 
 ### One way to talk
 
-- **Who is woken:** the agent holding the ticket, anyone mentioned, and the place's Dockmaster, which gets a line with a
+- **Who is woken:** the agent holding the ticket, anyone mentioned, and the place's Foreman, which gets a line with a
   count (decision 59). Everyone else sees it as unread.
 - **Receipts:** each post shows posted, taken by the session, then answered.
 - **Answers come back by themselves:** when a post starts a turn and the agent posts nothing, its final answer is added
   to that conversation.
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
-- **Asks:** a Dockmaster's post can ask the person something, and stays under Waiting on you until it is answered. A
-  Skipper asks its Dockmaster.
+- **Asks:** a Foreman's post can ask the person something, and stays under Waiting on you until it is answered. An
+  Operator asks its Foreman.
 
 ## The web app
 
 | View | Shows | Can do |
 | --- | --- | --- |
 | Waiting on you | Asks, held plans, blocked or failed agents, and agents that stopped with open work, in every place | Answer, approve, refuse, open the conversation |
-| Channels | Places with their channels and tickets, with unread counts and what waits for an answer | Read, post, mention, open a channel, stop the Dockmaster's turn |
+| Channels | Places with their channels and tickets, with unread counts and what waits for an answer | Read, post, mention, open a channel, stop the Foreman's turn |
 | Ticket | Text, state, holder, links and conversation | Edit, post, assign, change state |
 | Board | Tickets by state, filtered by place, label or agent | File, move, assign |
 | Agents | State, tickets, branch and working copy | Start one, open its session |
-| Session | One agent's conversation as it happens, with tool calls folded, its terminal screen as plain text, and a Dockmaster's notes | Stop, restart, close, press Enter, Escape or arrow keys |
+| Session | One agent's conversation as it happens, with tool calls folded, its terminal screen as plain text, and a Foreman's notes | Stop, restart, close, press Enter, Escape or arrow keys |
 | Plan | Steps, criteria, check results and holds | Continue, approve, refuse, stop |
 | Settings | What `settings.json` says and which engines are ready | Change it, but for set-up commands, the port and the host names (decision 78) |
 
 - On a phone, the same pages in one column with five tabs at the bottom: Waiting, Channels, Board, Agents,
   Settings.
-- Airport refuses any address that is not local. Boathouse has a list of allowed host names from phase 1, so that it can
+- Airport refuses any address that is not local. Hopper has a list of allowed host names from phase 1, so that it can
   be reached over a private network such as Tailscale.
 - The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.
 
@@ -216,7 +216,7 @@ list and not a phase. A phase changes only when its test cannot pass without the
 This ends phase 6. All of it runs on local builds, from `make build` or `make release`.
 
 1. The tests that end phases 1 to 5 pass on macOS and Linux.
-2. A full ticket, with a Float plan and a planted bug, finishes on a machine with no Herdr app and nothing ever
+2. A full ticket, with a Plan and a planted bug, finishes on a machine with no Herdr app and nothing ever
    attached.
 3. Five agents work overnight in two repositories while the server is restarted several times. No post is lost or
    doubled, and no work is lost.
@@ -224,9 +224,9 @@ This ends phase 6. All of it runs on local builds, from `make build` or `make re
 5. Every view works on a phone over a private network.
 6. An upgrade while an agent works keeps all data, a failed one puts the old version back, and uninstalling leaves only
    the data.
-7. Boathouse and airport run side by side on one Mac without touching each other's files.
+7. Hopper and airport run side by side on one Mac without touching each other's files.
 8. `make layout` passes, and the fake engine passes the same contract tests as omp.
-9. The README says what Boathouse does now and how to try it.
+9. The README says what Hopper does now and how to try it.
 10. The owner has tried a local build in a throwaway repository and says go.
 
 ## Release checklist

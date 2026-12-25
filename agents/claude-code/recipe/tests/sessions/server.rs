@@ -1,9 +1,9 @@
 //! Real Claude Code in the built server, in real terminals that nobody is attached to.
 
 use crate::support;
-use boathouse_fake_engine::contract;
-use boathouse_fake_engine::{Script, Step};
-use boathouse_rig::{
+use hopper_fake_engine::contract;
+use hopper_fake_engine::{Script, Step};
+use hopper_rig::{
     AfterStop, Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2,
     phase_3, upgrade,
 };
@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 const WITH_CLAUDE_CODE: Binary = Binary::Example {
-    package: "boathouse-claude-code",
-    name: "claude-code-boathouse",
+    package: "hopper-claude-code",
+    name: "claude-code-hopper",
 };
 
 /// Claude Code's own folder comes last, since it has to outlive everything that runs in it.
@@ -75,7 +75,7 @@ fn a_person_works_from_a_terminal() {
 }
 
 #[test]
-fn a_workspace_shows_a_dockmaster_with_its_skippers() {
+fn a_workspace_shows_a_foreman_with_its_operators() {
     if let Some((rig, _own)) = rig() {
         in_a_workspace(&rig);
     }
@@ -106,15 +106,15 @@ const COMMIT: &str = "echo new > new.txt; git add new.txt; \
      git -c user.name=t -c user.email=t@example.com commit -qm New";
 
 #[test]
-fn a_closed_boat_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
+fn a_closed_job_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
     let Some((rig, _own)) = rig() else {
         return;
     };
     let server = rig.serve();
-    server.open_dock(&rig.repository);
-    let boat = server.open_boat(&rig.repository, "avocet");
-    boat.reaches(&["idle", "done"]);
-    let folder = boat.folder();
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
+    let folder = job.folder();
     let task = json!({
         "description": "A test",
         "prompt": Script::then_say([shell(COMMIT)], "Changed it.").words(),
@@ -125,12 +125,12 @@ fn a_closed_boat_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
         tool: "Agent".to_owned(),
         arguments: task,
     };
-    let post = boat.tell(&Script::then_say(
+    let post = job.tell(&Script::then_say(
         [shell("git branch by-hand"), delegate],
         "handed out",
     ));
-    boat.progress(post, "answered");
-    boat.said_once("handed out");
+    job.progress(post, "answered");
+    job.said_once("handed out");
     // The server clears away what is written down here, once nobody has used it for long. An older git writes nothing.
     let state = folder.ancestors().nth(3).expect("the server's own folder");
     let record = std::fs::read_to_string(state.join("touched.log")).unwrap_or_default();
@@ -142,7 +142,7 @@ fn a_closed_boat_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
         !theirs.exists(),
         "a copy was made in the person's own folder"
     );
-    let closed = boat.act("/close");
+    let closed = job.act("/close");
     assert_eq!(closed["state"], "closed", "{closed}");
     assert!(!folder.exists());
 

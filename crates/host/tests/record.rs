@@ -1,11 +1,11 @@
 //! What git's own hooks tell of a session, in throwaway repositories.
 
-use boathouse_domain::leftovers::{Change, Thing, Touch};
-use boathouse_domain::{BoatId, SessionId};
-use boathouse_host::git::{
+use hopper_domain::leftovers::{Change, Thing, Touch};
+use hopper_domain::{JobId, SessionId};
+use hopper_host::git::{
     Checkout, Context, GitError, Recording, Repository, recording_env, take_records,
 };
-use boathouse_host::{SystemRandom, run::SystemRunner};
+use hopper_host::{SystemRandom, run::SystemRunner};
 use std::cell::RefCell;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -67,9 +67,9 @@ impl Repo {
             label: "main".into(),
         };
         let recording = Recording {
-            program: &[env!("CARGO_BIN_EXE_boathouse-record").to_owned()],
+            program: &[env!("CARGO_BIN_EXE_hopper-record").to_owned()],
             file: &repo.file(),
-            boat: Some(&BoatId::mint(7)),
+            job: Some(&JobId::mint(7)),
             session: &SessionId::mint(9),
         };
         repo.env = recording_env(&ctx, &repository, &recording, count).expect("an environment");
@@ -108,7 +108,7 @@ impl Repo {
     fn heard(&self) -> Vec<String> {
         let mut heard: Vec<String> = Vec::new();
         for touch in self.take() {
-            assert_eq!(touch.boat, Some(BoatId::mint(7)));
+            assert_eq!(touch.job, Some(JobId::mint(7)));
             assert_eq!(touch.session, Some(SessionId::mint(9)));
             assert_eq!(Path::new(&touch.repository), self.main);
             let thing = match touch.thing {
@@ -169,7 +169,7 @@ fn a_session_records_the_branches_and_worktrees_that_it_makes_and_uses() {
     repo.heard();
     repo.agent_in(&tree, &COMMIT);
     assert_eq!(repo.heard(), ["[tree]"]);
-    // From inside a worktree, as a skipper does.
+    // From inside a worktree, as an operator does.
     let next = repo.root.join("next");
     let beside = next.to_str().expect("a path");
     repo.agent_in(&tree, &["worktree", "add", "-q", "-b", "three", beside]);
@@ -227,7 +227,7 @@ fn the_hooks_and_settings_of_the_repository_still_count() {
 #[test]
 fn recording_never_stops_git() {
     let mut repo = Repo::new("broken", None);
-    // The folder is gone, as after Boathouse was removed.
+    // The folder is gone, as after Hopper was removed.
     let away = repo.root.join("nowhere/touched.log").display().to_string();
     let file = repo.file().display().to_string().replace('\'', r"'\''");
     let away = away.replace('\'', r"'\''");
@@ -235,7 +235,7 @@ fn recording_never_stops_git() {
         *value = value.replace(&file, &away);
     }
     repo.agent(&["branch", "one"]);
-    let program = env!("CARGO_BIN_EXE_boathouse-record");
+    let program = env!("CARGO_BIN_EXE_hopper-record");
     for (_, value) in &mut repo.env {
         *value = value.replace(program, "/no/such/program");
     }

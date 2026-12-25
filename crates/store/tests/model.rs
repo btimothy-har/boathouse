@@ -6,12 +6,12 @@ mod board;
 mod common;
 
 use board::Board;
-use boathouse_domain::Caller;
-use boathouse_domain::tickets::{CloseReason, Seen, TicketNumber, TicketState};
-use boathouse_domain::{AgentId, BoatId};
-use boathouse_protocol::{AssignTicket, FileTicket, Person, SeenHolder, TicketAction};
-use boathouse_store::{Store, TicketFilter};
-use common::{Folder, act, crew, dockmaster, queue, repo, skipper, wanted};
+use common::{Folder, act, crew, foreman, operator, queue, repo, wanted};
+use hopper_domain::Caller;
+use hopper_domain::tickets::{CloseReason, Seen, TicketNumber, TicketState};
+use hopper_domain::{AgentId, JobId};
+use hopper_protocol::{AssignTicket, FileTicket, Person, SeenHolder, TicketAction};
+use hopper_store::{Store, TicketFilter};
 
 struct Random(u64);
 
@@ -51,15 +51,15 @@ fn compare(store: &Store, board: &Board, step: &str) {
         let number = ticket.number;
         assert_eq!(ticket.state, board.state(number), "{step}: {number}");
         let assigned = ticket.assigned_to.map(|b| b.id);
-        assert_eq!(assigned, board.assigned_boat(number), "{step}: {number}");
+        assert_eq!(assigned, board.assigned_job(number), "{step}: {number}");
         let holder = board.standing(number).hold().map(|h| &h.holder);
         let same = match (&ticket.holder, holder) {
-            (None, None) | (Some(Person::Human), Some(boathouse_domain::Holder::Human)) => true,
+            (None, None) | (Some(Person::Human), Some(hopper_domain::Holder::Human)) => true,
             (
-                Some(Person::Dockmaster { agent_id, .. } | Person::Skipper { agent_id, .. }),
+                Some(Person::Foreman { agent_id, .. } | Person::Operator { agent_id, .. }),
                 Some(
-                    boathouse_domain::Holder::Dockmaster { agent, .. }
-                    | boathouse_domain::Holder::Skipper { agent, .. },
+                    hopper_domain::Holder::Foreman { agent, .. }
+                    | hopper_domain::Holder::Operator { agent, .. },
                 ),
             ) => agent_id == agent,
             _ => false,
@@ -79,9 +79,9 @@ fn compare(store: &Store, board: &Board, step: &str) {
 }
 
 fn run(seed: u64, worked: &mut [u32; 11]) {
-    let callers: Vec<Caller> = [Caller::Human, dockmaster(1), dockmaster(2)]
+    let callers: Vec<Caller> = [Caller::Human, foreman(1), foreman(2)]
         .into_iter()
-        .chain((1..=4).map(skipper))
+        .chain((1..=4).map(operator))
         .collect();
     let mut random = Random(seed);
     let folder = Folder::new();
@@ -120,7 +120,7 @@ fn run(seed: u64, worked: &mut [u32; 11]) {
         } else if kind == 10 {
             let n = random.below(4) as u64 + 1;
             let released = store.release_held_by(&AgentId::mint(n), now).expect("end");
-            let expected = board.end_session(&BoatId::mint(n));
+            let expected = board.end_session(&JobId::mint(n));
             let released: Vec<_> = released.into_iter().map(|(_, number)| number).collect();
             assert_eq!(released, expected, "{label}");
             !released.is_empty()
@@ -166,15 +166,15 @@ fn run(seed: u64, worked: &mut [u32; 11]) {
                     board.withdraw(caller, number),
                 ),
                 None => {
-                    let boat = holder.and_then(|h| h.boat().cloned());
+                    let job = holder.and_then(|h| h.job().cloned());
                     let target = random.below(4) as u64 + 1;
                     let to = AssignTicket {
-                        boat_id: BoatId::mint(target),
+                        job_id: JobId::mint(target),
                         text: None,
-                        seen_holder: boat.clone().map(|boat_id| SeenHolder::Skipper { boat_id }),
+                        seen_holder: job.clone().map(|job_id| SeenHolder::Operator { job_id }),
                         key: None,
                     };
-                    let seen = boat.map(Seen::Skipper);
+                    let seen = job.map(Seen::Operator);
                     (
                         store
                             .assign_ticket(caller, &repo(), number, &to, now)
@@ -185,7 +185,7 @@ fn run(seed: u64, worked: &mut [u32; 11]) {
                     )
                 }
             };
-            let expected = expected.map_err(boathouse_store::StoreError::Refused);
+            let expected = expected.map_err(hopper_store::StoreError::Refused);
             assert_eq!(real, expected, "{label}: {action:?} on {number}");
             expected.is_ok()
         };

@@ -8,8 +8,8 @@ export type Millis = number;
 export type PlaceKey = string;
 /** Counts from 1 in each place. */
 export type TicketNumber = number;
-export type DockId = `dk_${string}`;
-export type BoatId = `bt_${string}`;
+export type FloorId = `fl_${string}`;
+export type JobId = `jb_${string}`;
 export type AgentId = `ag_${string}`;
 
 // Errors
@@ -20,7 +20,7 @@ export type ErrorKind =
   | "forbidden"
   | "not_found"
   | "conflict"
-  /** Something that Boathouse needs on its machine does not answer. The message says what to do. */
+  /** Something that Hopper needs on its machine does not answer. The message says what to do. */
   | "unavailable"
   | "internal";
 
@@ -32,17 +32,17 @@ export interface ErrorResponse {
 
 // People and sign-in
 
-export interface BoatRef {
-  id: BoatId;
+export interface JobRef {
+  id: JobId;
   name: string;
 }
 
 export type Person =
   | { kind: "human" }
-  /** Boathouse itself. */
+  /** Hopper itself. */
   | { kind: "program" }
-  | { kind: "dockmaster"; agent_id: AgentId; dock_id: DockId }
-  | { kind: "skipper"; agent_id: AgentId; dock_id: DockId; boat: BoatRef };
+  | { kind: "foreman"; agent_id: AgentId; floor_id: FloorId }
+  | { kind: "operator"; agent_id: AgentId; floor_id: FloorId; job: JobRef };
 
 export interface Me {
   person: Person;
@@ -57,13 +57,13 @@ export interface LinkResponse {
 
 /** Which engine does what, by name. Whatever is null is decided elsewhere. */
 export interface EngineChoice {
-  dockmaster: string | null;
-  skipper: string | null;
+  foreman: string | null;
+  operator: string | null;
   checker: string | null;
 }
 
 export interface CopiesChoice {
-  /** The folder they are made in. Without it they are with Boathouse's own files. */
+  /** The folder they are made in. Without it they are with Hopper's own files. */
   folder: string | null;
   /** The only folders of the repository that a copy has, besides the place's own. */
   only: string[] | null;
@@ -81,7 +81,7 @@ export interface OpenSettings {
 }
 
 export interface SettingsResponse extends OpenSettings {
-  /** Where the file is on the machine that Boathouse runs on. */
+  /** Where the file is on the machine that Hopper runs on. */
   file: string;
   version: string;
   /** Why the file cannot be read. The values are then the last ones that could be, and nothing can be changed. */
@@ -170,7 +170,7 @@ export interface Ticket {
   rank: number | null;
   holder: Person | null;
   held_since: Millis | null;
-  assigned_to: BoatRef | null;
+  assigned_to: JobRef | null;
   /** Who last reported it done, while it is done. */
   done_by: Person | null;
   closed_as: CloseReason | null;
@@ -257,12 +257,12 @@ export interface EditTicket {
 
 export type SeenHolder =
   | { kind: "human" }
-  | { kind: "dockmaster"; agent_id: AgentId }
-  | { kind: "skipper"; boat_id: BoatId };
+  | { kind: "foreman"; agent_id: AgentId }
+  | { kind: "operator"; job_id: JobId };
 
 export interface AssignTicket {
-  boat_id: BoatId;
-  /** What to tell the boat. */
+  job_id: JobId;
+  /** What to tell the job. */
   text?: string | null;
   /** Who held the ticket when the sender last read it. Needed when someone else does. */
   seen_holder?: SeenHolder | null;
@@ -293,7 +293,7 @@ export type Conversation = ConversationKind & {
   place: PlaceKey;
   /** Posts by others that the person has not read. */
   unread: number;
-  /** Posts by the person that no agent has answered. In a channel also those that no Dockmaster has had yet. */
+  /** Posts by the person that no agent has answered. In a channel also those that no Foreman has had yet. */
   unanswered: number;
   /** The newest post the person has read, or 0. */
   read_through: number;
@@ -394,7 +394,7 @@ export type Agent = AgentState & {
   since: Millis | null;
   /** The tickets it holds. One that is idle or done and still has some stopped with open work. */
   holds: TicketRef[];
-  /** A skipper's own checkout, once there is one. */
+  /** An operator's own checkout, once there is one. */
   copy: { path: string; branch: string } | null;
 };
 
@@ -402,13 +402,13 @@ export interface AgentsResponse {
   agents: Agent[];
 }
 
-export interface OpenDock {
+export interface OpenFloor {
   place: PlaceKey;
 }
 
-export interface OpenBoat {
+export interface OpenJob {
   place: PlaceKey;
-  /** No other open boat in the place has it. */
+  /** No other open job in the place has it. */
   name: string;
 }
 
@@ -455,19 +455,19 @@ export interface TranscriptResponse {
   fresh: boolean;
 }
 
-// Float plans
+// Plans
 
 /** `research` is the only kind that nothing checks. */
 export type StepKind = "research" | "design" | "spec" | "build";
 /** Who answered a hold. */
-export type Judge = "person" | "dockmaster";
+export type Judge = "person" | "foreman";
 
-/** A Boat's plan. A Boat has one at a time that is not over. */
+/** A Job's plan. A Job has one at a time that is not over. */
 export type Plan = PlanStage & {
   id: number;
   place: PlaceKey;
   /** Whose plan it is. */
-  skipper: Person;
+  operator: Person;
   goals: string[];
   tickets: TicketNumber[];
   /** In order. The open one is the first whose `ended` is `null`. */
@@ -480,7 +480,7 @@ export type Plan = PlanStage & {
 };
 
 export type PlanStage =
-  /** The Skipper works on the open step, or answers what its Checker found. */
+  /** The Operator works on the open step, or answers what its Checker found. */
   | { stage: "working" }
   | { stage: "checking"; check: number }
   /** Send `hold` back with the answer. */
@@ -490,13 +490,13 @@ export type PlanStage =
 
 /** What each can be answered with is in `docs/api.md`. */
 export type HoldReason =
-  /** The Skipper declined something that the Checker says must be fixed. */
+  /** The Operator declined something that the Checker says must be fixed. */
   | { kind: "declined" }
   /** The Checker still found something wrong after three looks or more. */
   | { kind: "not_settled" }
   /** There is no result. `why` is for the person. */
   | { kind: "check_failed"; why: string }
-  /** The Skipper wants to change what it is measured by. */
+  /** The Operator wants to change what it is measured by. */
   | { kind: "change_asked"; change: PlanChange };
 
 /** What is `null` stays as it is. */
@@ -516,7 +516,7 @@ export interface NewStep {
 }
 
 export interface Step extends NewStep {
-  /** The Skipper's own account of what it did. */
+  /** The Operator's own account of what it did. */
   result: string | null;
   /** How often a Checker has looked at it and said something. */
   looks: number;
@@ -552,11 +552,11 @@ export type PlanItem = PlanItemState & {
 };
 
 export type PlanItemState =
-  /** It waits for the Skipper's answer. */
+  /** It waits for the Operator's answer. */
   | { state: "open" }
-  /** The Skipper says it did something about it. */
+  /** The Operator says it did something about it. */
   | { state: "fixed"; answer: string }
-  /** The Skipper says why it did nothing. */
+  /** The Operator says why it did nothing. */
   | { state: "declined"; answer: string }
   /** A later look agreed that it is fixed. */
   | { state: "resolved" }
@@ -580,8 +580,8 @@ export type ChangeBody =
   | { type: "ticket_filed"; number: TicketNumber }
   | { type: "ticket_moved"; number: TicketNumber; state: TicketState }
   | { type: "ticket_edited"; number: TicketNumber }
-  /** `boat_id` is `null` when the assignment was withdrawn. */
-  | { type: "ticket_assigned"; number: TicketNumber; boat_id: BoatId | null }
+  /** `job_id` is `null` when the assignment was withdrawn. */
+  | { type: "ticket_assigned"; number: TicketNumber; job_id: JobId | null }
   | { type: "scratchpad_changed"; entry: number }
   | { type: "place_added" }
   /** `ticket` is there in a ticket's conversation only. */
@@ -593,7 +593,7 @@ export type ChangeBody =
   | { type: "receipt"; conversation_id: number; post_id: number }
   /** An agent was opened or closed, or is in another state. */
   | { type: "agent_changed"; agent_id: AgentId }
-  /** A Float plan was filed, or anything about it is different. */
+  /** A Plan was filed, or anything about it is different. */
   | { type: "plan_changed"; plan_id: number };
 
 /** Something that changed. It names what to read again and carries no text that anyone wrote. */
@@ -613,7 +613,7 @@ export interface FeedPosition {
 export interface Entry {
   /** Shown as `S12`. */
   id: number;
-  dock_id: DockId;
+  floor_id: FloorId;
   text: string;
   /** Left out of a search's answer. */
   evidence?: string;
@@ -633,7 +633,7 @@ export interface EntriesResponse {
 export interface WaitingResponse {
   /** Oldest first. */
   asks: OpenAsk[];
-  /** Float plans that are held, oldest first. */
+  /** Plans that are held, oldest first. */
   plans: Plan[];
   /** Those that are blocked, failed or ended, and those that stopped with open work and wait for nothing. */
   agents: Agent[];

@@ -4,7 +4,7 @@ import { StandIn } from "./stand-in";
 export { expect, type Page } from "@playwright/test";
 
 const signIn = (context: BrowserContext, server: StandIn) =>
-  context.addCookies([{ name: "boathouse_session", value: server.newSession(), url: server.url }]);
+  context.addCookies([{ name: "hopper_session", value: server.newSession(), url: server.url }]);
 
 /** Each test gets a server of its own, and a browser that is signed in to it unless the test says otherwise. */
 export const test = base.extend<{ server: StandIn; signedIn: boolean }>({

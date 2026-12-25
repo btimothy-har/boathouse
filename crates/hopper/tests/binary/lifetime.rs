@@ -159,7 +159,7 @@ fn only_the_owner_can_read_the_files() {
     assert_eq!(mode("state"), 0o700);
     assert_eq!(mode("state/logs"), 0o700);
     assert_eq!(mode("config/key"), 0o600);
-    assert_eq!(mode("state/boathouse.db"), 0o600);
+    assert_eq!(mode("state/hopper.db"), 0o600);
 }
 
 /// The daily backup is made in the background after the start.
@@ -221,7 +221,7 @@ fn yesterdays_backup_can_be_put_back() {
 #[test]
 fn the_command_line_explains_itself() {
     let home = Home::new();
-    assert!(home.say(&["help"]).contains("boathouse serve"));
+    assert!(home.say(&["help"]).contains("hopper serve"));
     assert!(home.say(&["version"]).contains(env!("CARGO_PKG_VERSION")));
     assert_eq!(home.run(&["sail"]).status.code(), Some(2));
     assert!(home.fail(&["link", "box.example.net"]).contains("https://"));
@@ -231,21 +231,21 @@ fn the_command_line_explains_itself() {
 #[test]
 fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
     let home = Home::new();
-    let said = home.fail(&["boats"]);
-    assert!(said.contains("run `boathouse install`"), "{said}");
+    let said = home.fail(&["jobs"]);
+    assert!(said.contains("run `hopper install`"), "{said}");
     let _server = home.serve();
     // From a folder of its own, since opening makes it a place.
     let mut command = home.command(&["open"]);
     let refused = command
         .current_dir(home.path(""))
         .output()
-        .expect("run boathouse");
+        .expect("run hopper");
     assert!(!refused.status.success());
     let said = String::from_utf8_lossy(&refused.stderr);
     assert!(said.contains("run it in a terminal"), "{said}");
-    let said = home.say(&["boats"]);
+    let said = home.say(&["jobs"]);
     assert_eq!(
         said,
-        "No Boat is open. The Dockmaster opens them: `boathouse open`\n"
+        "No Job is open. The Foreman opens them: `hopper open`\n"
     );
 }

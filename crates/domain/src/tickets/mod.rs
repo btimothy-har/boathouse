@@ -1,7 +1,7 @@
 //! Tickets: what each state means and who may change it.
 //!
 //! A ticket's conversation is not here. Airport carried notes as "an update that keeps the state", and a note that
-//! arrived just after the ticket moved could claim it for whoever wrote the note. In Boathouse talking is a post in
+//! arrived just after the ticket moved could claim it for whoever wrote the note. In Hopper talking is a post in
 //! the ticket's conversation, and only an [`Action`] changes a ticket.
 
 mod assignment;
@@ -13,7 +13,7 @@ mod release;
 mod ticket;
 
 pub use assignment::{
-    AssignOutcome, AssignRequest, Assigned, BoatFacts, MAX_ASSIGNMENT_TEXT, Seen, Undo, Undone,
+    AssignOutcome, AssignRequest, Assigned, JobFacts, MAX_ASSIGNMENT_TEXT, Seen, Undo, Undone,
     Withdrawn, assign, assignment_text, undo_assignment, withdraw_assignment,
 };
 pub use filing::{

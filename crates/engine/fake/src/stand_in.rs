@@ -1,9 +1,9 @@
 //! The server's side of the contract, with everything it heard, and ways to make it fail.
 
 use crate::http;
-use boathouse_engine::Role;
-use boathouse_engine::tools;
-use boathouse_engine::wire::{
+use hopper_engine::Role;
+use hopper_engine::tools;
+use hopper_engine::wire::{
     self, Ask, Brief, Delivery, Guard, Key, Mark, Next, Opened, Reminder, Taken, ToolCall,
     ToolResult, TurnEnded, Typed,
 };
@@ -237,7 +237,7 @@ impl StandIn {
                 let state = self.lock();
                 write(&Brief {
                     rules: RULES.to_owned(),
-                    tools: tools::of(Role::Dockmaster),
+                    tools: tools::of(Role::Foreman),
                     guards: state.guards.clone(),
                     state: state.standing.clone(),
                 })
@@ -268,7 +268,7 @@ impl StandIn {
             }
             wire::TOOL => {
                 let call: ToolCall = read(body)?;
-                let result = match tools::read(Role::Dockmaster, &call) {
+                let result = match tools::read(Role::Foreman, &call) {
                     Ok(_) => ToolResult {
                         text: format!("{} was called", call.name),
                         failed: false,
@@ -307,7 +307,7 @@ impl StandIn {
 }
 
 /// The rules that the stand-in gives every session. A test looks for them where the engine keeps its system prompt.
-pub const RULES: &str = "You are a test agent of Boathouse. Follow the script in each post.";
+pub const RULES: &str = "You are a test agent of Hopper. Follow the script in each post.";
 
 fn read<T: DeserializeOwned>(body: &str) -> Result<T, String> {
     serde_json::from_str(body).map_err(|error| error.to_string())

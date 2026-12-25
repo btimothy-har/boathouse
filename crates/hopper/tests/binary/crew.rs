@@ -45,48 +45,48 @@ fn an_agent_that_cannot_start_says_why_and_can_be_tried_again() {
     let server = home.serve();
     let place = json!({"place": repository});
     server.post("/api/v1/places", &json!({"key": repository}));
-    let boat = json!({"place": repository, "name": "kestrel"});
-    let early = server.ask("POST", "/api/v1/boats", Some(&boat));
+    let job = json!({"place": repository, "name": "kestrel"});
+    let early = server.ask("POST", "/api/v1/jobs", Some(&job));
     early.refused(409, "conflict");
 
-    let dock = server.post("/api/v1/docks", &place);
-    assert_eq!(dock["person"]["kind"], "dockmaster");
-    assert!(ended(&server, &dock).ends_with("not in a test"));
-    let same = server.post("/api/v1/docks", &place);
-    assert_eq!(same["person"], dock["person"]);
+    let floor = server.post("/api/v1/floors", &place);
+    assert_eq!(floor["person"]["kind"], "foreman");
+    assert!(ended(&server, &floor).ends_with("not in a test"));
+    let same = server.post("/api/v1/floors", &place);
+    assert_eq!(same["person"], floor["person"]);
 
-    let boat = server.post("/api/v1/boats", &boat);
-    assert!(ended(&server, &boat).ends_with("not in a test"));
-    let copy = server.get(&path(&boat, ""))["copy"].clone();
+    let job = server.post("/api/v1/jobs", &job);
+    assert!(ended(&server, &job).ends_with("not in a test"));
+    let copy = server.get(&path(&job, ""))["copy"].clone();
     let branch = copy["branch"].as_str().expect("a branch");
-    assert!(branch.starts_with("boat/"), "{branch}");
+    assert!(branch.starts_with("job/"), "{branch}");
     let folder = Path::new(copy["path"].as_str().expect("a path"));
     assert_eq!(git(folder, &["branch", "--show-current"]).trim(), branch);
 
     let all = server.get("/api/v1/agents");
     let all: Vec<&Value> = all["agents"].as_array().expect("a list").iter().collect();
     assert_eq!(all.len(), 2);
-    assert_eq!(all[0]["person"], dock["person"]);
+    assert_eq!(all[0]["person"], floor["person"]);
     let none = server.get("/api/v1/agents?place=%2Felsewhere");
     assert_eq!(none, json!({"agents": []}));
 
     // Nothing runs, so there is no turn to stop and no key to press. What cannot be known is not made up.
-    let ask = |method, what, body: Option<&Value>| server.ask(method, &path(&boat, what), body);
+    let ask = |method, what, body: Option<&Value>| server.ask(method, &path(&job, what), body);
     ask("POST", "/stop", None).refused(409, "conflict");
     ask("POST", "/keys", Some(&json!({"key": "up"}))).refused(409, "conflict");
     ask("POST", "/keys", Some(&json!({"key": "f1"}))).refused(400, "invalid");
     ask("GET", "/screen", None).refused(409, "conflict");
     let transcript = json!({"entries": [], "next": "", "fresh": true});
-    assert_eq!(server.get(&path(&boat, "/transcript")), transcript);
+    assert_eq!(server.get(&path(&job, "/transcript")), transcript);
 
     // It is tried again for as often as the person likes, in the same working copy.
-    server.post(&path(&boat, "/restart"), &json!({}));
-    assert!(ended(&server, &boat).ends_with("not in a test"));
+    server.post(&path(&job, "/restart"), &json!({}));
+    assert!(ended(&server, &job).ends_with("not in a test"));
     assert!(folder.is_dir());
-    let still = server.ask("POST", &path(&dock, "/close"), None);
+    let still = server.ask("POST", &path(&floor, "/close"), None);
     still.refused(409, "conflict");
     // It never had a terminal, so closing it needs none.
-    let closed = server.post(&path(&boat, "/close"), &json!({}));
+    let closed = server.post(&path(&job, "/close"), &json!({}));
     assert_eq!(closed["state"], "closed");
     assert!(!folder.exists());
     let nobody = server.ask("GET", "/api/v1/agents/nobody", None);
@@ -96,26 +96,26 @@ fn an_agent_that_cannot_start_says_why_and_can_be_tried_again() {
 }
 
 #[test]
-fn a_folder_outside_git_has_a_dockmaster_and_refuses_boats_in_words() {
+fn a_folder_outside_git_has_a_foreman_and_refuses_jobs_in_words() {
     let home = Home::with_agents();
     let folder = home.path("notes");
     std::fs::create_dir(&folder).expect("a folder");
     let server = home.serve();
     server.post("/api/v1/places", &json!({"key": folder}));
-    // As far as a dockmaster of any other place gets here: nothing answers for the terminals.
-    let dock = server.post("/api/v1/docks", &json!({"place": folder}));
-    assert!(ended(&server, &dock).ends_with("not in a test"));
+    // As far as a foreman of any other place gets here: nothing answers for the terminals.
+    let floor = server.post("/api/v1/floors", &json!({"place": folder}));
+    assert!(ended(&server, &floor).ends_with("not in a test"));
 
-    let boat = json!({"place": folder, "name": "kestrel"});
-    let boat = server.post("/api/v1/boats", &boat);
-    let why = ended(&server, &boat);
+    let job = json!({"place": folder, "name": "kestrel"});
+    let job = server.post("/api/v1/jobs", &job);
+    let why = ended(&server, &job);
     assert!(
         why.contains("is not in a git repository") && why.contains("git init"),
         "{why}"
     );
-    assert_eq!(server.get(&path(&boat, ""))["copy"], Value::Null);
+    assert_eq!(server.get(&path(&job, ""))["copy"], Value::Null);
     // Nobody has told it anything, so there is nothing for it to act on before it is given work.
-    let line = &boat["conversation_id"];
+    let line = &job["conversation_id"];
     let posts = server.get(&format!("/api/v1/conversations/{line}/posts"));
     assert_eq!(posts["posts"], json!([]));
 }

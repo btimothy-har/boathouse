@@ -280,7 +280,7 @@ fn unit(program: &Program<'_>) -> String {
         .map(|arg| quote(arg).replace('$', "$$"))
         .collect();
     format!(
-        "[Unit]\nDescription=Boathouse\n\n\
+        "[Unit]\nDescription=Hopper\n\n\
          [Service]\nExecStart={}\n{env}Restart=always\nRestartSec=2\n\n\
          [Install]\nWantedBy=default.target\n",
         command.join(" ")

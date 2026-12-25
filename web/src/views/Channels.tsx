@@ -11,7 +11,7 @@ import { useTitle } from "../ui/title";
 import type { Conversation, Place } from "../wire";
 import { agentId, GENERAL, inCategory } from "../words";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
-import { DockLine } from "./DockLine";
+import { FloorLine } from "./FloorLine";
 import { AddPlaceDialog, ByPlace } from "./places";
 import { SessionPage } from "./Session";
 import { TicketPage } from "./Ticket";
@@ -215,7 +215,7 @@ function OpenConversation({ id }: { id: number }) {
   );
 }
 
-/** The app has no page for what Boathouse and an agent tell each other. Its session shows all of it. */
+/** The app has no page for what Hopper and an agent tell each other. Its session shows all of it. */
 function AgentOf({ conversation }: { conversation: Extract<Conversation, { kind: "direct" }> }) {
   const id = agentId(conversation.agent);
   return id && <SessionPage id={id} />;
@@ -258,7 +258,7 @@ function Channel({ conversation }: { conversation: ChannelConversation }) {
             </p>
           ) : (
             <>
-              <DockLine place={conversation.place} />
+              <FloorLine place={conversation.place} />
               <PostComposer id={id} label={`Write in #${name}`} />
             </>
           )}

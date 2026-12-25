@@ -1,6 +1,6 @@
-//! Branches and worktrees that Boathouse and its agents make in the person's repository, and when they may go.
+//! Branches and worktrees that Hopper and its agents make in the person's repository, and when they may go.
 
-use crate::{BoatId, SessionId};
+use crate::{JobId, SessionId};
 
 /// Something in a repository that stays there until somebody clears it away.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -15,20 +15,20 @@ pub enum Thing {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
-    /// It is there because Boathouse or an agent made it. Only these are ever cleared away.
+    /// It is there because Hopper or an agent made it. Only these are ever cleared away.
     Made,
     Touched,
     Gone,
 }
 
-/// What happened to a thing, and who did it. Boathouse's own doing has no session.
+/// What happened to a thing, and who did it. Hopper's own doing has no session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Touch {
     /// The main checkout of the repository.
     pub repository: String,
     pub thing: Thing,
     pub change: Change,
-    pub boat: Option<BoatId>,
+    pub job: Option<JobId>,
     pub session: Option<SessionId>,
     pub at: i64,
 }

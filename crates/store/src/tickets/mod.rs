@@ -1,4 +1,4 @@
-//! Tickets. Each write loads what the rules ask for, lets `boathouse-domain` decide, and writes its answer.
+//! Tickets. Each write loads what the rules ask for, lets `hopper-domain` decide, and writes its answer.
 
 mod assign;
 mod edit;
@@ -15,10 +15,10 @@ pub use assign::Assigned;
 pub use read::TicketFilter;
 
 use crate::{Result, conversations, people, stored, unreadable};
-use boathouse_domain::tickets::{
+use hopper_domain::tickets::{
     Assignment, CloseReason, Hold, Standing, Ticket, TicketNumber, TicketState,
 };
-use boathouse_domain::{Actor, AgentId, Holder, PlaceKey, Refusal};
+use hopper_domain::{Actor, AgentId, Holder, PlaceKey, Refusal};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// A ticket's row id. Never leaves the store: everybody else says a place and a number.
@@ -46,14 +46,14 @@ fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> 
         closed_as: Option<String>,
         holder: Option<people::Named>,
         held_since: Option<i64>,
-        boat: Option<String>,
+        job: Option<String>,
         serial: Option<u32>,
         made: u32,
     }
     let raw = db
         .prepare_cached(
             "SELECT t.id, c.id, p.number, t.last_rank, t.state, t.closed_as, t.held_since,
-                 t.assigned_boat, t.assignment_serial, t.assignments_made, t.holder_kind, t.holder_agent
+                 t.assigned_job, t.assignment_serial, t.assignments_made, t.holder_kind, t.holder_agent
              FROM tickets t JOIN conversations c ON c.ticket_id = t.id LEFT JOIN tickets p ON p.id = t.parent
              WHERE t.place = ?1 AND t.number = ?2",
         )?
@@ -66,7 +66,7 @@ fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> 
                 state: r.get(4)?,
                 closed_as: r.get(5)?,
                 held_since: r.get(6)?,
-                boat: r.get(7)?,
+                job: r.get(7)?,
                 serial: r.get(8)?,
                 made: r.get(9)?,
                 holder: people::Named::from_row(r, 10)?,
@@ -95,9 +95,9 @@ fn load(db: &Connection, place: &PlaceKey, number: TicketNumber) -> Result<Row> 
             closed_as(raw.closed_as.as_deref())?.ok_or_else(|| unreadable("a closed ticket"))?,
         ),
     };
-    let assignment = match (raw.boat, raw.serial) {
-        (Some(boat), Some(serial)) => Some(Assignment {
-            boat: stored::boat_id(&boat)?,
+    let assignment = match (raw.job, raw.serial) {
+        (Some(job), Some(serial)) => Some(Assignment {
+            job: stored::job_id(&job)?,
             serial,
         }),
         _ => None,
@@ -147,7 +147,7 @@ impl Row {
         match &self.ticket.standing {
             Standing::Claimed(hold) | Standing::Blocked(hold) => match &hold.holder {
                 Holder::Human => None,
-                Holder::Dockmaster { agent, .. } | Holder::Skipper { agent, .. } => Some(agent),
+                Holder::Foreman { agent, .. } | Holder::Operator { agent, .. } => Some(agent),
             },
             Standing::New | Standing::Ready | Standing::Done | Standing::Closed(_) => None,
         }

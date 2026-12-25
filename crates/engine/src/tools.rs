@@ -1,4 +1,4 @@
-//! The tools an agent gets from Boathouse: their names, their words, and how a call is read. What a call does is the
+//! The tools an agent gets from Hopper: their names, their words, and how a call is read. What a call does is the
 //! server's business, and an adapter only passes both along.
 
 mod offered;
@@ -7,9 +7,9 @@ pub use offered::of;
 
 use crate::Role;
 use crate::wire::{Tool, ToolCall};
-use boathouse_domain::plans::{Change, ItemId, NewStep};
-use boathouse_domain::tickets::{TicketNumber, TicketState};
-use boathouse_protocol::{ActOnTicket, EditTicket};
+use hopper_domain::plans::{Change, ItemId, NewStep};
+use hopper_domain::tickets::{TicketNumber, TicketState};
+use hopper_protocol::{ActOnTicket, EditTicket};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -25,18 +25,18 @@ pub enum Call {
     ReadPosts(ReadPosts),
     Post(Post),
     Ask(Ask),
-    ListBoats,
+    ListJobs,
     ReadScreen(String),
-    OpenBoat(String),
-    RestartBoat(String),
-    CloseBoat(String),
+    OpenJob(String),
+    RestartJob(String),
+    CloseJob(String),
     AssignTicket(AssignTicket),
     WithdrawAssignment(TicketNumber),
     WriteNote(WriteNote),
     SearchNotes(SearchNotes),
     ReadNotes(Vec<i64>),
     StrikeNote(StrikeNote),
-    /// Of the boat that is named, or the skipper's own.
+    /// Of the job that is named, or the operator's own.
     ReadPlan(Option<String>),
     FilePlan(FilePlan),
     AnswerItems(Vec<ItemReply>),
@@ -72,7 +72,7 @@ pub enum Reply {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnswerHold {
-    pub boat: String,
+    pub job: String,
     pub hold: u32,
     pub answer: HoldReply,
     #[serde(default)]
@@ -90,16 +90,16 @@ pub enum HoldReply {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StopPlan {
-    pub boat: String,
+    pub job: String,
     pub reason: String,
 }
 
-/// Boats are named here and never numbered, because their names are what agents read in posts.
+/// Jobs are named here and never numbered, because their names are what agents read in posts.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssignTicket {
     pub number: TicketNumber,
-    pub boat: String,
+    pub job: String,
     pub text: String,
 }
 
@@ -168,13 +168,13 @@ pub enum ReadPosts {
 pub struct Post {
     pub at: Where,
     pub text: String,
-    /// Boats by name, or the dockmaster by that word.
+    /// Jobs by name, or the foreman by that word.
     pub mentions: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ask {
-    /// Without one, a dockmaster asks in its direct line and a skipper in the ticket it holds.
+    /// Without one, a foreman asks in its direct line and an operator in the ticket it holds.
     pub at: Option<Where>,
     pub text: String,
 }
@@ -183,7 +183,7 @@ pub struct Ask {
 pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
     let known = of(role).into_iter().find(|tool| tool.name == call.name);
     let Some(tool) = known else {
-        return Err("Boathouse has no such tool for you.".to_owned());
+        return Err("Hopper has no such tool for you.".to_owned());
     };
     if call.by_subagent && !tool.for_subagents {
         return Err(format!(
@@ -221,7 +221,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
                 mentions: raw.mentions,
             }))
         }
-        ASK_PERSON | ASK_DOCKMASTER => {
+        ASK_PERSON | ASK_FOREMAN => {
             let raw: RawAsk = fits(arguments)?;
             let at = match (raw.ticket, raw.channel) {
                 (None, None) => None,
@@ -229,11 +229,11 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
             };
             Ok(Call::Ask(Ask { at, text: raw.text }))
         }
-        LIST_BOATS => fits::<Nothing>(arguments).map(|_| Call::ListBoats),
-        READ_SCREEN => fits(arguments).map(|OneBoat { boat }| Call::ReadScreen(boat)),
-        OPEN_BOAT => fits(arguments).map(|OneBoat { boat }| Call::OpenBoat(boat)),
-        RESTART_BOAT => fits(arguments).map(|OneBoat { boat }| Call::RestartBoat(boat)),
-        CLOSE_BOAT => fits(arguments).map(|OneBoat { boat }| Call::CloseBoat(boat)),
+        LIST_JOBS => fits::<Nothing>(arguments).map(|_| Call::ListJobs),
+        READ_SCREEN => fits(arguments).map(|OneJob { job }| Call::ReadScreen(job)),
+        OPEN_JOB => fits(arguments).map(|OneJob { job }| Call::OpenJob(job)),
+        RESTART_JOB => fits(arguments).map(|OneJob { job }| Call::RestartJob(job)),
+        CLOSE_JOB => fits(arguments).map(|OneJob { job }| Call::CloseJob(job)),
         ASSIGN_TICKET => fits(arguments).map(Call::AssignTicket),
         WITHDRAW_ASSIGNMENT => {
             numbered::<Nothing>(arguments).map(|(number, _)| Call::WithdrawAssignment(number))
@@ -242,10 +242,10 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         SEARCH_NOTES => fits(arguments).map(Call::SearchNotes),
         READ_NOTES => fits(arguments).map(|Notes { numbers }| Call::ReadNotes(numbers)),
         STRIKE_NOTE => fits(arguments).map(Call::StrikeNote),
-        READ_PLAN if role == Role::Skipper => {
+        READ_PLAN if role == Role::Operator => {
             fits::<Nothing>(arguments).map(|_| Call::ReadPlan(None))
         }
-        READ_PLAN => fits(arguments).map(|OneBoat { boat }| Call::ReadPlan(Some(boat))),
+        READ_PLAN => fits(arguments).map(|OneJob { job }| Call::ReadPlan(Some(job))),
         FILE_PLAN => fits(arguments).map(Call::FilePlan),
         ANSWER_ITEMS => fits(arguments).map(|Replies { answers }| Call::AnswerItems(answers)),
         END_STEP => fits(arguments).map(|StepResult { result }| Call::EndStep(result)),
@@ -289,8 +289,8 @@ struct RawAsk {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct OneBoat {
-    boat: String,
+struct OneJob {
+    job: String,
 }
 
 #[derive(Deserialize)]
@@ -360,12 +360,12 @@ const ACT_ON_TICKET: &str = "act_on_ticket";
 const READ_POSTS: &str = "read_posts";
 const POST: &str = "post";
 const ASK_PERSON: &str = "ask_person";
-const ASK_DOCKMASTER: &str = "ask_dockmaster";
-const LIST_BOATS: &str = "list_boats";
+const ASK_FOREMAN: &str = "ask_foreman";
+const LIST_JOBS: &str = "list_jobs";
 const READ_SCREEN: &str = "read_screen";
-const OPEN_BOAT: &str = "open_boat";
-const RESTART_BOAT: &str = "restart_boat";
-const CLOSE_BOAT: &str = "close_boat";
+const OPEN_JOB: &str = "open_job";
+const RESTART_JOB: &str = "restart_job";
+const CLOSE_JOB: &str = "close_job";
 const ASSIGN_TICKET: &str = "assign_ticket";
 const WITHDRAW_ASSIGNMENT: &str = "withdraw_assignment";
 const WRITE_NOTE: &str = "write_note";
@@ -383,10 +383,10 @@ const STOP_PLAN: &str = "stop_plan";
 #[cfg(test)]
 mod tests {
     use super::*;
-    use boathouse_domain::tickets::CloseReason;
+    use hopper_domain::tickets::CloseReason;
     use serde_json::json;
 
-    const ROLES: [Role; 2] = [Role::Dockmaster, Role::Skipper];
+    const ROLES: [Role; 2] = [Role::Foreman, Role::Operator];
 
     fn call(name: &str, arguments: Value) -> ToolCall {
         ToolCall {
@@ -439,7 +439,7 @@ mod tests {
                     base[*name] = sample(&fields[*name]);
                 }
                 // Either of the two names a conversation, and neither is needed by itself.
-                if tool.name == POST && role == Role::Dockmaster {
+                if tool.name == POST && role == Role::Foreman {
                     base["ticket"] = json!(1);
                 }
                 read(role, &call(&tool.name, base.clone())).expect(&tool.name);
@@ -487,17 +487,14 @@ mod tests {
     #[test]
     fn a_call_that_does_not_fit_says_what_to_do() {
         let refused = |name: &str, arguments: Value| {
-            read(Role::Skipper, &call(name, arguments)).expect_err("refused")
+            read(Role::Operator, &call(name, arguments)).expect_err("refused")
         };
-        assert_eq!(
-            refused("rm", json!({})),
-            "Boathouse has no such tool for you."
-        );
+        assert_eq!(refused("rm", json!({})), "Hopper has no such tool for you.");
         assert!(refused(READ_TICKET, json!({})).contains("the ticket's number"));
         assert!(refused(POST, json!({"text": "hi"})).contains("either a ticket or a channel"));
         for tool in [
-            LIST_BOATS,
-            OPEN_BOAT,
+            LIST_JOBS,
+            OPEN_JOB,
             ASSIGN_TICKET,
             WRITE_NOTE,
             ANSWER_HOLD,
@@ -506,7 +503,7 @@ mod tests {
             assert!(refused(tool, json!({})).contains("no such tool"), "{tool}");
         }
         let both = json!({"text": "hi", "ticket": 1, "channel": "general"});
-        assert!(refused(ASK_DOCKMASTER, both).contains("either a ticket or a channel"));
+        assert!(refused(ASK_FOREMAN, both).contains("either a ticket or a channel"));
         assert!(refused(ASK_PERSON, json!({"text": "hi"})).contains("no such tool"));
         assert!(refused(LIST_TICKETS, json!({"place": "/x"})).contains("unknown field"));
     }
@@ -545,18 +542,17 @@ mod tests {
             }
         }
         let emptied = json!({"number": 1, "body": ""});
-        let Ok(Call::EditTicket(_, edit)) = read(Role::Dockmaster, &call(EDIT_TICKET, emptied))
-        else {
+        let Ok(Call::EditTicket(_, edit)) = read(Role::Foreman, &call(EDIT_TICKET, emptied)) else {
             panic!("an edit");
         };
         assert_eq!(edit.body.as_deref(), Some(""));
         let needed = json!({"number": 1, "text": null});
-        assert!(read(Role::Skipper, &call(POST, needed)).is_err());
+        assert!(read(Role::Operator, &call(POST, needed)).is_err());
     }
 
     #[test]
     fn a_subagent_reads_and_never_writes() {
-        for tool in of(Role::Dockmaster) {
+        for tool in of(Role::Foreman) {
             let reads = ["list_", "read_", "search_"]
                 .iter()
                 .any(|verb| tool.name.starts_with(verb));
@@ -565,16 +561,16 @@ mod tests {
         let mut post = call(POST, json!({"ticket": 1, "text": "hi"}));
         post.by_subagent = true;
         assert!(
-            read(Role::Skipper, &post)
+            read(Role::Operator, &post)
                 .expect_err("refused")
                 .contains("Only the main agent")
         );
         let mut mine = call(READ_POSTS, json!({}));
         assert_eq!(
-            read(Role::Skipper, &mine),
+            read(Role::Operator, &mine),
             Ok(Call::ReadPosts(ReadPosts::New))
         );
         mine.by_subagent = true;
-        assert!(read(Role::Skipper, &mine).is_err());
+        assert!(read(Role::Operator, &mine).is_err());
     }
 }

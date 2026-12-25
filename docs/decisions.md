@@ -692,10 +692,33 @@ same thing.
 - **What a change does not name stays in the file.** The names in it are sorted when the page writes it.
 - **Engines are set per place, not per Dock.** A Dock belongs to one place, and the setting outlives it.
 
+## 79. Boathouse is called Hopper, and its parts have the names of a workshop
+
+The owner chose the names. Everything in the repository uses them, from the database to the prompts.
+
+| Before | Now |
+| --- | --- |
+| Boathouse, `boathouse` | Hopper, `hopper` |
+| Dock | Floor |
+| Dockmaster | Foreman |
+| Skipper | Operator |
+| Boat, branches `boat/` | Job, branches `job/` |
+| Float plan | Plan |
+
+- **The decisions above keep the words they were made in,** the owner's too, and so do the names of files, settings and
+  tests in them. The table says what each is called now.
+- **Ticket, scratchpad, Checker and place stay.** So do `crew` and `fleet`, which only name modules in the code.
+- **Nothing reads the old names.** No version was released, so the migrations have the new ones from the first on, and
+  a store, a settings file or an agent of a Boathouse build is not taken over. Its home folder and its service have
+  other names, and Hopper leaves both alone.
+- **A Job is not a background job,** which the engines have too, nor one of GitHub's. In prose it has a capital, and the
+  agents' tools say "a job" for nothing else.
+- The repository on GitHub keeps its address until the owner renames it. Only `scripts/install.sh` reads it.
+
 ## Open
 
-- **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
-  lock. A test named `any_boat_in_the_place_may_claim_a_ticket_assigned_to_another` pins it.
+- **Claiming a ticket that is assigned to another Job.** Allowed, as in airport: an assignment is guidance, not a
+  lock. A test named `any_job_in_the_place_may_claim_a_ticket_assigned_to_another` pins it.
 - **A person releasing what an agent holds.** Refused for a single ticket, as in airport. Closing the agent releases
   everything it holds (decision 40).
 - **Which machine a place is on.** A place is named by its path alone, so two machines with the same path would look

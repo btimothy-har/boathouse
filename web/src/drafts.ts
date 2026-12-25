@@ -15,7 +15,7 @@ export interface Draft {
 
 const EMPTY: Draft = { text: "" };
 
-const storageKey = (name: string) => `boathouse:draft:${name}`;
+const storageKey = (name: string) => `hopper:draft:${name}`;
 
 // A browser can refuse storage altogether. Drafts then last as long as the page, and typing still works.
 function storage(): Storage | null {

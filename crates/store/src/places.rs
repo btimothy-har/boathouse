@@ -1,7 +1,7 @@
 use crate::{Result, Store, changes, conversations, stored, unreadable};
-use boathouse_domain::conversations::GENERAL;
-use boathouse_domain::{Caller, PlaceKey, Refusal, printable_line};
-use boathouse_protocol::{AddPlace, ChangeBody, Place};
+use hopper_domain::conversations::GENERAL;
+use hopper_domain::{Caller, PlaceKey, Refusal, printable_line};
+use hopper_protocol::{AddPlace, ChangeBody, Place};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
 const PLACE: &str = "SELECT p.key, p.label FROM places p";

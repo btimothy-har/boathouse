@@ -6,9 +6,9 @@ use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
-use boathouse_domain::{AgentId, Refusal, RefusalKind};
-use boathouse_protocol::{ErrorKind, ErrorResponse};
-use boathouse_store::StoreError;
+use hopper_domain::{AgentId, Refusal, RefusalKind};
+use hopper_protocol::{ErrorKind, ErrorResponse};
+use hopper_store::StoreError;
 use serde::de::DeserializeOwned;
 
 #[derive(Debug)]
@@ -35,7 +35,7 @@ impl ApiError {
     }
 
     /// The words of a refusal or of something that does not answer: whoever asked can do something about both. A
-    /// failure of Boathouse's own comes back as it is.
+    /// failure of Hopper's own comes back as it is.
     pub fn into_words(self) -> Result<String, Self> {
         match self.error {
             ErrorKind::Internal => Err(self),
@@ -81,7 +81,7 @@ impl ApiError {
             ..Self::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 ErrorKind::Internal,
-                "Boathouse failed: its log says why",
+                "Hopper failed: its log says why",
             )
         }
     }

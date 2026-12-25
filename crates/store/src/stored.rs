@@ -1,19 +1,19 @@
 //! Reads back the ids and words that the store wrote as text.
 
 use crate::{Result, unreadable};
-use boathouse_domain::tickets::TicketState;
-use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey, SessionId};
+use hopper_domain::tickets::TicketState;
+use hopper_domain::{AgentId, FloorId, JobId, PlaceKey, SessionId};
 
 pub(crate) fn agent_id(raw: &str) -> Result<AgentId> {
     AgentId::parse(raw).map_err(|_| unreadable("an agent"))
 }
 
-pub(crate) fn boat_id(raw: &str) -> Result<BoatId> {
-    BoatId::parse(raw).map_err(|_| unreadable("a boat"))
+pub(crate) fn job_id(raw: &str) -> Result<JobId> {
+    JobId::parse(raw).map_err(|_| unreadable("a job"))
 }
 
-pub(crate) fn dock_id(raw: &str) -> Result<DockId> {
-    DockId::parse(raw).map_err(|_| unreadable("a dock"))
+pub(crate) fn floor_id(raw: &str) -> Result<FloorId> {
+    FloorId::parse(raw).map_err(|_| unreadable("a floor"))
 }
 
 pub(crate) fn session_id(raw: &str) -> Result<SessionId> {

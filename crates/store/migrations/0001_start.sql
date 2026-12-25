@@ -1,4 +1,4 @@
--- Everything Boathouse starts with. Times are milliseconds since the epoch.
+-- Everything Hopper starts with. Times are milliseconds since the epoch.
 
 CREATE TABLE meta (
     key TEXT PRIMARY KEY,
@@ -14,17 +14,17 @@ CREATE TABLE places (
     added_at INTEGER NOT NULL
 ) STRICT;
 
-CREATE TABLE docks (
+CREATE TABLE floors (
     id TEXT PRIMARY KEY,
     place TEXT NOT NULL REFERENCES places (key),
     created_at INTEGER NOT NULL,
     ended_at INTEGER
 ) STRICT;
-CREATE INDEX docks_by_place ON docks (place);
+CREATE INDEX floors_by_place ON floors (place);
 
-CREATE TABLE boats (
+CREATE TABLE jobs (
     id TEXT PRIMARY KEY,
-    dock_id TEXT NOT NULL REFERENCES docks (id),
+    floor_id TEXT NOT NULL REFERENCES floors (id),
     name TEXT NOT NULL,
     -- Its own checkout, once there is one.
     copy_path TEXT,
@@ -37,27 +37,27 @@ CREATE TABLE boats (
     CHECK ((copy_path IS NULL) = (copy_base IS NULL)),
     CHECK (copy_subfolder IS NULL OR copy_path IS NOT NULL)
 ) STRICT;
-CREATE INDEX boats_by_dock ON boats (dock_id);
+CREATE INDEX jobs_by_floor ON jobs (floor_id);
 
--- An agent keeps its row across restarts. A dock has one dockmaster and a boat one skipper.
+-- An agent keeps its row across restarts. A floor has one foreman and a job one operator.
 CREATE TABLE agents (
     id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL CHECK (kind IN ('dockmaster', 'skipper')),
-    dock_id TEXT NOT NULL REFERENCES docks (id),
-    boat_id TEXT UNIQUE REFERENCES boats (id),
+    kind TEXT NOT NULL CHECK (kind IN ('foreman', 'operator')),
+    floor_id TEXT NOT NULL REFERENCES floors (id),
+    job_id TEXT UNIQUE REFERENCES jobs (id),
     created_at INTEGER NOT NULL,
     -- Why it does not run, in words for the person. Without it and without a session it is being started.
     ended_why TEXT,
     ended_at INTEGER,
     -- What became of its working copy.
     closed_note TEXT,
-    -- What its dockmaster was told last that keeps it from going on, until it goes on.
+    -- What its foreman was told last that keeps it from going on, until it goes on.
     told_of TEXT,
     CHECK ((ended_why IS NULL) = (ended_at IS NULL)),
-    CHECK ((kind = 'skipper') = (boat_id IS NOT NULL)),
-    CHECK (told_of IS NULL OR kind = 'skipper')
+    CHECK ((kind = 'operator') = (job_id IS NOT NULL)),
+    CHECK (told_of IS NULL OR kind = 'operator')
 ) STRICT;
-CREATE UNIQUE INDEX one_dockmaster_per_dock ON agents (dock_id) WHERE kind = 'dockmaster';
+CREATE UNIQUE INDEX one_foreman_per_floor ON agents (floor_id) WHERE kind = 'foreman';
 
 CREATE TABLE tickets (
     id INTEGER PRIMARY KEY,
@@ -72,7 +72,7 @@ CREATE TABLE tickets (
     holder_kind TEXT CHECK (holder_kind IN ('human', 'agent')),
     holder_agent TEXT REFERENCES agents (id),
     held_since INTEGER,
-    assigned_boat TEXT REFERENCES boats (id),
+    assigned_job TEXT REFERENCES jobs (id),
     assignment_serial INTEGER,
     assignments_made INTEGER NOT NULL DEFAULT 0,
     closed_as TEXT CHECK (closed_as IN ('merged', 'completed', 'dropped')),
@@ -87,7 +87,7 @@ CREATE TABLE tickets (
     CHECK ((holder_kind IS NULL) = (held_since IS NULL)),
     CHECK ((holder_kind IS 'agent') = (holder_agent IS NOT NULL)),
     CHECK ((author_kind = 'agent') = (author_agent IS NOT NULL)),
-    CHECK ((assigned_boat IS NULL) = (assignment_serial IS NULL)),
+    CHECK ((assigned_job IS NULL) = (assignment_serial IS NULL)),
     CHECK ((state = 'closed') = (closed_as IS NOT NULL)),
     CHECK (parent IS NOT id)
 ) STRICT;
@@ -117,12 +117,12 @@ CREATE TABLE ticket_labels (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX ticket_labels_by_name ON ticket_labels (name);
 
--- A boat whose assignment was taken back may not claim the ticket until it is assigned again.
+-- A job whose assignment was taken back may not claim the ticket until it is assigned again.
 CREATE TABLE ticket_withdrawals (
     ticket_id INTEGER NOT NULL REFERENCES tickets (id),
-    boat_id TEXT NOT NULL REFERENCES boats (id),
+    job_id TEXT NOT NULL REFERENCES jobs (id),
     at INTEGER NOT NULL,
-    PRIMARY KEY (ticket_id, boat_id)
+    PRIMARY KEY (ticket_id, job_id)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE ticket_links (
@@ -226,7 +226,7 @@ CREATE INDEX counts_by_session ON counts (session_id, id);
 -- `body` is the whole plan as the rules know it, and `stage` its stage again, to search by.
 CREATE TABLE plans (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    boat_id TEXT NOT NULL REFERENCES boats (id),
+    job_id TEXT NOT NULL REFERENCES jobs (id),
     stage TEXT NOT NULL CHECK (stage IN ('working', 'checking', 'held', 'finished', 'stopped')),
     body TEXT NOT NULL,
     -- What the whole change is measured from, as a git commit or tree. Kept, as a branch may be merged before the end.
@@ -241,13 +241,13 @@ CREATE TABLE plans (
     updated_at INTEGER NOT NULL,
     CHECK (body ->> 'stage' = stage)
 ) STRICT;
-CREATE INDEX plans_by_boat ON plans (boat_id, id);
-CREATE UNIQUE INDEX one_plan_at_a_time ON plans (boat_id) WHERE stage IN ('working', 'checking', 'held');
+CREATE INDEX plans_by_job ON plans (job_id, id);
+CREATE UNIQUE INDEX one_plan_at_a_time ON plans (job_id) WHERE stage IN ('working', 'checking', 'held');
 
 CREATE TABLE scratchpad_entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     place TEXT NOT NULL REFERENCES places (key),
-    dock_id TEXT NOT NULL REFERENCES docks (id),
+    floor_id TEXT NOT NULL REFERENCES floors (id),
     text TEXT NOT NULL,
     evidence TEXT,
     standing_rule INTEGER NOT NULL CHECK (standing_rule IN (0, 1)),

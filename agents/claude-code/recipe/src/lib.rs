@@ -1,12 +1,10 @@
-//! How Boathouse starts Claude Code, reads what it wrote, and asks it one question.
+//! How Hopper starts Claude Code, reads what it wrote, and asks it one question.
 
 mod transcript;
 
-use boathouse_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
-use boathouse_engine::{
-    Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role,
-};
-use boathouse_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
+use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
+use hopper_engine::{Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role};
+use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
 use serde_json::Value;
 use std::fs::OpenOptions;
 use std::io::{self, Write};
@@ -38,7 +36,7 @@ const QUIET: [(&str, &str); 6] = [
 
 fn model(role: Role) -> &'static str {
     match role {
-        Role::Dockmaster | Role::Skipper => "claude-sonnet-5-6",
+        Role::Foreman | Role::Operator => "claude-sonnet-5-6",
     }
 }
 const CHECKER_MODEL: &str = "claude-sonnet-5-6";
@@ -107,7 +105,7 @@ impl Private {
     fn write(what: &str, text: &str) -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("boathouse-{}-{number}-{what}", std::process::id());
+        let name = format!("hopper-{}-{number}-{what}", std::process::id());
         let path = std::env::temp_dir().join(name);
         let mut file = OpenOptions::new()
             .write(true)
@@ -155,7 +153,7 @@ impl Engine for Recipe {
         let dotted = |v: [u32; 3]| format!("{}.{}.{}", v[0], v[1], v[2]);
         if found < OLDEST {
             return Err(EngineError::NotInstalled(format!(
-                "Claude Code {} is too old. Boathouse needs {} or newer: run `claude update`.",
+                "Claude Code {} is too old. Hopper needs {} or newer: run `claude update`.",
                 dotted(found),
                 dotted(OLDEST)
             )));

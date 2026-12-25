@@ -2,9 +2,9 @@ use super::*;
 use crate::git::test_support::{SandboxRunner, Scratch, commit_file, run_git};
 use std::path::{Path, PathBuf};
 
-const BRANCH: &str = "boat/work";
+const BRANCH: &str = "job/work";
 
-/// A clone whose branch `boat/work` has two commits. `peer` is where others change the default branch.
+/// A clone whose branch `job/work` has two commits. `peer` is where others change the default branch.
 struct Case(Scratch);
 
 /// What somebody does with the branch, and a name for it.
@@ -31,7 +31,7 @@ impl Case {
     }
 
     fn squash(&self) {
-        self.peer(&["merge", "-q", "--squash", "origin/boat/work"]);
+        self.peer(&["merge", "-q", "--squash", "origin/job/work"]);
         self.peer(&["commit", "-qm", "The work (#1)"]);
     }
 
@@ -73,14 +73,14 @@ fn work_lands_by_a_merge_a_fast_forward_a_rebase_or_a_squash() {
     let ways: [Way; 5] = [
         ("merge", |case| {
             commit_file(&case.0.peer, "other.txt", "x");
-            case.peer(&["merge", "-q", "--no-ff", "origin/boat/work", "-m", "Merge"]);
+            case.peer(&["merge", "-q", "--no-ff", "origin/job/work", "-m", "Merge"]);
         }),
         ("forward", |case| {
-            case.peer(&["merge", "-q", "--ff-only", "origin/boat/work"]);
+            case.peer(&["merge", "-q", "--ff-only", "origin/job/work"]);
         }),
         ("rebase", |case| {
             commit_file(&case.0.peer, "other.txt", "x");
-            case.peer(&["cherry-pick", "origin/main..origin/boat/work"]);
+            case.peer(&["cherry-pick", "origin/main..origin/job/work"]);
         }),
         ("squash", Case::squash),
         ("caught-up", |case| {
@@ -111,7 +111,7 @@ fn work_lands_by_a_merge_a_fast_forward_a_rebase_or_a_squash() {
 fn work_that_is_not_all_there_or_was_taken_back_has_not_landed() {
     let ways: [Way; 9] = [
         ("half", |case| {
-            case.peer(&["cherry-pick", "origin/boat/work~1"]);
+            case.peer(&["cherry-pick", "origin/job/work~1"]);
         }),
         ("more", |case| {
             case.squash();
@@ -127,11 +127,11 @@ fn work_that_is_not_all_there_or_was_taken_back_has_not_landed() {
             case.git(&["switch", "-q", "main"]);
         }),
         ("spaces-in-one", |case| {
-            case.peer(&["cherry-pick", "origin/boat/work~1"]);
+            case.peer(&["cherry-pick", "origin/job/work~1"]);
             commit_file(&case.0.peer, "b.txt", "  new");
         }),
         ("changed", |case| {
-            case.peer(&["merge", "-q", "--squash", "origin/boat/work"]);
+            case.peer(&["merge", "-q", "--squash", "origin/job/work"]);
             commit_file(&case.0.peer, "a.txt", "not quite");
         }),
         ("reverted-squash", |case| {
@@ -144,11 +144,11 @@ fn work_that_is_not_all_there_or_was_taken_back_has_not_landed() {
             case.peer(&["commit", "-qm", "Reverts #1"]);
         }),
         ("reverted-merge", |case| {
-            case.peer(&["merge", "-q", "--no-ff", "origin/boat/work", "-m", "Merge"]);
+            case.peer(&["merge", "-q", "--no-ff", "origin/job/work", "-m", "Merge"]);
             case.peer(&["revert", "--no-edit", "-m1", "HEAD"]);
         }),
         ("reverted-forward", |case| {
-            case.peer(&["merge", "-q", "--ff-only", "origin/boat/work"]);
+            case.peer(&["merge", "-q", "--ff-only", "origin/job/work"]);
             case.peer(&["revert", "--no-edit", "HEAD"]);
         }),
     ];
@@ -178,7 +178,7 @@ fn without_a_remote_the_local_default_branch_counts() {
         found.expect("git answers")
     };
     assert_eq!(stands(BRANCH), Standing::Open);
-    assert_eq!(stands("boat/never"), Standing::Gone);
+    assert_eq!(stands("job/never"), Standing::Gone);
     case.git(&["merge", "-q", "--ff-only", BRANCH]);
     assert!(matches!(stands(BRANCH), Standing::Landed { .. }));
 }
@@ -199,7 +199,7 @@ fn only_a_branch_that_did_not_move_and_is_checked_out_nowhere_is_deleted() {
     assert!(case.delete(BRANCH, &tip).is_err());
     std::fs::rename(case.0.root.join("away"), &elsewhere).expect("moves");
     assert!(case.has(BRANCH) && Path::new(path).exists());
-    assert_eq!(case.git(&["for-each-ref", "refs/boathouse"]), "");
+    assert_eq!(case.git(&["for-each-ref", "refs/hopper"]), "");
 
     case.git(&["worktree", "remove", path]);
     let kept = case.delete(BRANCH, &tip).expect("deletes");

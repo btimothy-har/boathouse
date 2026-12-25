@@ -2,7 +2,7 @@ use crate::Refusal;
 use std::fmt;
 
 /// Defines a server-minted id: a fixed prefix and 16 lower-case hex digits. The only ways to get one are `mint` and
-/// `parse`, so a boat's name or a terminal address can never stand where an id belongs.
+/// `parse`, so a job's name or a terminal address can never stand where an id belongs.
 macro_rules! id {
     ($(#[$doc:meta])* $name:ident, $prefix:literal, $what:literal) => {
         $(#[$doc])*
@@ -63,15 +63,15 @@ macro_rules! id {
 }
 
 id!(
-    /// A dock: one workspace's dockmaster and boats.
-    DockId, "dk_", "a dock"
+    /// A floor: one workspace's foreman and jobs.
+    FloorId, "fl_", "a floor"
 );
 id!(
-    /// A boat: one scope of work with its own working copy.
-    BoatId, "bt_", "a boat"
+    /// A job: one scope of work with its own working copy.
+    JobId, "jb_", "a job"
 );
 id!(
-    /// An agent keeps this id across restarts. A boat's skipper is the same agent in every session.
+    /// An agent keeps this id across restarts. A job's operator is the same agent in every session.
     AgentId, "ag_", "an agent"
 );
 id!(
@@ -89,8 +89,8 @@ mod tests {
 
     #[test]
     fn minted_ids_parse_and_keep_leading_zeroes() {
-        assert_eq!(BoatId::mint(0x2a).as_str(), "bt_000000000000002a");
-        assert_eq!(BoatId::parse("bt_000000000000002a"), Ok(BoatId::mint(0x2a)));
+        assert_eq!(JobId::mint(0x2a).as_str(), "jb_000000000000002a");
+        assert_eq!(JobId::parse("jb_000000000000002a"), Ok(JobId::mint(0x2a)));
         assert_eq!(SessionId::mint(u64::MAX).as_str(), "run_ffffffffffffffff");
     }
 
@@ -98,20 +98,20 @@ mod tests {
     fn other_shapes_are_refused_without_echoing_them() {
         for raw in [
             "",
-            "bt_",
+            "jb_",
             "kestrel-42",
             "ag_000000000000002a",
-            "bt_000000000000002",
-            "bt_000000000000002A",
-            "bt_000000000000002g",
-            " bt_000000000000002a",
-            "bt_000000000000002a\n",
-            "bt_00000000000002é",
+            "jb_000000000000002",
+            "jb_000000000000002A",
+            "jb_000000000000002g",
+            " jb_000000000000002a",
+            "jb_000000000000002a\n",
+            "jb_00000000000002é",
         ] {
-            let refusal = BoatId::parse(raw).expect_err(raw);
+            let refusal = JobId::parse(raw).expect_err(raw);
             assert_eq!(
                 refusal,
-                Refusal::invalid("that is not a boat id (bt_ and 16 hex digits)"),
+                Refusal::invalid("that is not a job id (jb_ and 16 hex digits)"),
                 "raw={raw:?}"
             );
         }

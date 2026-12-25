@@ -1,11 +1,11 @@
 //! Agents on the built server. The fake engine runs as it would for real, except that a pipe stands in for its terminal.
 
 use crate::machine::{Answer, Home, Server, example, send, until};
-use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, SessionId, TokenId};
-use boathouse_engine::wire::{Key, Reference};
-use boathouse_engine::{Engine, Launch, Role};
-use boathouse_fake_engine::{Fake, Script, Step};
-use boathouse_store::{NewToken, Store};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, SessionId, TokenId};
+use hopper_engine::wire::{Key, Reference};
+use hopper_engine::{Engine, Launch, Role};
+use hopper_fake_engine::{Fake, Script, Step};
+use hopper_store::{NewToken, Store};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::net::TcpListener;
@@ -14,7 +14,7 @@ use std::time::Duration;
 
 const ACT: &str = "/api/v1/tickets/1/act?place=%2Fwork%2Frepo";
 
-/// A place with a dock, a boat named swift, and ticket 1 in the queue.
+/// A place with a floor, a job named swift, and ticket 1 in the queue.
 struct Crew {
     home: Home,
     runs: u64,
@@ -49,11 +49,11 @@ impl Engineer {
     }
 }
 
-fn dockmaster() -> AgentId {
+fn foreman() -> AgentId {
     AgentId::mint(2)
 }
 
-fn skipper() -> AgentId {
+fn operator() -> AgentId {
     AgentId::mint(4)
 }
 
@@ -75,19 +75,19 @@ impl Crew {
         let crew = Self { home, runs: 0 };
         let store = crew.store();
         let place = PlaceKey::parse("/work/repo").expect("a place");
-        let (dock, boat) = (DockId::mint(1), BoatId::mint(3));
+        let (floor, job) = (FloorId::mint(1), JobId::mint(3));
         store
-            .record_dock(&dock, &place, &dockmaster(), 1)
-            .expect("a dock");
+            .record_floor(&floor, &place, &foreman(), 1)
+            .expect("a floor");
         store
-            .record_boat(&boat, &dock, "swift", &skipper(), 1)
-            .expect("a boat");
+            .record_job(&job, &floor, "swift", &operator(), 1)
+            .expect("a job");
         crew
     }
 
     /// Nothing in the server starts agents yet, so the tests write runs down by hand.
     fn store(&self) -> Store {
-        Store::open(&self.home.path("state/boathouse.db")).expect("open")
+        Store::open(&self.home.path("state/hopper.db")).expect("open")
     }
 
     fn secret(&self) -> String {
@@ -120,10 +120,10 @@ impl Crew {
     /// Starts the engine for the run that was recorded last.
     fn launch(&self, server: &Server, session: &SessionId) -> Engineer {
         std::fs::create_dir_all(self.home.path("talks")).expect("a folder");
-        let resume = self.store().last_talk(&skipper()).expect("look");
+        let resume = self.store().last_talk(&operator()).expect("look");
         let launch = Launch {
             session: session.clone(),
-            role: Role::Skipper,
+            role: Role::Operator,
             cwd: self.home.path(""),
             files: self.home.path("files"),
             resume: resume.map(|last| Reference(last.reference)),
@@ -176,9 +176,9 @@ impl Crew {
     }
 }
 
-/// The conversation of the skipper's direct line.
+/// The conversation of the operator's direct line.
 fn line(server: &Server) -> i64 {
-    line_of(server, &skipper())
+    line_of(server, &operator())
 }
 
 fn line_of(server: &Server, agent: &AgentId) -> i64 {
@@ -212,7 +212,7 @@ fn progress(server: &Server, conversation: i64, post: i64, wanted: &str) -> Valu
         let all = posts(server, conversation);
         let post = all.into_iter().find(|p| p["id"] == post).expect("the post");
         let receipts = post["receipts"].as_array().expect("a list");
-        // A ticket's dockmaster has one too, and does not run in most of these tests.
+        // A ticket's foreman has one too, and does not run in most of these tests.
         receipts.iter().find(|r| r["progress"] == wanted).cloned()
     })
 }
@@ -220,7 +220,7 @@ fn progress(server: &Server, conversation: i64, post: i64, wanted: &str) -> Valu
 #[test]
 fn an_idle_a_busy_and_a_restarted_agent_get_each_post_once() {
     let mut crew = Crew::new();
-    let run = crew.enlist(&skipper());
+    let run = crew.enlist(&operator());
     let server = crew.home.serve();
     let line = line(&server);
     let agent = crew.launch(&server, &run);
@@ -232,7 +232,7 @@ fn an_idle_a_busy_and_a_restarted_agent_get_each_post_once() {
         (&answer["id"], &answer["text"]),
         (&receipt["by"], &json!("idle answer"))
     );
-    assert_eq!(answer["author"]["agent_id"], skipper().as_str());
+    assert_eq!(answer["author"]["agent_id"], operator().as_str());
 
     // While it works on one, the next joins the turn, and one answer is for both.
     let long = say(&server, line, &Script::then_say([Step::Wait(600)], "long"));
@@ -250,7 +250,7 @@ fn an_idle_a_busy_and_a_restarted_agent_get_each_post_once() {
     progress(&server, line, cut, "taken");
     drop(agent);
     let waiting = say(&server, line, &Script::say("waited answer"));
-    let run = crew.enlist(&skipper());
+    let run = crew.enlist(&operator());
     let _agent = crew.launch(&server, &run);
     progress(&server, line, waiting, "answered");
 
@@ -267,7 +267,7 @@ fn an_idle_a_busy_and_a_restarted_agent_get_each_post_once() {
 #[test]
 fn a_server_that_dies_doubles_nothing() {
     let mut crew = Crew::new();
-    let run = crew.enlist(&skipper());
+    let run = crew.enlist(&operator());
     let mut server = crew.home.serve();
     let line = line(&server);
     let _agent = crew.launch(&server, &run);
@@ -295,7 +295,7 @@ fn a_server_that_dies_doubles_nothing() {
 #[test]
 fn stopping_a_long_turn_lets_the_next_post_land() {
     let mut crew = Crew::new();
-    let run = crew.enlist(&skipper());
+    let run = crew.enlist(&operator());
     let server = crew.home.serve();
     let line = line(&server);
     let mut agent = crew.launch(&server, &run);
@@ -314,7 +314,7 @@ fn stopping_a_long_turn_lets_the_next_post_land() {
 #[test]
 fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
     let mut crew = Crew::new();
-    let run = crew.enlist(&skipper());
+    let run = crew.enlist(&operator());
     let server = crew.home.serve();
     let _agent = crew.launch(&server, &run);
     let call = |tool: &str, arguments: Value| Step::Call {
@@ -328,7 +328,7 @@ fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
     let ticket = server.get("/api/v1/tickets/1?place=%2Fwork%2Frepo");
     assert_eq!(
         (&ticket["state"], &ticket["holder"]["kind"]),
-        (&json!("claimed"), &json!("skipper"))
+        (&json!("claimed"), &json!("operator"))
     );
 
     // It holds the ticket, so a post there is for it without a mention. A plain answer comes back there.
@@ -355,7 +355,7 @@ fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
 #[test]
 fn a_call_that_comes_again_does_nothing_twice() {
     let mut crew = Crew::new();
-    crew.enlist(&skipper());
+    crew.enlist(&operator());
     let server = crew.home.serve();
     let twice = |call: &str, name: &str, arguments: Value| {
         let first = crew.tool(&server, call, name, arguments.clone());
@@ -404,14 +404,14 @@ fn a_call_that_comes_again_does_nothing_twice() {
     let next = crew
         .ask(&server, "/agent/v1/session", &json!({"conversation": "x"}))
         .json();
-    assert!(next["rules"].as_str().expect("rules").contains("Skipper"));
+    assert!(next["rules"].as_str().expect("rules").contains("Operator"));
     assert_eq!(next["tools"].as_array().expect("tools").len(), 13);
 }
 
 #[test]
 fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
     let mut crew = Crew::new();
-    crew.enlist(&skipper());
+    crew.enlist(&operator());
     let server = crew.home.serve();
     for (name, arguments, word) in [
         (
@@ -427,7 +427,7 @@ fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
         (
             "post",
             json!({"channel": "general", "text": "hi"}),
-            "skipper",
+            "operator",
         ),
         ("rm", json!({}), "no such tool"),
         ("read_ticket", json!({}), "number"),
@@ -442,7 +442,7 @@ fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
 #[test]
 fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
     let mut crew = Crew::new();
-    crew.enlist(&skipper());
+    crew.enlist(&operator());
     let server = crew.home.serve();
     let ask = json!({"holding": []});
     server
@@ -488,7 +488,7 @@ fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
     assert!(!log.contains(&crew.secret()), "{log}");
 
     crew.store()
-        .agent_ended(&skipper(), "it stopped", 70)
+        .agent_ended(&operator(), "it stopped", 70)
         .expect("end");
     crew.ask(&server, "/agent/v1/next", &ask)
         .refused(401, "unauthorized");
@@ -497,7 +497,7 @@ fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
 #[test]
 fn very_long_last_words_are_cut_and_say_so() {
     let mut crew = Crew::new();
-    crew.enlist(&skipper());
+    crew.enlist(&operator());
     let server = crew.home.serve();
     let line = line(&server);
     let path = format!("/api/v1/conversations/{line}/posts");
@@ -528,10 +528,10 @@ fn very_long_last_words_are_cut_and_say_so() {
 #[test]
 fn a_person_at_the_terminal_leaves_no_post_and_no_ask_waiting() {
     let mut crew = Crew::new();
-    let run = crew.enlist(&dockmaster());
+    let run = crew.enlist(&foreman());
     let server = crew.home.serve();
     let mut agent = crew.launch(&server, &run);
-    let line = line_of(&server, &dockmaster());
+    let line = line_of(&server, &foreman());
     let ask = Step::Call {
         tool: "ask_person".into(),
         arguments: json!({"text": "Which colour?"}),
@@ -557,7 +557,7 @@ fn a_person_at_the_terminal_leaves_no_post_and_no_ask_waiting() {
 #[test]
 fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
     let mut crew = Crew::new();
-    crew.enlist(&skipper());
+    crew.enlist(&operator());
     let server = crew.home.serve();
     let line = line(&server);
     for how in ["stopped", "failed"] {
@@ -578,12 +578,12 @@ fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
 }
 
 #[test]
-fn a_dockmaster_asks_the_person_and_the_answer_starts_its_next_turn() {
+fn a_foreman_asks_the_person_and_the_answer_starts_its_next_turn() {
     let mut crew = Crew::new();
-    let run = crew.enlist(&dockmaster());
+    let run = crew.enlist(&foreman());
     let server = crew.home.serve();
     let _agent = crew.launch(&server, &run);
-    let line = line_of(&server, &dockmaster());
+    let line = line_of(&server, &foreman());
     let ask = Step::Call {
         tool: "ask_person".into(),
         arguments: json!({"text": "Which colour?"}),
@@ -603,9 +603,9 @@ fn a_dockmaster_asks_the_person_and_the_answer_starts_its_next_turn() {
 }
 
 #[test]
-fn a_dockmaster_sends_a_boat_out_and_keeps_notes() {
+fn a_foreman_sends_a_job_out_and_keeps_notes() {
     let mut crew = Crew::new();
-    crew.enlist(&dockmaster());
+    crew.enlist(&foreman());
     let server = crew.home.serve();
     let brief = crew.ask(&server, "/agent/v1/session", &json!({"conversation": "d"}));
     let brief = brief.json();
@@ -620,18 +620,18 @@ fn a_dockmaster_sends_a_boat_out_and_keeps_notes() {
         assert_eq!(crew.tool(&server, call, name, arguments), done);
         done
     };
-    let boats = || -> Vec<String> {
-        let (_, all) = crew.tool(&server, "l", "list_boats", json!({}));
+    let jobs = || -> Vec<String> {
+        let (_, all) = crew.tool(&server, "l", "list_jobs", json!({}));
         let all: Value = serde_json::from_str(&all).expect("JSON");
-        let name = |boat: &Value| boat["boat"].as_str().expect("a name").to_owned();
+        let name = |job: &Value| job["job"].as_str().expect("a name").to_owned();
         all.as_array().expect("a list").iter().map(name).collect()
     };
-    let heron = json!({"boat": "heron"});
-    assert!(tool("o", "open_boat", heron.clone()).0);
-    assert!(!tool("o2", "open_boat", heron).0, "the name is taken");
-    assert_eq!(boats(), ["heron", "swift"]);
+    let heron = json!({"job": "heron"});
+    assert!(tool("o", "open_job", heron.clone()).0);
+    assert!(!tool("o2", "open_job", heron).0, "the name is taken");
+    assert_eq!(jobs(), ["heron", "swift"]);
 
-    let work = json!({"number": 1, "boat": "Swift", "text": "This one first."});
+    let work = json!({"number": 1, "job": "Swift", "text": "This one first."});
     assert!(tool("a", "assign_ticket", work).0);
     let said = posts(&server, ticket_line(&server));
     let told: Vec<_> = said
@@ -641,14 +641,17 @@ fn a_dockmaster_sends_a_boat_out_and_keeps_notes() {
     assert_eq!(told.len(), 1);
     assert_eq!(
         told[0]["receipts"][0]["agent"]["agent_id"],
-        skipper().as_str()
+        operator().as_str()
     );
     let word = json!({"ticket": 1, "text": "Look here.", "mentions": ["swift"]});
-    // It may be in the middle of a turn, and the dockmaster must not think that a post has stopped it.
+    // It may be in the middle of a turn, and the foreman must not think that a post has stopped it.
     let (posted, answer) = tool("p", "post", word);
     assert!(posted && answer.contains("does not stop"), "{answer}");
     let last = posts(&server, ticket_line(&server)).pop().expect("a post");
-    assert_eq!(last["receipts"][0]["agent"]["agent_id"], skipper().as_str());
+    assert_eq!(
+        last["receipts"][0]["agent"]["agent_id"],
+        operator().as_str()
+    );
     assert!(tool("w", "withdraw_assignment", json!({"number": 1})).0);
 
     let wish =
@@ -668,8 +671,8 @@ fn a_dockmaster_sends_a_boat_out_and_keeps_notes() {
     let done = json!({"number": 1, "reason": "said otherwise"});
     assert!(crew.tool(&server, "x", "strike_note", done).0);
     let pad = |agent: &AgentId| format!("/api/v1/agents/{}/scratchpad", agent.as_str());
-    let entry = server.get(&pad(&dockmaster()))["entries"][0].clone();
+    let entry = server.get(&pad(&foreman()))["entries"][0].clone();
     assert_eq!(entry["struck_reason"], "said otherwise");
-    let none = server.ask("GET", &pad(&skipper()), None);
+    let none = server.ask("GET", &pad(&operator()), None);
     none.refused(409, "conflict");
 }

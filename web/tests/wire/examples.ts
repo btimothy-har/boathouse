@@ -29,9 +29,9 @@ import type {
   LinkResponse,
   MarkRead,
   Me,
-  OpenBoat,
   OpenChannel,
-  OpenDock,
+  OpenFloor,
+  OpenJob,
   Person,
   PlacesResponse,
   Plan,
@@ -120,26 +120,26 @@ export const people = [
     "kind": "program"
   },
   {
-    "kind": "dockmaster",
+    "kind": "foreman",
     "agent_id": "ag_0000000000000001",
-    "dock_id": "dk_0000000000000001"
+    "floor_id": "fl_0000000000000001"
   },
   {
-    "kind": "skipper",
+    "kind": "operator",
     "agent_id": "ag_0000000000000002",
-    "dock_id": "dk_0000000000000001",
-    "boat": {
-      "id": "bt_0000000000000001",
+    "floor_id": "fl_0000000000000001",
+    "job": {
+      "id": "jb_0000000000000001",
       "name": "kestrel"
     }
   }
 ] satisfies Person[];
 
 export const peopleForms = {
-  dockmaster: true,
+  foreman: true,
   human: true,
+  operator: true,
   program: true,
-  skipper: true,
 } satisfies Record<Person["kind"], true>;
 
 export const me = {
@@ -167,18 +167,18 @@ export const addPlace = {
 } satisfies AddPlace;
 
 export const settings = {
-  "file": "/home/me/.config/boathouse/settings.json",
+  "file": "/home/me/.config/hopper/settings.json",
   "version": "00",
   "problem": null,
   "engines": {
-    "dockmaster": null,
-    "skipper": "one",
+    "foreman": null,
+    "operator": "one",
     "checker": null
   },
   "place_engines": {
     "/work/repo": {
-      "dockmaster": null,
-      "skipper": "one",
+      "foreman": null,
+      "operator": "one",
       "checker": null
     }
   },
@@ -196,7 +196,7 @@ export const settings = {
   "log_days": 7,
   "port": 7430,
   "hosts": [
-    "boat.example.net"
+    "job.example.net"
   ],
   "setup": {
     "/work/repo": "make"
@@ -209,14 +209,14 @@ export const settings = {
 export const editSettings = {
   "version": "00",
   "engines": {
-    "dockmaster": null,
-    "skipper": "one",
+    "foreman": null,
+    "operator": "one",
     "checker": null
   },
   "place_engines": {
     "/work/repo": {
-      "dockmaster": null,
-      "skipper": "one",
+      "foreman": null,
+      "operator": "one",
       "checker": null
     }
   },
@@ -316,25 +316,25 @@ export const tickets = {
       "state": "claimed",
       "rank": null,
       "holder": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
       "held_since": 1800000050000,
       "assigned_to": {
-        "id": "bt_0000000000000001",
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       },
       "done_by": null,
       "closed_as": null,
       "filed_by": {
-        "kind": "dockmaster",
+        "kind": "foreman",
         "agent_id": "ag_0000000000000001",
-        "dock_id": "dk_0000000000000001"
+        "floor_id": "fl_0000000000000001"
       },
       "parent": 4,
       "children": {
@@ -350,7 +350,7 @@ export const tickets = {
           "colour": "cyan"
         }
       ],
-      "branch": "boat/show-the-queue",
+      "branch": "job/show-the-queue",
       "pull": "https://example.com/pull/7",
       "created_at": 1800000000000,
       "updated_at": 1800000000000
@@ -367,11 +367,11 @@ export const tickets = {
       "held_since": null,
       "assigned_to": null,
       "done_by": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -432,25 +432,25 @@ export const ticketDetail = {
   "state": "claimed",
   "rank": null,
   "holder": {
-    "kind": "skipper",
+    "kind": "operator",
     "agent_id": "ag_0000000000000002",
-    "dock_id": "dk_0000000000000001",
-    "boat": {
-      "id": "bt_0000000000000001",
+    "floor_id": "fl_0000000000000001",
+    "job": {
+      "id": "jb_0000000000000001",
       "name": "kestrel"
     }
   },
   "held_since": 1800000050000,
   "assigned_to": {
-    "id": "bt_0000000000000001",
+    "id": "jb_0000000000000001",
     "name": "kestrel"
   },
   "done_by": null,
   "closed_as": null,
   "filed_by": {
-    "kind": "dockmaster",
+    "kind": "foreman",
     "agent_id": "ag_0000000000000001",
-    "dock_id": "dk_0000000000000001"
+    "floor_id": "fl_0000000000000001"
   },
   "parent": 4,
   "children": {
@@ -466,7 +466,7 @@ export const ticketDetail = {
       "colour": "cyan"
     }
   ],
-  "branch": "boat/show-the-queue",
+  "branch": "job/show-the-queue",
   "pull": "https://example.com/pull/7",
   "created_at": 1800000000000,
   "updated_at": 1800000000000,
@@ -495,13 +495,13 @@ export const ticketDetail = {
   "links": [
     {
       "kind": "branch",
-      "value": "boat/show-the-queue",
+      "value": "job/show-the-queue",
       "author": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -613,23 +613,23 @@ export const seenHolders = [
     "kind": "human"
   },
   {
-    "kind": "dockmaster",
+    "kind": "foreman",
     "agent_id": "ag_0000000000000001"
   },
   {
-    "kind": "skipper",
-    "boat_id": "bt_0000000000000001"
+    "kind": "operator",
+    "job_id": "jb_0000000000000001"
   }
 ] satisfies SeenHolder[];
 
 export const seenHoldersForms = {
-  dockmaster: true,
+  foreman: true,
   human: true,
-  skipper: true,
+  operator: true,
 } satisfies Record<SeenHolder["kind"], true>;
 
 export const assignTicket = {
-  "boat_id": "bt_0000000000000001",
+  "job_id": "jb_0000000000000001",
   "text": null,
   "seen_holder": {
     "kind": "human"
@@ -648,25 +648,25 @@ export const assigned = {
     "state": "claimed",
     "rank": null,
     "holder": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
     "held_since": 1800000050000,
     "assigned_to": {
-      "id": "bt_0000000000000001",
+      "id": "jb_0000000000000001",
       "name": "kestrel"
     },
     "done_by": null,
     "closed_as": null,
     "filed_by": {
-      "kind": "dockmaster",
+      "kind": "foreman",
       "agent_id": "ag_0000000000000001",
-      "dock_id": "dk_0000000000000001"
+      "floor_id": "fl_0000000000000001"
     },
     "parent": 4,
     "children": {
@@ -682,7 +682,7 @@ export const assigned = {
         "colour": "cyan"
       }
     ],
-    "branch": "boat/show-the-queue",
+    "branch": "job/show-the-queue",
     "pull": "https://example.com/pull/7",
     "created_at": 1800000000000,
     "updated_at": 1800000000000
@@ -725,11 +725,11 @@ export const conversations = [
     "place": "/work/repo",
     "kind": "direct",
     "agent": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -773,11 +773,11 @@ export const conversationList = {
       "place": "/work/repo",
       "kind": "direct",
       "agent": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -815,11 +815,11 @@ export const posts = {
     {
       "id": 21,
       "author": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -829,26 +829,26 @@ export const posts = {
       "receipts": [
         {
           "agent": {
-            "kind": "dockmaster",
+            "kind": "foreman",
             "agent_id": "ag_0000000000000001",
-            "dock_id": "dk_0000000000000001"
+            "floor_id": "fl_0000000000000001"
           },
           "progress": "posted"
         },
         {
           "agent": {
-            "kind": "dockmaster",
+            "kind": "foreman",
             "agent_id": "ag_0000000000000001",
-            "dock_id": "dk_0000000000000001"
+            "floor_id": "fl_0000000000000001"
           },
           "progress": "taken",
           "at": 1800000020000
         },
         {
           "agent": {
-            "kind": "dockmaster",
+            "kind": "foreman",
             "agent_id": "ag_0000000000000001",
-            "dock_id": "dk_0000000000000001"
+            "floor_id": "fl_0000000000000001"
           },
           "progress": "answered",
           "at": 1800000020000,
@@ -863,11 +863,11 @@ export const posts = {
     {
       "id": 23,
       "author": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -882,11 +882,11 @@ export const posts = {
     {
       "id": 23,
       "author": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -926,11 +926,11 @@ export const markRead = {
 export const agents = [
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -948,16 +948,16 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -975,16 +975,16 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -1002,16 +1002,16 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -1029,16 +1029,16 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -1058,16 +1058,16 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -1086,16 +1086,16 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -1113,16 +1113,16 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -1141,16 +1141,16 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -1169,16 +1169,16 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -1197,14 +1197,14 @@ export const agents = [
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   {
     "person": {
-      "kind": "dockmaster",
+      "kind": "foreman",
       "agent_id": "ag_0000000000000001",
-      "dock_id": "dk_0000000000000001"
+      "floor_id": "fl_0000000000000001"
     },
     "place": "/work/repo",
     "conversation_id": 12,
@@ -1244,11 +1244,11 @@ export const waiting = {
       "post": {
         "id": 23,
         "author": {
-          "kind": "skipper",
+          "kind": "operator",
           "agent_id": "ag_0000000000000002",
-          "dock_id": "dk_0000000000000001",
-          "boat": {
-            "id": "bt_0000000000000001",
+          "floor_id": "fl_0000000000000001",
+          "job": {
+            "id": "jb_0000000000000001",
             "name": "kestrel"
           }
         },
@@ -1266,12 +1266,12 @@ export const waiting = {
     {
       "id": 6,
       "place": "/work/repo",
-      "skipper": {
-        "kind": "skipper",
+      "operator": {
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -1407,12 +1407,12 @@ export const waiting = {
     {
       "id": 6,
       "place": "/work/repo",
-      "skipper": {
-        "kind": "skipper",
+      "operator": {
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -1548,12 +1548,12 @@ export const waiting = {
     {
       "id": 6,
       "place": "/work/repo",
-      "skipper": {
-        "kind": "skipper",
+      "operator": {
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -1690,12 +1690,12 @@ export const waiting = {
     {
       "id": 6,
       "place": "/work/repo",
-      "skipper": {
-        "kind": "skipper",
+      "operator": {
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -1846,11 +1846,11 @@ export const waiting = {
   "agents": [
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -1870,7 +1870,7 @@ export const waiting = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     }
   ]
@@ -1880,12 +1880,12 @@ export const plans = [
   {
     "id": 6,
     "place": "/work/repo",
-    "skipper": {
-      "kind": "skipper",
+    "operator": {
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -2021,12 +2021,12 @@ export const plans = [
   {
     "id": 6,
     "place": "/work/repo",
-    "skipper": {
-      "kind": "skipper",
+    "operator": {
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -2158,12 +2158,12 @@ export const plans = [
   {
     "id": 6,
     "place": "/work/repo",
-    "skipper": {
-      "kind": "skipper",
+    "operator": {
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -2296,12 +2296,12 @@ export const plans = [
   {
     "id": 6,
     "place": "/work/repo",
-    "skipper": {
-      "kind": "skipper",
+    "operator": {
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -2433,12 +2433,12 @@ export const plans = [
   {
     "id": 6,
     "place": "/work/repo",
-    "skipper": {
-      "kind": "skipper",
+    "operator": {
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -2583,12 +2583,12 @@ export const heldPlans = {
     {
       "id": 6,
       "place": "/work/repo",
-      "skipper": {
-        "kind": "skipper",
+      "operator": {
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -2724,12 +2724,12 @@ export const heldPlans = {
     {
       "id": 6,
       "place": "/work/repo",
-      "skipper": {
-        "kind": "skipper",
+      "operator": {
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -2865,12 +2865,12 @@ export const heldPlans = {
     {
       "id": 6,
       "place": "/work/repo",
-      "skipper": {
-        "kind": "skipper",
+      "operator": {
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3007,12 +3007,12 @@ export const heldPlans = {
     {
       "id": 6,
       "place": "/work/repo",
-      "skipper": {
-        "kind": "skipper",
+      "operator": {
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3170,7 +3170,7 @@ export const stepKinds = {
 } satisfies Record<StepKind, true>;
 
 export const judges = {
-  dockmaster: true,
+  foreman: true,
   person: true,
 } satisfies Record<Judge, true>;
 
@@ -3214,11 +3214,11 @@ export const agentList = {
   "agents": [
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3236,16 +3236,16 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3263,16 +3263,16 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3290,16 +3290,16 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3317,16 +3317,16 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3346,16 +3346,16 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3374,16 +3374,16 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3401,16 +3401,16 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3429,16 +3429,16 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3457,16 +3457,16 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "skipper",
+        "kind": "operator",
         "agent_id": "ag_0000000000000002",
-        "dock_id": "dk_0000000000000001",
-        "boat": {
-          "id": "bt_0000000000000001",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
           "name": "kestrel"
         }
       },
@@ -3485,14 +3485,14 @@ export const agentList = {
       ],
       "copy": {
         "path": "/work/copies/repo/kestrel",
-        "branch": "boat/kestrel"
+        "branch": "job/kestrel"
       }
     },
     {
       "person": {
-        "kind": "dockmaster",
+        "kind": "foreman",
         "agent_id": "ag_0000000000000001",
-        "dock_id": "dk_0000000000000001"
+        "floor_id": "fl_0000000000000001"
       },
       "place": "/work/repo",
       "conversation_id": 12,
@@ -3504,23 +3504,23 @@ export const agentList = {
   ]
 } satisfies AgentsResponse;
 
-export const openDock = {
+export const openFloor = {
   "place": "/work/repo"
-} satisfies OpenDock;
+} satisfies OpenFloor;
 
-export const openBoat = {
+export const openJob = {
   "place": "/work/repo",
   "name": "kestrel"
-} satisfies OpenBoat;
+} satisfies OpenJob;
 
 export const agentTerminal = {
   "agent": {
     "person": {
-      "kind": "skipper",
+      "kind": "operator",
       "agent_id": "ag_0000000000000002",
-      "dock_id": "dk_0000000000000001",
-      "boat": {
-        "id": "bt_0000000000000001",
+      "floor_id": "fl_0000000000000001",
+      "job": {
+        "id": "jb_0000000000000001",
         "name": "kestrel"
       }
     },
@@ -3538,7 +3538,7 @@ export const agentTerminal = {
     ],
     "copy": {
       "path": "/work/copies/repo/kestrel",
-      "branch": "boat/kestrel"
+      "branch": "job/kestrel"
     }
   },
   "session": "run_0000000000000001",
@@ -3693,7 +3693,7 @@ export const changes = [
     "place": "/work/repo",
     "type": "ticket_assigned",
     "number": 4,
-    "boat_id": "bt_0000000000000001"
+    "job_id": "jb_0000000000000001"
   },
   {
     "id": 45,
@@ -3701,7 +3701,7 @@ export const changes = [
     "place": "/work/repo",
     "type": "ticket_assigned",
     "number": 4,
-    "boat_id": null
+    "job_id": null
   },
   {
     "id": 46,
@@ -3794,7 +3794,7 @@ export const entries = {
   "entries": [
     {
       "id": 12,
-      "dock_id": "dk_0000000000000001",
+      "floor_id": "fl_0000000000000001",
       "text": "Merge only on a green check",
       "standing_rule": true,
       "at": 1800000000000,
@@ -3803,7 +3803,7 @@ export const entries = {
     },
     {
       "id": 12,
-      "dock_id": "dk_0000000000000001",
+      "floor_id": "fl_0000000000000001",
       "text": "Merge only on a green check",
       "evidence": "\"always wait for green\"",
       "standing_rule": true,

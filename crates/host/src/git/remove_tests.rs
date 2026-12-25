@@ -227,7 +227,7 @@ fn remove_copy_ignores_user_diff_settings_refuses_existing_patch_and_guards_non_
     fs::write(s.main_dir.join("main-untracked.txt"), "do not stage").unwrap();
     let main_copy = WorkingCopy {
         path: s.main_dir.clone(),
-        branch: "boat/m".into(),
+        branch: "job/m".into(),
         base: "refs/heads/main".into(),
         subfolder: None,
     };
@@ -244,7 +244,7 @@ fn remove_copy_ignores_user_diff_settings_refuses_existing_patch_and_guards_non_
             "add",
             "--no-track",
             "-b",
-            "boat/nested",
+            "job/nested",
             nested_wt.to_str().unwrap(),
             "HEAD",
         ],
@@ -255,7 +255,7 @@ fn remove_copy_ignores_user_diff_settings_refuses_existing_patch_and_guards_non_
         &s.repository("alpha"),
         &WorkingCopy {
             path: nested_wt,
-            branch: "boat/nested".into(),
+            branch: "job/nested".into(),
             base: "refs/heads/main".into(),
             subfolder: None,
         },
@@ -270,7 +270,7 @@ fn remove_copy_ignores_user_diff_settings_refuses_existing_patch_and_guards_non_
         &s.repository("alpha"),
         &WorkingCopy {
             path: plain,
-            branch: "boat/x".into(),
+            branch: "job/x".into(),
             base: "refs/heads/main".into(),
             subfolder: None,
         },
@@ -292,7 +292,7 @@ fn remove_copy_refuses_main_checkout_symlinked_main_other_repo_worktree_and_fake
             "add",
             "-q",
             "-b",
-            "boat/b",
+            "job/b",
             wt_b.to_str().unwrap(),
         ],
     );
@@ -314,7 +314,7 @@ fn remove_copy_refuses_main_checkout_symlinked_main_other_repo_worktree_and_fake
         let ctx = s_a.ctx(&tracer);
         let copy = WorkingCopy {
             path: target.clone(),
-            branch: "boat/x".into(),
+            branch: "job/x".into(),
             base: "main".into(),
             subfolder: None,
         };
@@ -354,7 +354,7 @@ fn remove_copy_refuses_main_checkout_symlinked_main_other_repo_worktree_and_fake
     let entry0_ctx = s_a.ctx(&entry0_runner);
     let entry0_copy = WorkingCopy {
         path: fake_wt.clone(),
-        branch: "boat/e0".into(),
+        branch: "job/e0".into(),
         base: "main".into(),
         subfolder: None,
     };

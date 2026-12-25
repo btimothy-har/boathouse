@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "./stand";
-import { DOCKMASTER, SKIPPER } from "./workspace";
+import { FOREMAN, OPERATOR } from "./workspace";
 
 const REPO = "/work/repo";
 const heading = (page: Page) => page.getByRole("heading", { level: 1 }).last();
@@ -7,21 +7,21 @@ const about = (page: Page) => page.getByRole("region", { name: "About this agent
 const entries = (page: Page) =>
   page.getByRole("list", { name: "Session", exact: true }).locator(":scope > li");
 
-test("a dock is opened, and then a boat", async ({ page, server }) => {
+test("a floor is opened, and then a job", async ({ page, server }) => {
   server.workspace.addPlace(REPO);
   await page.goto("/#/agents");
-  await page.getByRole("button", { name: "Open a dock" }).click();
+  await page.getByRole("button", { name: "Open a floor" }).click();
   await page.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(heading(page)).toHaveText("Dockmaster");
+  await expect(heading(page)).toHaveText("Foreman");
   await expect(about(page)).toContainText("Starting");
   await page.goto("/#/agents");
-  await expect(page.getByRole("button", { name: "Open a dock" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Open a boat" }).click();
+  await expect(page.getByRole("button", { name: "Open a floor" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Open a job" }).click();
   await page.getByLabel("Name").fill("heron");
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(heading(page)).toHaveText("heron");
   await about(page).getByText("Tickets and working copy").click();
-  await expect(about(page)).toContainText("boat/heron");
+  await expect(about(page)).toContainText("job/heron");
 });
 
 test("a session is read as it happens, with what a call gave folded into it", async ({
@@ -30,7 +30,7 @@ test("a session is read as it happens, with what a call gave folded into it", as
 }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, OPERATOR);
   const { transcript } = workspace.agent("ag_1");
   const at = Date.now();
   for (let n = 1; n <= 250; n += 1) transcript.push({ kind: "said", at, text: `line ${n}` });
@@ -50,28 +50,28 @@ test("a session is read as it happens, with what a call gave folded into it", as
   await expect(page.getByText("README.md")).toBeVisible();
 });
 
-test("a channel shows what its Dockmaster does, and stops it", async ({ page, server }) => {
+test("a channel shows what its Foreman does, and stops it", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
   await page.goto("/#/channels/1");
-  await page.getByRole("button", { name: "Open a dock" }).click();
+  await page.getByRole("button", { name: "Open a floor" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const dock = page.getByRole("region", { name: "Dock", exact: true });
-  await expect(dock).toContainText("Starting");
+  const floor = page.getByRole("region", { name: "Floor", exact: true });
+  await expect(floor).toContainText("Starting");
   await expect(page).toHaveURL(/channels\/1$/);
   const stop = page.getByRole("button", { name: "Stop", exact: true });
   await expect(stop).toHaveCount(0);
 
   await expect.poll(() => server.feeds.size).toBe(1);
   workspace.setState("ag_1", { state: "working" });
-  await expect(dock).toContainText("Working");
+  await expect(floor).toContainText("Working");
   await page.getByRole("textbox", { name: "Write in #general" }).fill("Later is fine.");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("list", { name: "Posts" })).toContainText("Later is fine.");
   expect(workspace.agent("ag_1").asked).toEqual([]);
   await stop.click();
-  await expect(dock).toContainText("Turn ended");
+  await expect(floor).toContainText("Turn ended");
   await expect(stop).toHaveCount(0);
   expect(workspace.agent("ag_1").asked).toEqual(["stop"]);
 });
@@ -79,11 +79,11 @@ test("a channel shows what its Dockmaster does, and stops it", async ({ page, se
 test("an agent is stopped, restarted and closed", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, OPERATOR);
   workspace.setState("ag_1", { state: "working" });
   await page.goto("/#/agents/ag_1");
   await expect(about(page)).toContainText("Working");
-  await expect(about(page).getByText("boathouse open kestrel", { exact: true })).toBeVisible();
+  await expect(about(page).getByText("hopper open kestrel", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(about(page)).toContainText("Turn ended");
@@ -110,7 +110,7 @@ test("a stop whose answer got lost is no trouble once the turn has ended", async
 }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, OPERATOR);
   workspace.setState("ag_1", { state: "working" });
   await page.goto("/#/agents/ag_1");
   await expect.poll(() => server.feeds.size).toBe(1);
@@ -125,7 +125,7 @@ test("a stop whose answer got lost is no trouble once the turn has ended", async
 test("an agent that waits at its terminal is seen and answered there", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, OPERATOR);
   await page.goto("/#/agents");
   await expect.poll(() => server.feeds.size).toBe(1);
   workspace.setState("ag_1", { state: "blocked", on: "permission", line: "Run make?" });
@@ -144,24 +144,24 @@ test("an agent that waits at its terminal is seen and answered there", async ({ 
 test("an agent that stopped with a ticket in hand says so", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, OPERATOR);
   workspace.file({ place: REPO, title: "Fix it", body: "Why." });
   workspace.act(REPO, 1, { action: "promote" });
-  workspace.act(REPO, 1, { action: "claim" }, SKIPPER);
+  workspace.act(REPO, 1, { action: "claim" }, OPERATOR);
   await page.goto("/#/agents");
   const row = page.getByRole("link", { name: /kestrel/ });
   await expect(row).toContainText("#1");
   await expect(row).toContainText("Stopped with open work");
 });
 
-test("a ticket is assigned to a boat, unless somebody took it meanwhile", async ({
+test("a ticket is assigned to a job, unless somebody took it meanwhile", async ({
   page,
   server,
 }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, DOCKMASTER);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, FOREMAN);
+  workspace.addAgent(REPO, OPERATOR);
   workspace.file({ place: REPO, title: "Fix it", body: "Why." });
   await page.goto(`/#/tickets/1?place=${encodeURIComponent(REPO)}`);
   await expect(page.getByRole("button", { name: "Make ready" })).toBeVisible();
@@ -169,14 +169,14 @@ test("a ticket is assigned to a boat, unless somebody took it meanwhile", async 
   workspace.act(REPO, 1, { action: "promote" });
   await page.getByRole("button", { name: "Assign" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Boat").selectOption("kestrel");
+  await dialog.getByLabel("Job").selectOption("kestrel");
   await expect(dialog.getByRole("option")).toHaveText(["Choose one", "kestrel"]);
-  workspace.act(REPO, 1, { action: "claim" }, DOCKMASTER);
+  workspace.act(REPO, 1, { action: "claim" }, FOREMAN);
   await dialog.getByRole("button", { name: "Assign" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Somebody else holds this ticket now");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Assign" }).click();
-  await dialog.getByLabel("Boat").selectOption("kestrel");
+  await dialog.getByLabel("Job").selectOption("kestrel");
   await dialog.getByRole("button", { name: "Assign" }).click();
   await expect(dialog).toHaveCount(0);
   expect(workspace.tickets[0]?.assigned_to?.name).toBe("kestrel");
@@ -185,13 +185,13 @@ test("a ticket is assigned to a boat, unless somebody took it meanwhile", async 
 test("an assignment whose answer got lost is made once", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, OPERATOR);
   workspace.file({ place: REPO, title: "Fix it", body: "Why." });
   workspace.act(REPO, 1, { action: "promote" });
   await page.goto(`/#/tickets/1?place=${encodeURIComponent(REPO)}`);
   await page.getByRole("button", { name: "Assign" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Boat").selectOption("kestrel");
+  await dialog.getByLabel("Job").selectOption("kestrel");
   await dialog.getByLabel(/^What to say/).fill("Mind the tests.");
   server.loseNextAnswer = true;
   await dialog.getByRole("button", { name: "Assign" }).click();
@@ -201,14 +201,14 @@ test("an assignment whose answer got lost is made once", async ({ page, server }
   await expect(page.getByText("Mind the tests.")).toHaveCount(1);
 });
 
-test("a Dockmaster's notes are read on its page, and struck ones when asked for", async ({
+test("a Foreman's notes are read on its page, and struck ones when asked for", async ({
   page,
   server,
 }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
-  workspace.addAgent(REPO, DOCKMASTER);
+  workspace.addAgent(REPO, OPERATOR);
+  workspace.addAgent(REPO, FOREMAN);
   workspace.note("ag_2", "Old way.", { struck_at: Date.now(), struck_reason: "replaced" });
   workspace.note("ag_2", "Ask before merging.", { standing_rule: true, evidence: "It said so." });
   await page.goto("/#/agents/ag_1");
@@ -230,7 +230,7 @@ test("a Dockmaster's notes are read on its page, and struck ones when asked for"
 test("no page of an agent is wider than its screen", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, OPERATOR);
   const long = "wide".repeat(100);
   const kept = workspace.agent("ag_1");
   kept.screen = long;

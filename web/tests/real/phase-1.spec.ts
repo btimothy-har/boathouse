@@ -1,4 +1,4 @@
-import { type Boathouse, expect, type Page, test } from "./boathouse";
+import { expect, type Hopper, type Page, test } from "./hopper";
 
 const REPO = "/work/repo";
 const heading = (page: Page) => page.getByRole("heading", { level: 1 }).last();
@@ -7,8 +7,8 @@ const composer = (page: Page) => page.getByRole("textbox", { name: /^Write in/ }
 const send = (page: Page) => page.getByRole("button", { name: "Send" });
 const ticketAt = (number: number) => `/#/tickets/${number}?place=${encodeURIComponent(REPO)}`;
 
-async function signIn(page: Page, boathouse: Boathouse) {
-  await page.goto(await boathouse.run("link"));
+async function signIn(page: Page, hopper: Hopper) {
+  await page.goto(await hopper.run("link"));
   await expect(heading(page)).toHaveText("Board");
 }
 
@@ -40,9 +40,9 @@ async function act(page: Page, name: string, words = "") {
 
 test("a ticket and its posts outlive a server that is killed in the middle of a write", async ({
   page,
-  boathouse,
+  hopper,
 }) => {
-  await signIn(page, boathouse);
+  await signIn(page, hopper);
   await addPlace(page);
   await file(page, "Survive");
 
@@ -51,8 +51,8 @@ test("a ticket and its posts outlive a server that is killed in the middle of a 
     await composer(page).fill(text);
     await send(page).click();
     await page.waitForTimeout(wait);
-    await boathouse.stop("SIGKILL");
-    await boathouse.start();
+    await hopper.stop("SIGKILL");
+    await hopper.start();
     await expect(page.getByText("Connection lost")).toHaveCount(0, { timeout: 15_000 });
     // Once the sending has ended, the post is stored or the draft is still here to be sent again. Never neither.
     await expect(composer(page)).toBeEditable();
@@ -69,32 +69,32 @@ test("a ticket and its posts outlive a server that is killed in the middle of a 
   }
 });
 
-test("yesterday's backup brings back yesterday", async ({ page, boathouse }) => {
-  await signIn(page, boathouse);
+test("yesterday's backup brings back yesterday", async ({ page, hopper }) => {
+  await signIn(page, hopper);
   await addPlace(page);
   await file(page, "From yesterday");
   // The start above backed up an empty store. The next one, on another day, backs up this ticket.
-  await boathouse.stop();
-  await boathouse.letADayPass();
-  await boathouse.start();
-  await boathouse.stop();
-  await boathouse.letADayPass();
-  await boathouse.start();
+  await hopper.stop();
+  await hopper.letADayPass();
+  await hopper.start();
+  await hopper.stop();
+  await hopper.letADayPass();
+  await hopper.start();
   await expect(page.getByText("Connection lost")).toHaveCount(0, { timeout: 15_000 });
   await file(page, "From today");
 
-  await boathouse.stop();
-  const [yesterday = ""] = (await boathouse.run("restore")).split("\n").slice(-2);
-  await boathouse.run("restore", yesterday);
-  await boathouse.start();
-  await expect(heading(page)).toHaveText("Sign in to Boathouse", { timeout: 15_000 });
-  await signIn(page, boathouse);
+  await hopper.stop();
+  const [yesterday = ""] = (await hopper.run("restore")).split("\n").slice(-2);
+  await hopper.run("restore", yesterday);
+  await hopper.start();
+  await expect(heading(page)).toHaveText("Sign in to Hopper", { timeout: 15_000 });
+  await signIn(page, hopper);
   await expect(page.getByRole("link", { name: "From yesterday" })).toBeVisible();
   await expect(page.getByRole("link", { name: "From today" })).toHaveCount(0);
 });
 
-test("a ticket's whole life, seen in two tabs", async ({ page, context, boathouse }) => {
-  await signIn(page, boathouse);
+test("a ticket's whole life, seen in two tabs", async ({ page, context, hopper }) => {
+  await signIn(page, hopper);
   await addPlace(page);
   await file(page, "First", "web, board");
   await file(page, "Second");
@@ -145,9 +145,9 @@ test("a ticket's whole life, seen in two tabs", async ({ page, context, boathous
 
 test("channels are opened, written in and archived, and refusals are shown", async ({
   page,
-  boathouse,
+  hopper,
 }) => {
-  await signIn(page, boathouse);
+  await signIn(page, hopper);
   await addPlace(page);
   await page.goto("/#/channels");
   await page.getByRole("button", { name: "Open a channel in repo" }).click();
@@ -169,9 +169,9 @@ test("channels are opened, written in and archived, and refusals are shown", asy
 test("signing out ends the sign-in in every tab, and a link works once", async ({
   page,
   context,
-  boathouse,
+  hopper,
 }) => {
-  const link = await boathouse.run("link");
+  const link = await hopper.run("link");
   await page.goto(link);
   await expect(heading(page)).toHaveText("Board");
   const other = await context.newPage();
@@ -180,7 +180,7 @@ test("signing out ends the sign-in in every tab, and a link works once", async (
   await page.goto("/#/channels");
   await page.getByRole("button", { name: "Sign out" }).click();
   for (const tab of [page, other]) {
-    await expect(heading(tab)).toHaveText("Sign in to Boathouse");
+    await expect(heading(tab)).toHaveText("Sign in to Hopper");
   }
   await page.goto(link);
   await expect(page.getByRole("alert")).toContainText("used already or is too old");

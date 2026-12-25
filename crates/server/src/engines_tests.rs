@@ -15,17 +15,17 @@ impl World {
 #[test]
 fn an_agent_goes_on_with_the_engine_it_began_with() {
     let mut world = World::new();
-    let dock = world.dock();
-    world.opened(&dock, "dock's talk");
-    world.set(Work::Skipper, "second");
-    let boat = world.boat("one");
-    world.opened(&boat, "talk");
+    let floor = world.floor();
+    world.opened(&floor, "floor's talk");
+    world.set(Work::Operator, "second");
+    let job = world.job("one");
+    world.opened(&job, "talk");
     assert_eq!(world.worked(), ["first", "second"]);
 
     // The setting changes, and the server starts again.
-    world.set(Work::Dockmaster, "second");
+    world.set(Work::Foreman, "second");
     world.restart_server();
-    for (agent, engine) in [(&boat, "second"), (&dock, "first")] {
+    for (agent, engine) in [(&job, "second"), (&floor, "first")] {
         world.crew.restart(&Caller::Human, agent).expect("restarts");
         world.session(agent);
         assert_eq!(world.worked(), [engine]);
@@ -33,7 +33,7 @@ fn an_agent_goes_on_with_the_engine_it_began_with() {
         assert_eq!(last.expect("a talk").engine, engine);
     }
     // Only a new agent takes the new setting.
-    let next = world.boat("two");
+    let next = world.job("two");
     world.session(&next);
     assert_eq!(world.worked(), ["first"]);
 }
@@ -42,18 +42,18 @@ fn an_agent_goes_on_with_the_engine_it_began_with() {
 fn an_engine_that_cannot_be_used_stops_only_the_agents_that_need_it() {
     let world = World::new();
     let why = "second was signed out: sign in";
-    world.set(Work::Skipper, "second");
+    world.set(Work::Operator, "second");
     world.memory().unusable = HashMap::from([("second".into(), why.into())]);
-    let dock = world.dock();
-    world.session(&dock);
-    let boat = world.boat("one");
-    assert_eq!(world.ended(&boat), why);
+    let floor = world.floor();
+    world.session(&floor);
+    let job = world.job("one");
+    assert_eq!(world.ended(&job), why);
     assert!(world.memory().copies.is_empty(), "nothing was made for it");
 
     // It has said nothing yet, so it may as well begin on another engine.
-    world.set(Work::Skipper, "third");
-    world.crew.restart(&Caller::Human, &boat).expect("restarts");
-    world.session(&boat);
+    world.set(Work::Operator, "third");
+    world.crew.restart(&Caller::Human, &job).expect("restarts");
+    world.session(&job);
     assert_eq!(world.worked(), ["first", "third"]);
 }
 

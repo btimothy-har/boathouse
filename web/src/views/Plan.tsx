@@ -28,12 +28,12 @@ export type HeldPlan = Extract<Plan, { stage: "held" }>;
 export function PlanPage({ id }: { id: number }) {
   const answer = useQuery(queries.plan(id));
   const plan = answer.data;
-  const name = plan ? `Float plan of ${personName(plan.skipper)}` : "Float plan";
+  const name = plan ? `Plan of ${personName(plan.operator)}` : "Plan";
 
   return (
     <Page
       title={name}
-      back={hrefTo({ view: "agents", agent: plan ? agentId(plan.skipper) : null })}
+      back={hrefTo({ view: "agents", agent: plan ? agentId(plan.operator) : null })}
     >
       <Loaded answer={answer}>
         {(held) => (
@@ -62,12 +62,12 @@ const List = ({ texts }: { texts: readonly string[] }) => (
 );
 
 function About({ plan }: { plan: Plan }) {
-  const { place, skipper, tickets, goals } = plan;
+  const { place, operator, tickets, goals } = plan;
   return (
     <section aria-label="About this plan">
       <p class="ticket-state">
         <PlanBadge plan={plan} />
-        <a href={hrefTo({ view: "agents", agent: agentId(skipper) })}>{personName(skipper)}</a>
+        <a href={hrefTo({ view: "agents", agent: agentId(operator) })}>{personName(operator)}</a>
         {tickets.map((number) => (
           <a key={number} href={hrefTo({ view: "ticket", place, number })}>
             #{number}
@@ -196,7 +196,7 @@ function StepBody({ step, place }: { step: Step; place: PlaceKey }) {
       <List texts={criteria} />
       {result && (
         <>
-          <h3>What the Skipper says it did</h3>
+          <h3>What the Operator says it did</h3>
           <Markdown text={result} place={place} />
         </>
       )}
@@ -233,7 +233,7 @@ const Findings = ({ items, place }: { items: readonly PlanItem[]; place: PlaceKe
         )}
         {"answer" in item && (
           <>
-            <h3>The Skipper</h3>
+            <h3>The Operator</h3>
             <Markdown text={item.answer} place={place} />
           </>
         )}
@@ -316,7 +316,7 @@ function AnswerDialog({
     <FormDialog title={name} submit={name} onSubmit={submit} onClose={onClose}>
       {action === "stop" && <p>What was done so far stays in the working copy.</p>}
       <Field
-        label={needsText ? "What to tell the Skipper" : "What to tell the Skipper, if anything"}
+        label={needsText ? "What to tell the Operator" : "What to tell the Operator, if anything"}
       >
         <textarea
           rows={3}

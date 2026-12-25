@@ -2,9 +2,9 @@
 
 mod board;
 
-use board::{Board, boat, dockmaster, human, skipper};
-use boathouse_domain::Caller;
-use boathouse_domain::tickets::{Action, CloseReason, Seen, Standing, TicketState};
+use board::{Board, foreman, human, job, operator};
+use hopper_domain::Caller;
+use hopper_domain::tickets::{Action, CloseReason, Seen, Standing, TicketState};
 use std::collections::BTreeSet;
 
 struct Random(u64);
@@ -49,7 +49,7 @@ fn check(board: &Board, step: &str) {
             && board.state(number) != TicketState::Done
         {
             assert_eq!(
-                board.assigned_boat(number),
+                board.assigned_job(number),
                 None,
                 "{step}: {number} is assigned"
             );
@@ -65,9 +65,9 @@ fn check(board: &Board, step: &str) {
 
 #[test]
 fn random_work_never_breaks_the_board() {
-    let callers: Vec<Caller> = [human(), dockmaster(1), dockmaster(2)]
+    let callers: Vec<Caller> = [human(), foreman(1), foreman(2)]
         .into_iter()
-        .chain((1..=4).map(skipper))
+        .chain((1..=4).map(operator))
         .collect();
     let mut worked = [0_u32; 11];
 
@@ -94,7 +94,7 @@ fn random_work_never_breaks_the_board() {
                 true
             } else if kind == 10 {
                 let n = random.below(4) as u64 + 1;
-                !board.end_session(&boat(n)).is_empty()
+                !board.end_session(&job(n)).is_empty()
             } else {
                 let number = numbers[random.below(numbers.len())];
                 let action = match kind {
@@ -131,7 +131,7 @@ fn random_work_never_breaks_the_board() {
                     Some(action) => board.act(caller, number, action, "why").is_ok(),
                     None if random.below(3) == 0 => board.withdraw(caller, number).is_ok(),
                     None => {
-                        let seen = holder.and_then(|h| h.boat().cloned()).map(Seen::Skipper);
+                        let seen = holder.and_then(|h| h.job().cloned()).map(Seen::Operator);
                         let target = random.below(4) as u64 + 1;
                         board.assign(caller, number, target, seen.as_ref()).is_ok()
                     }

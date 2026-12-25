@@ -16,7 +16,7 @@ pub enum Action {
     Rerank {
         rank: u32,
     },
-    /// Take a ready ticket, take over one assigned to this boat, or pick a blocked one up again.
+    /// Take a ready ticket, take over one assigned to this job, or pick a blocked one up again.
     Claim,
     /// Stop on a held ticket and say what it waits for.
     Block,
@@ -40,9 +40,9 @@ pub enum Action {
 pub struct Facts {
     /// Tickets under this one that are not closed, in number order.
     pub open_children: Vec<TicketNumber>,
-    /// Whether an assignment to the caller's boat was withdrawn and not made again.
+    /// Whether an assignment to the caller's job was withdrawn and not made again.
     pub withdrawn_from_caller: bool,
-    /// Whether it belongs to a float plan of the caller's that is not over.
+    /// Whether it belongs to a plan of the caller's that is not over.
     pub planned: bool,
 }
 
@@ -93,7 +93,7 @@ pub fn decide(
     if let Standing::Closed(_) = ticket.standing {
         return Err(Refusal::conflict(format!("ticket {number} is closed")));
     }
-    check_same_dock(ticket, caller)?;
+    check_same_floor(ticket, caller)?;
 
     let (change, needs_text) = match action {
         Action::Promote { rank } => (promote(ticket, caller, rank)?, false),
@@ -126,7 +126,7 @@ pub fn decide(
             if facts.planned {
                 return Err(Refusal::conflict(format!(
                     "ticket {number} belongs to your plan, which is not finished: end its steps first, or ask your \
-                     dockmaster to stop it"
+                     foreman to stop it"
                 )));
             }
             (
@@ -152,7 +152,7 @@ pub fn decide(
             }
             if !caller.runs_the_board() {
                 return Err(Refusal::forbidden(
-                    "only a dockmaster or the person may return a done ticket to ready",
+                    "only a foreman or the person may return a done ticket to ready",
                 ));
             }
             (
@@ -170,12 +170,12 @@ pub fn decide(
     Ok(Decision::Change(change))
 }
 
-/// A dock never touches a ticket that another dock's agent holds. The person may.
-pub(super) fn check_same_dock(ticket: &Ticket, caller: &Caller) -> Result<(), Refusal> {
-    let held_from = ticket.standing.hold().and_then(|hold| hold.holder.dock());
-    match (caller.dock(), held_from) {
+/// A floor never touches a ticket that another floor's agent holds. The person may.
+pub(super) fn check_same_floor(ticket: &Ticket, caller: &Caller) -> Result<(), Refusal> {
+    let held_from = ticket.standing.hold().and_then(|hold| hold.holder.floor());
+    match (caller.floor(), held_from) {
         (Some(own), Some(other)) if own != other => Err(Refusal::forbidden(format!(
-            "ticket {} is held in another dock",
+            "ticket {} is held on another floor",
             ticket.number
         ))),
         _ => Ok(()),
@@ -219,7 +219,7 @@ fn back_to_ready(kind: UpdateKind, rank: Option<u32>) -> Change {
 fn promote(ticket: &Ticket, caller: &Caller, rank: Option<u32>) -> Result<Change, Refusal> {
     if !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "only a dockmaster or the person may promote a ticket to ready",
+            "only a foreman or the person may promote a ticket to ready",
         ));
     }
     if ticket.standing != Standing::New {
@@ -236,7 +236,7 @@ fn promote(ticket: &Ticket, caller: &Caller, rank: Option<u32>) -> Result<Change
 fn rerank(ticket: &Ticket, caller: &Caller, rank: u32) -> Result<Change, Refusal> {
     if !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "only a dockmaster or the person may reorder the queue",
+            "only a foreman or the person may reorder the queue",
         ));
     }
     if ticket.standing != Standing::Ready {
@@ -258,8 +258,8 @@ fn claim(
     caller: &Caller,
     now: i64,
 ) -> Result<Option<Change>, Refusal> {
-    let assigned_to_caller = match (&ticket.assignment, caller.boat()) {
-        (Some(assignment), Some(boat)) => assignment.boat == *boat,
+    let assigned_to_caller = match (&ticket.assignment, caller.job()) {
+        (Some(assignment), Some(job)) => assignment.job == *job,
         _ => false,
     };
     let (kind, since, queue) = match &ticket.standing {
@@ -285,12 +285,12 @@ fn claim(
             return Err(held_by(ticket, &hold.holder));
         }
         Standing::Done if assigned_to_caller => (UpdateKind::Claim, now, QueueMove::Stay),
-        Standing::Done => return Err(wrong_state(ticket, "a dockmaster must assign it first")),
+        Standing::Done => return Err(wrong_state(ticket, "a foreman must assign it first")),
         Standing::Closed(_) => unreachable!("closed tickets are refused before any action"),
     };
     if facts.withdrawn_from_caller {
         return Err(Refusal::forbidden(format!(
-            "ticket {} was withdrawn from your boat",
+            "ticket {} was withdrawn from your job",
             ticket.number
         )));
     }
@@ -313,11 +313,11 @@ fn close(
 ) -> Result<Change, Refusal> {
     if !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "only a dockmaster or the person may close a ticket",
+            "only a foreman or the person may close a ticket",
         ));
     }
-    // A dockmaster closes over its own boats, but not over the person.
-    if let (Caller::Dockmaster { .. }, Some(hold)) = (caller, ticket.standing.hold())
+    // A foreman closes over its own jobs, but not over the person.
+    if let (Caller::Foreman { .. }, Some(hold)) = (caller, ticket.standing.hold())
         && hold.holder == Holder::Human
     {
         return Err(held_by(ticket, &hold.holder));

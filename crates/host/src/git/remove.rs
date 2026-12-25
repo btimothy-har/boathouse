@@ -5,7 +5,7 @@ use super::{
     Context, Git, Repository, TREE_TIMEOUT, WorkingCopy, first_line, io_error_code, private_dir,
     real,
 };
-use boathouse_domain::printable_line;
+use hopper_domain::printable_line;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -29,7 +29,7 @@ pub(super) const PATCH_FLAGS: &[&str] = &[
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Removed {
     pub path: PathBuf,
-    /// One sentence for the person or the dockmaster.
+    /// One sentence for the person or the foreman.
     pub line: String,
     /// Whether the copy is still there.
     pub kept: bool,
@@ -164,8 +164,8 @@ pub fn remove_copy(ctx: &Context<'_>, repository: &Repository, copy: &WorkingCop
     expire(ctx, &patch_dir, done)
 }
 
-/// Removes the copy of a boat that closes, as [`remove_copy`] does. Its branch goes too when all of its work is on the
-/// default branch. `is_ours` says whether Boathouse or an agent made a branch, since the copy may be on another.
+/// Removes the copy of a job that closes, as [`remove_copy`] does. Its branch goes too when all of its work is on the
+/// default branch. `is_ours` says whether Hopper or an agent made a branch, since the copy may be on another.
 ///
 /// Answers with the refs that keep the last commit of each deleted branch, by the branch.
 pub fn close_copy(

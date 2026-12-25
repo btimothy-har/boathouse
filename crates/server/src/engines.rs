@@ -1,9 +1,9 @@
-//! The engines that this Boathouse has, and which of them does what.
+//! The engines that this Hopper has, and which of them does what.
 
 use crate::Settings;
-use boathouse_domain::{PlaceKey, printable_line};
-use boathouse_engine::Engine;
-use boathouse_protocol::EngineChoice;
+use hopper_domain::{PlaceKey, printable_line};
+use hopper_engine::Engine;
+use hopper_protocol::EngineChoice;
 use std::sync::Arc;
 
 /// Makes an engine, given the environment that the person's login shell sets up.
@@ -50,7 +50,7 @@ impl Engines {
         }
         let known: Vec<&str> = self.names().collect();
         Err(format!(
-            "this Boathouse has no engine called \"{}\", only {}. Choose another one in \
+            "this Hopper has no engine called \"{}\", only {}. Choose another one in \
              the settings",
             printable_line(name),
             known.join(" and ")
@@ -61,19 +61,19 @@ impl Engines {
 /// What an engine is wanted for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Work {
-    Dockmaster,
-    Skipper,
+    Foreman,
+    Operator,
     Checker,
 }
 
 impl Work {
-    pub const ALL: [Self; 3] = [Self::Dockmaster, Self::Skipper, Self::Checker];
+    pub const ALL: [Self; 3] = [Self::Foreman, Self::Operator, Self::Checker];
 }
 
 fn chosen(choice: &EngineChoice, work: Work) -> Option<&str> {
     match work {
-        Work::Dockmaster => &choice.dockmaster,
-        Work::Skipper => &choice.skipper,
+        Work::Foreman => &choice.foreman,
+        Work::Operator => &choice.operator,
         Work::Checker => &choice.checker,
     }
     .as_deref()
@@ -119,8 +119,8 @@ mod tests {
     #[test]
     fn a_place_goes_before_the_role_and_the_role_before_nothing() {
         let set = settings(
-            r#"{"engines": {"skipper": "two", "checker": "three"},
-                "place_engines": {"/work/a": {"skipper": "four"}}}"#,
+            r#"{"engines": {"operator": "two", "checker": "three"},
+                "place_engines": {"/work/a": {"operator": "four"}}}"#,
         );
         let all = |place: &str| Work::ALL.map(|work| set.engine_for(&key(place), work));
         assert_eq!(all("/work/a"), [None, Some("four"), Some("three")]);
@@ -130,6 +130,6 @@ mod tests {
         let none = settings("{}");
         assert_eq!(none.engine_for(&key("/work/a"), Work::Checker), None);
         assert_eq!(none.engines_in_use("one"), ["one"]);
-        assert!(serde_json::from_str::<Settings>(r#"{"engines": {"boat": "two"}}"#).is_err());
+        assert!(serde_json::from_str::<Settings>(r#"{"engines": {"job": "two"}}"#).is_err());
     }
 }

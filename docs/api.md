@@ -23,7 +23,7 @@ A refused or failed request changed nothing and answers with an `ErrorResponse`.
 | 403 | `forbidden` | This caller may not, or the host name or origin is not allowed |
 | 404 | `not_found` | No such route or thing |
 | 409 | `conflict` | It does not fit the current state. Read again, then decide |
-| 500 | `internal` | Boathouse failed. Its log says why |
+| 500 | `internal` | Hopper failed. Its log says why |
 | 503 | `unavailable` | Something it needs on its machine does not answer. The message says what to do |
 
 **Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket,
@@ -45,7 +45,7 @@ attribute in HTML does nothing. Setting a style from a script works.
 ## Signing in
 
 The person's own key is in a file that only they can read. The command line sends it as `Authorization: Bearer …` and
-gets a link that works once and for ten minutes. The browser follows the link and gets the cookie `boathouse_session`,
+gets a link that works once and for ten minutes. The browser follows the link and gets the cookie `hopper_session`,
 which scripts cannot read. With that cookie, a write must come from the same origin: the browser says so by itself.
 
 | Route | Takes | Answers with |
@@ -137,26 +137,26 @@ conversation.
   goes backwards.
 - An archived channel can be read but takes no posts.
 - A post is for the agent that holds the ticket or finished it, the agent whose direct line it is, every agent in
-  `mentions`, and in a ticket the Dockmaster of its place. In a channel that Dockmaster gets every post of the person.
-  Without an open Dock such a post has no receipt, and the next Dockmaster gets it. Each has a receipt on the post:
+  `mentions`, and in a ticket the Foreman of its place. In a channel that Foreman gets every post of the person.
+  Without an open Floor such a post has no receipt, and the next Foreman gets it. Each has a receipt on the post:
   `posted`, then `taken` once it entered a turn of the agent or the agent read it with its tool, then `answered`.
   Everybody else only sees it as unread. Naming an agent that cannot read the conversation is refused.
 - When a turn ends, it answers every post that the agent read in it. Where the agent wrote nothing in the conversation
-  meanwhile, its last words are added there as its post. In a ticket they are for its Dockmaster, and otherwise for
-  nobody. A Dockmaster is only told how many posts wait, and those it answers by writing in the conversation after it
+  meanwhile, its last words are added there as its post. In a ticket they are for its Foreman, and otherwise for
+  nobody. A Foreman is only told how many posts wait, and those it answers by writing in the conversation after it
   read them.
 - `unanswered` counts the person's posts in a conversation of which no receipt is `answered`. In a channel it counts
-  those that no Dockmaster has had yet too.
-- A post whose `ask` is set asks something, and only agents can write one: a Dockmaster asks the person, and a Skipper
-  asks its Dockmaster in a ticket. It is `open` until the one who is asked says anything in that conversation, which
-  answers every such ask that is open there and is for whoever asked. The person's words answer a Skipper too. Moving a
-  ticket without a word answers nothing, and neither does a Dockmaster that asks the person there. What the person
-  types at the agent's terminal answers what that agent asked, and is added to the conversation as their post. When the
+  those that no Foreman has had yet too.
+- A post whose `ask` is set asks something, and only agents can write one: a Foreman asks the person, and an Operator
+  asks its Foreman in a ticket. It is `open` until the one who is asked says anything in that conversation, which
+  answers every such ask that is open there and is for whoever asked. The person's words answer an Operator too. Moving
+  a ticket without a word answers nothing, and neither does a Foreman that asks the person there. What the person types
+  at the agent's terminal answers what that agent asked, and is added to the conversation as their post. When the
   agent is closed first, it is `withdrawn`.
 
 ## Waiting on you
 
-`GET /api/v1/waiting` answers with `WaitingResponse`: what Dockmasters ask, the Float plans that are held, and the
+`GET /api/v1/waiting` answers with `WaitingResponse`: what Foremen ask, the Plans that are held, and the
 agents that do not go on without the person, in every place. Those are the agents that are `blocked`, `failed` or
 `ended`, and those that are `idle` or `done` while they hold tickets. One that is at rest and has asked something is not
 among them, since its question waits already.
@@ -167,24 +167,24 @@ every change that says `posted`, `agent_changed` or `plan_changed`, or that a ti
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `GET /api/v1/agents` | `place`, `closed` | `AgentsResponse`: by place, Dockmaster first, then Skippers by name |
+| `GET /api/v1/agents` | `place`, `closed` | `AgentsResponse`: by place, Foreman first, then Operators by name |
 | `GET /api/v1/agents/{id}` | | `Agent` |
-| `POST /api/v1/docks` | `OpenDock` | `Agent`, the Dockmaster. An open Dock answers as it is |
-| `POST /api/v1/boats` | `OpenBoat` | `Agent`, the Skipper |
+| `POST /api/v1/floors` | `OpenFloor` | `Agent`, the Foreman. An open Floor answers as it is |
+| `POST /api/v1/jobs` | `OpenJob` | `Agent`, the Operator |
 | `POST /api/v1/agents/{id}/stop` | Nothing | `204`. Stops the turn that runs |
 | `POST /api/v1/agents/{id}/restart` | Nothing | `Agent`. Ends its session if it has one, and goes on with the same conversation in a new one |
 | `POST /api/v1/agents/{id}/close` | Nothing | `Agent`, closed |
-| `GET /api/v1/agents/{id}/terminal` | | `AgentTerminal`: what `boathouse open` needs to attach on the same machine |
+| `GET /api/v1/agents/{id}/terminal` | | `AgentTerminal`: what `hopper open` needs to attach on the same machine |
 | `GET /api/v1/agents/{id}/screen` | | `Screen`: what its terminal shows, also after it ended by itself |
 | `POST /api/v1/agents/{id}/keys` | `PressKey` | `204` |
 | `GET /api/v1/agents/{id}/transcript` | `from` | `TranscriptResponse` |
-| `GET /api/v1/agents/{id}/scratchpad` | | `EntriesResponse`: every note of a Dockmaster's place, struck ones too, oldest first |
+| `GET /api/v1/agents/{id}/scratchpad` | | `EntriesResponse`: every note of a Foreman's place, struck ones too, oldest first |
 
-- A place has one open Dock at a time. A Boat needs one, and a Dock closes only once its Boats have.
+- A place has one open Floor at a time. A Job needs one, and a Floor closes only once its Jobs have.
 - Opening answers at once with an agent that is `starting`. Making a working copy can take minutes. If something goes
   wrong, the agent is `ended` and says why, and it can be restarted or closed.
 - `stop` presses Escape. The state shows whether the turn ended.
-- Closing a Boat ends the session, releases its tickets to the queue and removes the working copy. What was not
+- Closing a Job ends the session, releases its tickets to the queue and removes the working copy. What was not
   committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. The
   branch always stays. This can take a while.
 - Without an answer from the terminals, `stop`, `keys`, `screen`, `restart` and `close` are refused with `503` and
@@ -199,9 +199,9 @@ every change that says `posted`, `agent_changed` or `plan_changed`, or that a ti
   throw away what you had. It is empty until the engine wrote something, and that can be after the first turn. The
   screen has no change of its own either.
 
-## Float plans
+## Plans
 
-A Skipper's plan for its Boat: steps that are worked on one after another. The server has each step checked before the
+An Operator's plan for its Job: steps that are worked on one after another. The server has each step checked before the
 next one opens.
 
 | Route | Takes | Answers with |
@@ -215,21 +215,21 @@ next one opens.
 - `evidence` of an item with a `B` is how to see the fault, and whether the Checker ran something that showed it
   (`reproduced`) or only read the code (`read`). Both must be fixed. It is `null` on a suggestion, and on what was found
   before Checkers were asked for it.
-- A plan that is `held` goes on only when the person or the Dockmaster answers. `because.kind` says what fits:
+- A plan that is `held` goes on only when the person or the Foreman answers. `because.kind` says what fits:
 
 | `because.kind` | Why | Answers |
 | --- | --- | --- |
-| `declined` | The Skipper will not fix something that the Checker says must be | `approve` lets it be, `refuse` has it fixed |
+| `declined` | The Operator will not fix something that the Checker says must be | `approve` lets it be, `refuse` has it fixed |
 | `not_settled` | The third look, or a later one, still found something | `approve` lets the step pass, `continue` gives a direction |
-| `check_failed` | The Checker failed or took too long | `continue` checks again, `approve` lets the step pass unchecked. A Dockmaster has to say why |
-| `change_asked` | The Skipper wants other goals, or other criteria for the open step | `approve`, `refuse` |
+| `check_failed` | The Checker failed or took too long | `continue` checks again, `approve` lets the step pass unchecked. A Foreman has to say why |
+| `change_asked` | The Operator wants other goals, or other criteria for the open step | `approve`, `refuse` |
 
-- `text` goes to the Skipper. It is needed for `refuse` and `stop`, and for `continue` unless it checks again.
+- `text` goes to the Operator. It is needed for `refuse` and `stop`, and for `continue` unless it checks again.
 - `hold` is the number from the plan that is on the screen. When the plan is held for something else by now, the answer
   is refused with `409`, so nobody approves what they have not seen.
 - `stop` ends a plan that is not over. What was done stays in the working copy.
 - A check may take an hour, or `check_minutes` in `settings.json`. A server that starts again runs open checks again.
-- While a plan is not over, its Skipper cannot finish its tickets. Closing the Boat stops the plan.
+- While a plan is not over, its Operator cannot finish its tickets. Closing the Job stops the plan.
 - A step that was `approved` did not pass its check. Show the two differently.
 
 ## The live feed

@@ -1,7 +1,7 @@
 [workspace]
 members = [
     "agents/*/recipe",
-    "crates/boathouse",
+    "crates/hopper",
     "crates/domain",
     "crates/engine",
     "crates/engine/fake",
@@ -21,15 +21,15 @@ publish = false
 
 [workspace.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
-boathouse-domain = { path = "crates/domain" }
-boathouse-engine = { path = "crates/engine" }
-boathouse-fake-engine = { path = "crates/engine/fake" }
-boathouse-host = { path = "crates/host" }
-boathouse-protocol = { path = "crates/protocol" }
-boathouse-recipe = { path = "agents/omp/recipe" }
-boathouse-rig = { path = "crates/host/rig" }
-boathouse-server = { path = "crates/server" }
-boathouse-store = { path = "crates/store" }
+hopper-domain = { path = "crates/domain" }
+hopper-engine = { path = "crates/engine" }
+hopper-fake-engine = { path = "crates/engine/fake" }
+hopper-host = { path = "crates/host" }
+hopper-protocol = { path = "crates/protocol" }
+hopper-recipe = { path = "agents/omp/recipe" }
+hopper-rig = { path = "crates/host/rig" }
+hopper-server = { path = "crates/server" }
+hopper-store = { path = "crates/store" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.2"
 libc = "0.2"

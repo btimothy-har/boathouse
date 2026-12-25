@@ -1,15 +1,15 @@
 use crate::Person;
-use boathouse_domain::PlaceKey;
-use boathouse_domain::plans;
+use hopper_domain::PlaceKey;
+use hopper_domain::plans;
 use serde::{Deserialize, Serialize};
 
-/// A boat's float plan. A boat has one at a time that is not over.
+/// A job's plan. A job has one at a time that is not over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plan {
     pub id: i64,
     pub place: PlaceKey,
     /// Whose plan it is.
-    pub skipper: Person,
+    pub operator: Person,
     #[serde(flatten)]
     pub plan: plans::Plan,
     pub created_at: i64,
@@ -28,7 +28,7 @@ pub struct PlansResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ActOnPlan {
-    /// Has the skipper go on, or the step checked again after a check without a result.
+    /// Has the operator go on, or the step checked again after a check without a result.
     Continue {
         hold: u32,
         #[serde(default)]

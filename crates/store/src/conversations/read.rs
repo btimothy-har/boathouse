@@ -2,10 +2,10 @@
 
 use crate::people::{Named, People};
 use crate::{Result, stored, unreadable};
-use boathouse_domain::conversations::{Topic, may_take_part};
-use boathouse_domain::tickets::{TicketNumber, UpdateKind};
-use boathouse_domain::{AgentId, Caller, Refusal};
-use boathouse_protocol::{Ask, Conversation, ConversationKind, Person, Post, Progress, Receipt};
+use hopper_domain::conversations::{Topic, may_take_part};
+use hopper_domain::tickets::{TicketNumber, UpdateKind};
+use hopper_domain::{AgentId, Caller, Refusal};
+use hopper_protocol::{Ask, Conversation, ConversationKind, Person, Post, Progress, Receipt};
 use rusqlite::{Connection, Params, Row, params};
 use std::collections::HashMap;
 
@@ -85,7 +85,7 @@ pub(super) fn topic(conversation: &Conversation) -> Topic<'_> {
         ConversationKind::Channel { .. } => Topic::Channel,
         ConversationKind::Ticket { .. } => Topic::Ticket,
         ConversationKind::Direct { agent } => match agent {
-            Person::Dockmaster { agent_id, .. } | Person::Skipper { agent_id, .. } => {
+            Person::Foreman { agent_id, .. } | Person::Operator { agent_id, .. } => {
                 Topic::Direct(agent_id)
             }
             // Only an agent has a direct line, so this one is nobody's.
@@ -97,7 +97,7 @@ pub(super) fn topic(conversation: &Conversation) -> Topic<'_> {
 /// Asks that nobody answered, of agents that were not closed since.
 pub(super) const OPEN_ASKS: &str = "
 FROM posts s JOIN agents a ON a.id = s.author_agent
-JOIN docks d ON d.id = a.dock_id LEFT JOIN boats b ON b.id = a.boat_id
+JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
 WHERE s.asks = 1 AND s.answered_by IS NULL AND COALESCE(b.closed_at, d.ended_at) IS NULL";
 
 pub(crate) fn update_kind(raw: &str) -> Result<UpdateKind> {
@@ -115,7 +115,7 @@ pub(super) fn posts(
         "SELECT s.id, s.at, s.text, s.change, s.author_kind, s.author_agent, s.asks, s.answered_by,
             COALESCE(b.closed_at, d.ended_at) IS NOT NULL
          FROM posts s LEFT JOIN agents a ON a.id = s.author_agent
-         LEFT JOIN docks d ON d.id = a.dock_id LEFT JOIN boats b ON b.id = a.boat_id
+         LEFT JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
          WHERE s.conversation_id = ?1 AND s.id < ?2 ORDER BY s.id DESC LIMIT ?3",
     )?;
     let rows = query.query_map(params![conversation, before, limit as i64], |r| {
@@ -197,13 +197,13 @@ pub(crate) fn asked_in(db: &Connection, agent: &AgentId) -> Result<Vec<i64>> {
 }
 
 /// The agent that holds the ticket this conversation belongs to. A finished ticket nobody holds, but who finished it
-/// still hears of what is said there, as long as its boat is open.
+/// still hears of what is said there, as long as its job is open.
 pub(crate) fn holder(db: &Connection, conversation: i64) -> Result<Option<AgentId>> {
     let agent: Option<String> = db
         .prepare_cached(
             "SELECT CASE WHEN t.state = 'done' THEN (
                  SELECT CASE WHEN b.closed_at IS NULL THEN a.id END
-                 FROM posts s LEFT JOIN agents a ON a.id = s.author_agent LEFT JOIN boats b ON b.id = a.boat_id
+                 FROM posts s LEFT JOIN agents a ON a.id = s.author_agent LEFT JOIN jobs b ON b.id = a.job_id
                  WHERE s.conversation_id = c.id AND s.change = 'done' ORDER BY s.id DESC LIMIT 1)
              ELSE t.holder_agent END
              FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id WHERE c.id = ?1",

@@ -1,5 +1,5 @@
 //! Clears away branches and worktrees that nobody touched for a while. The caller decides which of them were made by
-//! Boathouse or its agents. What git and the files say decides whether they are really unused.
+//! Hopper or its agents. What git and the files say decides whether they are really unused.
 
 use super::branches::{ask, delete_branch, tip_of};
 use super::copy::BRANCH_PREFIX;
@@ -254,7 +254,7 @@ pub fn renamed(ctx: &Context<'_>, repository: &Repository, branch: &str) -> Opti
 /// Lets go of the last commit of a deleted branch.
 pub fn forget_kept(ctx: &Context<'_>, repository: &Repository, kept: &str) -> Result<(), GitError> {
     if !kept.starts_with(super::branches::KEPT) {
-        return Err(GitError::new("that is no ref of Boathouse's"));
+        return Err(GitError::new("that is no ref of Hopper's"));
     }
     let git = Git {
         ctx,

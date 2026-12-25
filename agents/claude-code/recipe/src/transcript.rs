@@ -1,6 +1,6 @@
 //! Reads a conversation from the file that Claude Code keeps it in: one JSON object a line, only ever added to.
 
-use boathouse_engine::{EngineError, Entry, EntryKind, Page, Position};
+use hopper_engine::{EngineError, Entry, EntryKind, Page, Position};
 use serde_json::Value;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -68,7 +68,7 @@ fn words(content: &Value) -> String {
 
 /// Claude Code says before and after a post how it came. Only the post is worth reading.
 fn unframed(words: &str) -> &str {
-    let Some(rest) = words.strip_prefix("The boathouse plugin sent a message") else {
+    let Some(rest) = words.strip_prefix("The hopper plugin sent a message") else {
         return words;
     };
     let post = rest.split_once('\n').map_or(rest, |(_, post)| post);
@@ -222,8 +222,7 @@ mod tests {
 
     #[test]
     fn a_line_that_is_still_being_written_waits_for_the_next_page() {
-        let path =
-            std::env::temp_dir().join(format!("boathouse-half-{}.jsonl", std::process::id()));
+        let path = std::env::temp_dir().join(format!("hopper-half-{}.jsonl", std::process::id()));
         let line = |text: &str| {
             json!({"type": "user", "message": {"role": "user", "content": text}}).to_string()
         };

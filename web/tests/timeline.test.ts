@@ -4,7 +4,7 @@ import type { Conversation, Person, Post, PostsResponse } from "../src/wire";
 import { posts as example } from "./wire/examples";
 
 const HUMAN: Person = { kind: "human" };
-const AGENT: Person = { kind: "dockmaster", agent_id: "ag_1", dock_id: "dk_1" };
+const AGENT: Person = { kind: "foreman", agent_id: "ag_1", floor_id: "fl_1" };
 const NOON = new Date(2030, 0, 2, 12).getTime();
 const MINUTE = 60_000;
 

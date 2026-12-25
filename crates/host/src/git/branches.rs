@@ -5,7 +5,7 @@ use super::{Context, Git, GitError, Repository, TREE_TIMEOUT, first_line};
 use std::time::UNIX_EPOCH;
 
 /// Refs under this keep the last commit of each deleted branch, after the second it was deleted in.
-pub(super) const KEPT: &str = "refs/boathouse/deleted/";
+pub(super) const KEPT: &str = "refs/hopper/deleted/";
 
 /// How a branch stands against the default branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,8 +156,8 @@ impl Look<'_> {
     }
 
     fn commit(&self, tree: &str, parent: &str) -> Result<String, GitError> {
-        let who = "Boathouse".to_owned();
-        let nowhere = "boathouse@localhost".to_owned();
+        let who = "Hopper".to_owned();
+        let nowhere = "hopper@localhost".to_owned();
         let env = [
             ("GIT_AUTHOR_NAME", who.clone()),
             ("GIT_AUTHOR_EMAIL", nowhere.clone()),

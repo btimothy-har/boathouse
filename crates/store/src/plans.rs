@@ -1,22 +1,22 @@
-//! Float plans. Every change loads the whole plan, lets `boathouse-domain` make the next one, writes that, and tells
+//! Plans. Every change loads the whole plan, lets `hopper-domain` make the next one, writes that, and tells
 //! whoever could not know.
 
 use crate::{
     CopyRecord, Result, Store, agents, changes, fleet, news, people, places, stored, unreadable,
 };
-use boathouse_domain::deliveries::News;
-use boathouse_domain::plans::{
+use hopper_domain::deliveries::News;
+use hopper_domain::plans::{
     self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Verdict,
 };
-use boathouse_domain::tickets::TicketNumber;
-use boathouse_domain::{AgentId, BoatId, Caller, PlaceKey, Refusal};
-use boathouse_protocol::{ActOnPlan, ChangeBody, Person, Plan};
+use hopper_domain::tickets::TicketNumber;
+use hopper_domain::{AgentId, Caller, JobId, PlaceKey, Refusal};
+use hopper_protocol::{ActOnPlan, ChangeBody, Person, Plan};
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, params};
 
 /// A plan with what the store keeps beside it.
 pub(crate) struct Row {
     pub plan: Plan,
-    skipper: AgentId,
+    operator: AgentId,
     start_tree: String,
     step_tree: String,
     end_tree: Option<String>,
@@ -42,24 +42,24 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>>
     let mut query = db.prepare_cached(&format!(
         "SELECT p.id, p.body, p.step_tree, p.created_at, p.updated_at, d.place, a.id, p.seen_tree,
                 p.start_tree, p.end_tree
-         FROM plans p JOIN boats b ON b.id = p.boat_id JOIN docks d ON d.id = b.dock_id
-         JOIN agents a ON a.boat_id = b.id {which}"
+         FROM plans p JOIN jobs b ON b.id = p.job_id JOIN floors d ON d.id = b.floor_id
+         JOIN agents a ON a.job_id = b.id {which}"
     ))?;
     let mut rows = query.query(params)?;
     let mut found = Vec::new();
     while let Some(r) = rows.next()? {
         let (body, place, agent): (String, String, String) = (r.get(1)?, r.get(5)?, r.get(6)?);
-        let skipper = stored::agent_id(&agent)?;
+        let operator = stored::agent_id(&agent)?;
         found.push(Row {
             plan: Plan {
                 id: r.get(0)?,
                 place: stored::place_key(&place)?,
-                skipper: people::find(db, &skipper)?.ok_or_else(|| unreadable("an agent"))?,
+                operator: people::find(db, &operator)?.ok_or_else(|| unreadable("an agent"))?,
                 plan: serde_json::from_str(&body).map_err(|_| unreadable("a plan"))?,
                 created_at: r.get(3)?,
                 updated_at: r.get(4)?,
             },
-            skipper,
+            operator,
             step_tree: r.get(2)?,
             seen_tree: r.get(7)?,
             start_tree: r.get(8)?,
@@ -75,26 +75,26 @@ fn load(db: &Connection, id: i64) -> Result<Row> {
         .ok_or_else(|| Refusal::not_found("there is no such plan").into())
 }
 
-/// The plan of a boat that is not over.
-pub(crate) fn open_of(db: &Connection, boat: &BoatId) -> Result<Option<Row>> {
-    let open = "WHERE p.boat_id = ?1 AND p.stage IN ('working', 'checking', 'held')";
-    Ok(select(db, open, [boat.as_str()])?.pop())
+/// The plan of a job that is not over.
+pub(crate) fn open_of(db: &Connection, job: &JobId) -> Result<Option<Row>> {
+    let open = "WHERE p.job_id = ?1 AND p.stage IN ('working', 'checking', 'held')";
+    Ok(select(db, open, [job.as_str()])?.pop())
 }
 
-fn own_boat(caller: &Caller) -> Result<&BoatId> {
-    let boat = caller.boat();
-    Ok(boat.ok_or_else(|| Refusal::forbidden("only a skipper has a plan"))?)
+fn own_job(caller: &Caller) -> Result<&JobId> {
+    let job = caller.job();
+    Ok(job.ok_or_else(|| Refusal::forbidden("only an operator has a plan"))?)
 }
 
 /// The caller's own plan that is not over.
 fn own(db: &Connection, caller: &Caller) -> Result<Row> {
-    open_of(db, own_boat(caller)?)?
+    open_of(db, own_job(caller)?)?
         .ok_or_else(|| Refusal::conflict("you have no open plan: file one with file_plan").into())
 }
 
-fn person(plan: &Plan) -> Result<(&str, &BoatId, &boathouse_domain::DockId)> {
-    match &plan.skipper {
-        Person::Skipper { boat, dock_id, .. } => Ok((&boat.name, &boat.id, dock_id)),
+fn person(plan: &Plan) -> Result<(&str, &JobId, &hopper_domain::FloorId)> {
+    match &plan.operator {
+        Person::Operator { job, floor_id, .. } => Ok((&job.name, &job.id, floor_id)),
         _ => Err(unreadable("a plan")),
     }
 }
@@ -151,23 +151,23 @@ fn go_on(
     now: i64,
 ) -> Result<Plan> {
     store(tx, row, next, tree, now)?;
-    let (boat, ..) = person(&row.plan)?;
-    let told = rules::notices(&row.plan.plan, next, by, boat, text);
-    if let Some(text) = told.skipper {
-        news::tell(tx, &row.skipper, News::Plan, &text, now)?;
+    let (job, ..) = person(&row.plan)?;
+    let told = rules::notices(&row.plan.plan, next, by, job, text);
+    if let Some(text) = told.operator {
+        news::tell(tx, &row.operator, News::Plan, &text, now)?;
     }
-    if let Some(text) = told.dockmaster
-        && let Some(over) = fleet::dockmaster_over(tx, &row.skipper)?
+    if let Some(text) = told.foreman
+        && let Some(over) = fleet::foreman_over(tx, &row.operator)?
     {
         news::tell(tx, &over, News::Plan, &text, now)?;
     }
     Ok(load(tx, row.plan.id)?.plan)
 }
 
-/// A plan ends with its boat. Its skipper is gone, so nobody is told.
-pub(crate) fn stop_with_boat(tx: &Transaction<'_>, boat: &BoatId, now: i64) -> Result<()> {
-    if let Some(row) = open_of(tx, boat)? {
-        let next = rules::stop(&row.plan.plan, "The boat was closed")?;
+/// A plan ends with its job. Its operator is gone, so nobody is told.
+pub(crate) fn stop_with_job(tx: &Transaction<'_>, job: &JobId, now: i64) -> Result<()> {
+    if let Some(row) = open_of(tx, job)? {
+        let next = rules::stop(&row.plan.plan, "The job was closed")?;
         store(tx, &row, &next, &row.step_tree, now)?;
     }
     Ok(())
@@ -175,7 +175,7 @@ pub(crate) fn stop_with_boat(tx: &Transaction<'_>, boat: &BoatId, now: i64) -> R
 
 impl Store {
     /// Files the caller's plan for tickets that it holds. `tree` is how its files are now, and `base` the commit that its
-    /// branch started from. The whole change of a boat's first plan is measured from there, so that work done before
+    /// branch started from. The whole change of a job's first plan is measured from there, so that work done before
     /// the plan is seen too. A later plan goes on from what the checker of the last one saw.
     pub fn file_plan(
         &self,
@@ -184,32 +184,32 @@ impl Store {
         (tree, base): (&str, &str),
         now: i64,
     ) -> Result<Plan> {
-        let boat = own_boat(caller)?;
+        let job = own_job(caller)?;
         self.write(|tx| {
-            if open_of(tx, boat)?.is_some() {
+            if open_of(tx, job)?.is_some() {
                 return Err(Refusal::conflict(
-                    "you have a plan already: change it with change_plan, or ask your dockmaster to stop it",
+                    "you have a plan already: change it with change_plan, or ask your foreman to stop it",
                 )
                 .into());
             }
-            let skipper = fleet::skipper_of(tx, boat)?;
-            let record = agents::one(tx, &skipper)?;
+            let operator = fleet::operator_of(tx, job)?;
+            let record = agents::one(tx, &operator)?;
             let held: Vec<TicketNumber> = record.holds.iter().map(|held| held.number).collect();
             let plan = rules::file(goals, tickets, steps, &held)?;
             // A stopped plan may have left work that nobody checked, so the next one starts where it did.
             let last: Option<String> = tx
                 .query_row(
                     "SELECT iif(stage = 'finished', coalesce(seen_tree, start_tree), start_tree)
-                     FROM plans WHERE boat_id = ?1 ORDER BY id DESC LIMIT 1",
-                    [boat.as_str()],
+                     FROM plans WHERE job_id = ?1 ORDER BY id DESC LIMIT 1",
+                    [job.as_str()],
                     |r| r.get(0),
                 )
                 .optional()?;
             let start = last.as_deref().unwrap_or(base);
             tx.execute(
-                "INSERT INTO plans (boat_id, stage, body, start_tree, step_tree, created_at, updated_at)
+                "INSERT INTO plans (job_id, stage, body, start_tree, step_tree, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
-                params![boat.as_str(), stage(&plan), written(&plan)?, start, tree, now],
+                params![job.as_str(), stage(&plan), written(&plan)?, start, tree, now],
             )?;
             let id = tx.last_insert_rowid();
             announce(tx, &record.place, id, now)?;
@@ -226,7 +226,7 @@ impl Store {
         self.write(|tx| {
             let row = own(tx, caller)?;
             let next = rules::answer_items(&row.plan.plan, answers)?;
-            go_on(tx, &row, &next, (Mover::Skipper, ""), &row.step_tree, now)
+            go_on(tx, &row, &next, (Mover::Operator, ""), &row.step_tree, now)
         })
     }
 
@@ -246,7 +246,7 @@ impl Store {
                 Files::Unseen
             };
             let next = rules::end_step(&row.plan.plan, result, files)?;
-            go_on(tx, &row, &next, (Mover::Skipper, ""), tree, now)
+            go_on(tx, &row, &next, (Mover::Operator, ""), tree, now)
         })
     }
 
@@ -254,7 +254,7 @@ impl Store {
         self.write(|tx| {
             let row = own(tx, caller)?;
             let next = rules::change(&row.plan.plan, wanted)?;
-            go_on(tx, &row, &next, (Mover::Skipper, ""), &row.step_tree, now)
+            go_on(tx, &row, &next, (Mover::Operator, ""), &row.step_tree, now)
         })
     }
 
@@ -269,8 +269,8 @@ impl Store {
     ) -> Result<Plan> {
         self.write(|tx| {
             let row = load(tx, id)?;
-            let (_, _, dock) = person(&row.plan)?;
-            let judge = rules::check_judges(caller, dock)?;
+            let (_, _, floor) = person(&row.plan)?;
+            let judge = rules::check_judges(caller, floor)?;
             let before = &row.plan.plan;
             let (hold, verdict, text) = match wanted {
                 ActOnPlan::Continue { hold, text } => (*hold, Verdict::Continue, text),
@@ -280,7 +280,7 @@ impl Store {
                     let next = rules::stop(before, text)?;
                     store(tx, &row, &next, tree, now)?;
                     let notice = rules::stop_notice(judge, text.trim());
-                    news::tell(tx, &row.skipper, News::Plan, &notice, now)?;
+                    news::tell(tx, &row.operator, News::Plan, &notice, now)?;
                     return Ok(load(tx, id)?.plan);
                 }
             };
@@ -329,19 +329,19 @@ impl Store {
     pub fn plan(&self, caller: &Caller, id: i64) -> Result<Plan> {
         self.read(|db| {
             let row = load(db, id)?;
-            let (_, boat, dock) = person(&row.plan)?;
-            rules::check_reads(caller, boat, dock)?;
+            let (_, job, floor) = person(&row.plan)?;
+            rules::check_reads(caller, job, floor)?;
             Ok(row.plan)
         })
     }
 
-    /// The newest plan of a skipper, over or not.
-    pub fn plan_of(&self, caller: &Caller, skipper: &AgentId) -> Result<Plan> {
+    /// The newest plan of an operator, over or not.
+    pub fn plan_of(&self, caller: &Caller, operator: &AgentId) -> Result<Plan> {
         let newest = "WHERE a.id = ?1 ORDER BY p.id DESC LIMIT 1";
-        let found = self.read(|db| Ok(select(db, newest, [skipper.as_str()])?.pop()))?;
+        let found = self.read(|db| Ok(select(db, newest, [operator.as_str()])?.pop()))?;
         match found {
             Some(row) => self.plan(caller, row.plan.id),
-            None => Err(Refusal::not_found("that boat has filed no plan").into()),
+            None => Err(Refusal::not_found("that job has filed no plan").into()),
         }
     }
 
@@ -349,7 +349,7 @@ impl Store {
     pub fn plans(
         &self,
         place: Option<&PlaceKey>,
-        skipper: Option<&AgentId>,
+        operator: Option<&AgentId>,
         over: bool,
     ) -> Result<Vec<Plan>> {
         self.read(|db| {
@@ -363,7 +363,7 @@ impl Store {
                  ORDER BY p.stage IN ('finished', 'stopped'), p.id DESC",
                 params![
                     place.map(PlaceKey::as_str),
-                    skipper.map(AgentId::as_str),
+                    operator.map(AgentId::as_str),
                     over
                 ],
             )?;
@@ -376,10 +376,10 @@ fn due(db: &Connection, row: Row) -> Result<Option<DueCheck>> {
     let Stage::Checking { check } = row.plan.plan.stage else {
         return Ok(None);
     };
-    let copy = agents::one(db, &row.skipper)?.copy;
+    let copy = agents::one(db, &row.operator)?.copy;
     Ok(Some(DueCheck {
         check,
-        copy: copy.ok_or_else(|| unreadable("a boat without a working copy"))?,
+        copy: copy.ok_or_else(|| unreadable("a job without a working copy"))?,
         start_tree: row.start_tree,
         end_tree: row
             .end_tree

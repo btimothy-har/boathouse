@@ -2,20 +2,20 @@
 
 mod common;
 
-use boathouse_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
-use boathouse_domain::tickets::TicketState;
-use boathouse_domain::{AgentId, BoatId, Caller::Human, DockId, SessionId, TokenId};
-use boathouse_protocol::*;
-use boathouse_store::{AgentRecord, CopyRecord, NewToken, Run, Store, StoreError};
 use common::*;
+use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
+use hopper_domain::tickets::TicketState;
+use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, SessionId, TokenId};
+use hopper_protocol::*;
+use hopper_store::{AgentRecord, CopyRecord, NewToken, Run, Store, StoreError};
 
-fn dock(store: &Store, n: u64) -> Result<(AgentRecord, bool), StoreError> {
-    store.open_dock(&Human, &repo(), (&DockId::mint(n), &dock_agent(n)), 10)
+fn floor(store: &Store, n: u64) -> Result<(AgentRecord, bool), StoreError> {
+    store.open_floor(&Human, &repo(), (&FloorId::mint(n), &floor_agent(n)), 10)
 }
 
-fn boat(store: &Store, n: u64, name: &str) -> Result<AgentRecord, StoreError> {
-    let ids = (&BoatId::mint(n), &AgentId::mint(n));
-    store.open_boat(&Human, &repo(), name, ids, 20)
+fn job(store: &Store, n: u64, name: &str) -> Result<AgentRecord, StoreError> {
+    let ids = (&JobId::mint(n), &AgentId::mint(n));
+    store.open_job(&Human, &repo(), name, ids, 20)
 }
 
 /// A store with the place and nobody in it.
@@ -57,47 +57,47 @@ fn announced(store: &Store, agent: &AgentId, work: impl FnOnce()) -> usize {
 }
 
 #[test]
-fn a_place_has_one_open_dock_and_its_boats_have_names_of_their_own() {
+fn a_place_has_one_open_floor_and_its_jobs_have_names_of_their_own() {
     let folder = Folder::new();
     let store = place(&folder);
-    assert_eq!(refused(boat(&store, 1, "kestrel")), Conflict, "no dock yet");
-    let nowhere = store.open_dock(&Human, &other(), (&DockId::mint(9), &dock_agent(9)), 10);
+    assert_eq!(refused(job(&store, 1, "kestrel")), Conflict, "no floor yet");
+    let nowhere = store.open_floor(&Human, &other(), (&FloorId::mint(9), &floor_agent(9)), 10);
     assert_eq!(refused(nowhere), NotFound);
 
-    let (first, new) = dock(&store, 1).expect("open");
+    let (first, new) = floor(&store, 1).expect("open");
     assert!(new && first.run == Run::Preparing);
-    let (again, new) = dock(&store, 2).expect("open again");
+    let (again, new) = floor(&store, 2).expect("open again");
     assert!(!new);
     assert_eq!(again, first);
 
-    let one = boat(&store, 1, " kestrel ").expect("a boat");
-    assert!(matches!(&one.person, Person::Skipper { boat, .. } if boat.name == "kestrel"));
-    assert_eq!(refused(boat(&store, 2, "Kestrel")), Conflict);
-    assert_eq!(refused(boat(&store, 2, "")), Invalid);
-    boat(&store, 2, "avocet").expect("another");
+    let one = job(&store, 1, " kestrel ").expect("a job");
+    assert!(matches!(&one.person, Person::Operator { job, .. } if job.name == "kestrel"));
+    assert_eq!(refused(job(&store, 2, "Kestrel")), Conflict);
+    assert_eq!(refused(job(&store, 2, "")), Invalid);
+    job(&store, 2, "avocet").expect("another");
     let listed = store.agents(Some(&repo()), false).expect("list");
     let ids: Vec<_> = listed.into_iter().map(|a| a.id).collect();
-    assert_eq!(ids, [dock_agent(1), AgentId::mint(2), AgentId::mint(1)]);
+    assert_eq!(ids, [floor_agent(1), AgentId::mint(2), AgentId::mint(1)]);
     assert_eq!(store.agents(Some(&other()), true), Ok(vec![]));
 
-    // A dockmaster runs the boats of its own dock, and nobody's dock.
-    let own = dockmaster(1);
-    let ids = (&BoatId::mint(3), &AgentId::mint(3));
-    let opened = store.open_boat(&own, &repo(), "heron", ids, 20);
+    // A foreman runs the jobs of its own floor, and nobody's floor.
+    let own = foreman(1);
+    let ids = (&JobId::mint(3), &AgentId::mint(3));
+    let opened = store.open_job(&own, &repo(), "heron", ids, 20);
     let heron = opened.expect("open").id;
     store.run_again(&own, &heron, 21).expect("restart");
     store.check_may_close(&own, &heron).expect("may close");
     store.close_agent(&own, &heron, None, 22).expect("close");
-    let whole = store.run_again(&own, &dock_agent(1), 23);
+    let whole = store.run_again(&own, &floor_agent(1), 23);
     assert_eq!(refused(whole), Forbidden);
     let named = |name| store.agent_named(&repo(), name);
-    assert_eq!(named("KESTREL").expect("a boat").id, AgentId::mint(1));
-    assert_eq!(named("dockmaster").expect("it").id, dock_agent(1));
+    assert_eq!(named("KESTREL").expect("a job").id, AgentId::mint(1));
+    assert_eq!(named("foreman").expect("it").id, floor_agent(1));
     assert_eq!(refused(named("heron")), NotFound, "it is closed");
 
-    for caller in [dockmaster(2), skipper(1)] {
-        let ids = (&BoatId::mint(7), &AgentId::mint(7));
-        let opened = store.open_boat(&caller, &repo(), "own", ids, 20);
+    for caller in [foreman(2), operator(1)] {
+        let ids = (&JobId::mint(7), &AgentId::mint(7));
+        let opened = store.open_job(&caller, &repo(), "own", ids, 20);
         assert_eq!(refused(opened), Forbidden);
         assert_eq!(
             refused(store.run_again(&caller, &AgentId::mint(1), 20)),
@@ -115,17 +115,17 @@ fn a_place_has_one_open_dock_and_its_boats_have_names_of_their_own() {
 fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
     let folder = Folder::new();
     let store = place(&folder);
-    dock(&store, 1).expect("dock");
-    boat(&store, 1, "kestrel").expect("boat");
+    floor(&store, 1).expect("floor");
+    job(&store, 1, "kestrel").expect("job");
     let id = AgentId::mint(1);
     let copy = CopyRecord {
         path: "/copies/kestrel".into(),
-        branch: "boat/kestrel".into(),
+        branch: "job/kestrel".into(),
         base: "refs/remotes/origin/main".into(),
         subfolder: Some("web".into()),
     };
     let times = announced(&store, &id, || {
-        store.keep_copy(&BoatId::mint(1), &copy, 25).expect("keep");
+        store.keep_copy(&JobId::mint(1), &copy, 25).expect("keep");
     });
     assert_eq!(times, 1);
 
@@ -145,7 +145,7 @@ fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
     assert_eq!(agent(&store, 1).run, running(true));
 
     let number = ready(&store, "work");
-    moved(&store, &skipper(1), number, TicketAction::Claim);
+    moved(&store, &operator(1), number, TicketAction::Claim);
     store.agent_ended(&id, "it crashed", 40).expect("end");
     let ended = agent(&store, 1);
     let why = Run::Ended {
@@ -168,15 +168,15 @@ fn an_agent_runs_ends_and_runs_again_with_its_copy_and_its_tickets() {
 }
 
 #[test]
-fn closing_gives_back_what_a_boat_had_and_a_dock_goes_last() {
+fn closing_gives_back_what_a_job_had_and_a_floor_goes_last() {
     let folder = Folder::new();
     let store = place(&folder);
-    dock(&store, 1).expect("dock");
-    boat(&store, 1, "kestrel").expect("boat");
-    let (lead, id) = (dock_agent(1), AgentId::mint(1));
+    floor(&store, 1).expect("floor");
+    job(&store, 1, "kestrel").expect("job");
+    let (lead, id) = (floor_agent(1), AgentId::mint(1));
     let (held, assigned) = (ready(&store, "held"), ready(&store, "assigned"));
     let to = AssignTicket {
-        boat_id: BoatId::mint(1),
+        job_id: JobId::mint(1),
         text: None,
         seen_holder: None,
         key: None,
@@ -187,7 +187,7 @@ fn closing_gives_back_what_a_boat_had_and_a_dock_goes_last() {
             .expect("assign");
     }
     start(&store, 1, &id);
-    moved(&store, &skipper(1), held, TicketAction::Claim);
+    moved(&store, &operator(1), held, TicketAction::Claim);
 
     assert_eq!(refused(store.check_may_close(&Human, &lead)), Conflict);
     assert_eq!(
@@ -225,9 +225,9 @@ fn closing_gives_back_what_a_boat_had_and_a_dock_goes_last() {
 
     store
         .close_agent(&Human, &lead, None, 60)
-        .expect("the dock");
+        .expect("the floor");
     assert_eq!(open(false), 0);
-    let (next, new) = dock(&store, 2).expect("a new dock");
-    assert!(new && next.id == dock_agent(2));
-    boat(&store, 2, "kestrel").expect("the name is free again");
+    let (next, new) = floor(&store, 2).expect("a new floor");
+    assert!(new && next.id == floor_agent(2));
+    job(&store, 2, "kestrel").expect("the name is free again");
 }

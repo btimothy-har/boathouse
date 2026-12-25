@@ -21,7 +21,7 @@ pub use wake::{CORE_PROGRAM, can_start_core};
 pub use window::{View, Window, has_pressed_enter, mark_trouble};
 
 use crate::hold::KEEP;
-use boathouse_domain::SessionId;
+use hopper_domain::SessionId;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -30,14 +30,14 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use wire::{Failure, Line, Terminal};
 
-const OWNER: &str = "boathouse";
-const SESSION: &str = "boathouse.session";
+const OWNER: &str = "hopper";
+const SESSION: &str = "hopper.session";
 /// A long paste opens a dialog in some engines, and this call is for one short line.
 const LONGEST_LINE: usize = 400;
 /// What a session that has ended still shows. Until then it is the screen alone.
 const LINES_AFTER_THE_END: usize = 200;
 
-/// The terminals of one Boathouse server.
+/// The terminals of one Hopper server.
 #[derive(Debug, Clone)]
 pub struct Terminals {
     socket: PathBuf,
@@ -207,7 +207,7 @@ impl fmt::Display for TerminalError {
             Self::Refused(why) => write!(f, "Herdr's core refused: {why}"),
             Self::Unintelligible(what) => write!(
                 f,
-                "Herdr's core answered in a way this version does not know ({what}): update Boathouse or Herdr"
+                "Herdr's core answered in a way this version does not know ({what}): update Hopper or Herdr"
             ),
         }
     }

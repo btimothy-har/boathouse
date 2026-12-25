@@ -1,6 +1,6 @@
 //! One request to the server on this machine. That needs so little of HTTP that a library would be the larger part.
 
-use boathouse_protocol::ErrorResponse;
+use hopper_protocol::ErrorResponse;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;

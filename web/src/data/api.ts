@@ -20,9 +20,9 @@ import type {
   FileTicket,
   LabelsResponse,
   Me,
-  OpenBoat,
   OpenChannel,
-  OpenDock,
+  OpenFloor,
+  OpenJob,
   Place,
   PlaceKey,
   PlacesResponse,
@@ -78,9 +78,9 @@ async function failure(response: Response): Promise<ApiError> {
       return new ApiError(body.error, body.message);
     }
   } catch {
-    // Something in between answered, not Boathouse.
+    // Something in between answered, not Hopper.
   }
-  return new ApiError("unreachable", `Boathouse could not be reached (${response.status}).`);
+  return new ApiError("unreachable", `Hopper could not be reached (${response.status}).`);
 }
 
 /** One request. `onSignedOut` hears of every answer that says the sign-in is over. */
@@ -99,7 +99,7 @@ export function createRequest(
         }),
       });
     } catch {
-      throw new ApiError("unreachable", "Boathouse did not answer. Try again.");
+      throw new ApiError("unreachable", "Hopper did not answer. Try again.");
     }
     if (!response.ok) {
       const error = await failure(response);
@@ -262,8 +262,8 @@ export function createApi(request: ReturnType<typeof createRequest>) {
       request<Ticket>("POST", ticketPath(place, number, "/withdraw")),
     assign: (place: PlaceKey, number: TicketNumber, body: AssignTicket) =>
       request<AssignResponse>("POST", ticketPath(place, number, "/assign"), body),
-    openDock: (body: OpenDock) => request<Agent>("POST", "/api/v1/docks", body),
-    openBoat: (body: OpenBoat) => request<Agent>("POST", "/api/v1/boats", body),
+    openFloor: (body: OpenFloor) => request<Agent>("POST", "/api/v1/floors", body),
+    openJob: (body: OpenJob) => request<Agent>("POST", "/api/v1/jobs", body),
     stopAgent: (id: AgentId) => request<void>("POST", `/api/v1/agents/${id}/stop`),
     restartAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/restart`),
     closeAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/close`),

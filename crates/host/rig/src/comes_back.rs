@@ -9,28 +9,28 @@ pub fn comes_back(rig: &Rig) {
     rig.core("stop");
     let server = rig.serve();
     let id = {
-        let dock = server.open_dock(&rig.repository);
-        dock.reaches(READY);
-        dock.answers("before");
-        dock.id
+        let floor = server.open_floor(&rig.repository);
+        floor.reaches(READY);
+        floor.answers("before");
+        floor.id
     };
 
     server.kill();
     rig.core("stop");
     let server = rig.serve();
-    let dock = server.agent(&id);
-    dock.answers("after the machine came back");
+    let floor = server.agent(&id);
+    floor.answers("after the machine came back");
 
     let first = rig.core("status");
     rig.core("stop");
     until("another core", || {
         // `server status` would start one itself, so the agent is asked.
-        let screen = server.ask("GET", &dock.path("/screen"), None);
+        let screen = server.ask("GET", &floor.path("/screen"), None);
         (screen.status == 200).then_some(())
     });
-    dock.answers("after the core came back");
+    floor.answers("after the core came back");
     assert_ne!(rig.core("status")["pid"], first["pid"]);
     for words in ["before", "after the machine came back"] {
-        dock.said_once(words);
+        floor.said_once(words);
     }
 }

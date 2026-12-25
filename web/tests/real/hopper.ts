@@ -34,7 +34,7 @@ export async function tell(page: Page, name: string, text: string): Promise<void
       };
       const { agents }: AgentsResponse = await ask("agents");
       const agent = agents.find(({ person }) =>
-        person.kind === "skipper" ? person.boat.name === name : name === "Dockmaster",
+        person.kind === "operator" ? person.job.name === name : name === "Foreman",
       );
       if (!agent) throw new Error(`there is no ${name}`);
       await ask(`conversations/${agent.conversation_id}/posts`, { text });
@@ -44,14 +44,14 @@ export async function tell(page: Page, name: string, text: string): Promise<void
 }
 
 const BINARY = resolve(
-  process.env.BOATHOUSE_BINARY ?? join(import.meta.dirname, "../../../target/debug/boathouse"),
+  process.env.HOPPER_BINARY ?? join(import.meta.dirname, "../../../target/debug/hopper"),
 );
 
 /** The same program with an engine in it that does what its posts say. */
-const WITH_FAKE_ENGINE = join(import.meta.dirname, "../../../target/debug/examples/fake-boathouse");
+const WITH_FAKE_ENGINE = join(import.meta.dirname, "../../../target/debug/examples/fake-hopper");
 
 /** The program that keeps terminals, for the tests in which agents really run. Without it they skip themselves. */
-export const CORE = process.env.BOATHOUSE_TEST_CORE;
+export const CORE = process.env.HOPPER_TEST_CORE;
 
 /** A core of the test's own, in folders of its own. The one that the person uses is never touched. */
 export class Core {
@@ -62,7 +62,7 @@ export class Core {
 
   static async start(): Promise<Core> {
     // Short, because the path of a socket may have 103 bytes on macOS.
-    const folder = await realpath(await mkdtemp(join(tmpdir(), "bc-")));
+    const folder = await realpath(await mkdtemp(join(tmpdir(), "hw-")));
     const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, SHELL: "/bin/sh", HC_SESSION: "t" };
     const folders = {
       HOME: "h",
@@ -101,7 +101,7 @@ async function freePort(): Promise<number> {
 }
 
 /** The real program, with a folder of its own that outlives each run of the server. */
-export class Boathouse {
+export class Hopper {
   private server: ChildProcess | null = null;
 
   private constructor(
@@ -112,8 +112,8 @@ export class Boathouse {
   ) {}
 
   /** With `agents`, its agents run on the fake engine, in the terminals of `core` if there is one. */
-  static async make(agents = false, core: Core | null = null): Promise<Boathouse> {
-    const home = await realpath(await mkdtemp(join(tmpdir(), "boathouse-web-")));
+  static async make(agents = false, core: Core | null = null): Promise<Hopper> {
+    const home = await realpath(await mkdtemp(join(tmpdir(), "hopper-web-")));
     // The page has to find the server again at the same address after a restart.
     const port = await freePort();
     await mkdir(join(home, "config"));
@@ -123,7 +123,7 @@ export class Boathouse {
     if (!core) await writeFile(join(home, ".profile"), "PATH=/usr/bin:/bin\n");
     await writeFile(join(home, "config/settings.json"), JSON.stringify({ port }));
     const program = agents ? WITH_FAKE_ENGINE : BINARY;
-    return new Boathouse(home, `http://127.0.0.1:${port}`, program, core);
+    return new Hopper(home, `http://127.0.0.1:${port}`, program, core);
   }
 
   /** A repository with one commit. */
@@ -139,10 +139,10 @@ export class Boathouse {
 
   /** Never the terminals of the person who runs the tests. */
   private env(): NodeJS.ProcessEnv {
-    if (this.core) return { ...this.core.env, BOATHOUSE_HOME: this.home };
+    if (this.core) return { ...this.core.env, HOPPER_HOME: this.home };
     return {
       ...process.env,
-      BOATHOUSE_HOME: this.home,
+      HOPPER_HOME: this.home,
       HC_SOCKET: join(this.home, "no-core.sock"),
     };
   }
@@ -205,22 +205,22 @@ export class Boathouse {
 
 export const test = base.extend<{
   agents: "none" | "without a core" | "in a core";
-  boathouse: Boathouse;
+  hopper: Hopper;
   complaints: string[];
 }>({
   agents: ["none", { option: true }],
-  boathouse: async ({ agents }, use) => {
+  hopper: async ({ agents }, use) => {
     const core = agents === "in a core" ? await Core.start() : null;
-    const boathouse = await Boathouse.make(agents !== "none", core);
+    const hopper = await Hopper.make(agents !== "none", core);
     try {
-      await boathouse.start();
-      await use(boathouse);
+      await hopper.start();
+      await use(hopper);
     } finally {
-      await boathouse.remove();
+      await hopper.remove();
       await core?.stop();
     }
   },
-  baseURL: ({ boathouse }, use) => use(boathouse.url),
+  baseURL: ({ hopper }, use) => use(hopper.url),
   /** What the browser refused because of the server's content security policy, and errors nobody caught. */
   complaints: [
     async ({ context }, use) => {

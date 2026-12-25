@@ -1,4 +1,4 @@
-//! The seam between Boathouse and the programs that run agents.
+//! The seam between Hopper and the programs that run agents.
 //!
 //! An engine has two halves. Its recipe implements [`Engine`] and is linked into the server: it knows how to start the
 //! program and how to read what it wrote. Its adapter runs inside the agent's session and speaks to the server in the

@@ -1,5 +1,5 @@
 use crate::{Rig, kill, programs_in, until};
-use boathouse_fake_engine::{Script, Step};
+use hopper_fake_engine::{Script, Step};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -19,54 +19,54 @@ pub enum AfterStop {
 /// plain answer in the ticket.
 pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     let server = rig.serve();
-    server.open_dock(&rig.repository).reaches(READY);
-    let boat = server.open_boat(&rig.repository, "avocet");
-    boat.reaches(READY);
+    server.open_floor(&rig.repository).reaches(READY);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(READY);
 
-    boat.answers("while idle");
+    job.answers("while idle");
 
     // The turn goes on with the second post, so one answer is for both.
-    let long = boat.tell(&Script::then_say([Step::Wait(3000)], "not said"));
-    boat.progress(long, "taken");
-    let joined = boat.tell(&Script::say("while busy"));
+    let long = job.tell(&Script::then_say([Step::Wait(3000)], "not said"));
+    job.progress(long, "taken");
+    let joined = job.tell(&Script::say("while busy"));
     for post in [long, joined] {
-        boat.progress(post, "answered");
+        job.progress(post, "answered");
     }
-    boat.said_once("while busy");
+    job.said_once("while busy");
 
-    let endless = boat.tell(&Script::then_say([FOR_EVER], "stopped"));
-    boat.progress(endless, "taken");
-    boat.reaches(&["working"]);
+    let endless = job.tell(&Script::then_say([FOR_EVER], "stopped"));
+    job.progress(endless, "taken");
+    job.reaches(&["working"]);
     let stopping = Instant::now();
-    boat.act("/stop");
-    boat.reaches(READY);
+    job.act("/stop");
+    job.reaches(READY);
     assert!(stopping.elapsed() < Duration::from_secs(20));
     if after_stop == AfterStop::TakesPosts {
-        boat.answers("after the stop");
+        job.answers("after the stop");
     } else {
-        let waits = boat.tell(&Script::say("after the stop"));
+        let waits = job.tell(&Script::say("after the stop"));
         std::thread::sleep(Duration::from_secs(3));
-        boat.reaches(READY);
-        boat.progress(waits, "posted");
-        rig.types_to("boat-avocet", &Script::say("typed after the stop").words());
-        boat.progress(waits, "answered");
+        job.reaches(READY);
+        job.progress(waits, "posted");
+        rig.types_to("job-avocet", &Script::say("typed after the stop").words());
+        job.progress(waits, "answered");
     }
 
     // It dies in the middle of a turn, and the next post comes while nobody is there.
-    let cut = boat.tell(&Script::then_say([FOR_EVER], "cut off"));
-    boat.progress(cut, "taken");
-    kill(&programs_in(&boat.folder()));
-    until("the end", || (boat.now()["state"] == "ended").then_some(()));
-    let waited = boat.tell(&Script::say("after the restart"));
-    boat.act("/restart");
-    boat.progress(waited, "answered");
-    boat.said_once("after the restart");
+    let cut = job.tell(&Script::then_say([FOR_EVER], "cut off"));
+    job.progress(cut, "taken");
+    kill(&programs_in(&job.folder()));
+    until("the end", || (job.now()["state"] == "ended").then_some(()));
+    let waited = job.tell(&Script::say("after the restart"));
+    job.act("/restart");
+    job.progress(waited, "answered");
+    job.said_once("after the restart");
 
     // A restart that the person asks for, with a turn that runs.
-    let cut = boat.tell(&Script::then_say([FOR_EVER], "cut again"));
-    boat.progress(cut, "taken");
-    boat.act("/restart");
-    boat.answers("after a restart in a turn");
+    let cut = job.tell(&Script::then_say([FOR_EVER], "cut again"));
+    job.progress(cut, "taken");
+    job.act("/restart");
+    job.answers("after a restart in a turn");
 
     // It holds the ticket, so a post there is for it, and its plain answer comes back there.
     let place = rig.repository.display().to_string();
@@ -82,8 +82,8 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
         tool: "act_on_ticket".to_owned(),
         arguments: json!({"number": number, "action": "claim"}),
     };
-    let post = boat.tell(&Script::then_say([claim], "claimed"));
-    boat.progress(post, "answered");
+    let post = job.tell(&Script::then_say([claim], "claimed"));
+    job.progress(post, "answered");
     let posts = format!("/api/v1/conversations/{}/posts", ticket["conversation_id"]);
     let asked = server.post(
         &posts,
@@ -96,15 +96,15 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
             .iter()
             .find(|post| post["id"] == asked["id"])
             .expect("the post");
-        // The dockmaster of the place has a receipt too, and answers nothing.
+        // The foreman of the place has a receipt too, and answers nothing.
         let receipts = asked["receipts"].as_array()?;
         let answered = receipts.iter().any(|r| r["progress"] == "answered");
         answered.then(|| all.last().cloned())?
     });
     assert_eq!(answer["text"], "in the ticket");
-    assert_eq!(answer["author"]["agent_id"], boat.id.as_str());
+    assert_eq!(answer["author"]["agent_id"], job.id.as_str());
 
-    let transcript = boat.transcript();
+    let transcript = job.transcript();
     let told = |words: &str| {
         let has = |entry: &&Value| {
             entry["kind"] == "told" && entry["text"].as_str().is_some_and(|t| t.contains(words))
@@ -125,7 +125,7 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     ] {
         assert_eq!(told(&format!("\"{words}\"")), 1, "{words}: {transcript:#?}");
     }
-    let line = boat.line();
+    let line = job.line();
     for words in ["not said", "stopped", "cut off", "cut again"] {
         assert!(
             line.iter().all(|post| post["text"] != words),

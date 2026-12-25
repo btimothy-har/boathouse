@@ -1,4 +1,4 @@
-//! Boathouse's rules, and nothing else.
+//! Hopper's rules, and nothing else.
 //!
 //! Everything here is a pure function of what it is given. The caller reads the clock, mints the random bits, loads
 //! the facts and writes the result. That is what lets the same rule serve SQLite today and a remote store later, and
@@ -18,7 +18,7 @@ pub mod scratchpad;
 mod text;
 pub mod tickets;
 
-pub use id::{AgentId, BoatId, DockId, SessionId, TokenId};
+pub use id::{AgentId, FloorId, JobId, SessionId, TokenId};
 pub use people::{Actor, Caller, Holder};
 pub use place::PlaceKey;
 pub use refusal::{Refusal, RefusalKind};

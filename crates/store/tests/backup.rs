@@ -2,10 +2,10 @@
 
 mod common;
 
-use boathouse_domain::{Caller, TokenId};
-use boathouse_protocol::ChangeBody;
-use boathouse_store::{NewToken, Store, TicketFilter, restore};
 use common::*;
+use hopper_domain::{Caller, TokenId};
+use hopper_protocol::ChangeBody;
+use hopper_store::{NewToken, Store, TicketFilter, restore};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 

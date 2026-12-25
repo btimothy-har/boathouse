@@ -3,11 +3,11 @@
 use crate::http;
 use crate::script::{Script, Step};
 use crate::terminal::make_raw;
-use boathouse_engine::wire::{
+use hopper_engine::wire::{
     self, Ask, Brief, Delivery, Ending, Guard, Mark, Next, Opened, Reference, Reminder, Taken,
     ToolCall, ToolResult, TurnEnded, Typed,
 };
-use boathouse_engine::{Entry, EntryKind};
+use hopper_engine::{Entry, EntryKind};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -88,7 +88,7 @@ pub fn run() -> ExitCode {
         variable(wire::SERVER_VARIABLE),
         variable(wire::KEY_VARIABLE),
     ) else {
-        eprintln!("usage: boathouse-fake-engine <folder> [conversation]");
+        eprintln!("usage: hopper-fake-engine <folder> [conversation]");
         return ExitCode::from(2);
     };
     match converse(Path::new(&folder), args.next(), Server { address, key }) {

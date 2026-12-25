@@ -3,14 +3,14 @@
 use super::follow::STOPPING;
 use super::*;
 use crate::machine::{Ready, Watching};
-use boathouse_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Unsaved};
-use boathouse_domain::leftovers::{Thing, Touch};
-use boathouse_domain::tickets::CloseReason;
-use boathouse_engine::{Can, Command, Engine, Entry, File, Once, Page};
-use boathouse_host::git::{Cleared, Removed};
-use boathouse_host::terminals::News;
-use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
-use boathouse_store::CopyRecord;
+use hopper_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Unsaved};
+use hopper_domain::leftovers::{Thing, Touch};
+use hopper_domain::tickets::CloseReason;
+use hopper_engine::{Can, Command, Engine, Entry, File, Once, Page};
+use hopper_host::git::{Cleared, Removed};
+use hopper_host::terminals::News;
+use hopper_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
+use hopper_store::CopyRecord;
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -105,13 +105,13 @@ struct Memory {
     /// What is not in the repository any more.
     missing: Vec<Thing>,
     renamed: Option<String>,
-    /// Whether the work of a boat that closes has landed.
+    /// Whether the work of a job that closes has landed.
     landed: bool,
     /// What was to be cleared away, and what comes of that. It is gone when nothing is said.
     cleared: Vec<Thing>,
     clearing: VecDeque<Cleared>,
     forgotten: Vec<String>,
-    /// Each time a dockmaster's checkout was to be brought up to date, and whether it might be moved.
+    /// Each time a foreman's checkout was to be brought up to date, and whether it might be moved.
     refreshed: Vec<bool>,
     left_behind: Option<LeftBehind>,
     news: VecDeque<News>,
@@ -206,7 +206,7 @@ impl Machine for Shared {
         memory.copies.push(path.clone());
         Ok(CopyRecord {
             path,
-            branch: "boat/x".into(),
+            branch: "job/x".into(),
             base: "refs/heads/main".into(),
             subfolder: None,
         })
@@ -241,12 +241,12 @@ impl Machine for Shared {
     fn recording(
         &self,
         repository: &str,
-        boat: Option<&BoatId>,
+        job: Option<&JobId>,
         session: &SessionId,
         count: Option<&str>,
     ) -> Result<Vec<(String, String)>, String> {
-        let boat = boat.map_or("no boat", BoatId::as_str);
-        let words = format!("{repository} {boat} {session} {}", count.unwrap_or("0"));
+        let job = job.map_or("no job", JobId::as_str);
+        let words = format!("{repository} {job} {session} {}", count.unwrap_or("0"));
         Ok(vec![("RECORDING".into(), words)])
     }
 
@@ -286,14 +286,14 @@ impl Machine for Shared {
         Ok(())
     }
 
-    fn dock_folder(&self, place: &PlaceKey, _: &DockId) -> Result<PathBuf, String> {
+    fn floor_folder(&self, place: &PlaceKey, _: &FloorId) -> Result<PathBuf, String> {
         Ok(PathBuf::from(place.as_str()))
     }
 
-    fn refresh_dock_folder(
+    fn refresh_floor_folder(
         &self,
         _: &PlaceKey,
-        _: &DockId,
+        _: &FloorId,
         may_move: &dyn Fn() -> bool,
     ) -> Result<Option<LeftBehind>, String> {
         let may = may_move();
@@ -302,8 +302,8 @@ impl Machine for Shared {
         Ok(memory.left_behind)
     }
 
-    fn remove_dock_folder(&self, _: &PlaceKey, _: &DockId) -> Option<Removed> {
-        Some(removed("the dock's checkout was removed".into()))
+    fn remove_floor_folder(&self, _: &PlaceKey, _: &FloorId) -> Option<Removed> {
+        Some(removed("the floor's checkout was removed".into()))
     }
 
     fn tree(&self, _: &CopyRecord) -> Result<String, String> {
@@ -444,20 +444,17 @@ impl World {
         PlaceKey::parse(&self.folder.display().to_string()).expect("a place")
     }
 
-    fn dock(&self) -> AgentId {
-        let agent = self.crew.open_dock(&Caller::Human, &self.place());
-        id(&agent.expect("a dock"))
+    fn floor(&self) -> AgentId {
+        let agent = self.crew.open_floor(&Caller::Human, &self.place());
+        id(&agent.expect("a floor"))
     }
 
-    fn boat(&self, name: &str) -> AgentId {
-        let wanted = OpenBoat {
+    fn job(&self, name: &str) -> AgentId {
+        let wanted = OpenJob {
             place: self.place(),
             name: name.into(),
         };
-        id(&self
-            .crew
-            .open_boat(&Caller::Human, &wanted)
-            .expect("a boat"))
+        id(&self.crew.open_job(&Caller::Human, &wanted).expect("a job"))
     }
 
     fn memory(&self) -> MutexGuard<'_, Memory> {
@@ -530,7 +527,7 @@ impl Drop for World {
 
 fn id(agent: &Agent) -> AgentId {
     match &agent.person {
-        Person::Dockmaster { agent_id, .. } | Person::Skipper { agent_id, .. } => agent_id.clone(),
+        Person::Foreman { agent_id, .. } | Person::Operator { agent_id, .. } => agent_id.clone(),
         other => panic!("not an agent: {other:?}"),
     }
 }
@@ -551,16 +548,16 @@ fn an_agent_starts_in_its_folder_with_a_key_and_shows_what_it_does() {
     let world = World::new();
     world.follow();
     world.all();
-    let dock = world.dock();
-    assert_eq!(world.state(&dock), AgentState::Starting);
-    world.session(&dock);
-    let boat = world.boat("kestrel");
-    let session = world.opened(&boat, "talk");
+    let floor = world.floor();
+    assert_eq!(world.state(&floor), AgentState::Starting);
+    world.session(&floor);
+    let job = world.job("kestrel");
+    let session = world.opened(&job, "talk");
     world.becomes(&session, State::Working);
-    world.reaches(&boat, &AgentState::Working);
-    let seen = world.crew.agent(&boat).expect("an agent");
+    world.reaches(&job, &AgentState::Working);
+    let seen = world.crew.agent(&job).expect("an agent");
     assert_eq!(seen.since, Some(7));
-    assert_eq!(seen.copy.map(|copy| copy.branch), Some("boat/x".into()));
+    assert_eq!(seen.copy.map(|copy| copy.branch), Some("job/x".into()));
     {
         let memory = world.memory();
         assert_eq!(memory.started[0].1, Path::new(world.place().as_str()));
@@ -569,13 +566,13 @@ fn an_agent_starts_in_its_folder_with_a_key_and_shows_what_it_does() {
         assert_eq!(*folder, std::env::temp_dir());
         let credential = world.store.identify(key, now()).expect("look up");
         let who = credential.expect("the key counts").caller;
-        assert!(matches!(who, Caller::Skipper { agent, .. } if agent == boat));
+        assert!(matches!(who, Caller::Operator { agent, .. } if agent == job));
     }
     // The last state that was seen is not shown as if it were still so.
     world.news(News::Lost);
-    world.reaches(&boat, &AgentState::Unknown);
+    world.reaches(&job, &AgentState::Unknown);
     world.all();
-    world.reaches(&boat, &AgentState::Working);
+    world.reaches(&job, &AgentState::Working);
 }
 
 #[test]
@@ -589,14 +586,14 @@ fn terminals_that_cannot_come_back_are_shown_until_they_do() {
     assert_eq!(world.memory().woken, 0);
 
     world.memory().no_wake = Some("no core\nhere".into());
-    let dock = world.dock();
-    assert_eq!(world.ended(&dock), "no core\u{fffd}here");
+    let floor = world.floor();
+    assert_eq!(world.ended(&floor), "no core\u{fffd}here");
     world.memory().no_wake = None;
-    world.crew.restart(&Caller::Human, &dock).expect("restart");
-    let session = world.opened(&dock, "talk");
+    world.crew.restart(&Caller::Human, &floor).expect("restart");
+    let session = world.opened(&floor, "talk");
     world.becomes(&session, State::Working);
     world.all();
-    world.reaches(&dock, &AgentState::Working);
+    world.reaches(&floor, &AgentState::Working);
     assert_eq!(waits(), 0);
 
     // What holds the terminals stops, and calls them lost before it is gone.
@@ -606,11 +603,11 @@ fn terminals_that_cannot_come_back_are_shown_until_they_do() {
     world.memory().unreachable = true;
     world.news(News::Lost);
     let line = "no core".to_owned();
-    world.reaches(&dock, &AgentState::Failed { line });
+    world.reaches(&floor, &AgentState::Failed { line });
     assert_eq!(waits(), 1);
     std::thread::sleep(STOPPING * 2);
     assert_eq!(waits(), 1);
-    assert!(matches!(world.state(&dock), AgentState::Failed { .. }));
+    assert!(matches!(world.state(&floor), AgentState::Failed { .. }));
     // The terminals are back, without what ran in them. The agent goes on in a new session.
     {
         let mut memory = world.memory();
@@ -618,9 +615,9 @@ fn terminals_that_cannot_come_back_are_shown_until_they_do() {
         memory.sessions.clear();
     }
     world.all();
-    assert_ne!(world.session(&dock), session);
+    assert_ne!(world.session(&floor), session);
     world.all();
-    world.reaches(&dock, &AgentState::Starting);
+    world.reaches(&floor, &AgentState::Starting);
     assert_eq!(waits(), 0);
 }
 
@@ -629,28 +626,28 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
     let world = World::new();
     world.follow();
     world.all();
-    world.dock();
+    world.floor();
     world.memory().no_copy = Some("git said no\u{1b}[2J".into());
-    let boat = world.boat("kestrel");
-    let why = world.ended(&boat);
+    let job = world.job("kestrel");
+    let why = world.ended(&job);
     assert_eq!(why, "git said no\u{fffd}[2J");
 
-    world.crew.restart(&Caller::Human, &boat).expect("restart");
-    let session = world.opened(&boat, "talk");
+    world.crew.restart(&Caller::Human, &job).expect("restart");
+    let session = world.opened(&job, "talk");
     world.becomes(&session, State::Gone(End::Exited(3)));
     assert!(
         world
-            .ended(&boat)
+            .ended(&job)
             .ends_with("exit code 3. The last line it showed: > _")
     );
     // Its terminal stays, to be read.
-    assert!(world.crew.screen(&boat).expect("a screen").contains("Pick"));
+    assert!(world.crew.screen(&job).expect("a screen").contains("Pick"));
 
-    world.crew.restart(&Caller::Human, &boat).expect("restart");
-    let next = world.opened(&boat, "lost");
+    world.crew.restart(&Caller::Human, &job).expect("restart");
+    let next = world.opened(&job, "lost");
     assert_ne!(next, session);
-    world.crew.restart(&Caller::Human, &boat).expect("restart");
-    let last = world.session(&boat);
+    world.crew.restart(&Caller::Human, &job).expect("restart");
+    let last = world.session(&job);
     let memory = world.memory();
     let resumed: Vec<&str> = memory.started[1..]
         .iter()
@@ -665,22 +662,22 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
 #[test]
 fn a_new_server_takes_back_what_runs_and_goes_on_with_what_was_lost() {
     let mut world = World::new();
-    world.dock();
+    world.floor();
     let [kept, lost, crashed] = ["a", "b", "c"].map(|name| {
-        let boat = world.boat(name);
-        let session = world.opened(&boat, name);
-        (boat, session)
+        let job = world.job(name);
+        let session = world.opened(&job, name);
+        (job, session)
     });
     world.memory().sessions.remove(&lost.1);
     world.becomes(&crashed.1, State::Gone(End::Exited(1)));
     world.becomes(&kept.1, State::Idle);
     world.memory().news.clear();
     // One that was still being prepared, and a program whose session the store has ended.
-    let ids = (&BoatId::mint(1), &AgentId::mint(1));
+    let ids = (&JobId::mint(1), &AgentId::mint(1));
     let half = world
         .store
-        .open_boat(&Caller::Human, &world.place(), "d", ids, 1);
-    let half = half.expect("a boat").id;
+        .open_job(&Caller::Human, &world.place(), "d", ids, 1);
+    let half = half.expect("a job").id;
     let stranger = SessionId::mint(5);
     world.becomes(&stranger, State::Idle);
     world.memory().news.clear();
@@ -714,9 +711,9 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
     let world = World::new();
     world.follow();
     world.all();
-    let dock = world.dock();
-    let boat = world.boat("kestrel");
-    let session = world.opened(&boat, "talk");
+    let floor = world.floor();
+    let job = world.job("kestrel");
+    let session = world.opened(&job, "talk");
     let ticket = FileTicket {
         place: world.place(),
         title: "Work".into(),
@@ -742,17 +739,17 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
     done.expect("close");
 
     assert!(
-        world.crew.close(&Caller::Human, &dock).is_err(),
-        "a boat is open"
+        world.crew.close(&Caller::Human, &floor).is_err(),
+        "a job is open"
     );
-    let docks = world.session(&dock);
-    assert!(world.memory().sessions.contains_key(&docks));
+    let floors = world.session(&floor);
+    assert!(world.memory().sessions.contains_key(&floors));
     world.memory().unreachable = true;
-    assert!(world.crew.close(&Caller::Human, &boat).is_err());
+    assert!(world.crew.close(&Caller::Human, &job).is_err());
     assert_eq!(world.memory().copies.len(), 1);
     world.memory().unreachable = false;
 
-    let closed = world.crew.close(&Caller::Human, &boat).expect("close");
+    let closed = world.crew.close(&Caller::Human, &job).expect("close");
     let note = AgentState::Closed {
         note: Some("removed".into()),
     };
@@ -766,22 +763,18 @@ fn closing_takes_everything_down_and_nothing_when_the_machine_does_not_answer() 
         since_ms: None,
     }));
     assert_eq!(
-        world
-            .crew
-            .close(&Caller::Human, &boat)
-            .expect("again")
-            .state,
+        world.crew.close(&Caller::Human, &job).expect("again").state,
         note
     );
-    assert!(world.crew.restart(&Caller::Human, &boat).is_err());
-    world.crew.close(&Caller::Human, &dock).expect("the dock");
+    assert!(world.crew.restart(&Caller::Human, &job).is_err());
+    world.crew.close(&Caller::Human, &floor).expect("the floor");
 }
 
 #[test]
 fn an_engine_that_never_calls_is_starting_for_as_long_as_its_program_runs() {
     let world = World::new();
-    let dock = world.dock();
-    let session = world.session(&dock);
+    let floor = world.floor();
+    let session = world.session(&floor);
     world.follow();
     let question = State::Blocked {
         on: Wait::Question,
@@ -790,46 +783,46 @@ fn an_engine_that_never_calls_is_starting_for_as_long_as_its_program_runs() {
     world.all();
     world.becomes(&session, question);
     world.reaches(
-        &dock,
+        &floor,
         &AgentState::Blocked {
             on: WaitsFor::Question,
             line: "Import?".into(),
         },
     );
     world.becomes(&session, State::Idle);
-    world.reaches(&dock, &AgentState::Starting);
+    world.reaches(&floor, &AgentState::Starting);
     let much_later = now() + 86_400_000;
     world.crew.tell_of_stopped(much_later).expect("look");
-    let shown = world.crew.agent(&dock).expect("an agent");
+    let shown = world.crew.agent(&floor).expect("an agent");
     assert_eq!(shown.state, AgentState::Starting);
     assert!(shown.since.is_some(), "it says since when");
-    assert_eq!(world.session(&dock), session);
+    assert_eq!(world.session(&floor), session);
 
     // Only the end of its program ends it.
     world.becomes(&session, State::Gone(End::Exited(1)));
-    assert!(world.ended(&dock).contains("exit code 1"));
+    assert!(world.ended(&floor).contains("exit code 1"));
 }
 
 #[test]
-fn boats_are_told_in_the_words_of_the_terminals_and_not_when_nobody_can_see_them() {
+fn jobs_are_told_in_the_words_of_the_terminals_and_not_when_nobody_can_see_them() {
     let world = World::new();
     world.follow();
     world.all();
-    world.dock();
-    let status = |boat: &AgentId| {
-        let boats = world.crew.boats(&world.place()).expect("boats");
-        assert_eq!(boats.len(), 2, "a boat is there until it is closed");
-        let found = boats.into_iter().find(|(agent, _)| id(agent) == *boat);
-        found.expect("the boat").1
+    world.floor();
+    let status = |job: &AgentId| {
+        let jobs = world.crew.jobs(&world.place()).expect("jobs");
+        assert_eq!(jobs.len(), 2, "a job is there until it is closed");
+        let found = jobs.into_iter().find(|(agent, _)| id(agent) == *job);
+        found.expect("the job").1
     };
-    let reaches = |boat: &AgentId, wanted: Status| {
-        until(wanted.as_str(), || (status(boat) == wanted).then_some(()));
+    let reaches = |job: &AgentId, wanted: Status| {
+        until(wanted.as_str(), || (status(job) == wanted).then_some(()));
     };
-    let other = world.boat("heron");
+    let other = world.job("heron");
     world.opened(&other, "other");
-    let boat = world.boat("kestrel");
-    assert_eq!(status(&boat), Status::Starting);
-    let session = world.opened(&boat, "talk");
+    let job = world.job("kestrel");
+    assert_eq!(status(&job), Status::Starting);
+    let session = world.opened(&job, "talk");
     let line = String::new;
     let blocked = State::Blocked {
         on: Wait::Permission,
@@ -843,16 +836,16 @@ fn boats_are_told_in_the_words_of_the_terminals_and_not_when_nobody_can_see_them
         (State::Idle, Status::Idle),
     ] {
         world.becomes(&session, state);
-        reaches(&boat, wanted);
+        reaches(&job, wanted);
     }
     world.memory().no_wake = Some("no core".into());
     world.news(News::Lost);
-    reaches(&boat, Status::Unseen);
+    reaches(&job, Status::Unseen);
     world.memory().no_wake = None;
     world.all();
-    reaches(&boat, Status::Idle);
+    reaches(&job, Status::Idle);
     world.becomes(&session, State::Gone(End::Exited(0)));
-    reaches(&boat, Status::Ended);
+    reaches(&job, Status::Ended);
 }
 
 #[test]
@@ -860,10 +853,10 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
     let world = World::new();
     world.follow();
     world.all();
-    let dock = world.dock();
-    let boat = world.boat("kestrel");
-    let session = world.opened(&boat, "talk");
-    let skipper = world.store.caller_for_agent(&boat).expect("a caller");
+    let floor = world.floor();
+    let job = world.job("kestrel");
+    let session = world.opened(&job, "talk");
+    let operator = world.store.caller_for_agent(&job).expect("a caller");
     let ticket = FileTicket {
         place: world.place(),
         title: "Work".into(),
@@ -893,11 +886,11 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
         (found.asks.len(), agents)
     };
     world.becomes(&session, State::Done);
-    world.reaches(&boat, &AgentState::Done);
+    world.reaches(&job, &AgentState::Done);
     assert_eq!(waiting(), (0, vec![]), "it holds nothing");
     act(&Caller::Human, TicketAction::Promote { rank: None });
-    act(&skipper, TicketAction::Claim);
-    assert_eq!(waiting(), (0, vec![boat.clone()]));
+    act(&operator, TicketAction::Claim);
+    assert_eq!(waiting(), (0, vec![job.clone()]));
     let found = world
         .store
         .ticket(&Caller::Human, &world.place(), ticket.number);
@@ -909,10 +902,10 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
     };
     world
         .store
-        .ask(&skipper, line, &ask("Which?"), 3)
+        .ask(&operator, line, &ask("Which?"), 3)
         .expect("ask");
-    assert_eq!(waiting(), (0, vec![]), "its dockmaster has to answer");
-    let over = world.store.caller_for_agent(&dock).expect("a caller");
+    assert_eq!(waiting(), (0, vec![]), "its foreman has to answer");
+    let over = world.store.caller_for_agent(&floor).expect("a caller");
     let passed_on = world.store.ask(&over, line, &ask("Which?"), 3);
     passed_on.expect("ask");
     assert_eq!(waiting(), (1, vec![]));
@@ -921,25 +914,25 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
         .write_post(&Caller::Human, line, &ask("This."), 4);
     answer.expect("answer");
     world.becomes(&session, State::Working);
-    world.reaches(&boat, &AgentState::Working);
+    world.reaches(&job, &AgentState::Working);
     assert_eq!(waiting(), (0, vec![]));
     let failed = State::Error {
         line: "limit".into(),
     };
     world.becomes(&session, failed);
     until("the failure", || {
-        (waiting().1 == [boat.clone()]).then_some(())
+        (waiting().1 == [job.clone()]).then_some(())
     });
 }
 
 #[test]
 fn a_transcript_goes_on_where_it_was_until_the_conversation_is_another() {
     let world = World::new();
-    let dock = world.dock();
-    let read = |from: Option<&str>| world.crew.transcript(&dock, from).expect("read");
+    let floor = world.floor();
+    let read = |from: Option<&str>| world.crew.transcript(&floor, from).expect("read");
     assert!(read(None).entries.is_empty());
     // An engine may write nothing down before the first turn.
-    let session = world.opened(&dock, "unwritten");
+    let session = world.opened(&floor, "unwritten");
     let nothing = read(None);
     assert_eq!((nothing.entries.len(), nothing.fresh), (0, true));
     world.store.open_session(&session, "talk", 8).expect("move");
@@ -957,20 +950,20 @@ fn a_transcript_goes_on_where_it_was_until_the_conversation_is_another() {
     let other = read(Some(&next.next));
     assert_eq!((other.entries.len(), other.fresh), (2, true));
 
-    world.crew.press(&dock, Key::Escape).expect("stop");
+    world.crew.press(&floor, Key::Escape).expect("stop");
     assert_eq!(world.memory().pressed, [Key::Escape]);
 }
 
 #[test]
-fn a_dockmaster_hears_once_of_a_skipper_that_does_not_go_on() {
+fn a_foreman_hears_once_of_an_operator_that_does_not_go_on() {
     let world = World::new();
     world.follow();
     world.all();
-    let dock = world.dock();
-    let boat = world.boat("kestrel");
-    let session = world.opened(&boat, "talk");
-    let skipper = world.store.caller_for_agent(&boat).expect("a caller");
-    let line = world.store.agent(&dock).expect("it").conversation_id;
+    let floor = world.floor();
+    let job = world.job("kestrel");
+    let session = world.opened(&job, "talk");
+    let operator = world.store.caller_for_agent(&job).expect("a caller");
+    let line = world.store.agent(&floor).expect("it").conversation_id;
     let heard = || -> Vec<String> {
         let page = world.store.posts(&Caller::Human, line, None, None);
         page.expect("posts")
@@ -983,7 +976,7 @@ fn a_dockmaster_hears_once_of_a_skipper_that_does_not_go_on() {
     let look = || world.crew.tell_of_stopped(now()).expect("look");
     let rests = |state: State, seen: &AgentState| {
         world.becomes(&session, state);
-        world.reaches(&boat, seen);
+        world.reaches(&job, seen);
         look();
         look();
     };
@@ -1014,7 +1007,7 @@ fn a_dockmaster_hears_once_of_a_skipper_that_does_not_go_on() {
         done.expect("act");
     };
     act(&Caller::Human, TicketAction::Promote { rank: None });
-    act(&skipper, TicketAction::Claim);
+    act(&operator, TicketAction::Claim);
     look();
     look();
     assert_eq!(heard().len(), 1);
@@ -1025,7 +1018,7 @@ fn a_dockmaster_hears_once_of_a_skipper_that_does_not_go_on() {
     rests(State::Done, &AgentState::Done);
     assert_eq!(heard().len(), 2);
     rests(State::Working, &AgentState::Working);
-    act(&skipper, TicketAction::Block);
+    act(&operator, TicketAction::Block);
     rests(State::Done, &AgentState::Done);
     assert_eq!(heard().len(), 2);
 
@@ -1048,7 +1041,7 @@ fn a_dockmaster_hears_once_of_a_skipper_that_does_not_go_on() {
     rests(blocked, &seen);
     assert!(heard()[3].contains(r#"waits for an answer: "Allow?"."#));
     world.becomes(&session, State::Gone(End::Killed));
-    world.ended(&boat);
+    world.ended(&job);
     look();
     let all = heard();
     assert_eq!(all.len(), 5);
@@ -1059,12 +1052,12 @@ fn a_dockmaster_hears_once_of_a_skipper_that_does_not_go_on() {
 }
 
 #[test]
-fn a_boat_with_open_work_is_closed_at_the_second_call() {
+fn a_job_with_open_work_is_closed_at_the_second_call() {
     let world = World::new();
-    world.dock();
-    let boat = world.boat("kestrel");
-    world.session(&boat);
-    let check = || world.crew.check_wrapped_up(&boat);
+    world.floor();
+    let job = world.job("kestrel");
+    world.session(&job);
+    let check = || world.crew.check_wrapped_up(&job);
     let said = |result: Result<(), ApiError>| result.unwrap_err().into_words().expect("words");
     // On this machine every working copy has a file that is not committed.
     let first = said(check());
@@ -1072,7 +1065,7 @@ fn a_boat_with_open_work_is_closed_at_the_second_call() {
         first.contains("1 of its files are not committed"),
         "{first}"
     );
-    assert!(first.contains("Call close_boat again"), "{first}");
+    assert!(first.contains("Call close_job again"), "{first}");
     assert!(check().is_ok());
 
     // What came since then is said once too.
@@ -1087,10 +1080,10 @@ fn a_boat_with_open_work_is_closed_at_the_second_call() {
     };
     let filed = world.store.file_ticket(&Caller::Human, &ticket, 0, 1);
     let number = filed.expect("a ticket").number;
-    let skipper = world.store.caller_for_agent(&boat).expect("a caller");
+    let operator = world.store.caller_for_agent(&job).expect("a caller");
     for (who, action) in [
         (&Caller::Human, TicketAction::Promote { rank: None }),
-        (&skipper, TicketAction::Claim),
+        (&operator, TicketAction::Claim),
     ] {
         let act = ActOnTicket {
             action,
@@ -1108,22 +1101,22 @@ fn a_boat_with_open_work_is_closed_at_the_second_call() {
 }
 
 #[test]
-fn a_dockmasters_checkout_is_brought_up_to_date_between_its_turns() {
+fn a_foremans_checkout_is_brought_up_to_date_between_its_turns() {
     let world = World::new();
     world.follow();
-    let dock = world.dock();
-    let session = world.opened(&dock, "talk");
+    let floor = world.floor();
+    let session = world.opened(&floor, "talk");
     world.all();
-    let line = world.store.agent(&dock).expect("it").conversation_id;
+    let line = world.store.agent(&floor).expect("it").conversation_id;
     let told = || {
         let page = world.store.posts(&Caller::Human, line, None, None);
         page.expect("posts").posts.len()
     };
     let is = |state: State, seen: &AgentState| {
         world.becomes(&session, state);
-        world.reaches(&dock, seen);
+        world.reaches(&floor, seen);
     };
-    let look = |at: i64| world.crew.refresh_docks(at).expect("look");
+    let look = |at: i64| world.crew.refresh_floors(at).expect("look");
     let looked = |times: usize| {
         until("a look", || {
             (world.memory().refreshed.len() == times).then_some(())

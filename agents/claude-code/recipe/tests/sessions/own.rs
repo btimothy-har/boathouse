@@ -2,12 +2,12 @@
 
 use crate::support;
 use crate::support::model::{Model, words};
-use boathouse_claude_code::Recipe;
-use boathouse_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
-use boathouse_engine::{Engine, Entry, EntryKind, Position, Role};
-use boathouse_fake_engine::contract::{Rig, Run};
-use boathouse_fake_engine::stand_in::{Heard, RULES, StandIn};
-use boathouse_fake_engine::{Script, Step};
+use hopper_claude_code::Recipe;
+use hopper_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
+use hopper_engine::{Engine, Entry, EntryKind, Position, Role};
+use hopper_fake_engine::contract::{Rig, Run};
+use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
+use hopper_fake_engine::{Script, Step};
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::path::Path;
@@ -73,7 +73,7 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
     assert!(words(&json!({"content": requests[0]["system"]})).contains(RULES));
     let tools = requests[0]["tools"].as_array().expect("tools");
     let has = |name: &str| tools.iter().any(|tool| tool["name"] == name);
-    assert!(has("Bash") && has("mcp__boathouse__read_ticket"));
+    assert!(has("Bash") && has("mcp__hopper__read_ticket"));
     for asks_or_wanders in ["AskUserQuestion", "EnterPlanMode", "EnterWorktree"] {
         assert!(!has(asks_or_wanders), "{asks_or_wanders}");
     }
@@ -110,7 +110,7 @@ fn a_shell_command_cannot_see_the_key() {
     let Some((rig, _model)) = support::set_up(&json!({})) else {
         return;
     };
-    let script = Script::then_say([shell("echo \"key=[$BOATHOUSE_KEY]\"")], "Done.");
+    let script = Script::then_say([shell("echo \"key=[$HOPPER_KEY]\"")], "Done.");
     let (_run, _, entries) = play(rig, &script);
     let results = returned(&entries);
     assert!(results[0].0.contains("key=[]"), "{results:?}");
@@ -162,7 +162,7 @@ fn a_new_conversation_is_told_to_the_server() {
     assert!(page.entries.iter().any(|entry| entry.kind == two));
 }
 
-/// As when a dockmaster gets a checkout of its own, and goes on with what it said in the person's folder.
+/// As when a foreman gets a checkout of its own, and goes on with what it said in the person's folder.
 #[test]
 fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
     let Some((rig, _model)) = support::set_up(&json!({})) else {
@@ -202,7 +202,7 @@ fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
 }
 
 /// Starts an agent in a repository with one commit, and has it start a subagent that does these steps. The agent has
-/// changed to another folder by then. A skipper's checkout has only one of the two folders, as a place may want it.
+/// changed to another folder by then. An operator's checkout has only one of the two folders, as a place may want it.
 fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, Mark)> {
     let (mut rig, model) = support::set_up(&json!({}))?;
     rig.role = role;
@@ -216,14 +216,14 @@ fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, M
     }
     git(&work, &["add", "here", "not-here"]);
     git(&work, &["commit", "-q", "-m", "Start"]);
-    if role == Role::Skipper {
+    if role == Role::Operator {
         git(&work, &["sparse-checkout", "set", "--cone", "here"]);
     }
     let server = StandIn::start();
     server.guard(Guard::WritesOnlyIn {
         folders: match role {
-            Role::Dockmaster => vec![],
-            Role::Skipper => vec![work],
+            Role::Foreman => vec![],
+            Role::Operator => vec![work],
         },
         reason: "File a ticket instead.".to_owned(),
     });
@@ -259,7 +259,7 @@ fn left(work: &Path) -> Vec<(String, String)> {
 
 #[test]
 fn what_a_subagent_changes_waits_on_a_branch_and_the_agent_is_told_to_merge_it() {
-    for role in [Role::Dockmaster, Role::Skipper] {
+    for role in [Role::Foreman, Role::Operator] {
         let steps = [
             shell("echo new > done.txt; git add -A; git commit -qm Done"),
             // With Claude Code's own tool, and not committed.
@@ -276,7 +276,7 @@ fn what_a_subagent_changes_waits_on_a_branch_and_the_agent_is_told_to_merge_it()
         assert_eq!(files, "A\tdone.txt\nA\tleft.txt");
         let read = json!(model.requests()).to_string();
         assert!(read.contains(&format!("git merge --squash {branch}")));
-        // Nothing of it is in the agent's own folder, nor a copy that closing a Boat would trip over.
+        // Nothing of it is in the agent's own folder, nor a copy that closing a Job would trip over.
         assert_eq!(git(&work, &["status", "--porcelain"]), "");
         assert!(!work.join("done.txt").exists());
         assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
@@ -286,7 +286,7 @@ fn what_a_subagent_changes_waits_on_a_branch_and_the_agent_is_told_to_merge_it()
 #[test]
 fn a_subagent_that_changed_nothing_leaves_nothing() {
     let look = [shell("ls")];
-    let Some((mut run, model, post)) = delegate(Role::Skipper, true, &look) else {
+    let Some((mut run, model, post)) = delegate(Role::Operator, true, &look) else {
         return;
     };
     run.end_of(&post);
@@ -300,8 +300,8 @@ fn a_subagent_that_changed_nothing_leaves_nothing() {
 #[test]
 fn a_subagent_without_a_copy_changes_nothing() {
     for (role, reason) in [
-        (Role::Dockmaster, "File a ticket instead."),
-        (Role::Skipper, "only in a copy of its own"),
+        (Role::Foreman, "File a ticket instead."),
+        (Role::Operator, "only in a copy of its own"),
     ] {
         let write = [Step::Write("a.txt".into())];
         let Some((mut run, model, post)) = delegate(role, false, &write) else {
@@ -319,7 +319,7 @@ fn a_subagent_without_a_copy_changes_nothing() {
 #[test]
 fn what_a_subagent_did_until_it_was_stopped_is_kept() {
     let steps = [shell("echo half > half.txt"), Step::Wait(60_000)];
-    let Some((mut run, _model, post)) = delegate(Role::Skipper, true, &steps) else {
+    let Some((mut run, _model, post)) = delegate(Role::Operator, true, &steps) else {
         return;
     };
     let work = run.rig.folder.join("work");
@@ -343,7 +343,7 @@ fn what_a_subagent_did_until_it_was_stopped_is_kept() {
         std::thread::sleep(Duration::from_millis(100));
     }
     assert_eq!(git(&work, &["status", "--porcelain"]), "");
-    // A Boat does not close while one is inside it.
+    // A Job does not close while one is inside it.
     while git(&work, &["worktree", "list"]).lines().count() > 1 {
         assert!(Instant::now() < patience, "its copy stays");
         std::thread::sleep(Duration::from_millis(100));

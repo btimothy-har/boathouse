@@ -1,14 +1,14 @@
 [package]
-name = "boathouse-store"
-description = "Everything Boathouse remembers, in one SQLite file: the queries, the migrations and the change feed."
+name = "hopper-store"
+description = "Everything Hopper remembers, in one SQLite file: the queries, the migrations and the change feed."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
-boathouse-domain = { workspace = true, features = ["serde"] }
-boathouse-protocol.workspace = true
+hopper-domain = { workspace = true, features = ["serde"] }
+hopper-protocol.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

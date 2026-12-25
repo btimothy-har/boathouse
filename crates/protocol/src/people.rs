@@ -1,27 +1,27 @@
-use boathouse_domain::{AgentId, BoatId, DockId};
+use hopper_domain::{AgentId, FloorId, JobId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BoatRef {
-    pub id: BoatId,
+pub struct JobRef {
+    pub id: JobId,
     pub name: String,
 }
 
-/// Who holds or wrote something, as fields. Airport packed this into text such as `dock/boat@terminal`, which every
+/// Who holds or wrote something, as fields. Airport packed this into text such as `floor/job@terminal`, which every
 /// reader had to take apart, and which changed whenever an agent moved to another terminal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Person {
     Human,
-    /// Boathouse itself.
+    /// Hopper itself.
     Program,
-    Dockmaster {
+    Foreman {
         agent_id: AgentId,
-        dock_id: DockId,
+        floor_id: FloorId,
     },
-    Skipper {
+    Operator {
         agent_id: AgentId,
-        dock_id: DockId,
-        boat: BoatRef,
+        floor_id: FloorId,
+        job: JobRef,
     },
 }

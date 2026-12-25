@@ -2,9 +2,9 @@
 
 pub mod model;
 
-use boathouse_claude_code::Recipe;
-use boathouse_engine::{Engine, Role};
-use boathouse_fake_engine::contract::Rig;
+use hopper_claude_code::Recipe;
+use hopper_engine::{Engine, Role};
+use hopper_fake_engine::contract::Rig;
 use model::Model;
 use serde_json::{Value, json};
 use std::fs;
@@ -21,14 +21,14 @@ impl Drop for Folder {
     }
 }
 
-/// Where Claude Code is, or `None` on a machine without it. `BOATHOUSE_REQUIRE_CLAUDE_CODE=1` turns that into a failure.
+/// Where Claude Code is, or `None` on a machine without it. `HOPPER_REQUIRE_CLAUDE_CODE=1` turns that into a failure.
 pub fn program() -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let found = std::env::split_paths(&path)
         .map(|dir| dir.join("claude"))
         .find(|program| program.is_file());
     assert!(
-        found.is_some() || std::env::var_os("BOATHOUSE_REQUIRE_CLAUDE_CODE").is_none(),
+        found.is_some() || std::env::var_os("HOPPER_REQUIRE_CLAUDE_CODE").is_none(),
         "Claude Code is not on the PATH"
     );
     found
@@ -43,7 +43,7 @@ pub fn set_up(settings: &Value) -> Option<(Rig, Model)> {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let program = program()?;
     let name = format!(
-        "bc-{}-{}",
+        "hc-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     );
@@ -95,7 +95,7 @@ pub fn set_up(settings: &Value) -> Option<(Rig, Model)> {
     }
     let rig = Rig {
         engine: Box::new(engine),
-        role: Role::Dockmaster,
+        role: Role::Foreman,
         env: env
             .into_iter()
             .map(|(name, value)| (name.into(), value.into()))

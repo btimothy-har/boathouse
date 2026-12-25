@@ -28,8 +28,8 @@ pub use folders::{Folders, Running};
 pub use settings::Settings;
 
 use answer::ApiError;
-use boathouse_domain::TokenId;
-use boathouse_store::{NewToken, Store, StoreError};
+use hopper_domain::TokenId;
+use hopper_store::{NewToken, Store, StoreError};
 use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -42,7 +42,7 @@ const GRACE: Duration = Duration::from_secs(5);
 
 /// The first argument that makes the binary hold an engine in its terminal, instead of doing anything else.
 pub const HOLD: &str = "hold-engine";
-/// The subcommand that git's hooks call in a session, with the words for [`boathouse_host::git::record`].
+/// The subcommand that git's hooks call in a session, with the words for [`hopper_host::git::record`].
 pub const RECORD: &str = "record-git";
 
 /// What every handler can reach.
@@ -129,8 +129,8 @@ pub async fn serve(
         move || settings.now().log_days
     }));
     let how = if is_new { "a new store" } else { "the store" };
-    println!("boathouse: serving {how} in {}", folders.state().display());
-    println!("boathouse: listening on http://{address}");
+    println!("hopper: serving {how} in {}", folders.state().display());
+    println!("hopper: listening on http://{address}");
     log.start(address, is_new);
 
     let changed = watch::Sender::new(0);

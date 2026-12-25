@@ -2,9 +2,9 @@
 
 pub mod model;
 
-use boathouse_engine::{Engine, Role};
-use boathouse_fake_engine::contract::Rig;
-use boathouse_recipe::Recipe;
+use hopper_engine::{Engine, Role};
+use hopper_fake_engine::contract::Rig;
+use hopper_recipe::Recipe;
 use model::Model;
 use std::fs;
 use std::path::PathBuf;
@@ -20,14 +20,14 @@ impl Drop for Folder {
     }
 }
 
-/// Where omp is, or `None` on a machine without it. `BOATHOUSE_REQUIRE_OMP=1` turns that into a failure.
+/// Where omp is, or `None` on a machine without it. `HOPPER_REQUIRE_OMP=1` turns that into a failure.
 pub fn program() -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let found = std::env::split_paths(&path)
         .map(|dir| dir.join("omp"))
         .find(|omp| omp.is_file());
     assert!(
-        found.is_some() || std::env::var_os("BOATHOUSE_REQUIRE_OMP").is_none(),
+        found.is_some() || std::env::var_os("HOPPER_REQUIRE_OMP").is_none(),
         "omp is not on the PATH"
     );
     found
@@ -43,7 +43,7 @@ pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
     let program = program()?;
     // Short, because omp puts sockets below it.
     let name = format!(
-        "bo-{}-{}",
+        "ho-{}-{}",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     );
@@ -101,7 +101,7 @@ pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
     }
     let rig = Rig {
         engine: Box::new(engine),
-        role: Role::Dockmaster,
+        role: Role::Foreman,
         env: env
             .into_iter()
             .map(|(name, value)| (name.into(), value.into()))
