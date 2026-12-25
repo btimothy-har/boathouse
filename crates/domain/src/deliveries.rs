@@ -4,7 +4,7 @@
 use crate::tickets::UpdateKind;
 use crate::{Actor, AgentId};
 
-/// How many characters of a turn's last words join the conversation. The session has them all.
+/// How many characters of a turn's last words, or of what was typed, join the conversation. The session has them all.
 pub const MAX_LAST_WORDS: usize = 32_000;
 
 /// An entry in a conversation, with the facts that decide who hears of it.
@@ -23,6 +23,8 @@ pub struct Said<'a> {
     pub mentioned: &'a [AgentId],
     /// Those whose asks it answers.
     pub asked_by: &'a [AgentId],
+    /// Who has read it already, because the person typed it at that agent's terminal.
+    pub typed_to: Option<&'a AgentId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,13 +82,15 @@ pub enum Way {
 ///
 /// A dockmaster hears of everything in the tickets of its place. For everybody else last words are for nobody, since two
 /// agents would answer each other for ever. What Boathouse itself records wakes nobody else either, unless it was
-/// written to tell them, and nobody hears of what they wrote themselves.
+/// written to tell them, and nobody hears of what they wrote themselves or were
+/// told at their terminal.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
     let records = *said.author == Actor::Program && !matches!(said.origin, Origin::Told(_));
     let mut found: Vec<AgentId> = Vec::new();
     let mut add = |agent: &AgentId| {
         let is_author = matches!(said.author, Actor::Agent(author) if author == agent);
-        if !is_author && !found.contains(agent) {
+        let knows = is_author || said.typed_to == Some(agent);
+        if !knows && !found.contains(agent) {
             found.push(agent.clone());
         }
     };
@@ -231,7 +235,13 @@ pub enum Ending {
     Failed,
 }
 
-/// How a turn answers the post that started it.
+/// The part of an agent's or a person's words that joins the conversation, and whether that cut them.
+pub fn fitting(words: &str) -> (&str, bool) {
+    let end = words.char_indices().nth(MAX_LAST_WORDS).map(|(at, _)| at);
+    (&words[..end.unwrap_or(words.len())], end.is_some())
+}
+
+/// How a turn answers a post that the agent read in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer<'a> {
     /// The agent posted there itself, and this is its newest post.
@@ -249,11 +259,8 @@ pub fn answer(ending: Ending, last_words: Option<&str>, own: Option<i64>) -> Ans
     }
     match last_words.map(str::trim) {
         Some(words) if ending == Ending::Finished && !words.is_empty() => {
-            let end = words.char_indices().nth(MAX_LAST_WORDS).map(|(at, _)| at);
-            Answer::Say {
-                words: &words[..end.unwrap_or(words.len())],
-                cut: end.is_some(),
-            }
+            let (words, cut) = fitting(words);
+            Answer::Say { words, cut }
         }
         _ => Answer::None,
     }
@@ -273,6 +280,7 @@ mod tests {
             addressed: None,
             mentioned,
             asked_by: &[],
+            typed_to: None,
         }
     }
 
@@ -297,7 +305,16 @@ mod tests {
             asked_by: &[asker.clone(), holder.clone(), asker.clone()],
             ..said(&Actor::Human, &[])
         };
-        assert_eq!(recipients(answer), [holder.clone(), asker]);
+        assert_eq!(recipients(answer), [holder.clone(), asker.clone()]);
+        let typed = Said {
+            typed_to: Some(&asker),
+            ..answer
+        };
+        assert_eq!(
+            recipients(typed),
+            std::slice::from_ref(&holder),
+            "it was told"
+        );
         assert!(answers_asks(&Actor::Human, "yes"));
         // Moving a ticket without a word, or another agent's opinion, is no answer.
         assert!(!answers_asks(&Actor::Human, " "));

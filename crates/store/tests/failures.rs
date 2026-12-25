@@ -113,7 +113,7 @@ const WRITES: &[Work] = &[
     ("take a post", |s| s.take(&SessionId::mint(1), "second", 50)),
     ("end a turn", |s| {
         let ended = Ended {
-            started_by: Some("first"),
+            posts: &["first"],
             how: Ending::Finished,
             last_words: Some("done"),
         };
@@ -127,6 +127,9 @@ const WRITES: &[Work] = &[
     }),
     ("read what waits", |s| {
         s.take_new(&SessionId::mint(2), "call", 50).map(drop)
+    }),
+    ("type an answer", |s| {
+        s.typed(&SessionId::mint(1), "typed", "yes", 50)
     }),
     ("end a session", |s| s.end_session(&SessionId::mint(1), 50)),
     ("open a dock", |s| {
@@ -236,7 +239,7 @@ fn fill(store: &Store) {
         secret: "link",
     };
     store.add_link(&link, 40).expect("link");
-    // Boat 2 runs, has taken one post and was handed another.
+    // Boat 2 runs, has asked the person something, has taken one post and was handed another.
     let session = SessionId::mint(1);
     let token = NewToken {
         id: boathouse_domain::TokenId::mint(1),
@@ -246,6 +249,16 @@ fn fill(store: &Store) {
         .start_session(&session, &AgentId::mint(2), &token, 40)
         .expect("start");
     let about = store.ticket(&Human, &repo(), number(5)).expect("a ticket");
+    let ask = WritePost {
+        text: "Which?".into(),
+        key: None,
+        mentions: vec![],
+    };
+    // In the other ticket, since what the person writes next would answer it.
+    let other = store.ticket(&Human, &repo(), number(6)).expect("a ticket");
+    store
+        .ask(&skipper(2), other.ticket.conversation_id, &ask, 40)
+        .expect("ask");
     for mark in ["first", "second"] {
         let post = WritePost {
             text: mark.into(),

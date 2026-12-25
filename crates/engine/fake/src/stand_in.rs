@@ -5,7 +5,7 @@ use boathouse_engine::Role;
 use boathouse_engine::tools;
 use boathouse_engine::wire::{
     self, Ask, Brief, Delivery, Guard, Key, Mark, Next, Opened, Reminder, Taken, ToolCall,
-    ToolResult, TurnEnded,
+    ToolResult, TurnEnded, Typed,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -23,6 +23,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(5);
 pub enum Heard {
     Opened(Opened),
     Taken(Mark),
+    Typed(Typed),
     TurnEnded(TurnEnded),
     Compacted,
     Tool(ToolCall),
@@ -241,6 +242,10 @@ impl StandIn {
                 let taken: Taken = read(body)?;
                 self.lock().taken.push(taken.mark.clone());
                 self.hear(Heard::Taken(taken.mark));
+                Ok("{}".to_owned())
+            }
+            wire::TYPED => {
+                self.hear(Heard::Typed(read(body)?));
                 Ok("{}".to_owned())
             }
             wire::TURN_ENDED => {

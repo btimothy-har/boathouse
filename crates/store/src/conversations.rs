@@ -30,6 +30,8 @@ pub(crate) struct Audience<'a> {
     pub holder: Option<&'a AgentId>,
     pub addressed: Option<&'a AgentId>,
     pub mentioned: &'a [AgentId],
+    /// The person typed it at this agent's terminal. It answers only what that agent asked.
+    pub typed_to: Option<&'a AgentId>,
 }
 
 /// Asks that nobody answered, of agents that were not closed since.
@@ -181,7 +183,7 @@ pub(crate) fn say(
 ) -> Result<i64> {
     let post_id = insert_post(tx, conversation, author, post, now)?;
     let asked_by = if answers_asks(author, post.text) {
-        answer_asks(tx, conversation, post_id)?
+        answer_asks(tx, conversation, post_id, post.audience.typed_to)?
     } else {
         Vec::new()
     };
@@ -204,6 +206,7 @@ pub(crate) fn say(
         addressed: post.audience.addressed,
         mentioned: post.audience.mentioned,
         asked_by: &asked_by,
+        typed_to: post.audience.typed_to,
     };
     for agent in recipients(said) {
         let way = way(said, &agent, fleet::is_dockmaster(tx, &agent)?);
@@ -219,13 +222,21 @@ pub(crate) fn say(
     Ok(post_id)
 }
 
-/// Answers with who asked.
-fn answer_asks(tx: &Transaction<'_>, conversation: i64, answer: i64) -> Result<Vec<AgentId>> {
+/// Answers the asks of one agent or of all, and says who asked.
+fn answer_asks(
+    tx: &Transaction<'_>,
+    conversation: i64,
+    answer: i64,
+    of: Option<&AgentId>,
+) -> Result<Vec<AgentId>> {
     let open: Vec<(i64, String)> = tx
         .prepare_cached(&format!(
-            "SELECT s.id, s.author_agent {OPEN_ASKS} AND s.conversation_id = ?1 ORDER BY s.id"
+            "SELECT s.id, s.author_agent {OPEN_ASKS} AND s.conversation_id = ?1
+             AND (?2 IS NULL OR s.author_agent = ?2) ORDER BY s.id"
         ))?
-        .query_map([conversation], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .query_map(params![conversation, of.map(AgentId::as_str)], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?
         .collect::<rusqlite::Result<_>>()?;
     open.into_iter()
         .map(|(ask, agent)| {
@@ -385,9 +396,20 @@ fn receipts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<Receipt>>
     Ok(found)
 }
 
+/// The conversations in which an agent waits for the person, the one with its oldest ask first.
+pub(crate) fn asked_in(db: &Connection, agent: &AgentId) -> Result<Vec<i64>> {
+    Ok(db
+        .prepare_cached(&format!(
+            "SELECT s.conversation_id {OPEN_ASKS} AND s.author_agent = ?1
+             GROUP BY s.conversation_id ORDER BY MIN(s.id)"
+        ))?
+        .query_map([agent.as_str()], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?)
+}
+
 /// The agent that holds the ticket this conversation belongs to. A finished ticket nobody holds, but who finished it
 /// still hears of what is said there, as long as its boat is open.
-fn holder(db: &Connection, conversation: i64) -> Result<Option<AgentId>> {
+pub(crate) fn holder(db: &Connection, conversation: i64) -> Result<Option<AgentId>> {
     let agent: Option<String> = db
         .prepare_cached(
             "SELECT CASE WHEN t.state = 'done' THEN (
@@ -628,6 +650,7 @@ impl Store {
                     holder: holder.as_ref(),
                     addressed,
                     mentioned: &wanted.mentions,
+                    typed_to: None,
                 },
             };
             let post_id = say(tx, id, &author, &new, now)?;

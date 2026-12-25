@@ -111,7 +111,8 @@ omp is the first engine, a scripted fake engine is the second, and Claude Code c
 | `session` | Adapter to server | The session reference, at the start and whenever the conversation changes. The server answers with the role's tools, guards and prompt text |
 | `deliver` | Server to adapter | One post, for an idle or a busy agent |
 | `taken` | Adapter to server | Which post entered a turn. The only proof that a post landed |
-| `turn_ended` | Adapter to server | Which post started the turn, and the final answer |
+| `typed` | Adapter to server | What a person typed at the terminal, which answers what the agent asked them |
+| `turn_ended` | Adapter to server | Which posts the agent read in the turn, and the final answer |
 | `compacted` | Adapter to server | The conversation was shortened, so put the role's rules back |
 | `can` | Declared once | Delivery while busy, tool guards, telling subagents apart, applied-back subagents, structured results |
 

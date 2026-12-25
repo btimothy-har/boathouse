@@ -37,6 +37,10 @@ interface Message {
   role: string;
   content?: string | { type: string; text?: string }[];
   stopReason?: string;
+  /** Who a user message is from. Absent or `user` for what was typed. */
+  attribution?: string;
+  /** omp wrote it itself. */
+  synthetic?: boolean;
 }
 
 interface Context {
@@ -94,7 +98,7 @@ interface Omp {
   ): Promise<void>;
   sendMessage(
     message: { customType: string; content: string; display: boolean; attribution: "agent" },
-    options: { deliverAs?: "nextTurn" | "aside"; triggerTurn?: boolean },
+    options: { deliverAs: "nextTurn" | "aside" },
   ): void;
 }
 
@@ -143,6 +147,9 @@ async function ask<T>(path: string, body: object, signal?: AbortSignal): Promise
   }
 }
 
+const aborted = (signal: AbortSignal | undefined): Promise<void> =>
+  new Promise((done) => signal?.addEventListener("abort", () => done(), { once: true }));
+
 /** What the server has to hear in order. Each waits for the one before it to be answered. */
 let telling: Promise<unknown> = Promise.resolve();
 
@@ -174,14 +181,11 @@ async function waitStuck(error: unknown, ctx: Context, isRight: () => boolean): 
 
 interface Turn {
   id: string;
-  startedBy?: string;
-  /** Its first message is there, so whatever comes now has joined it. */
-  begun: boolean;
-  /** Posts that joined and that the model has not answered to. */
-  unread: string[];
+  /** The posts that the model has read in it. */
+  posts: string[];
 }
 
-const newTurn = (): Turn => ({ id: randomUUID(), begun: false, unread: [] });
+const newTurn = (): Turn => ({ id: randomUUID(), posts: [] });
 
 // A subagent binds this module again, in the same process, and finds what the main session was told.
 let brief: Brief | undefined;
@@ -239,6 +243,8 @@ export default function boathouse(omp: Omp): void {
       // The server decides what a call may do.
       approval: "read",
       async execute(id, args, signal, _update, ctx) {
+        // What the person typed before this call must not count as the answer to what it asks them.
+        await Promise.race([telling, aborted(signal)]);
         const call = {
           call: id,
           name: tool.name,
@@ -259,6 +265,10 @@ export default function boathouse(omp: Omp): void {
   const holding = new Map<string, string>();
   /** The turn that runs, from its first message until omp has nothing left to go on with. */
   let turn: Turn | undefined;
+  /** Posts that entered the conversation and that the model has not answered to. The next turn reads them. */
+  const unread: string[] = [];
+  /** Posts of the last turn, if it was cut off. They are still open when the person types what to do instead. */
+  let cutOff: string[] = [];
   let fetching = false;
   /** How many turns came to a good end. */
   let finished = 0;
@@ -335,14 +345,16 @@ export default function boathouse(omp: Omp): void {
 
   omp.on("message_start", (event, ctx) => {
     if (ctx.agent.kind !== "main") return;
-    if (event.message.role === "assistant" && turn) turn.unread = [];
+    if (event.message.role === "assistant") turn?.posts.push(...unread.splice(0));
     if (event.message.role !== "user") return;
     const text = textOf(event.message);
     const marks = [...holding.keys()].filter((mark) => text.includes(mark));
-    turn ??= newTurn();
-    if (turn.begun) turn.unread.push(...marks);
-    else turn.startedBy = marks[0];
-    turn.begun = true;
+    const { attribution, synthetic } = event.message;
+    if (marks.length === 0 && attribution !== "agent" && !synthetic) {
+      unread.push(...cutOff.splice(0));
+      if (text.trim() !== "") tell("typed", { key: randomUUID(), text });
+    }
+    unread.push(...marks);
     // Held until the server knows, or it would hand the post out again.
     for (const mark of marks) tell("taken", { mark }).then(() => holding.delete(mark));
   });
@@ -361,29 +373,16 @@ export default function boathouse(omp: Omp): void {
     const answer = how === "finished" ? textOf(last).trim() : "";
     tell("turn-ended", {
       turn: turn.id,
-      started_by: turn.startedBy ?? null,
+      // A copy, since it may be sent much later.
+      posts: [...turn.posts],
       how,
       answer: answer === "" ? null : answer,
     });
-    // Escape makes omp write down the posts that were waiting, without a turn to read them in.
-    const unread = how === "stopped" ? turn.unread[0] : undefined;
+    // Escape makes omp write down the posts that were waiting, without a turn to read them in. They stay in `unread`,
+    // since whoever pressed it has something to say first.
+    cutOff = how === "finished" ? [] : turn.posts;
     turn = undefined;
-    if (unread !== undefined) readOn(unread, ctx);
   });
-
-  /** Starts a turn for posts that are in the conversation already. */
-  async function readOn(startedBy: string, ctx: Context): Promise<void> {
-    // omp is still putting the stopped turn away.
-    for (let waited = 0; !ctx.isIdle() && waited < 5000; waited += 50) await pause(50);
-    if (turn) return;
-    turn = { ...newTurn(), startedBy, begun: true };
-    const content =
-      "The last turn was stopped before you read the newest post. Go on with that post, and not with the turn.";
-    omp.sendMessage(
-      { customType: "boathouse", content, display: true, attribution: "agent" },
-      { triggerTurn: true },
-    );
-  }
 
   omp.on("session_compact", (_event, ctx) => {
     if (ctx.agent.kind !== "main") return;

@@ -40,13 +40,15 @@ macro_rules! contract_tests {
             a_subagent_is_told_apart,
             a_guard_refuses_a_write_outside,
             escape_ends_the_turn_and_the_next_post_still_lands,
-            a_post_that_waited_when_the_turn_was_stopped_gets_its_own,
+            a_post_that_waited_when_the_turn_was_stopped_is_read_in_the_next,
             a_lost_answer_is_asked_for_again,
             a_server_that_restarts_loses_nothing,
             a_resumed_session_takes_no_post_twice,
             a_killed_session_takes_the_post_it_never_saw,
             a_shortened_conversation_gets_its_reminder,
             a_person_can_type_at_the_terminal,
+            a_post_that_joins_a_typed_turn_is_read_in_it,
+            what_was_stopped_goes_on_with_what_a_person_types,
             an_ended_session_goes_quiet,
             a_transcript_is_read_in_pages,
             one_question_gets_an_answer_that_fits,
@@ -140,12 +142,10 @@ impl Run {
         });
     }
 
-    /// Waits for the end of the turn that a post started.
+    /// Waits for the end of the first turn that a post was read in.
     pub fn end_of(&mut self, mark: &Mark) -> TurnEnded {
         self.until("the end of a turn", |heard| {
-            ends(heard)
-                .into_iter()
-                .find(|end| end.started_by.as_ref() == Some(mark))
+            ends(heard).into_iter().find(|end| end.posts.contains(mark))
         })
     }
 
@@ -164,6 +164,13 @@ impl Run {
                 .any(|heard| matches!(heard, Heard::Tool(_)))
                 .then_some(())
         });
+    }
+
+    /// Waits for the end of a turn after the first `known` ones.
+    fn end_after(&mut self, known: usize) -> TurnEnded {
+        self.until("the end of another turn", |heard| {
+            ends(heard).into_iter().nth(known)
+        })
     }
 
     fn told(&self, mark: &Mark) -> usize {
@@ -252,6 +259,7 @@ pub fn a_post_joins_the_turn_that_runs(rig: Rig) {
             "the turn went on with the second post"
         );
         assert_eq!(ends(&run.server.heard()).len(), 1, "one turn had both");
+        assert_eq!(end.posts, [first, second]);
     } else {
         assert_eq!(run.end_of(&second).answer.as_deref(), Some("Two."));
     }
@@ -401,7 +409,7 @@ pub fn escape_ends_the_turn_and_the_next_post_still_lands(rig: Rig) {
     );
 }
 
-pub fn a_post_that_waited_when_the_turn_was_stopped_gets_its_own(rig: Rig) {
+pub fn a_post_that_waited_when_the_turn_was_stopped_is_read_in_the_next(rig: Rig) {
     let mut run = rig.start();
     let steps = [read_ticket(), Step::Wait(60_000)];
     let long = run
@@ -413,10 +421,16 @@ pub fn a_post_that_waited_when_the_turn_was_stopped_gets_its_own(rig: Rig) {
     std::thread::sleep(Duration::from_millis(700));
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&long).how, Ending::Stopped);
-    let end = run.end_of(&waiting);
+    // Whoever stopped it has something to say first.
+    run.until_taken(&waiting);
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(ends(&run.server.heard()).len(), 1, "it went on by itself");
+    let next = run.server.post(&Script::say("Three.").words());
+    let end = run.end_of(&next);
+    assert_eq!(end.posts, [waiting, next]);
     assert_eq!(
         (end.how, end.answer.as_deref()),
-        (Ending::Finished, Some("Two."))
+        (Ending::Finished, Some("Three."))
     );
 }
 
@@ -564,11 +578,65 @@ pub fn a_person_can_type_at_the_terminal(rig: Rig) {
     // Ready to be typed at, which it is not while it starts.
     let post = run.server.post(&Script::say("Ready.").words());
     run.end_of(&post);
-    run.types(&Script::say("Typed.").words());
-    let end = run.until("a turn that no post started", |heard| {
-        ends(heard).into_iter().find(|end| end.started_by.is_none())
-    });
+    let words = Script::say("Typed.").words();
+    run.types(&words);
+    let end = run.end_after(1);
     assert_eq!(end.answer.as_deref(), Some("Typed."));
+    assert_eq!(end.posts, []);
+    // The post was not typed, so the server hears of this alone.
+    let heard = run.server.heard();
+    let typed: Vec<_> = heard
+        .iter()
+        .filter_map(|heard| match heard {
+            Heard::Typed(typed) => Some(typed.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(typed, [words]);
+}
+
+pub fn a_post_that_joins_a_typed_turn_is_read_in_it(rig: Rig) {
+    if !rig.engine.can().deliver_while_busy {
+        return;
+    }
+    let mut run = rig.start();
+    let ready = run.server.post(&Script::say("Ready.").words());
+    run.end_of(&ready);
+    let steps = [read_ticket(), Step::Wait(2000), read_ticket()];
+    run.types(&Script::then_say(steps, "Typed.").words());
+    run.until_called();
+    let joined = run.server.post(&Script::say("Both.").words());
+    let end = run.end_after(1);
+    assert_eq!(end.posts, [joined]);
+    assert_eq!(end.answer.as_deref(), Some("Both."));
+}
+
+pub fn what_was_stopped_goes_on_with_what_a_person_types(rig: Rig) {
+    let mut run = rig.start();
+    let steps = [read_ticket(), Step::Wait(60_000)];
+    let long = run
+        .server
+        .post(&Script::then_say(steps, "Never said.").words());
+    run.until_waiting();
+    let waiting = run.server.post(&Script::say("Two.").words());
+    std::thread::sleep(Duration::from_millis(700));
+    // The server is away while the person stops it and types, and has to hear all of it afterwards.
+    run.server.set_down(true);
+    run.terminal.press("\x1b");
+    std::thread::sleep(Duration::from_secs(1));
+    run.types(&Script::say("As you say.").words());
+    std::thread::sleep(Duration::from_secs(1));
+    run.server.set_down(false);
+    let stopped = run.end_of(&long);
+    assert_eq!(
+        (stopped.how, stopped.posts),
+        (Ending::Stopped, vec![long.clone()])
+    );
+    let end = run.end_after(1);
+    assert_eq!(end.answer.as_deref(), Some("As you say."));
+    let mut read = end.posts.clone();
+    read.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    assert_eq!(read, [long, waiting]);
 }
 
 pub fn an_ended_session_goes_quiet(rig: Rig) {

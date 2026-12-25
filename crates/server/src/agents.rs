@@ -18,7 +18,7 @@ use boathouse_domain::tickets::UpdateKind;
 use boathouse_domain::{Caller, SessionId, TokenId, deliveries};
 use boathouse_engine::wire::{
     self, Ask, Brief, Delivery, Ending, Guard, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder,
-    Taken, ToolCall, ToolResult, TurnEnded,
+    Taken, ToolCall, ToolResult, TurnEnded, Typed,
 };
 use boathouse_engine::{Role, tools as offered};
 use boathouse_protocol::{ConversationKind, Person};
@@ -28,14 +28,18 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// A turn's last words come whole, and refusing long ones would make the session send them for ever.
+/// A turn's last words come whole, as does what a person typed, and refusing long ones would make the session send them for ever.
 const MAX_REPORT: usize = 8 * 1024 * 1024;
 
-pub(crate) fn routes() -> [(&'static str, MethodRouter<App>); 6] {
+pub(crate) fn routes() -> [(&'static str, MethodRouter<App>); 7] {
     [
         (wire::SESSION, post(session)),
         (wire::NEXT, post(next)),
         (wire::TAKEN, post(taken)),
+        (
+            wire::TYPED,
+            post(typed).layer(DefaultBodyLimit::max(MAX_REPORT)),
+        ),
         (
             wire::TURN_ENDED,
             post(turn_ended).layer(DefaultBodyLimit::max(MAX_REPORT)),
@@ -239,14 +243,25 @@ async fn taken(
     Ok(Json(json!({})))
 }
 
+async fn typed(
+    State(app): State<App>,
+    running: Running,
+    Body(typed): Body<Typed>,
+) -> Result<Json<Value>, ApiError> {
+    app.store(move |store| store.typed(&running.session, &typed.key, &typed.text, now()))
+        .await?;
+    Ok(Json(json!({})))
+}
+
 async fn turn_ended(
     State(app): State<App>,
     running: Running,
     Body(report): Body<TurnEnded>,
 ) -> Result<Json<Value>, ApiError> {
     app.store(move |store| {
+        let posts: Vec<&str> = report.posts.iter().map(Mark::as_str).collect();
         let ended = Ended {
-            started_by: report.started_by.as_ref().map(Mark::as_str),
+            posts: &posts,
             how: match report.how {
                 Ending::Finished => deliveries::Ending::Finished,
                 Ending::Stopped => deliveries::Ending::Stopped,

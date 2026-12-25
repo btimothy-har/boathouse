@@ -23,6 +23,8 @@ pub const SESSION: &str = "/agent/v1/session";
 pub const NEXT: &str = "/agent/v1/next";
 /// Takes [`Taken`].
 pub const TAKEN: &str = "/agent/v1/taken";
+/// Takes [`Typed`].
+pub const TYPED: &str = "/agent/v1/typed";
 /// Takes [`TurnEnded`].
 pub const TURN_ENDED: &str = "/agent/v1/turn-ended";
 /// Takes an empty object and answers with [`Reminder`].
@@ -173,12 +175,21 @@ pub struct Taken {
     pub mark: Mark,
 }
 
+/// A person typed something at the terminal, and it entered a turn.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Typed {
+    /// Made up by the adapter for these words. The same key again is the same words.
+    pub key: String,
+    pub text: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnEnded {
     /// Made up by the adapter for this turn. The same key again is the same turn.
     pub turn: String,
-    /// The post that started it. Absent when something else did, such as a person at the terminal.
-    pub started_by: Option<Mark>,
+    /// Every post that the agent read in it, in that order, whether it started the turn or joined it. A post that was
+    /// left over when a turn was cut off is in the next one that goes on with it.
+    pub posts: Vec<Mark>,
     pub how: Ending,
     /// The last thing the agent said, if the turn finished and it said anything.
     pub answer: Option<String>,

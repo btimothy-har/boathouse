@@ -5,7 +5,7 @@ use crate::script::{Script, Step};
 use crate::terminal::make_raw;
 use boathouse_engine::wire::{
     self, Ask, Brief, Delivery, Ending, Guard, Mark, Next, Opened, Reference, Reminder, Taken,
-    ToolCall, ToolResult, TurnEnded,
+    ToolCall, ToolResult, TurnEnded, Typed,
 };
 use boathouse_engine::{Entry, EntryKind};
 use serde::Serialize;
@@ -67,6 +67,10 @@ struct Agent {
     events: Receiver<Event>,
     /// What came while a step was running.
     waiting: VecDeque<Delivery>,
+    /// Posts that the next turn reads, because the last one was stopped before it could.
+    unread: Vec<Mark>,
+    /// Posts of the last turn, if it was stopped. They are still open when the person types what to do instead.
+    cut_off: Vec<Mark>,
     holding: Arc<Mutex<Vec<Mark>>>,
     transcript: File,
     brief: Brief,
@@ -125,6 +129,8 @@ fn converse(folder: &Path, resume: Option<String>, server: Server) -> io::Result
         server,
         events,
         waiting: VecDeque::new(),
+        unread: Vec::new(),
+        cut_off: Vec::new(),
         holding,
         transcript,
         brief,
@@ -235,13 +241,21 @@ impl Agent {
         report("state=working");
         self.turns += 1;
         let turn = format!("{}-{}", self.started, self.turns);
-        let started_by = post.as_ref().map(|post| post.mark.clone());
+        let cut_off = std::mem::take(&mut self.cut_off);
+        let mut posts = std::mem::take(&mut self.unread);
         let mut script = match post {
-            Some(post) => self.take(post)?,
+            Some(post) => {
+                posts.push(post.mark.clone());
+                self.take(post)?
+            }
             None => {
+                posts.extend(cut_off);
                 self.record(EntryKind::Told {
                     text: typed.to_owned(),
                 });
+                let key = format!("{turn}-typed");
+                let text = typed.to_owned();
+                self.server.tell(wire::TYPED, &Typed { key, text })?;
                 Script::find(typed).unwrap_or_default()
             }
         };
@@ -252,6 +266,7 @@ impl Agent {
             }
             // Between two steps, a post joins the turn.
             while let Some(post) = self.waiting.pop_front() {
+                posts.push(post.mark.clone());
                 let next = self.take(post)?;
                 steps.extend(next.steps);
                 script.say = next.say;
@@ -268,6 +283,14 @@ impl Agent {
                 Some(Step::Write(path)) => self.write(&path),
             }
         };
+        if how == Ending::Stopped {
+            // Whoever stopped it has something to say first.
+            while let Some(post) = self.waiting.pop_front() {
+                self.unread.push(post.mark.clone());
+                self.take(post)?;
+            }
+            self.cut_off.clone_from(&posts);
+        }
         let answer = script.say.filter(|_| how == Ending::Finished);
         if let Some(text) = answer.clone() {
             println!("{text}\r");
@@ -275,7 +298,7 @@ impl Agent {
         }
         let ended = TurnEnded {
             turn,
-            started_by,
+            posts,
             how,
             answer,
         };
