@@ -1,6 +1,6 @@
 import { cache, queries, useQuery } from "../data";
 import { Markdown } from "../markdown";
-import { hrefTo } from "../route";
+import { hrefTo, type KnownRoute } from "../route";
 import { AgentBadge, Time } from "../ui/bits";
 import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
@@ -69,10 +69,15 @@ function AskCard({
 }) {
   const { id, kind } = conversation;
   const name = conversationName(conversation);
+  // Without a ticket an agent asks in its direct line, and what the app shows of that is its session.
+  const asked: KnownRoute =
+    kind === "direct"
+      ? { view: "agents", agent: agentId(conversation.agent) }
+      : { view: "channels", conversation: id };
   return (
     <section class="waiting-card" aria-label={`Asked in ${name}`}>
       <p class="quiet">
-        <a href={hrefTo({ view: "channels", conversation: id })}>{name}</a> in {place}
+        <a href={hrefTo(asked)}>{name}</a> in {place}
       </p>
       {posts.map((post) => (
         <div key={post.id}>

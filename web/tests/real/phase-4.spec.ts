@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { CORE, expect, type Page, test } from "./boathouse";
+import { CORE, expect, type Page, tell, test } from "./boathouse";
 
 type Step = { call: { tool: string; arguments: object } } | { write: string };
 const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
@@ -16,21 +16,16 @@ const openAgent = async (page: Page, name: string) => {
   await page.goto("/#/agents");
   await page.getByRole("link", { name: new RegExp(`^${name}`) }).click();
 };
-const tellDockmaster = async (page: Page, text: string) => {
-  await openAgent(page, "Dockmaster");
-  await page.getByRole("textbox", { name: "Write to Dockmaster" }).fill(text);
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByRole("textbox")).toHaveValue("");
-};
 
 test.use({ agents: "in a core" });
 test.skip(!CORE, "BOATHOUSE_TEST_CORE does not name a program that keeps terminals");
 
-test("one ticket goes from filed to merged, and the person only uses the browser", async ({
+test("one ticket goes from filed to merged, and the person answers in the browser", async ({
   page,
   boathouse,
 }) => {
   const repository = await boathouse.repository();
+  const ticket = `/#/tickets/1?place=${encodeURIComponent(repository)}`;
   await page.goto(await boathouse.run("link"));
   await page.getByRole("button", { name: "Add a place" }).click();
   await page.getByLabel(/^Folder/).fill(repository);
@@ -42,8 +37,9 @@ test("one ticket goes from filed to merged, and the person only uses the browser
   await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
 
   const claims = play([call("act_on_ticket", { number: 1, action: "claim" })]);
-  await tellDockmaster(
+  await tell(
     page,
+    "Dockmaster",
     play([
       call("file_ticket", { title: "Show the queue", body: "Nobody can see it." }),
       call("act_on_ticket", { number: 1, action: "promote" }),
@@ -60,8 +56,9 @@ test("one ticket goes from filed to merged, and the person only uses the browser
   const branch = await copy.nth(0).innerText();
   const folder = await copy.nth(1).innerText();
   const asks = play([call("ask_person", { ticket: 1, text: "It is done. Shall I merge it?" })]);
+  await page.goto(ticket);
   await page
-    .getByRole("textbox", { name: "Write to kestrel" })
+    .getByRole("textbox", { name: "Write in #1" })
     .fill(
       play([
         { write: `${folder}/queue.txt` },
@@ -69,10 +66,14 @@ test("one ticket goes from filed to merged, and the person only uses the browser
       ]),
     );
   await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("list", { name: "Posts" })).toContainText("kestrel answered", {
+    timeout: 30_000,
+  });
+  await openAgent(page, "kestrel");
   // Without the ticket in hand. Until then an ended turn reads "Stopped with open work".
   await expect(about(page)).toContainText(/Idle|Turn ended/, { timeout: 30_000 });
   // The Dockmaster is told only how many updates wait, and the fake engine follows nothing but a script.
-  await tellDockmaster(page, asks);
+  await tell(page, "Dockmaster", asks);
   await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });
   const card = page.getByRole("region", { name: "Asked in #1 Show the queue" });
   await expect(card).toContainText("Shall I merge it?");
@@ -86,8 +87,9 @@ test("one ticket goes from filed to merged, and the person only uses the browser
   await git(folder, "commit", "-q", "-m", "Show the queue");
   await git(repository, "merge", "-q", "--no-ff", "-m", "Merge the queue", branch);
 
-  await tellDockmaster(
+  await tell(
     page,
+    "Dockmaster",
     play([
       call("act_on_ticket", { number: 1, action: "close", reason: "merged" }),
       call("close_boat", { boat: "kestrel" }),
@@ -100,7 +102,7 @@ test("one ticket goes from filed to merged, and the person only uses the browser
   await openAgent(page, "Dockmaster");
   await page.getByRole("button", { name: "Notes" }).click();
   await expect(page.getByRole("list", { name: "Notes" })).toContainText("merges on a yes");
-  await page.goto(`/#/tickets/1?place=${encodeURIComponent(repository)}`);
+  await page.goto(ticket);
   const facts = page.getByRole("complementary", { name: "About this ticket" });
   await expect(facts).toContainText("ClosedMerged");
   await expect(page.getByRole("list", { name: "Posts" })).toContainText("kestrel claimed it");

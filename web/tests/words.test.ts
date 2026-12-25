@@ -26,6 +26,7 @@ import {
   seenHolder,
   stepStanding,
   stepState,
+  unreadIn,
 } from "../src/words";
 import { people, plans } from "./wire/examples";
 
@@ -44,8 +45,13 @@ test("general comes first in its category, whatever the other channels are calle
   const direct: Conversation = { ...held, id: 4, kind: "direct", agent: SKIPPER };
   const parts = inCategory([channel(1, "alpha"), direct, channel(2, "general"), channel(3, "web")]);
   expect(parts.channels.map((one) => one.id)).toEqual([2, 1, 3]);
-  expect(parts.directs).toEqual([direct]);
   expect(parts.tickets).toEqual([]);
+  expect(
+    unreadIn([
+      { ...channel(1, "alpha"), unread: 2 },
+      { ...direct, unread: 5 },
+    ]),
+  ).toBe(2);
 });
 
 test("everybody has a name, and is only the same as themselves", () => {

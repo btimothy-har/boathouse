@@ -1,4 +1,4 @@
-import { type Boathouse, CORE, expect, type Page, test } from "./boathouse";
+import { type Boathouse, CORE, expect, type Page, tell, test } from "./boathouse";
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 }).last();
 const about = (page: Page) => page.getByRole("region", { name: "About this agent" });
@@ -24,13 +24,7 @@ async function openBoth(page: Page, boathouse: Boathouse) {
   await expect(heading(page)).toHaveText("kestrel");
 }
 
-async function tell(page: Page, script: { steps?: unknown[]; say?: string }, name = "kestrel") {
-  await page
-    .getByRole("textbox", { name: `Write to ${name}` })
-    .fill(`PLAY ${JSON.stringify(script)}`);
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByRole("textbox")).toHaveValue("");
-}
+const play = (script: { steps?: unknown[]; say?: string }) => `PLAY ${JSON.stringify(script)}`;
 
 test.describe("on a machine without terminals", () => {
   test.use({ agents: "without a core" });
@@ -74,7 +68,7 @@ test.describe("in a real core", () => {
     await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
     // Without a ticket it asks in its direct line.
     const ask = { tool: "ask_person", arguments: { text: "Which order?" } };
-    await tell(page, { steps: [{ call: ask }] }, "Dockmaster");
+    await tell(page, "Dockmaster", play({ steps: [{ call: ask }] }));
     await page.getByRole("link", { name: /^Waiting.*1/ }).click();
     const card = page.getByRole("region", { name: "Asked in Dockmaster" });
     await expect(card).toContainText("Which order?");
@@ -82,10 +76,9 @@ test.describe("in a real core", () => {
     await card.getByRole("textbox", { name: "Answer Dockmaster" }).fill(answer);
     await card.getByRole("button", { name: "Send" }).click();
     await expect(page.getByText("Nothing waits for you")).toBeVisible();
-    await page.goto("/#/channels");
-    await page.getByRole("link", { name: "Dockmaster" }).click();
-    await expect(page.getByText("You answered")).toBeVisible();
-    await expect(page.getByText("Newest first it is.", { exact: true })).toBeVisible();
+    await page.goto("/#/agents");
+    await page.getByRole("link", { name: /^Dockmaster/ }).click();
+    await expect(session(page).getByText("Newest first it is.", { exact: true })).toBeVisible();
   });
 
   test("a boat takes a post, is stopped, outlives a killed server, restarts and closes", async ({
@@ -94,10 +87,10 @@ test.describe("in a real core", () => {
   }) => {
     await openBoth(page, boathouse);
     await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
-    await tell(page, { say: "All quiet here." });
+    await tell(page, "kestrel", play({ say: "All quiet here." }));
     await expect(session(page)).toContainText("All quiet here.");
 
-    await tell(page, { steps: [{ wait: 60_000 }], say: "Never said." });
+    await tell(page, "kestrel", play({ steps: [{ wait: 60_000 }], say: "Never said." }));
     await expect(about(page).getByText("Working", { exact: true })).toBeVisible();
     await about(page).getByRole("button", { name: "Stop" }).click();
     await expect(about(page)).toContainText("Turn ended");
@@ -105,7 +98,7 @@ test.describe("in a real core", () => {
     await boathouse.stop("SIGKILL");
     await boathouse.start();
     await expect(page.getByText("Connection lost")).toHaveCount(0, { timeout: 15_000 });
-    await tell(page, { say: "Still here." });
+    await tell(page, "kestrel", play({ say: "Still here." }));
     await expect(session(page)).toContainText("Still here.");
     await page.getByRole("button", { name: "Terminal" }).click();
     await expect(page.getByRole("region", { name: "Terminal screen" })).not.toBeEmpty();
@@ -118,13 +111,9 @@ test.describe("in a real core", () => {
     await expect(dialog(page)).toHaveCount(0);
     await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
     await expect(session(page)).toContainText("Still here.");
-    await tell(page, { say: "Back again." });
+    await tell(page, "kestrel", play({ say: "Back again." }));
     await expect(session(page)).toContainText("Back again.");
 
-    await about(page).getByRole("link", { name: "Direct line" }).click();
-    const seen = page.getByRole("list", { name: "Who has seen it" });
-    await expect(seen.last()).toContainText("kestrel answered");
-    await page.goBack();
     await about(page).getByRole("button", { name: "Close" }).click();
     await dialog(page).getByRole("button", { name: "Close" }).click();
     await expect(dialog(page)).toHaveCount(0, { timeout: 30_000 });

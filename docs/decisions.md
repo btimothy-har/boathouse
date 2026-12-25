@@ -420,11 +420,21 @@ footer that says so. The Dockmaster merges a pull request itself, on the person'
 A place has one Dock at a time, and its channels and tickets outlive that Dock. So the category is the place, and a new
 Dock finds everything where the last one left it.
 
-- In it stand `general`, the other channels, the open tickets, and the direct lines, in that order. `general` is always
+- In it stand `general`, the other channels and the open tickets, in that order. `general` is always
   first, since it is where anything may go.
 - Above the composer of a channel stands what its Dockmaster is doing, with Stop while a turn runs. Posting never
   interrupts, so interrupting has a button of its own.
 - A category folds, and this browser remembers it. What has something new still shows, so folding hides no post.
+
+## 66. The terminal is the direct line to an agent
+
+The owner said so. With `general` as the catch-all, a second place to talk to the Dockmaster did the same job twice, and
+a Skipper is talked to in its ticket.
+
+- The server keeps the direct lines. It tells agents there how a plan goes on, and which Skippers stopped.
+- The app does not list them or count what is unread in them. An old address of one opens the agent's session.
+- A Dockmaster that asks something without a ticket still asks there. Waiting on you shows the question and takes the
+  answer. Asking in `general` instead would be better, and is a change to the server.
 
 ## Open
 
