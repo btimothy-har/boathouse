@@ -5,6 +5,7 @@ import type {
   ActOnTicket,
   AddPlace,
   Agent,
+  AgentTerminal,
   AgentsResponse,
   AssignResponse,
   AssignTicket,
@@ -3319,6 +3320,39 @@ export const openBoat = {
   "place": "/work/repo",
   "name": "kestrel"
 } satisfies OpenBoat;
+
+export const agentTerminal = {
+  "agent": {
+    "person": {
+      "kind": "skipper",
+      "agent_id": "ag_0000000000000002",
+      "dock_id": "dk_0000000000000001",
+      "boat": {
+        "id": "bt_0000000000000001",
+        "name": "kestrel"
+      }
+    },
+    "place": "/work/repo",
+    "conversation_id": 12,
+    "state": "starting",
+    "since": 1800000000000,
+    "holds": [
+      {
+        "number": 5,
+        "title": "Store the queue",
+        "state": "closed",
+        "closed_as": "merged"
+      }
+    ],
+    "copy": {
+      "path": "/work/copies/repo/kestrel",
+      "branch": "boat/kestrel"
+    },
+    "created_at": 1800000000000
+  },
+  "session": "run_0000000000000001",
+  "socket": "/run/core.sock"
+} satisfies AgentTerminal;
 
 export const screen = {
   "text": "> _"

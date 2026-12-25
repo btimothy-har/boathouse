@@ -375,6 +375,14 @@ export interface OpenBoat {
   name: string;
 }
 
+/** An agent, and how a program on the server's own machine finds its terminal. */
+export interface AgentTerminal {
+  agent: Agent;
+  /** The run it is in. A restart gives it another one. */
+  session: string | null;
+  socket: string;
+}
+
 export interface Screen {
   /** Plain text, one line for each row. */
   text: string;

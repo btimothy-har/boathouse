@@ -15,11 +15,12 @@ use boathouse_domain::tickets::{TicketNumber, TicketState};
 use boathouse_domain::{AgentId, PlaceKey, Refusal};
 use boathouse_host::terminals::Key;
 use boathouse_protocol::{
-    ActOnPlan, ActOnTicket, AddPlace, Agent, AgentsResponse, AssignResponse, AssignTicket,
-    Conversation, ConversationsResponse, EditChannel, EditTicket, EntriesResponse, FileTicket,
-    LabelsResponse, MarkRead, OpenBoat, OpenChannel, OpenDock, Person, Place, PlacesResponse, Plan,
-    PlansResponse, Post, PostsResponse, PressKey, Screen, ServerInfo, TerminalKey, Ticket,
-    TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse, WritePost,
+    ActOnPlan, ActOnTicket, AddPlace, Agent, AgentTerminal, AgentsResponse, AssignResponse,
+    AssignTicket, Conversation, ConversationsResponse, EditChannel, EditTicket, EntriesResponse,
+    FileTicket, LabelsResponse, MarkRead, OpenBoat, OpenChannel, OpenDock, Person, Place,
+    PlacesResponse, Plan, PlansResponse, Post, PostsResponse, PressKey, Screen, ServerInfo,
+    TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse,
+    WritePost,
 };
 use boathouse_store::{SCHEMA, TicketFilter};
 use serde::Deserialize;
@@ -60,6 +61,7 @@ pub(crate) fn router(app: App) -> Router {
         ("/boats", post(open_boat)),
         ("/agents/{id}/stop", post(stop_turn)),
         ("/agents/{id}/restart", post(restart_agent)),
+        ("/agents/{id}/terminal", get(terminal)),
         ("/agents/{id}/close", post(close_agent)),
         ("/agents/{id}/screen", get(screen)),
         ("/agents/{id}/keys", post(press_key)),
@@ -481,6 +483,14 @@ async fn close_agent(State(app): State<App>, Human(who): Human, Which(id): Which
     crew(app, move |crew| crew.close(&who.caller, &id))
         .await
         .map(Json)
+}
+
+async fn terminal(
+    State(app): State<App>,
+    Human(_): Human,
+    Which(id): Which,
+) -> Answer<AgentTerminal> {
+    crew(app, move |crew| crew.terminal(&id)).await.map(Json)
 }
 
 async fn screen(State(app): State<App>, Human(_): Human, Which(id): Which) -> Answer<Screen> {

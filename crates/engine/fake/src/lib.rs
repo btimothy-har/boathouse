@@ -10,7 +10,7 @@ pub mod http;
 mod program;
 mod script;
 pub mod stand_in;
-mod terminal;
+pub mod terminal;
 
 pub use engine::Fake;
 pub use program::run;

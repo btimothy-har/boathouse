@@ -2,6 +2,7 @@
 
 mod client;
 mod install;
+mod terminal;
 
 pub use install::{UpgradeStore, upgrade_store};
 
@@ -13,6 +14,11 @@ use std::process::{Command, ExitCode, Stdio};
 const HELP: &str = "\
 Boathouse runs a crew of coding agents on your repositories.
 
+  boathouse dock [FOLDER]      Talk to the Dockmaster of a folder, in this terminal. Without FOLDER it is
+                               the repository you are in, or this folder. Starts whatever is missing
+  boathouse boat NAME          Talk to the Skipper of a Boat, in this terminal
+  boathouse boats              List the Boats
+                               Ctrl+\\ leaves a Dockmaster or a Skipper, who goes on without you
   boathouse install            Put this program in place and keep its server running from login on.
                                Brings an older one up to date, and puts it back if that fails
   boathouse upgrade            Download the newest release and install it
@@ -53,6 +59,10 @@ pub fn run_with(make_engine: MakeEngine, upgrade_store: UpgradeStore) -> ExitCod
         ["uninstall", "--stop-agents"] => install::uninstall(true),
         ["on"] => install::on(),
         ["off"] => install::off(),
+        ["dock"] => terminal::dock(None),
+        ["dock", folder] => terminal::dock(Some(folder)),
+        ["boat", name] => terminal::boat(name),
+        ["boats"] => terminal::boats(),
         ["serve"] => run_server(make_engine),
         ["open"] => open(),
         ["link"] => link(None).map(|link| println!("{link}")),
@@ -111,7 +121,7 @@ fn link(address: Option<&str>) -> Result<String, String> {
     let folders = Folders::from_env()?;
     let own = folders.address()?;
     let key = folders.read_key()?;
-    let body = client::request(&own, "POST", "/api/v1/sign-in-links", Some(&key))?;
+    let body = client::request(&own, "POST", "/api/v1/sign-in-links", Some(&key), "")?;
     let link: LinkResponse =
         serde_json::from_slice(&body).map_err(|e| format!("read the server's answer: {e}"))?;
     let address = address.unwrap_or(&own).trim_end_matches('/');
@@ -141,7 +151,7 @@ fn open() -> Result<(), String> {
 
 fn status() -> Result<(), String> {
     let address = Folders::from_env()?.address()?;
-    client::request(&address, "GET", "/api/v1/health", None)?;
+    client::request(&address, "GET", "/api/v1/health", None, "")?;
     println!("running at {address}");
     Ok(())
 }

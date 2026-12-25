@@ -187,6 +187,10 @@ impl Machine for Shared {
         memory.no_wake.clone().map_or(Ok(()), Err)
     }
 
+    fn socket(&self) -> &Path {
+        Path::new("/core.sock")
+    }
+
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
         let mut memory = self.0.reach()?;
         let key = start.env["KEY"].clone();

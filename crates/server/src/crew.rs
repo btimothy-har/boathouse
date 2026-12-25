@@ -16,8 +16,8 @@ use boathouse_engine::wire::{Key as SessionKey, Reference};
 use boathouse_engine::{EngineError, EntryKind, Launch, Position, Role};
 use boathouse_host::terminals::{End, Key, News, Session, Start, State, TerminalError, Wait};
 use boathouse_protocol::{
-    Agent, AgentState, Copy, OpenBoat, Person, Said, TranscriptEntry, TranscriptResponse,
-    WaitingResponse, WaitsFor,
+    Agent, AgentState, AgentTerminal, Copy, OpenBoat, Person, Said, TranscriptEntry,
+    TranscriptResponse, WaitingResponse, WaitsFor,
 };
 use boathouse_store::{AgentRecord, NewToken, Run, Store, StoreError};
 use std::collections::{BTreeMap, HashMap};
@@ -102,6 +102,7 @@ impl From<TerminalError> for ApiError {
             TerminalError::NoCore
             | TerminalError::CoreUnreachable(_)
             | TerminalError::NoAnswer
+            | TerminalError::NoProgram
             | TerminalError::Refused(_)
             | TerminalError::Unintelligible(_) => Self::unavailable(message),
         }
@@ -395,6 +396,16 @@ impl Crew {
             return Err(Refusal::conflict("that agent does not run: restart it first").into());
         };
         Ok(self.machine.press(session, key)?)
+    }
+
+    /// Where a program on this machine finds its terminal.
+    pub fn terminal(&self, agent: &AgentId) -> Result<AgentTerminal, ApiError> {
+        let record = self.store.agent(agent)?;
+        Ok(AgentTerminal {
+            session: session_of(&record).cloned(),
+            agent: self.view(record),
+            socket: self.machine.socket().display().to_string(),
+        })
     }
 
     /// What its terminal shows, also after its program ended.

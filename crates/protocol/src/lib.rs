@@ -12,8 +12,8 @@ mod sign_in;
 mod tickets;
 
 pub use agents::{
-    Agent, AgentState, AgentsResponse, Copy, OpenAsk, OpenBoat, OpenDock, PressKey, Said, Screen,
-    TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
+    Agent, AgentState, AgentTerminal, AgentsResponse, Copy, OpenAsk, OpenBoat, OpenDock, PressKey,
+    Said, Screen, TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
 };
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{

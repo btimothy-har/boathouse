@@ -1,5 +1,5 @@
 use crate::{Conversation, Person, Plan, Post, TicketRef};
-use boathouse_domain::PlaceKey;
+use boathouse_domain::{PlaceKey, SessionId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -87,6 +87,17 @@ pub struct OpenBoat {
     pub place: PlaceKey,
     /// No other open boat in the place has it, so sending this again opens no second one.
     pub name: String,
+}
+
+/// An agent, and how a program on the server's own machine finds its terminal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentTerminal {
+    pub agent: Agent,
+    /// The run it is in, which has a terminal of its own. A restart gives it another one, and `null` says that it has
+    /// none now.
+    pub session: Option<SessionId>,
+    /// Where what holds the terminals listens.
+    pub socket: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

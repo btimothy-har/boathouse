@@ -7,20 +7,20 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+boathouse-domain.workspace = true
 boathouse-engine.workspace = true
 boathouse-host.workspace = true
 boathouse-protocol.workspace = true
 boathouse-recipe.workspace = true
 boathouse-server.workspace = true
 boathouse-store.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-boathouse-domain.workspace = true
 boathouse-fake-engine.workspace = true
 libc.workspace = true
-serde.workspace = true
 
 [lints]
 workspace = true

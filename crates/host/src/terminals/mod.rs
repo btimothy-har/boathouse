@@ -4,6 +4,7 @@
 //! Callers name a session by the id that the server minted. A terminal's own address never leaves this module, because
 //! the core numbers terminals from 1 again when it loses its state, and an old address would then reach a stranger.
 
+mod attach;
 mod feed;
 #[cfg(test)]
 mod standin;
@@ -12,6 +13,7 @@ mod tests;
 mod wake;
 mod wire;
 
+pub use attach::After;
 pub use feed::{News, Watch};
 pub use wake::{CORE_PROGRAM, can_start_core};
 
@@ -164,6 +166,8 @@ pub enum TerminalError {
     /// It waits for an answer at its terminal, so typing now would answer that instead.
     IsBlocked,
     BadLine(&'static str),
+    /// The program that puts a person's terminal on a session is not there.
+    NoProgram,
     CannotStart(String),
     /// The core refused for a reason this version has no word for.
     Refused(String),
@@ -193,6 +197,9 @@ impl fmt::Display for TerminalError {
                 f.write_str("the agent waits for an answer at its terminal: answer that first")
             }
             Self::BadLine(what) => f.write_str(what),
+            Self::NoProgram => f.write_str(
+                "there is no `herdr-core` on your PATH: install Herdr's core, or add its folder",
+            ),
             Self::CannotStart(why) => write!(f, "the program could not be started: {why}"),
             Self::Refused(why) => write!(f, "Herdr's core refused: {why}"),
             Self::Unintelligible(what) => write!(
@@ -281,6 +288,11 @@ impl Terminals {
             Err(failure) if !failure.is("not_found") => Err(failure.into()),
             _ => Ok(()),
         }
+    }
+
+    /// Where the core listens.
+    pub fn socket(&self) -> &Path {
+        &self.socket
     }
 
     /// Every session this server started that still has a terminal, ended ones included.

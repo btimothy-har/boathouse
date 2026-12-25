@@ -405,6 +405,19 @@ like every other update, when a Skipper of its own
 All but the first have to last for 30 seconds, since the next post or somebody at the terminal often ends them. Each is
 told once, until the Skipper works again. The Dockmaster can look at the terminal with `read_screen`.
 
+## 62. A person gets to an agent by its folder or its Boat, and stays with it
+
+`boathouse dock [FOLDER]` and `boathouse boat NAME` put a terminal on an agent, and start whatever is missing before.
+
+- Without FOLDER, `dock` means the repository around the current folder, as in airport: its main checkout, also from a
+  Boat's copy. When a folder inside it is a place already, the nearest one counts. A FOLDER that is named is taken as it
+  is, and so is a folder outside git.
+- A restart moves the person to the agent's new terminal. An agent that ends while they are there is not started again,
+  since they may have ended it. The same command starts it.
+- The server says which terminal an agent is in, and in which core. The core that the person's own terminal belongs to
+  may be another one.
+- `dock` never installs anything. It starts a server that is installed, and otherwise says which command installs it.
+
 ## 63. What a rule can say where it is needed stays out of the prompts
 
 Airport has about 130 KB of prompts and skills. Boathouse has under 8 KB, and says a rule at the moment it is for: with

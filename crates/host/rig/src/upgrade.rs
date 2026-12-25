@@ -120,6 +120,14 @@ pub fn upgrade(rig: &Rig) {
     let (is_done, said) = run(newer, &["uninstall"]);
     assert!(!is_done && said.contains("2 agents are running"), "{said}");
     boat.answers("still here");
+    // Any command that needs the server starts it.
+    let (is_done, said) = run(newer, &["off"]);
+    assert!(is_done, "{said}");
+    let (is_done, said) = run(newer, &["boats"]);
+    assert!(
+        is_done && said.contains("Starting Boathouse's server") && said.contains("avocet"),
+        "{said}"
+    );
     let (is_done, said) = run(newer, &["uninstall", "--stop-agents"]);
     assert!(is_done, "{said}");
     for folder in [&folder, &rig.repository] {

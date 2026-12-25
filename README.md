@@ -2,7 +2,7 @@
 
 Boathouse runs a crew of coding agents on one repository and gives you one place to steer them. You file tickets, a
 Dockmaster hands them out, and each Skipper works alone in its own copy of the repository, called a Boat. Agents run
-headless. You follow and answer them in the browser.
+headless. You follow them in the browser and talk to them there or in your terminal.
 
 **It does not run yet.** This repository is being built in phases towards one launch version that installs as a single
 binary. It takes the parts of [airport](https://github.com/btimothy-har/airport) that held up and rebuilds the rest.
@@ -40,6 +40,7 @@ To try it without touching a real store:
 export BOATHOUSE_HOME=$(mktemp -d)
 target/release/boathouse serve    # in one terminal
 target/release/boathouse open     # in another with the same BOATHOUSE_HOME: signs your browser in
+target/release/boathouse dock     # there too: talks to this repository's Dockmaster
 ```
 
 `boathouse help` lists the other commands.
