@@ -378,7 +378,7 @@ and reads five at a time with `read_posts`. Airport did the same without the typ
 - What the person says to it goes straight in: its direct line, a mention, the answer to what it asked. A Skipper gets
   every post whole, since it has one piece of work and a post is about that.
 - The line is a delivery with a mark of its own, so an engine needs nothing new. That it was seen says nothing about the
-  updates. They count as taken when they are read.
+  updates. They count as taken when they are read, also where they stand, in their ticket.
 - Without anything new there is no second line. The next session of a Dockmaster hears of what the last one left.
 - A post in a finished ticket still reaches the Skipper that finished it, until the ticket or its Boat is closed.
 

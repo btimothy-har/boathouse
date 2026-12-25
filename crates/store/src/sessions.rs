@@ -271,6 +271,31 @@ impl Store {
         })
     }
 
+    /// Notes that an agent read these posts where they stand, so that they wait for it no longer. Answers with those that
+    /// did.
+    pub fn read_in_place(&self, session: &SessionId, posts: &[i64], now: i64) -> Result<Vec<i64>> {
+        let posts = serde_json::to_string(posts).map_err(|_| unreadable("a post"))?;
+        self.write(|tx| {
+            let agent = agent_of(tx, session)?;
+            let found: Vec<i64> = tx
+                .prepare_cached(
+                    "UPDATE deliveries SET taken_at = ?4, taken_by = ?2,
+                         taken_after = (SELECT MAX(id) FROM posts)
+                     WHERE agent_id = ?1 AND post_id IN (SELECT value FROM json_each(?3))
+                         AND taken_at IS NULL AND mark IS NULL
+                     RETURNING post_id",
+                )?
+                .query_map(params![agent.as_str(), session.as_str(), posts, now], |r| {
+                    r.get(0)
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            for post in &found {
+                announce(tx, *post, now)?;
+            }
+            Ok(found)
+        })
+    }
+
     /// The tickets an agent holds in the place it works in and elsewhere, oldest first.
     pub fn held_by(&self, agent: &AgentId) -> Result<Vec<(PlaceKey, TicketNumber)>> {
         self.read(|db| {

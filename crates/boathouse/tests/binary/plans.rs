@@ -404,3 +404,22 @@ fn a_dockmaster_starts_with_the_standing_rules_and_is_told_to_look_at_finished_w
         "{news}"
     );
 }
+
+#[test]
+fn what_a_dockmaster_read_in_the_ticket_is_news_no_longer() {
+    let boat = Boat::new();
+    let finish = json!({"number": 1, "action": "finish", "text": "All done."});
+    boat.good("skipper", "act_on_ticket", finish);
+    let there = boat.good("dockmaster", "read_posts", json!({"ticket": 1}));
+    assert!(
+        there.contains("All done.") && there.ends_with("not only at this report.)"),
+        "{there}"
+    );
+    let news = boat.good("dockmaster", "read_posts", json!({}));
+    assert_eq!(news, "There are no new posts for you.");
+    let again = boat.good("dockmaster", "read_posts", json!({"ticket": 1}));
+    assert!(
+        again.contains("All done.") && !again.contains("(Look at"),
+        "{again}"
+    );
+}
