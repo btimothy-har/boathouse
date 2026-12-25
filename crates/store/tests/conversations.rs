@@ -298,13 +298,21 @@ fn an_ask_is_open_until_the_person_says_something_there() {
     assert_eq!(state(here, first.id), Some(Ask::Answered { by: answer.id }));
     assert_eq!(state(here, answer.id), None);
     let more = store.write_post(&Human, here, &say("Or not.", None), 8);
-    assert_eq!(more.expect("post").receipts.len(), 1, "only the holder");
+    let more = more.expect("post").receipts.len();
+    assert_eq!(more, 2, "the holder, and the dockmaster as for every post");
 
     let closed = store.close_agent(&Human, &AgentId::mint(1), None, 9);
     closed.expect("close");
     assert_eq!(open(), Vec::<i64>::new());
     assert_eq!(state(elsewhere, other.id), Some(Ask::Withdrawn));
     let late = store.write_post(&Human, elsewhere, &say("Yes.", None), 10);
-    assert!(late.expect("post").receipts.is_empty());
+    let over = late.expect("post").receipts;
+    assert!(matches!(
+        &over[..],
+        [Receipt {
+            agent: Person::Dockmaster { .. },
+            ..
+        }]
+    ));
     assert_eq!(state(elsewhere, other.id), Some(Ask::Withdrawn));
 }

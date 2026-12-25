@@ -14,8 +14,7 @@ pub(crate) use read::refs;
 pub use assign::Assigned;
 pub use read::TicketFilter;
 
-use crate::{Result, conversations, fleet, people, unreadable};
-use boathouse_domain::deliveries::dockmaster_hears;
+use crate::{Result, conversations, people, unreadable};
 use boathouse_domain::tickets::{
     Assignment, CloseReason, Hold, Standing, Ticket, TicketNumber, TicketState,
 };
@@ -159,7 +158,7 @@ impl Row {
     }
 
     /// Writes an entry in the ticket's conversation and announces it. It is also for the agent that held the ticket
-    /// before the change, which has to hear that somebody else moved it, and for a dockmaster that has something to decide.
+    /// before the change, which has to hear that somebody else moved it.
     fn say(
         &self,
         tx: &Transaction<'_>,
@@ -167,14 +166,9 @@ impl Row {
         entry: &conversations::NewPost<'_>,
         now: i64,
     ) -> Result<i64> {
-        let over = match entry.change {
-            Some(change) if dockmaster_hears(change) => fleet::dockmaster_over(tx, author)?,
-            _ => None,
-        };
         let entry = conversations::NewPost {
             audience: conversations::Audience {
                 holder: self.holder(),
-                addressed: entry.audience.addressed.or(over.as_ref()),
                 ..entry.audience
             },
             ..*entry

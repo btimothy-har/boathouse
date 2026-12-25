@@ -3,7 +3,7 @@
 
 use crate::conversations::{self, Audience, NewPost};
 use crate::{CopyRecord, Result, Store, agents, changes, fleet, people, places, unreadable};
-use boathouse_domain::deliveries::Origin;
+use boathouse_domain::deliveries::{News, Origin};
 use boathouse_domain::plans::{
     self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Verdict,
 };
@@ -141,14 +141,14 @@ fn store(tx: &Transaction<'_>, row: &Row, next: &rules::Plan, tree: &str, now: i
     announce(tx, &row.plan.place, row.plan.id, now)
 }
 
-/// Tells an agent something, in its direct line.
+/// Tells an agent how a plan goes on, in its direct line.
 fn tell(tx: &Transaction<'_>, agent: &AgentId, text: &str, now: i64) -> Result<()> {
     let line = conversations::direct_line(tx, agent)?;
     let post = NewPost {
         text,
         change: None,
         key: None,
-        origin: Origin::Told,
+        origin: Origin::Told(News::Plan),
         audience: Audience {
             addressed: Some(agent),
             ..Audience::default()

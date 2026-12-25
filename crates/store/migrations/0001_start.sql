@@ -189,6 +189,8 @@ CREATE TABLE deliveries (
     agent_id TEXT NOT NULL REFERENCES agents (id),
     -- Minted when it is first handed out, and so newer than the words of the post.
     mark TEXT UNIQUE,
+    -- What it is about, when the agent is only told how many of these wait. Without it, the agent gets the whole post.
+    news TEXT,
     taken_at INTEGER,
     taken_by TEXT REFERENCES sessions (id),
     -- The newest post there was when it was taken. What the agent wrote later may answer it.
@@ -199,9 +201,23 @@ CREATE TABLE deliveries (
     PRIMARY KEY (post_id, agent_id),
     CHECK ((taken_at IS NULL) = (taken_by IS NULL)),
     CHECK ((taken_at IS NULL) = (taken_after IS NULL)),
-    CHECK (answer IS NULL OR taken_at IS NOT NULL)
+    CHECK (answer IS NULL OR taken_at IS NOT NULL),
+    CHECK (news IS NULL OR mark IS NULL)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX deliveries_waiting ON deliveries (agent_id, post_id) WHERE taken_at IS NULL;
+
+-- A line that told a session how many posts wait for its agent.
+CREATE TABLE counts (
+    id INTEGER PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions (id),
+    mark TEXT NOT NULL UNIQUE,
+    at INTEGER NOT NULL,
+    -- The newest post that it counted.
+    through INTEGER NOT NULL REFERENCES posts (id),
+    -- When the line entered a turn. The posts are taken when they are read.
+    taken_at INTEGER
+) STRICT;
+CREATE INDEX counts_by_session ON counts (session_id, id);
 
 -- `body` is the whole plan as the rules know it, and `stage` its stage again, to search by.
 CREATE TABLE plans (

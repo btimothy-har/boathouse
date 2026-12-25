@@ -79,7 +79,10 @@ pub fn phase_3(rig: &Rig) {
             .iter()
             .find(|post| post["id"] == asked["id"])
             .expect("the post");
-        (asked["receipts"][0]["progress"] == "answered").then(|| all.last().cloned())?
+        // The dockmaster of the place has a receipt too, and answers nothing.
+        let receipts = asked["receipts"].as_array()?;
+        let answered = receipts.iter().any(|r| r["progress"] == "answered");
+        answered.then(|| all.last().cloned())?
     });
     assert_eq!(answer["text"], "in the ticket");
     assert_eq!(answer["author"]["agent_id"], boat.id.as_str());

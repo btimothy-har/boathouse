@@ -119,6 +119,15 @@ const WRITES: &[Work] = &[
         };
         s.end_turn(&SessionId::mint(1), &ended, 50)
     }),
+    ("say how many wait", |s| {
+        s.next_post(&SessionId::mint(2), &[], "again", 50).map(drop)
+    }),
+    ("see how many wait", |s| {
+        s.take(&SessionId::mint(2), "count", 50)
+    }),
+    ("read what waits", |s| {
+        s.take_new(&SessionId::mint(2), "call", 50).map(drop)
+    }),
     ("end a session", |s| s.end_session(&SessionId::mint(1), 50)),
     ("open a dock", |s| {
         let ids = (&boathouse_domain::DockId::mint(9), &dock_agent(9));
@@ -246,11 +255,21 @@ fn fill(store: &Store) {
         store
             .write_post(&Human, about.ticket.conversation_id, &post, 40)
             .expect("post");
-        store.next_post(&session, &[], mark).expect("next");
+        store.next_post(&session, &[], mark, 40).expect("next");
         if mark == "first" {
             store.take(&session, mark, 40).expect("take");
         }
     }
+    // The dockmaster runs, and was told how many updates wait.
+    let session = SessionId::mint(2);
+    let token = NewToken {
+        id: boathouse_domain::TokenId::mint(2),
+        secret: "running too",
+    };
+    store
+        .start_session(&session, &dock_agent(1), &token, 40)
+        .expect("start");
+    store.next_post(&session, &[], "count", 40).expect("next");
 }
 
 #[test]

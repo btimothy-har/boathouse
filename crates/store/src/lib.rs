@@ -9,6 +9,7 @@ mod changes;
 mod conversations;
 mod fleet;
 mod migrate;
+mod news;
 mod people;
 mod places;
 mod plans;
@@ -23,7 +24,7 @@ pub use changes::Changes;
 pub use migrate::SCHEMA;
 pub use plans::DueCheck;
 pub use scratchpad::EntrySearch;
-pub use sessions::{Ended, Handed};
+pub use sessions::{Ended, Handed, Next};
 pub use tickets::{Assigned, TicketFilter};
 pub use tokens::{BROWSER_LIFE, Credential, LINK_LIFE, NewToken, TokenKind, call_key};
 
