@@ -1,15 +1,19 @@
 //! The crew on a machine that is only in memory. Real terminals and real git have their tests in the host's crate.
 
+use super::follow::{LONGEST_START, STOPPING};
 use super::*;
-use crate::machine::Ready;
+use crate::machine::{Ready, Watching};
 use boathouse_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Unsaved};
 use boathouse_domain::tickets::CloseReason;
 use boathouse_engine::{Can, Command, Engine, Entry, File, Once, Page};
+use boathouse_host::terminals::News;
 use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
 use boathouse_store::CopyRecord;
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+use tokio::sync::watch;
 
 #[path = "checks_tests.rs"]
 mod checks;
