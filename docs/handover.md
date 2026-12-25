@@ -42,7 +42,8 @@ since whether to keep them is still open.
 
 **Working in a terminal stays,** and follows airport. [terminal.md](terminal.md) compares the two, lists what has to
 change, and starts with six questions for the owner. Lane 3 has taken steps 1 and 2 of its list, and lane 1 steps 3
-to 6. Step 3, how a Dockmaster hears of its tickets, is done (decision 59), and so is step 4 (decisions 44 and 50).
+to 6. Step 3, how a Dockmaster hears of its tickets, is done (decision 59), and so are step 4 (decisions 44 and
+50) and step 5 (decision 61).
 
 Their latest answers:
 
@@ -61,7 +62,7 @@ Phase 6, acceptance: the checklist in [plan.md](plan.md), on local builds. It en
 is phase 7 and comes last: the workflow, the first release, and installing from it. Install and upgrade are built already.
 
 Lane 1: runs on a real model. Two tickets went through, see item 10 below.
-Lane 2: the web app in the style of Slack. The sidebar is done (decision 62). Next: open posts, Stop beside the
+Lane 2: the web app in the style of Slack. The sidebar is done (decision 65). Next: open posts, Stop beside the
 conversation, and the other views. The first needs the queue rules above, which are lane 1's.
 Lane 3: faults in omp's adapter that those runs show.
 

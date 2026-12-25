@@ -221,6 +221,13 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                     .collect::<Vec<_>>(),
             ))
         }
+        Call::ReadScreen(name) => {
+            let screen = crew.screen(&skipper(store, &place, &name)?.id)?;
+            Ok(match screen.trim_end() {
+                "" => "Its terminal shows nothing.".to_owned(),
+                screen => format!("Its terminal shows:\n\n{screen}"),
+            })
+        }
         Call::OpenBoat(name) => {
             crew.open_boat(caller, &OpenBoat { place, name })?;
             Ok(
@@ -248,7 +255,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             };
             let done = store.assign_ticket(caller, &place, wanted.number, &to, now())?;
             Ok(if done.response.assigned {
-                "Assigned. You hear of it when the skipper blocks, finishes or releases it."
+                "Assigned. You hear of what happens to it."
             } else {
                 "Not assigned: somebody else holds that ticket. Read it to see who."
             }

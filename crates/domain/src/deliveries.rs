@@ -1,6 +1,7 @@
 //! Which agents a post is handed to, and when the end of a turn answers it. A post that is for an agent waits until the
 //! agent's own side says it was taken. Nothing else proves that it landed.
 
+use crate::fleet::Trouble;
 use crate::plans::Judge;
 use crate::tickets::UpdateKind;
 use crate::{Actor, AgentId};
@@ -46,6 +47,8 @@ pub enum News {
     Ticket(UpdateKind),
     /// A plan is held.
     Plan,
+    /// A skipper does not go on.
+    Boat(Trouble),
     Question,
     Message,
 }
@@ -55,6 +58,7 @@ impl News {
         match self {
             Self::Ticket(change) => change.as_str(),
             Self::Plan => "plan",
+            Self::Boat(trouble) => trouble.as_str(),
             Self::Question => "question",
             Self::Message => "message",
         }
@@ -65,7 +69,9 @@ impl News {
             "plan" => Some(Self::Plan),
             "question" => Some(Self::Question),
             "message" => Some(Self::Message),
-            change => UpdateKind::parse(change).map(Self::Ticket),
+            other => UpdateKind::parse(other)
+                .map(Self::Ticket)
+                .or_else(|| Trouble::parse(other).map(Self::Boat)),
         }
     }
 }
@@ -196,6 +202,16 @@ pub fn count_line(waiting: &[News]) -> String {
                     format!("{n}{noun} {}", done_to_it(change))
                 }
                 News::Plan => format!("{n} plan{} held", s(n)),
+                News::Boat(trouble) => {
+                    let how = match (trouble, n) {
+                        (Trouble::Ended, _) => "ended",
+                        (Trouble::Failed, _) => "failed",
+                        (Trouble::Waits, 1) => "waits at a dialog",
+                        (Trouble::Waits, _) => "wait at a dialog",
+                        (Trouble::Idle, _) => "idle with work",
+                    };
+                    format!("{n} Boat{} {how}", s(n))
+                }
                 News::Question => format!("{n} question{}", s(n)),
                 News::Message => format!("{n} new message{}", s(n)),
             }
@@ -458,9 +474,12 @@ mod tests {
 
     #[test]
     fn a_count_says_what_waits_by_type() {
-        use News::{Message, Plan, Question, Ticket};
+        use News::{Boat, Message, Plan, Question, Ticket};
         let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
-        for news in changes.chain([Plan, Question, Message]) {
+        for news in changes
+            .chain(Trouble::ALL.map(Boat))
+            .chain([Plan, Question, Message])
+        {
             assert_eq!(News::parse(news.as_str()), Some(news));
         }
         let (filed, done) = (Ticket(UpdateKind::Filed), Ticket(UpdateKind::Done));
@@ -472,6 +491,11 @@ mod tests {
         assert_eq!(
             count_line(&[Question, Plan]),
             "2 updates: 1 plan held, 1 question"
+        );
+        let [ended, _, waits, idle] = Trouble::ALL.map(Boat);
+        assert_eq!(
+            count_line(&[idle, waits, ended, ended, waits]),
+            "5 updates: 2 Boats ended, 2 Boats wait at a dialog, 1 Boat idle with work"
         );
     }
 

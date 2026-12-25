@@ -37,7 +37,7 @@ pub enum Standing {
     Stuck,
 }
 
-/// Whether an agent waits for the person. One that is at rest does while it holds tickets, since a turn's end is not the
+/// Whether an agent waits for the person, or a skipper for its dockmaster. One that is at rest does while it holds tickets, since a turn's end is not the
 /// work's. It does not when it waits for something that is shown by itself or comes by itself: an answer to what it asked,
 /// or to a held plan, or the result of a check.
 pub fn waits_for_person(standing: Standing, holds_tickets: bool, waits_elsewhere: bool) -> bool {
@@ -46,6 +46,71 @@ pub fn waits_for_person(standing: Standing, holds_tickets: bool, waits_elsewhere
         Standing::AtRest => holds_tickets && !waits_elsewhere,
         Standing::Stuck => true,
     }
+}
+
+/// What keeps a skipper from going on, so that its dockmaster has to hear of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Trouble {
+    /// Its program does not run any more.
+    Ended,
+    /// Its turn failed.
+    Failed,
+    /// Something waits for an answer at its terminal.
+    Waits,
+    /// Its turn is over and its work is not.
+    Idle,
+}
+
+impl Trouble {
+    pub const ALL: [Self; 4] = [Self::Ended, Self::Failed, Self::Waits, Self::Idle];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ended => "boat_ended",
+            Self::Failed => "boat_failed",
+            Self::Waits => "boat_waits",
+            Self::Idle => "boat_idle",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|one| one.as_str() == raw)
+    }
+
+    /// What a dockmaster is told. `line` is why it ended, or what its terminal says.
+    pub fn told(self, boat: &str, line: &str) -> String {
+        let shown = match line {
+            "" => String::new(),
+            line => format!(": \"{line}\""),
+        };
+        match self {
+            Self::Ended => format!(
+                "The skipper of {boat} does not run any more. {line}. Ask the person before you start it again with \
+                 restart_boat."
+            ),
+            Self::Failed => format!(
+                "The last turn of the skipper of {boat} failed{shown}. See read_screen. It goes on when you write to \
+                 it in its ticket."
+            ),
+            Self::Waits => format!(
+                "Something at the terminal of the skipper of {boat} waits for an answer{shown}. It takes no posts \
+                 until somebody answers there, so tell the person. See read_screen."
+            ),
+            Self::Idle => format!(
+                "The skipper of {boat} has ended its turn, and its ticket is neither finished nor blocked. Read the \
+                 ticket, and tell it there what to do next."
+            ),
+        }
+    }
+}
+
+/// How long something has to last before a dockmaster hears of it. Most of it passes by itself: the next post starts a
+/// turn, and whoever sits at the terminal answers there.
+pub const TROUBLE_LASTS_MS: i64 = 30_000;
+
+/// Whether something that began at `since` has lasted long enough. Without a time it is old.
+pub fn has_lasted(since: Option<i64>, now: i64) -> bool {
+    since.is_none_or(|since| now - since >= TROUBLE_LASTS_MS)
 }
 
 /// A boat's name, as people and agents will see it.
@@ -139,6 +204,21 @@ mod tests {
             let at_rest = waits_for_person(Standing::AtRest, holds, asks);
             assert_eq!(at_rest, holds && !asks);
         }
+    }
+
+    #[test]
+    fn trouble_is_told_once_it_lasts() {
+        assert!(has_lasted(None, 0) && has_lasted(Some(1), TROUBLE_LASTS_MS + 1));
+        assert!(!has_lasted(Some(2), TROUBLE_LASTS_MS + 1));
+        for trouble in Trouble::ALL {
+            assert_eq!(Trouble::parse(trouble.as_str()), Some(trouble));
+            assert!(trouble.told("swift", "why").contains("swift"));
+        }
+        let ended = Trouble::Ended.told("swift", "Its program ended by itself");
+        assert!(
+            ended.contains("by itself. Ask the person before"),
+            "{ended}"
+        );
     }
 
     #[test]

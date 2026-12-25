@@ -19,7 +19,7 @@ pub use upgrade::upgrade;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -268,9 +268,19 @@ pub fn programs_in(folder: &Path) -> Vec<u32> {
     found
 }
 
-/// As a crash would, or somebody else's `kill -9`.
+/// As a crash would, or somebody else's `kill -9`. One that ended by itself meanwhile, such as a git of the server, is
+/// as gone as it should be.
 pub fn kill(pids: &[u32]) {
-    let pids = pids.iter().map(u32::to_string);
-    let done = Command::new("kill").arg("-9").args(pids).status();
-    assert!(done.expect("run kill").success());
+    let signal = |name: &str, pid: &u32| {
+        let mut kill = Command::new("kill");
+        kill.args([name, &pid.to_string()]).stderr(Stdio::null());
+        kill.status().expect("run kill").success()
+    };
+    assert!(!pids.is_empty(), "nothing to kill");
+    for pid in pids {
+        assert!(
+            signal("-9", pid) || !signal("-0", pid),
+            "{pid} was not killed"
+        );
+    }
 }

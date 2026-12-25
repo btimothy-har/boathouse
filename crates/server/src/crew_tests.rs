@@ -757,3 +757,100 @@ fn a_transcript_goes_on_where_it_was_until_the_conversation_is_another() {
     world.crew.press(&dock, Key::Escape).expect("stop");
     assert_eq!(world.memory().pressed, [Key::Escape]);
 }
+
+#[test]
+fn a_dockmaster_hears_once_of_a_skipper_that_does_not_go_on() {
+    let world = World::new();
+    world.follow();
+    world.all();
+    let dock = world.dock();
+    let boat = world.boat("kestrel");
+    let session = world.opened(&boat, "talk");
+    let skipper = world.store.caller_for_agent(&boat).expect("a caller");
+    let line = world.store.agent(&dock).expect("it").conversation_id;
+    let heard = || -> Vec<String> {
+        let page = world.store.posts(&Caller::Human, line, None, None);
+        page.expect("posts")
+            .posts
+            .into_iter()
+            .map(|p| p.text)
+            .collect()
+    };
+    // No state here has a time, so each counts as old.
+    let look = || world.crew.tell_of_stopped(now()).expect("look");
+    let rests = |state: State, seen: &AgentState| {
+        world.becomes(&session, state);
+        world.reaches(&boat, seen);
+        look();
+        look();
+    };
+    rests(State::Done, &AgentState::Done);
+    assert!(heard().is_empty(), "it has nothing to do");
+
+    let ticket = FileTicket {
+        place: world.place(),
+        title: "Work".into(),
+        body: "Do it.".into(),
+        parent: None,
+        waits_for: vec![],
+        labels: vec![],
+        key: None,
+    };
+    let filed = world.store.file_ticket(&Caller::Human, &ticket, 0, 1);
+    let number = filed.expect("a ticket").number;
+    let act = |who: &Caller, action| {
+        let act = ActOnTicket {
+            action,
+            text: "x".into(),
+            branch: None,
+            pull: None,
+        };
+        let done = world
+            .store
+            .act_on_ticket(who, &world.place(), number, &act, 2);
+        done.expect("act");
+    };
+    act(&Caller::Human, TicketAction::Promote { rank: None });
+    act(&skipper, TicketAction::Claim);
+    look();
+    look();
+    assert_eq!(heard().len(), 1);
+    assert!(heard()[0].contains("kestrel has ended its turn"));
+
+    // After another turn it is news again, unless the ticket was blocked with a reason.
+    rests(State::Working, &AgentState::Working);
+    rests(State::Done, &AgentState::Done);
+    assert_eq!(heard().len(), 2);
+    rests(State::Working, &AgentState::Working);
+    act(&skipper, TicketAction::Block);
+    rests(State::Done, &AgentState::Done);
+    assert_eq!(heard().len(), 2);
+
+    let failed = State::Error {
+        line: "limit".into(),
+    };
+    let seen = AgentState::Failed {
+        line: "limit".into(),
+    };
+    rests(failed, &seen);
+    assert!(heard()[2].contains(r#"failed: "limit"."#));
+    let blocked = State::Blocked {
+        on: Wait::Permission,
+        line: "Allow?".into(),
+    };
+    let seen = AgentState::Blocked {
+        on: WaitsFor::Permission,
+        line: "Allow?".into(),
+    };
+    rests(blocked, &seen);
+    assert!(heard()[3].contains(r#"waits for an answer: "Allow?"."#));
+    world.becomes(&session, State::Gone(End::Killed));
+    world.ended(&boat);
+    look();
+    let all = heard();
+    assert_eq!(all.len(), 5);
+    assert!(
+        all[4].contains("Ask the person before you start it again"),
+        "{all:?}"
+    );
+}
