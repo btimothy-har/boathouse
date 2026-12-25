@@ -113,6 +113,53 @@ pub fn has_lasted(since: Option<i64>, now: i64) -> bool {
     since.is_none_or(|since| now - since >= TROUBLE_LASTS_MS)
 }
 
+/// How often the checkout of a dockmaster at rest is brought up to date.
+pub const LOOK_EVERY_MS: i64 = 300_000;
+
+/// The last time that somebody looked whether a checkout is up to date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Looked {
+    pub at: i64,
+    /// Since when its dockmaster had been at rest.
+    pub rests_since: Option<i64>,
+}
+
+/// Whether to look again: after every turn, since that may have merged something, and now and then.
+pub fn look_due(last: Option<Looked>, rests_since: Option<i64>, now: i64) -> bool {
+    last.is_none_or(|last| last.rests_since != rests_since || now - last.at >= LOOK_EVERY_MS)
+}
+
+/// What a checkout would lose if it followed the default branch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unsaved {
+    Changes,
+    Commits,
+}
+
+/// Why a dockmaster's checkout does not follow the default branch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeftBehind {
+    /// How many commits it lacks.
+    pub by: u32,
+    pub because: Unsaved,
+}
+
+impl LeftBehind {
+    /// What its dockmaster is told.
+    pub fn told(self) -> String {
+        let s = if self.by == 1 { "" } else { "s" };
+        let has = match self.because {
+            Unsaved::Changes => "files that are not committed",
+            Unsaved::Commits => "commits that are not on the default branch",
+        };
+        format!(
+            "Your folder is {} commit{s} behind the default branch and stays there, because it has {has}. Save what \
+             is worth keeping, and drop the rest. The folder is brought up to date after that turn.",
+            self.by
+        )
+    }
+}
+
 /// A boat's name, as people and agents will see it.
 pub fn boat_name(raw: &str) -> Result<String, Refusal> {
     let name = one_line(raw, MAX_NAME, || {
@@ -251,6 +298,23 @@ mod tests {
             ended.contains("by itself. Ask the person before"),
             "{ended}"
         );
+    }
+
+    #[test]
+    fn a_checkout_is_looked_at_after_each_turn_and_now_and_then() {
+        let last = Some(Looked {
+            at: 10,
+            rests_since: Some(5),
+        });
+        assert!(look_due(None, Some(5), 10));
+        assert!(!look_due(last, Some(5), 9 + LOOK_EVERY_MS));
+        assert!(look_due(last, Some(5), 10 + LOOK_EVERY_MS));
+        assert!(look_due(last, Some(11), 12));
+        let left = LeftBehind {
+            by: 1,
+            because: Unsaved::Changes,
+        };
+        assert!(left.told().contains("is 1 commit behind"));
     }
 
     #[test]

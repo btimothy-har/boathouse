@@ -3,6 +3,7 @@
 use crate::conversations::{self, Audience, NewPost};
 use crate::{Result, Store, unreadable};
 use boathouse_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
+use boathouse_domain::fleet::LeftBehind;
 use boathouse_domain::{Actor, AgentId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
@@ -111,6 +112,11 @@ pub(crate) fn seen(tx: &Transaction<'_>, session: &SessionId, mark: &str, now: i
 }
 
 impl Store {
+    /// Tells a dockmaster that its checkout stays behind.
+    pub fn folder_left_behind(&self, agent: &AgentId, left: LeftBehind, now: i64) -> Result<()> {
+        self.write(|tx| tell(tx, agent, News::Folder, &left.told(), now))
+    }
+
     /// What the posts are about that wait to be read by an agent.
     pub fn unread(&self, agent: &AgentId) -> Result<Vec<News>> {
         self.read(|db| Ok(waiting(db, agent)?.1))

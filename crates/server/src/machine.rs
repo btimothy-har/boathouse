@@ -2,6 +2,7 @@
 //! that the crew's own rules can be tested without any of them.
 
 use crate::{Folders, Settings};
+use boathouse_domain::fleet::LeftBehind;
 use boathouse_domain::{DockId, PlaceKey, SessionId};
 use boathouse_engine::Engine;
 use boathouse_host::git::{self, Context, Setup, WorkingCopy};
@@ -37,6 +38,13 @@ pub(crate) trait Machine: Send + Sync {
     fn remove_copy(&self, place: &PlaceKey, copy: &CopyRecord) -> String;
     /// The folder a dockmaster works in, made when it is not there: a checkout of its own, or the place outside git.
     fn dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Result<PathBuf, String>;
+    /// Brings that checkout up to date, unless it would lose something. `may_move` is asked right before.
+    fn refresh_dock_folder(
+        &self,
+        place: &PlaceKey,
+        dock: &DockId,
+        may_move: &dyn Fn() -> bool,
+    ) -> Result<Option<LeftBehind>, String>;
     /// Says what became of that checkout, when there was one.
     fn remove_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<String>;
     /// The files of a working copy as they are now, as a git tree.
@@ -157,6 +165,18 @@ impl Machine for RealMachine {
     fn dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Result<PathBuf, String> {
         self.with_git(|ctx| git::dock_folder(ctx, Path::new(place.as_str()), dock))
             .map_err(|e| e.message)
+    }
+
+    fn refresh_dock_folder(
+        &self,
+        place: &PlaceKey,
+        dock: &DockId,
+        may_move: &dyn Fn() -> bool,
+    ) -> Result<Option<LeftBehind>, String> {
+        self.with_git(|ctx| {
+            git::refresh_dock_folder(ctx, Path::new(place.as_str()), dock, may_move)
+        })
+        .map_err(|e| e.message)
     }
 
     fn remove_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<String> {

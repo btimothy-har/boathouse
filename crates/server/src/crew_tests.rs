@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::machine::Ready;
+use boathouse_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Unsaved};
 use boathouse_domain::tickets::CloseReason;
 use boathouse_engine::{Can, Command, Engine, Entry, File, Once, Page};
 use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, TicketAction, WritePost};
@@ -87,6 +88,9 @@ struct Memory {
     started: Vec<(Vec<String>, PathBuf, String)>,
     pressed: Vec<Key>,
     copies: Vec<String>,
+    /// Each time a dockmaster's checkout was to be brought up to date, and whether it might be moved.
+    refreshed: Vec<bool>,
+    left_behind: Option<LeftBehind>,
     news: VecDeque<News>,
     /// Why the next copy cannot be made.
     no_copy: Option<String>,
@@ -157,6 +161,18 @@ impl Machine for Shared {
 
     fn dock_folder(&self, place: &PlaceKey, _: &DockId) -> Result<PathBuf, String> {
         Ok(PathBuf::from(place.as_str()))
+    }
+
+    fn refresh_dock_folder(
+        &self,
+        _: &PlaceKey,
+        _: &DockId,
+        may_move: &dyn Fn() -> bool,
+    ) -> Result<Option<LeftBehind>, String> {
+        let may = may_move();
+        let mut memory = lock(&self.0.0);
+        memory.refreshed.push(may);
+        Ok(memory.left_behind)
     }
 
     fn remove_dock_folder(&self, _: &PlaceKey, _: &DockId) -> Option<String> {
@@ -914,4 +930,53 @@ fn a_boat_with_open_work_is_closed_at_the_second_call() {
     }
     assert!(said(check()).contains("it holds ticket #1"));
     assert!(check().is_ok());
+}
+
+#[test]
+fn a_dockmasters_checkout_is_brought_up_to_date_between_its_turns() {
+    let world = World::new();
+    world.follow();
+    let dock = world.dock();
+    let session = world.opened(&dock, "talk");
+    world.all();
+    let line = world.store.agent(&dock).expect("it").conversation_id;
+    let told = || {
+        let page = world.store.posts(&Caller::Human, line, None, None);
+        page.expect("posts").posts.len()
+    };
+    let is = |state: State, seen: &AgentState| {
+        world.becomes(&session, state);
+        world.reaches(&dock, seen);
+    };
+    let look = |at: i64| world.crew.refresh_docks(at).expect("look");
+    let looked = |times: usize| {
+        until("a look", || {
+            (world.memory().refreshed.len() == times).then_some(())
+        });
+    };
+
+    // The server looks by itself as well, by the real time.
+    let start = now();
+    is(State::Working, &AgentState::Working);
+    look(start);
+    assert!(world.memory().refreshed.is_empty(), "not in a turn");
+
+    is(State::Done, &AgentState::Done);
+    look(start);
+    looked(1);
+    look(start + 1);
+    assert_eq!(told(), 0);
+
+    world.memory().left_behind = Some(LeftBehind {
+        by: 2,
+        because: Unsaved::Commits,
+    });
+    look(start + LOOK_EVERY_MS);
+    looked(2);
+    until("a word", || (told() == 1).then_some(()));
+    look(start + 2 * LOOK_EVERY_MS);
+    looked(3);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(told(), 1, "it is told once");
+    assert_eq!(world.memory().refreshed, [true; 3]);
 }
