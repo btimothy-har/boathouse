@@ -171,6 +171,7 @@ CREATE TABLE posts (
     CHECK (answered_by IS NULL OR asks = 1)
 ) STRICT;
 CREATE INDEX posts_by_conversation ON posts (conversation_id, id);
+CREATE INDEX answers ON posts (answered_by) WHERE answered_by IS NOT NULL;
 CREATE INDEX open_asks ON posts (conversation_id) WHERE asks = 1 AND answered_by IS NULL;
 
 -- One run of an agent's program. `reference` is the engine's own name for the conversation, and only the engine reads it.

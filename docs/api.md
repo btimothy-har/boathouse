@@ -107,7 +107,7 @@ conversation.
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `GET /api/v1/conversations` | `place`, `archived` | `ConversationsResponse` |
-| `POST /api/v1/channels` | `OpenChannel` | `Conversation`. An open channel answers as it is |
+| `POST /api/v1/channels` | `OpenChannel` | `Conversation`. An open channel answers as it is. Only the person opens and archives them |
 | `PATCH /api/v1/channels/{id}` | `EditChannel` | `Conversation` |
 | `GET /api/v1/conversations/{id}/posts` | `before`, `limit` | `PostsResponse` |
 | `POST /api/v1/conversations/{id}/posts` | `WritePost` | `Post` |
@@ -122,12 +122,16 @@ conversation.
   goes backwards.
 - An archived channel can be read but takes no posts.
 - A post is for the agent that holds the ticket or finished it, the agent whose direct line it is, every agent in
-  `mentions`, and in a ticket the Dockmaster of its place. Each has a receipt on the post: `posted`, then `taken` once
-  it entered a turn of the agent or the agent read it with its tool, then `answered`. Everybody else only sees it as
-  unread. Naming an agent that cannot read the conversation is refused.
+  `mentions`, and in a ticket the Dockmaster of its place. In a channel that Dockmaster gets every post of the person.
+  Without an open Dock such a post has no receipt, and the next Dockmaster gets it. Each has a receipt on the post:
+  `posted`, then `taken` once it entered a turn of the agent or the agent read it with its tool, then `answered`.
+  Everybody else only sees it as unread. Naming an agent that cannot read the conversation is refused.
 - When a turn ends, it answers every post that the agent read in it. Where the agent wrote nothing in the conversation
   meanwhile, its last words are added there as its post. In a ticket they are for its Dockmaster, and otherwise for
-  nobody.
+  nobody. A Dockmaster is only told how many posts wait, and those it answers by writing in the conversation after it
+  read them.
+- `unanswered` counts the person's posts in a conversation of which no receipt is `answered`. In a channel it counts
+  those that no Dockmaster has had yet too.
 - A post whose `ask` is set asks something, and only agents can write one: a Dockmaster asks the person, and a Skipper
   asks its Dockmaster in a ticket. It is `open` until the one who is asked says anything in that conversation, which
   answers every such ask that is open there and is for whoever asked. The person's words answer a Skipper too. Moving a

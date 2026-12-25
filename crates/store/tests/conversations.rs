@@ -155,8 +155,18 @@ fn channels_open_archive_and_come_back() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
+    let refused_to = |by: &Caller| {
+        assert_eq!(
+            refused(store.open_channel(by, &channel("release"), 5)),
+            Forbidden
+        );
+        let id = general(&store).id;
+        assert_eq!(refused(store.archive_channel(by, id, false, 5)), Forbidden);
+    };
+    refused_to(&dockmaster(1));
+    refused_to(&skipper(1));
     let release = store
-        .open_channel(&dockmaster(1), &channel("#Release"), 5)
+        .open_channel(&Human, &channel("#Release"), 5)
         .expect("open");
     assert_eq!(
         store.open_channel(&Human, &channel("release"), 6),

@@ -50,7 +50,13 @@ test("the command for a terminal survives a shell", () => {
 });
 
 test("general comes first in its category, whatever the other channels are called", () => {
-  const held = { place: "/work/repo", unread: 0, read_through: 0, last_post_at: null };
+  const held = {
+    place: "/work/repo",
+    unread: 0,
+    unanswered: 0,
+    read_through: 0,
+    last_post_at: null,
+  };
   const channel = (id: number, name: string): Conversation => ({
     ...held,
     id,
@@ -116,6 +122,7 @@ test("agents are told where they can read: a skipper in tickets only, and in its
     kind: "direct",
     agent,
     unread: 0,
+    unanswered: 0,
     read_through: 0,
     last_post_at: null,
   });

@@ -5,7 +5,7 @@ mod common;
 use boathouse_domain::RefusalKind::{Conflict, Forbidden};
 use boathouse_domain::deliveries::{COUNT_EVERY_MS, Ending, READ_AT_ONCE, count_line};
 use boathouse_domain::tickets::{CloseReason, TicketNumber};
-use boathouse_domain::{AgentId, BoatId, Caller, SessionId, TokenId};
+use boathouse_domain::{AgentId, BoatId, Caller, DockId, SessionId, TokenId};
 use boathouse_protocol::*;
 use boathouse_store::{Ended, NewToken, Next, Store, StoreError, TokenKind};
 use common::*;
@@ -614,12 +614,135 @@ fn what_the_person_says_to_a_dockmaster_is_not_counted() {
     assert_eq!(next(&store, &session, held, "m2"), pair("m2", "and you?"));
     // A skipper that names it is counted, like everybody else.
     post(&store, &skipper(1), conversation, "look", &to);
-    let line = "5 updates: 1 ticket filed, 1 put into the queue, 1 claimed, 2 new messages";
+    let line = "1 from the person, 4 updates: 1 ticket filed, 1 put into the queue, 1 claimed, 1 new message";
     let holding = &["m1", "m2"];
     assert_eq!(
         count(&store, &session, holding, "c1", 1),
         line_of("c1", line)
     );
+}
+
+fn channel(store: &Store, name: &str) -> i64 {
+    let found = store.channel(&Caller::Human, &other(), name);
+    found.expect("a channel")
+}
+
+/// How many posts of the person nobody has answered there.
+fn unanswered(store: &Store, conversation: i64) -> u32 {
+    let page = store.posts(&Caller::Human, conversation, None, None);
+    page.expect("posts").conversation.unanswered
+}
+
+#[test]
+fn what_the_person_writes_in_a_channel_comes_first_and_stays_open_until_it_is_answered() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let boss = dock_agent(3);
+    let session = start(&store, 1, &boss).expect("start");
+    for title in ["a", "b", "c", "d", "e"] {
+        let wanted = FileTicket {
+            place: other(),
+            ..wanted(title)
+        };
+        store
+            .file_ticket(&skipper(5), &wanted, 0, 10)
+            .expect("file");
+    }
+    let general = channel(&store, "general");
+    post(&store, &Caller::Human, general, "plain", &[]);
+    post(&store, &Caller::Human, general, "named", &[boss]);
+    let line = "2 from the person, 5 updates: 5 tickets filed";
+    assert_eq!(
+        count(&store, &session, &[], "c1", 1),
+        line_of("c1", line),
+        "neither cuts in"
+    );
+    assert_eq!(unanswered(&store, general), 2);
+
+    let (page, left) = store.take_new(&session, "r1", 300).expect("read");
+    let texts: Vec<&str> = page.iter().map(|post| post.text.as_str()).collect();
+    assert_eq!((&texts[..2], left), (&["plain", "named"][..], 2));
+    assert_eq!(unanswered(&store, general), 2, "to read is not to answer");
+
+    // One that it has not read yet stays open.
+    post(&store, &Caller::Human, general, "later", &[]);
+    let by = post(&store, &dockmaster(3), general, "Will do.", &[]);
+    let answered = Progress::Answered { at: 300, by };
+    let expected = [
+        ("plain", vec![answered]),
+        ("named", vec![answered]),
+        ("later", vec![Progress::Posted]),
+        ("Will do.", vec![]),
+    ];
+    assert_eq!(
+        told(&store, general),
+        expected.map(|(text, got)| (text.to_owned(), got))
+    );
+    assert_eq!(unanswered(&store, general), 1);
+}
+
+#[test]
+fn a_new_dock_hears_of_what_no_dockmaster_has_read_in_the_channels() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let boss = dock_agent(3);
+    let general = channel(&store, "general");
+    let wanted = OpenChannel {
+        place: other(),
+        name: "release".into(),
+    };
+    let release = store.open_channel(&Caller::Human, &wanted, 5);
+    let release = release.expect("open").id;
+    let say = |at, text| post(&store, &Caller::Human, at, text, &[]);
+
+    let session = start(&store, 1, &boss).expect("start");
+    say(general, "read");
+    store.take_new(&session, "r1", 300).expect("read");
+    let question = WritePost {
+        text: "Shall I?".into(),
+        key: None,
+        mentions: vec![],
+    };
+    store
+        .ask(&dockmaster(3), general, &question, 301)
+        .expect("ask");
+    store.typed(&session, "k", "typed", 302).expect("type");
+    say(general, "left");
+    for agent in [AgentId::mint(5), AgentId::mint(6), boss] {
+        store
+            .close_agent(&Caller::Human, &agent, None, 310)
+            .expect("end");
+    }
+    say(general, "nobody there");
+    say(release, "put away");
+    let archive = |archived, now| {
+        store
+            .archive_channel(&Caller::Human, release, archived, now)
+            .expect("archive")
+    };
+    archive(true, 320);
+    assert_eq!(unanswered(&store, general), 2, "not what was typed to it");
+
+    let (dock, next) = (DockId::mint(9), dock_agent(9));
+    store
+        .open_dock(&Caller::Human, &other(), (&dock, &next), 330)
+        .expect("open");
+    let session = start(&store, 2, &next).expect("start");
+    let reads = |call| {
+        let (page, left) = store.take_new(&session, call, 340).expect("read");
+        assert_eq!(left, 0);
+        page.into_iter().map(|post| post.text).collect::<Vec<_>>()
+    };
+    assert_eq!(reads("r1"), ["left", "nobody there"]);
+    archive(false, 350);
+    assert_eq!(reads("r2"), ["put away"]);
+    let receipts = |text: &str| {
+        let all = told(&store, general);
+        all.into_iter().find(|p| p.0 == text).expect("it").1.len()
+    };
+    assert_eq!(receipts("left"), 1, "the one that never read it is gone");
 }
 
 #[test]

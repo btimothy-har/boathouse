@@ -16,8 +16,9 @@ pub struct Said<'a> {
     pub origin: Origin,
     /// What it did to its ticket, if anything.
     pub change: Option<UpdateKind>,
-    /// The dockmaster of the ticket's place, when it is an entry in a ticket.
+    /// The dockmaster of the place, when it is an entry in a ticket or a channel.
     pub over: Option<&'a AgentId>,
+    pub in_channel: bool,
     /// Who held the ticket before this entry, when an agent did, or who finished it.
     pub holder: Option<&'a AgentId>,
     /// Whose direct line it is, or whose boat the ticket is being assigned to.
@@ -44,6 +45,8 @@ pub enum Origin {
 /// What an update to a dockmaster is about, from what was recorded and never from what it says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum News {
+    /// The person wrote it. It comes before everything else.
+    Person,
     Ticket(UpdateKind),
     /// A plan is held.
     Plan,
@@ -56,6 +59,7 @@ pub enum News {
 impl News {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Person => "person",
             Self::Ticket(change) => change.as_str(),
             Self::Plan => "plan",
             Self::Boat(trouble) => trouble.as_str(),
@@ -66,6 +70,7 @@ impl News {
 
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
+            "person" => Some(Self::Person),
             "plan" => Some(Self::Plan),
             "question" => Some(Self::Question),
             "message" => Some(Self::Message),
@@ -87,7 +92,7 @@ pub enum Way {
 
 /// The agents an entry is for, each once.
 ///
-/// A dockmaster hears of everything in the tickets of its place. For everybody else last words are for nobody, since two
+/// A dockmaster hears of everything in the tickets of its place, and of what the person writes in its channels. For everybody else last words are for nobody, since two
 /// agents would answer each other for ever. What Boathouse itself records wakes nobody else either, unless it was
 /// written to tell them, and nobody hears of what they wrote themselves or were
 /// told at their terminal.
@@ -107,22 +112,26 @@ pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
             .chain(said.asked_by)
             .for_each(&mut add);
     }
-    said.over.into_iter().for_each(add);
+    let hears = !said.in_channel || *said.author == Actor::Human;
+    said.over.filter(|_| hears).into_iter().for_each(add);
     found
 }
 
 /// How an entry reaches one of its recipients. The person is talking to a dockmaster, and agents that post would each cut
-/// in. So it hears only what the person says to it at once. A skipper has one piece of work, and a post is about that.
+/// in. So it hears only what the person says to it at once, and a channel is for what can wait. A skipper has one piece of
+/// work, and a post is about that.
 pub fn way(said: Said<'_>, to: &AgentId, is_dockmaster: bool) -> Way {
     let named = said.addressed.into_iter().chain(said.mentioned);
     let to_it = named.chain(said.asked_by).any(|agent| agent == to);
-    if !is_dockmaster || (*said.author == Actor::Human && to_it) {
+    let by_person = *said.author == Actor::Human;
+    if !is_dockmaster || (by_person && to_it && !said.in_channel) {
         return Way::Whole;
     }
     Way::Counted(match (said.change, said.origin) {
         (Some(change), _) => News::Ticket(change),
         (None, Origin::Told(news)) => news,
         (None, Origin::Asked) => News::Question,
+        (None, Origin::Written) if by_person => News::Person,
         (None, Origin::Written | Origin::Captured) => News::Message,
     })
 }
@@ -183,7 +192,8 @@ pub fn count_due(newest: Option<i64>, last: Option<Counted>, now: i64) -> CountD
     }
 }
 
-/// How many updates wait, by what they are about: "6 updates: 2 tickets filed, 1 finished, 3 new messages".
+/// How many updates wait, by what they are about: "2 from the person, 6 updates: 2 tickets filed, 1 finished, 3 new
+/// messages".
 pub fn count_line(waiting: &[News]) -> String {
     let s = |n: usize| if n == 1 { "" } else { "s" };
     let mut kinds = waiting.to_vec();
@@ -194,6 +204,7 @@ pub fn count_line(waiting: &[News]) -> String {
         .map(|same| {
             let n = same.len();
             match same[0] {
+                News::Person => format!("{n} from the person"),
                 News::Ticket(change) => {
                     let noun = match std::mem::replace(&mut ticket_named, true) {
                         false => format!(" ticket{}", s(n)),
@@ -217,8 +228,13 @@ pub fn count_line(waiting: &[News]) -> String {
             }
         })
         .collect();
-    let n = waiting.len();
-    format!("{n} update{}: {}", s(n), parts.join(", "))
+    // The person's posts are no updates, and stand first by their order.
+    let theirs = kinds.iter().filter(|kind| **kind == News::Person).count();
+    let (first, updates) = parts.split_at(usize::from(theirs > 0));
+    let n = kinds.len() - theirs;
+    let updates = (n > 0).then(|| format!("{n} update{}: {}", s(n), updates.join(", ")));
+    let said = first.iter().cloned().chain(updates);
+    said.collect::<Vec<_>>().join(", ")
 }
 
 fn done_to_it(change: UpdateKind) -> &'static str {
@@ -304,6 +320,7 @@ mod tests {
             origin: Origin::Written,
             change: None,
             over: None,
+            in_channel: false,
             holder: None,
             addressed: None,
             mentioned,
@@ -416,6 +433,20 @@ mod tests {
     }
 
     #[test]
+    fn a_dockmaster_hears_of_what_the_person_writes_in_a_channel() {
+        let [boss, other] = [1, 2].map(AgentId::mint);
+        let theirs = Actor::Agent(other);
+        for (author, hears) in [(&Actor::Human, true), (&theirs, false)] {
+            let entry = Said {
+                over: Some(&boss),
+                in_channel: true,
+                ..said(author, &[])
+            };
+            assert_eq!(recipients(entry).contains(&boss), hears, "{entry:?}");
+        }
+    }
+
+    #[test]
     fn only_what_the_person_says_to_a_dockmaster_reaches_it_whole() {
         let [boss, skipper] = [1, 2].map(AgentId::mint);
         let theirs = Actor::Agent(skipper.clone());
@@ -424,12 +455,21 @@ mod tests {
         let message = Way::Counted(News::Message);
         assert_eq!(to_boss(said(&Actor::Human, &names_it)), Way::Whole);
         assert_eq!(to_boss(said(&theirs, &names_it)), message);
-        assert_eq!(to_boss(said(&Actor::Human, &[])), message);
+        let from_person = Way::Counted(News::Person);
+        assert_eq!(to_boss(said(&Actor::Human, &[])), from_person);
         let answer = Said {
             asked_by: &names_it,
             ..said(&Actor::Human, &[])
         };
         assert_eq!(to_boss(answer), Way::Whole);
+        // Nothing said in a channel cuts into its turn.
+        for entry in [said(&Actor::Human, &names_it), answer] {
+            let in_channel = Said {
+                in_channel: true,
+                ..entry
+            };
+            assert_eq!(to_boss(in_channel), from_person);
+        }
         let filed = Said {
             change: Some(UpdateKind::Filed),
             ..said(&Actor::Human, &[])
@@ -474,11 +514,11 @@ mod tests {
 
     #[test]
     fn a_count_says_what_waits_by_type() {
-        use News::{Boat, Message, Plan, Question, Ticket};
+        use News::{Boat, Message, Person, Plan, Question, Ticket};
         let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
         for news in changes
             .chain(Trouble::ALL.map(Boat))
-            .chain([Plan, Question, Message])
+            .chain([Person, Plan, Question, Message])
         {
             assert_eq!(News::parse(news.as_str()), Some(news));
         }
@@ -488,6 +528,11 @@ mod tests {
             "6 updates: 2 tickets filed, 1 finished, 3 new messages"
         );
         assert_eq!(count_line(&[done]), "1 update: 1 ticket finished");
+        assert_eq!(count_line(&[Person]), "1 from the person");
+        assert_eq!(
+            count_line(&[done, Person, Message, Person]),
+            "2 from the person, 2 updates: 1 ticket finished, 1 new message"
+        );
         assert_eq!(
             count_line(&[Question, Plan]),
             "2 updates: 1 plan held, 1 question"
