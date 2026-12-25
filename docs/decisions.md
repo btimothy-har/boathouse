@@ -405,18 +405,27 @@ like every other update, when a Skipper of its own
 All but the first have to last for 30 seconds, since the next post or somebody at the terminal often ends them. Each is
 told once, until the Skipper works again. The Dockmaster can look at the terminal with `read_screen`.
 
-## 62. A person gets to an agent by its folder or its Boat, and stays with it
+## 62. `boathouse open` is the one way in, and what it shows is a view
 
-`boathouse dock [FOLDER]` and `boathouse boat NAME` put a terminal on an agent, and start whatever is missing before.
+One command, without a folder, by the owner's word: `boathouse open` opens the Dock of the current folder and starts
+whatever is missing before. The command that signs a browser in is `boathouse web` for that.
 
-- Without FOLDER, `dock` means the repository around the current folder, as in airport: its main checkout, also from a
-  Boat's copy. When a folder inside it is a place already, the nearest one counts. A FOLDER that is named is taken as it
-  is, and so is a folder outside git.
-- A restart moves the person to the agent's new terminal. An agent that ends while they are there is not started again,
-  since they may have ended it. The same command starts it.
+- **Which folder.** The repository around the current one, as in airport: its main checkout, also from a Boat's copy.
+  When a folder inside it is a place already, the nearest one counts. Outside git it is the folder itself.
+- **In a workspace of Herdr's app** the Dockmaster gets a tab, the first one, with its Skippers listed below it by their
+  Boats' names and with their state. Boats come and go there by themselves. Asked again, the same tab is shown, in
+  whichever workspace it is.
+- **The tab is a view,** a terminal of its own that is attached to the agent's, and so is each Skipper below it. Tried
+  in a scratch Herdr: closing a tab ends its terminal, and which terminal another one belongs below is set once, at its
+  start. With the agents themselves there, as in airport, a closed tab would end the Dockmaster, and after each restart
+  of the Dockmaster its Skippers would be gone from the list. Views cost one small program for each agent.
+- **An agent that ended** stays in the list, as one that needs the person, and Enter in its view starts it. Opening the
+  Dock starts the Dockmaster and no Skipper.
+- **In any other terminal** it attaches to the Dockmaster, and `boathouse open BOAT` to a Skipper. A restart moves the
+  person to the new terminal. An agent that ends while they are there is not started again, since they may have ended it.
 - The server says which terminal an agent is in, and in which core. The core that the person's own terminal belongs to
   may be another one.
-- `dock` never installs anything. It starts a server that is installed, and otherwise says which command installs it.
+- It never installs anything. It starts a server that is installed, and otherwise says which command installs it.
 
 ## 63. What a rule can say where it is needed stays out of the prompts
 

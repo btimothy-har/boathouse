@@ -155,7 +155,7 @@ every change that says `posted`, `agent_changed` or `plan_changed`, or that a ti
 | `POST /api/v1/agents/{id}/stop` | Nothing | `204`. Stops the turn that runs |
 | `POST /api/v1/agents/{id}/restart` | Nothing | `Agent`. Ends its session if it has one, and goes on with the same conversation in a new one |
 | `POST /api/v1/agents/{id}/close` | Nothing | `Agent`, closed |
-| `GET /api/v1/agents/{id}/terminal` | | `AgentTerminal`: what `boathouse dock` and `boathouse boat` need to attach on the same machine |
+| `GET /api/v1/agents/{id}/terminal` | | `AgentTerminal`: what `boathouse open` needs to attach on the same machine |
 | `GET /api/v1/agents/{id}/screen` | | `Screen`: what its terminal shows, also after it ended by itself |
 | `POST /api/v1/agents/{id}/keys` | `PressKey` | `204` |
 | `GET /api/v1/agents/{id}/transcript` | `from` | `TranscriptResponse` |

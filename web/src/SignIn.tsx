@@ -42,7 +42,7 @@ export function SignInPage() {
         </p>
       )}
       <p>
-        On the machine that Boathouse runs on, <code>boathouse open</code> signs a browser in. For a
+        On the machine that Boathouse runs on, <code>boathouse web</code> signs a browser in. For a
         phone or another computer, <code>boathouse link</code> with the address of this page prints
         a link to open here. A link works once, for ten minutes.
       </p>

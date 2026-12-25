@@ -1,6 +1,7 @@
 //! Keeps agents' sessions alive in terminals, and says how they are doing.
 //!
 //! This is the only module that knows Herdr. It speaks to Herdr's core over its socket and never needs the Herdr app.
+//! Only [`Window`] speaks to the app, and only for a person who is in it.
 //! Callers name a session by the id that the server minted. A terminal's own address never leaves this module, because
 //! the core numbers terminals from 1 again when it loses its state, and an old address would then reach a stranger.
 
@@ -11,11 +12,13 @@ mod standin;
 #[cfg(test)]
 mod tests;
 mod wake;
+mod window;
 mod wire;
 
 pub use attach::After;
 pub use feed::{News, Watch};
 pub use wake::{CORE_PROGRAM, can_start_core};
+pub use window::{View, Window, has_pressed_enter, mark_trouble};
 
 use crate::hold::KEEP;
 use boathouse_domain::SessionId;

@@ -231,16 +231,21 @@ fn the_command_line_explains_itself() {
 #[test]
 fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
     let home = Home::new();
-    for args in [&["dock"][..], &["boat", "swift"]] {
-        let said = home.fail(args);
-        assert!(said.contains("run it in a terminal"), "{said}");
-    }
     let said = home.fail(&["boats"]);
     assert!(said.contains("run `boathouse install`"), "{said}");
     let _server = home.serve();
+    // From a folder of its own, since opening makes it a place.
+    let mut command = home.command(&["open"]);
+    let refused = command
+        .current_dir(home.path(""))
+        .output()
+        .expect("run boathouse");
+    assert!(!refused.status.success());
+    let said = String::from_utf8_lossy(&refused.stderr);
+    assert!(said.contains("run it in a terminal"), "{said}");
     let said = home.say(&["boats"]);
     assert_eq!(
         said,
-        "No Boat is open. The Dockmaster opens them: `boathouse dock`\n"
+        "No Boat is open. The Dockmaster opens them: `boathouse open`\n"
     );
 }

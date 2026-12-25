@@ -38,14 +38,14 @@ const SKIPPER = people[3] as Person;
 test("the command for a terminal survives a shell", () => {
   const dockmaster = people[2] as AgentPerson;
   const at = (place: string) => terminalCommand({ person: dockmaster, place });
-  expect(at("/work/repo")).toBe("boathouse dock /work/repo");
-  expect(at("/work/it's $HOME")).toBe("boathouse dock '/work/it'\\''s $HOME'");
+  expect(at("/work/repo")).toBe("cd /work/repo && boathouse open");
+  expect(at("/work/it's $HOME")).toBe("cd '/work/it'\\''s $HOME' && boathouse open");
   const skipper = SKIPPER as AgentPerson;
-  expect(terminalCommand({ person: skipper, place: "/work" })).toBe("boathouse boat kestrel");
+  expect(terminalCommand({ person: skipper, place: "/work" })).toBe("boathouse open kestrel");
   if (skipper.kind !== "skipper") throw new Error("not a skipper");
   const boat = { ...skipper.boat, name: "-x" };
   expect(terminalCommand({ person: { ...skipper, boat }, place: "/work" })).toBe(
-    "boathouse boat '-x'",
+    "boathouse open '-x'",
   );
 });
 

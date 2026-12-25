@@ -4,7 +4,9 @@ use crate::support;
 use crate::support::model::Model;
 use boathouse_fake_engine::contract;
 use boathouse_fake_engine::{Script, Step};
-use boathouse_rig::{Binary, Rig, by_hand, comes_back, guards, phase_2, phase_3, until, upgrade};
+use boathouse_rig::{
+    Binary, Rig, by_hand, comes_back, guards, in_a_workspace, phase_2, phase_3, until, upgrade,
+};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
@@ -51,6 +53,13 @@ fn an_upgrade_leaves_the_agents_working() {
 fn a_person_works_from_a_terminal() {
     if let Some((rig, _model, _omp)) = rig("") {
         by_hand(&rig);
+    }
+}
+
+#[test]
+fn a_workspace_shows_a_dockmaster_with_its_skippers() {
+    if let Some((rig, _model, _omp)) = rig("") {
+        in_a_workspace(&rig);
     }
 }
 

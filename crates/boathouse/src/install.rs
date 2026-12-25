@@ -8,7 +8,7 @@ use boathouse_host::run::SystemRunner;
 use boathouse_host::service::{Program, Service};
 use boathouse_host::shell;
 use boathouse_host::terminals::{
-    Session, State, TerminalError, Terminals, can_start_core, core_socket,
+    Session, State, TerminalError, Terminals, Window, can_start_core, core_socket,
 };
 use boathouse_server::{Folders, HOLD, MakeEngine, Running, Settings};
 use std::fs::{self, DirBuilder};
@@ -158,6 +158,12 @@ impl Place {
         Ok(self.terminals_at(socket))
     }
 
+    /// The terminal of the app that this program runs in, if it is one.
+    pub(crate) fn window(&self) -> Option<Window> {
+        let owner = self.folders.state().display().to_string();
+        Window::around(&owner, |name| std::env::var_os(name))
+    }
+
     /// The terminals of this Boathouse in the core that listens there.
     pub(crate) fn terminals_at(&self, socket: PathBuf) -> Terminals {
         let launcher = vec![self.program.display().to_string(), HOLD.to_owned()];
@@ -208,8 +214,8 @@ pub fn install(make_engine: &MakeEngine, upgrade_store: UpgradeStore) -> Result<
         "is installed"
     };
     println!("Boathouse {version} {what} and runs at {address}");
-    println!("Sign a browser in with `boathouse open`.");
-    println!("Talk to a Dockmaster with `boathouse dock`, in the folder it is to work on.");
+    println!("Sign a browser in with `boathouse web`.");
+    println!("Talk to a Dockmaster with `boathouse open`, in the folder it is to work on.");
     let folder = place.program.parent().unwrap_or(Path::new("/"));
     let path = std::env::var_os("PATH").unwrap_or_default();
     if !std::env::split_paths(&path).any(|known| known == folder) {

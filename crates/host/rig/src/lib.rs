@@ -11,7 +11,7 @@ mod phase_3;
 mod server;
 mod upgrade;
 
-pub use by_hand::by_hand;
+pub use by_hand::{by_hand, in_a_workspace};
 pub use comes_back::comes_back;
 pub use guards::guards;
 pub use phase_2::phase_2;
