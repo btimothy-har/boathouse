@@ -12,6 +12,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_leftovers.sql"),
     include_str!("../migrations/0003_engines.sql"),
     include_str!("../migrations/0004_job_levels.sql"),
+    include_str!("../migrations/0005_questions.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -99,6 +100,22 @@ mod tests {
             .expect("one row");
         assert_eq!(row, (1, 2));
         assert_eq!(schema_of(&db), Ok(2));
+    }
+
+    #[test]
+    fn a_question_that_waits_to_be_read_becomes_a_message() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", false).expect("set");
+        migrate_with(&mut db, &MIGRATIONS[..4]).expect("before");
+        db.execute_batch(
+            "INSERT INTO deliveries (post_id, agent_id, news) VALUES (1, 'a', 'question')",
+        )
+        .expect("insert");
+        migrate_with(&mut db, MIGRATIONS).expect("after");
+        let news: String = db
+            .query_row("SELECT news FROM deliveries", [], |r| r.get(0))
+            .expect("one row");
+        assert_eq!(news, "message");
     }
 
     #[test]

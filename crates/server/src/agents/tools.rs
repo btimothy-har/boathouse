@@ -4,11 +4,10 @@
 use super::heading;
 use crate::answer::ApiError;
 use crate::{App, now, random};
-use hopper_domain::conversations::GENERAL;
 use hopper_domain::fleet::Status;
 use hopper_domain::plans::{ItemAnswer, Stage};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
-use hopper_domain::{Caller, FloorId, PlaceKey, Refusal, SessionId};
+use hopper_domain::{Caller, FloorId, PlaceKey, SessionId};
 use hopper_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use hopper_engine::wire::ToolResult;
 use hopper_protocol::{
@@ -224,29 +223,6 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 _ => "Posted.",
             }
             .to_owned())
-        }
-        Call::Ask(wanted) => {
-            let id = match &wanted.at {
-                Some(at) => conversation(store, caller, &place, at)?,
-                None => match caller {
-                    Caller::Human | Caller::Foreman { .. } => {
-                        store.channel(caller, &place, GENERAL)?
-                    }
-                    Caller::Operator { agent, .. } => match &store.held_by(agent)?[..] {
-                        [(_, number)] => {
-                            conversation(store, caller, &place, &Where::Ticket(*number))?
-                        }
-                        _ => return Err(Refusal::invalid("say which ticket it is about").into()),
-                    },
-                },
-            };
-            let post = WritePost {
-                text: wanted.text,
-                key: Some(key),
-                mentions: Vec::new(),
-            };
-            store.ask(caller, id, &post, now())?;
-            Ok("Asked. The answer starts a turn of yours.".to_owned())
         }
         Call::ListJobs => {
             let all = crew.jobs(&place)?;

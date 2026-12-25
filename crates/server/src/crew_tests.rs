@@ -896,11 +896,11 @@ fn jobs_are_told_in_the_words_of_the_terminals_and_not_when_nobody_can_see_them(
 }
 
 #[test]
-fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
+fn an_agent_that_stopped_with_open_work_waits_for_the_person() {
     let world = World::new();
     world.follow();
     world.all();
-    let floor = world.floor();
+    world.floor();
     let job = world.job("kestrel");
     let session = world.opened(&job, "talk");
     let operator = world.store.caller_for_agent(&job).expect("a caller");
@@ -929,51 +929,22 @@ fn an_agent_that_stopped_with_open_work_waits_for_the_person_unless_it_asked() {
     };
     let waiting = || {
         let found = world.crew.waiting().expect("read");
-        let agents: Vec<AgentId> = found.agents.iter().map(id).collect();
-        (found.asks.len(), agents)
+        found.agents.iter().map(id).collect::<Vec<_>>()
     };
     world.becomes(&session, State::Done);
     world.reaches(&job, &AgentState::Done);
-    assert_eq!(waiting(), (0, vec![]), "it holds nothing");
+    assert_eq!(waiting(), [], "it holds nothing");
     act(&Caller::Human, TicketAction::Promote { rank: None });
     act(&operator, TicketAction::Claim);
-    assert_eq!(waiting(), (0, vec![job.clone()]));
-    let found = world
-        .store
-        .ticket(&Caller::Human, &world.place(), ticket.number);
-    let line = found.expect("it").ticket.conversation_id;
-    let ask = |text: &str| WritePost {
-        text: text.into(),
-        key: None,
-        mentions: vec![],
-    };
-    world
-        .store
-        .ask(&operator, line, &ask("Which?"), 3)
-        .expect("ask");
-    assert_eq!(waiting(), (0, vec![]), "its foreman has to answer");
-    let over = world.store.caller_for_agent(&floor).expect("a caller");
-    let general = world.store.channel(&over, &world.place(), "general");
-    let general = general.expect("a channel");
-    let passed_on = world.store.ask(&over, general, &ask("Which?"), 3);
-    passed_on.expect("ask");
-    assert_eq!(waiting(), (1, vec![]));
-    for line in [general, line] {
-        let answer = world
-            .store
-            .write_post(&Caller::Human, line, &ask("This."), 4);
-        answer.expect("answer");
-    }
+    assert_eq!(waiting(), std::slice::from_ref(&job));
     world.becomes(&session, State::Working);
     world.reaches(&job, &AgentState::Working);
-    assert_eq!(waiting(), (0, vec![]));
+    assert_eq!(waiting(), []);
     let failed = State::Error {
         line: "limit".into(),
     };
     world.becomes(&session, failed);
-    until("the failure", || {
-        (waiting().1 == [job.clone()]).then_some(())
-    });
+    until("the failure", || (waiting() == [job.clone()]).then_some(()));
 }
 
 #[test]
@@ -1256,7 +1227,7 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     world.reaches(&job, &AgentState::Working);
     assert_eq!((look(0), look(60)), (0, 0), "nothing waits for it");
 
-    // An operator asks to change its plan, which holds it, and asks something besides.
+    // An operator asks to change its plan, which holds it, and asks something in its ticket.
     let step = NewStep {
         kind: StepKind::Build,
         goal: "add".into(),
@@ -1285,19 +1256,16 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     let there = found.expect("it").ticket.conversation_id;
     world
         .store
-        .ask(&operator, there, &say("Which?"), 5)
-        .expect("ask");
+        .write_post(&operator, there, &say("Which?"), 5)
+        .expect("a question");
     assert_eq!((look(61), look(75)), (0, 0), "it works on something");
     world.becomes(&boss, State::Idle);
     world.reaches(&floor, &AgentState::Idle);
     assert_eq!((look(76), look(77)), (1, 1));
     let said = reminders().remove(0);
     assert!(said.contains("plan of kestrel is held"), "{said}");
-    assert!(said.contains("kestrel asked you something in ticket #1"));
 
-    // What it dealt with is gone from the list, and an operator that ended with its ticket joins it.
-    let answer = world.store.write_post(&over, there, &say("This."), 6);
-    answer.expect("answer");
+    // What it dealt with is gone from the list. The question still waits, and shows by the turn that has ended.
     let Stage::Held { hold, .. } = plan.plan.stage else {
         panic!("not held");
     };
@@ -1309,12 +1277,25 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
         .store
         .act_on_plan(&over, plan.id, &agrees, "tree", 7)
         .expect("approve");
+    world.becomes(&session, State::Done);
+    world.reaches(&job, &AgentState::Done);
+    assert_eq!((look(100), look(109), look(110)), (1, 1, 2));
+    let said = reminders().remove(1);
+    assert!(
+        said.contains("kestrel has ended its turn") && said.contains("answer there what it asked")
+    );
+    assert!(!said.contains("held"), "{said}");
+    let answer = world.store.write_post(&over, there, &say("This."), 6);
+    answer.expect("answer");
+    world.becomes(&session, State::Working);
+    world.reaches(&job, &AgentState::Working);
+    assert_eq!((look(111), look(190)), (2, 2), "it goes on");
+
     world.becomes(&session, State::Gone(End::Killed));
     world.ended(&job);
-    assert_eq!((look(200), look(209), look(210)), (1, 1, 2));
-    let said = reminders().remove(1);
+    assert_eq!((look(200), look(209), look(210)), (2, 2, 3));
+    let said = reminders().remove(2);
     assert!(said.contains("operator of kestrel does not run"), "{said}");
-    assert!(!said.contains("held") && !said.contains("asked you"));
     world.crew.restart(&over, &job).expect("restart");
-    assert_eq!((look(211), look(400)), (2, 2), "it runs again");
+    assert_eq!((look(211), look(400)), (3, 3), "it runs again");
 }

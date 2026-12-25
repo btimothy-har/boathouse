@@ -133,9 +133,6 @@ const WRITES: &[Work] = &[
     ("read what waits", |s| {
         s.take_new(&SessionId::mint(2), "call", 50).map(drop)
     }),
-    ("type an answer", |s| {
-        s.typed(&SessionId::mint(1), "typed", "yes", 50)
-    }),
     ("open a floor", |s| {
         let ids = (&hopper_domain::FloorId::mint(9), &floor_agent(9));
         s.open_floor(&Human, &key("/work/empty"), ids, 50).map(drop)
@@ -255,16 +252,6 @@ fn fill(store: &Store) {
         .start_session(&session, &AgentId::mint(2), "one", &token, 40)
         .expect("start");
     let about = store.ticket(&Human, &repo(), number(5)).expect("a ticket");
-    let ask = WritePost {
-        text: "Which?".into(),
-        key: None,
-        mentions: vec![],
-    };
-    // In the other ticket, since what the person writes next would answer it.
-    let other = store.ticket(&Human, &repo(), number(6)).expect("a ticket");
-    store
-        .ask(&operator(2), other.ticket.conversation_id, &ask, 40)
-        .expect("ask");
     for mark in ["first", "second"] {
         let post = WritePost {
             text: mark.into(),

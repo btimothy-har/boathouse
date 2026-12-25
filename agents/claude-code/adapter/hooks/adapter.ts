@@ -506,7 +506,7 @@ async function callTool(
   event: Events["tool.call"][0],
   signal: AbortSignal,
 ): Promise<ToolAnswer> {
-  // What the person typed before this call must not count as the answer to what it asks them.
+  // The server learns first what the agent has read, so that what it writes now counts as an answer to that.
   await telling;
   const { tool, tool_use_id, agentId, requestMeta: _, ...input } = event;
   const call = {
@@ -561,7 +561,6 @@ export function register(on: On): void {
       const marks = [...holding.keys()].filter((mark) => text.includes(mark));
       if (marks.length === 0 && event.origin.kind === "composer" && event.door !== "command") {
         unread.push(...cutOff.splice(0));
-        if (text.trim() !== "") tell($, "typed", { key: crypto.randomUUID(), text });
       }
       unread.push(...marks);
       for (const mark of marks) {

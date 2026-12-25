@@ -945,8 +945,7 @@ export const posts = {
       "at": 1800000000000,
       "text": "",
       "change": "filed",
-      "receipts": [],
-      "ask": null
+      "receipts": []
     },
     {
       "id": 21,
@@ -990,49 +989,7 @@ export const posts = {
           "at": 1800000020000,
           "by": 22
         }
-      ],
-      "ask": {
-        "state": "answered",
-        "by": 22
-      }
-    },
-    {
-      "id": 23,
-      "author": {
-        "kind": "operator",
-        "agent_id": "ag_0000000000000002",
-        "floor_id": "fl_0000000000000001",
-        "job": {
-          "id": "jb_0000000000000001",
-          "name": "kestrel"
-        }
-      },
-      "at": 1800000010000,
-      "text": "Which order?",
-      "change": null,
-      "receipts": [],
-      "ask": {
-        "state": "open"
-      }
-    },
-    {
-      "id": 23,
-      "author": {
-        "kind": "operator",
-        "agent_id": "ag_0000000000000002",
-        "floor_id": "fl_0000000000000001",
-        "job": {
-          "id": "jb_0000000000000001",
-          "name": "kestrel"
-        }
-      },
-      "at": 1800000010000,
-      "text": "Which order?",
-      "change": null,
-      "receipts": [],
-      "ask": {
-        "state": "withdrawn"
-      }
+      ]
     }
   ],
   "older": false
@@ -1375,40 +1332,6 @@ export const agentsForms = {
 } satisfies Record<Agent["state"], true>;
 
 export const waiting = {
-  "asks": [
-    {
-      "conversation": {
-        "id": 9,
-        "place": "/work/repo",
-        "kind": "ticket",
-        "number": 4,
-        "title": "Show the queue",
-        "state": "new",
-        "unread": 2,
-        "unanswered": 1,
-        "read_through": 0
-      },
-      "post": {
-        "id": 23,
-        "author": {
-          "kind": "operator",
-          "agent_id": "ag_0000000000000002",
-          "floor_id": "fl_0000000000000001",
-          "job": {
-            "id": "jb_0000000000000001",
-            "name": "kestrel"
-          }
-        },
-        "at": 1800000010000,
-        "text": "Which order?",
-        "change": null,
-        "receipts": [],
-        "ask": {
-          "state": "open"
-        }
-      }
-    }
-  ],
   "plans": [
     {
       "id": 6,

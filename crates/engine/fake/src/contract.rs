@@ -629,16 +629,6 @@ pub fn a_person_can_type_at_the_terminal(rig: Rig) {
     let end = run.end_after(1);
     assert_eq!(end.answer.as_deref(), Some("Typed."));
     assert_eq!(end.posts, []);
-    // The post was not typed, so the server hears of this alone.
-    let heard = run.server.heard();
-    let typed: Vec<_> = heard
-        .iter()
-        .filter_map(|heard| match heard {
-            Heard::Typed(typed) => Some(typed.text.as_str()),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(typed, [words]);
 }
 
 pub fn a_post_that_joins_a_typed_turn_is_read_in_it(rig: Rig) {

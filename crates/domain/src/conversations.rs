@@ -89,23 +89,6 @@ pub fn may_change_channels(caller: &Caller) -> Result<(), Refusal> {
     }
 }
 
-/// A foreman asks the person in a channel, the one place where they look for questions. An operator asks its foreman,
-/// which reads tickets and nobody's direct line. The person has nobody to ask this way.
-pub fn may_ask(caller: &Caller, topic: Topic<'_>) -> Result<(), Refusal> {
-    match (caller, topic) {
-        (Caller::Human, _) => Err(Refusal::forbidden("only agents ask something this way")),
-        (Caller::Operator { .. }, Topic::Channel | Topic::Direct(_)) => {
-            Err(Refusal::invalid("ask in the ticket that it is about"))
-        }
-        (Caller::Foreman { .. }, Topic::Ticket | Topic::Direct(_)) => Err(Refusal::invalid(
-            "ask the person in a channel, which is where they look, and say which ticket it is about",
-        )),
-        (Caller::Foreman { .. }, Topic::Channel) | (Caller::Operator { .. }, Topic::Ticket) => {
-            Ok(())
-        }
-    }
-}
-
 /// Read marks are the person's. Agents have receipts instead.
 pub fn may_mark_read(caller: &Caller) -> Result<(), Refusal> {
     match caller {
@@ -172,16 +155,10 @@ mod tests {
         assert!(may_take_part(&operator, &place, Topic::Direct(&stranger)).is_err());
         assert!(may_take_part(&Caller::Human, &place, Topic::Direct(&stranger)).is_ok());
         let foreman = Caller::Foreman { agent, floor };
-        assert!(may_ask(&foreman, Topic::Channel).is_ok());
-        assert!(may_ask(&foreman, Topic::Ticket).is_err());
-        assert!(may_ask(&foreman, Topic::Direct(&stranger)).is_err());
         assert!(may_take_part(&foreman, &place, Topic::Direct(&stranger)).is_err());
         for caller in [Caller::Human, foreman] {
             assert!(may_take_part(&caller, &other, Topic::Channel).is_ok());
         }
-        assert!(may_ask(&Caller::Human, Topic::Ticket).is_err());
-        assert!(may_ask(&operator, Topic::Ticket).is_ok());
-        assert!(may_ask(&operator, Topic::Direct(&stranger)).is_err());
         assert!(may_mark_read(&Caller::Human).is_ok() && may_mark_read(&operator).is_err());
     }
 

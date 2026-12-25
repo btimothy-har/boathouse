@@ -306,7 +306,7 @@ export default function hopper(omp: Omp): void {
       // The server decides what a call may do.
       approval: "read",
       async execute(id, args, signal, _update, ctx) {
-        // What the person typed before this call must not count as the answer to what it asks them.
+        // The server learns first what the agent has read, so that what it writes now counts as an answer to that.
         await Promise.race([telling, aborted(signal)]);
         const call = {
           call: id,
@@ -424,7 +424,6 @@ export default function hopper(omp: Omp): void {
     const { attribution, synthetic } = event.message;
     if (marks.length === 0 && attribution !== "agent" && !synthetic) {
       unread.push(...cutOff.splice(0));
-      if (text.trim() !== "") tell("typed", { key: randomUUID(), text });
     }
     unread.push(...marks);
     // Held until the server knows, or it would hand the post out again.

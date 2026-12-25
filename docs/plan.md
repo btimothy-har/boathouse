@@ -106,7 +106,6 @@ omp is the first engine, a scripted fake engine is the second, and Claude Code c
 | `session` | Adapter to server | The session reference, at the start and whenever the conversation changes. The server answers with the role's tools, guards and prompt text |
 | `deliver` | Server to adapter | One post, for an idle or a busy agent |
 | `taken` | Adapter to server | Which post entered a turn. The only proof that a post landed |
-| `typed` | Adapter to server | What a person typed at the terminal, which answers what the agent asked them |
 | `turn_ended` | Adapter to server | Which posts the agent read in the turn, and the final answer |
 | `compacted` | Adapter to server | The conversation was shortened, so say where the agent stands |
 | `can` | Declared once | Delivery while busy, tool guards, telling subagents apart |
@@ -183,8 +182,8 @@ anew. Left out on purpose:
 - **Answers come back by themselves:** when a post starts a turn and the agent posts nothing, its final answer is added
   to that conversation.
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
-- **Asks:** what a Foreman asks the person is a message in a channel like any other. An Operator asks its Foreman in
-  the ticket. Held plans and stopped Operators are the Foreman's too (decision 84).
+- **A question is a post:** a Foreman asks the person in a channel, and an Operator asks its Foreman in the ticket
+  (decision 86). Held plans and stopped Operators are the Foreman's too (decision 84).
 
 ## The web app
 

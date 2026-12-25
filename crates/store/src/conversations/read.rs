@@ -5,7 +5,7 @@ use crate::{Result, stored, unreadable};
 use hopper_domain::conversations::{Topic, may_take_part};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
 use hopper_domain::{AgentId, Caller, Refusal};
-use hopper_protocol::{Ask, Conversation, ConversationKind, Person, Post, Progress, Receipt};
+use hopper_protocol::{Conversation, ConversationKind, Person, Post, Progress, Receipt};
 use rusqlite::{Connection, Params, Row, params};
 use std::collections::HashMap;
 
@@ -18,7 +18,7 @@ SELECT c.id, c.place, c.channel, c.archived_at, c.read_through, t.number, t.titl
     (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.author_kind = 'human' AND s.change IS NULL
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.post_id = s.id AND d.answer IS NOT NULL)
         AND (EXISTS (SELECT 1 FROM deliveries d WHERE d.post_id = s.id)
-            OR (c.channel IS NOT NULL AND NOT EXISTS (SELECT 1 FROM posts q WHERE q.answered_by = s.id))))
+            OR c.channel IS NOT NULL))
 FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id";
 
 fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
@@ -94,12 +94,6 @@ pub(super) fn topic(conversation: &Conversation) -> Topic<'_> {
     }
 }
 
-/// Asks that nobody answered, of agents that were not closed since.
-pub(super) const OPEN_ASKS: &str = "
-FROM posts s JOIN agents a ON a.id = s.author_agent
-JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
-WHERE s.asks = 1 AND s.answered_by IS NULL AND COALESCE(b.closed_at, d.ended_at) IS NULL";
-
 pub(crate) fn update_kind(raw: &str) -> Result<UpdateKind> {
     UpdateKind::parse(raw).ok_or_else(|| unreadable("a ticket change"))
 }
@@ -112,10 +106,8 @@ pub(super) fn posts(
     limit: usize,
 ) -> Result<Vec<Post>> {
     let mut query = db.prepare_cached(
-        "SELECT s.id, s.at, s.text, s.change, s.author_kind, s.author_agent, s.asks, s.answered_by,
-            COALESCE(b.closed_at, d.ended_at) IS NOT NULL
-         FROM posts s LEFT JOIN agents a ON a.id = s.author_agent
-         LEFT JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
+        "SELECT s.id, s.at, s.text, s.change, s.author_kind, s.author_agent
+         FROM posts s
          WHERE s.conversation_id = ?1 AND s.id < ?2 ORDER BY s.id DESC LIMIT ?3",
     )?;
     let rows = query.query_map(params![conversation, before, limit as i64], |r| {
@@ -125,12 +117,6 @@ pub(super) fn posts(
             r.get(2)?,
             r.get::<_, Option<String>>(3)?,
             Named::from_row(r, 4)?,
-            match (r.get(6)?, r.get(7)?, r.get(8)?) {
-                (false, ..) => None,
-                (true, Some(by), _) => Some(Ask::Answered { by }),
-                (true, None, false) => Some(Ask::Open),
-                (true, None, true) => Some(Ask::Withdrawn),
-            },
         ))
     })?;
     let mut rows = rows.collect::<rusqlite::Result<Vec<_>>>()?;
@@ -139,7 +125,7 @@ pub(super) fn posts(
     let ids: Vec<i64> = rows.iter().map(|row| row.0).collect();
     let mut receipts = receipts(db, &ids)?;
     rows.into_iter()
-        .map(|(id, at, text, change, author, ask)| {
+        .map(|(id, at, text, change, author)| {
             Ok(Post {
                 id,
                 author: people
@@ -149,7 +135,6 @@ pub(super) fn posts(
                 text,
                 change: change.as_deref().map(update_kind).transpose()?,
                 receipts: receipts.remove(&id).unwrap_or_default(),
-                ask,
             })
         })
         .collect()
@@ -183,17 +168,6 @@ fn receipts(db: &Connection, posts: &[i64]) -> Result<HashMap<i64, Vec<Receipt>>
             .push(Receipt { agent, progress });
     }
     Ok(found)
-}
-
-/// The conversations in which an agent waits for the person, the one with its oldest ask first.
-pub(crate) fn asked_in(db: &Connection, agent: &AgentId) -> Result<Vec<i64>> {
-    Ok(db
-        .prepare_cached(&format!(
-            "SELECT s.conversation_id {OPEN_ASKS} AND s.author_agent = ?1
-             GROUP BY s.conversation_id ORDER BY MIN(s.id)"
-        ))?
-        .query_map([agent.as_str()], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
 }
 
 /// The agent that holds the ticket this conversation belongs to. A finished ticket nobody holds, but who finished it
