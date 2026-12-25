@@ -79,10 +79,14 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
    the person's login shell and finds omp on its `PATH`.
 10. **Taken: the server side of phase 4.** Done: asks and `GET /api/v1/waiting`, the Dockmaster's tools
     for Boats, assignments, mentions and its scratchpad, and guards for the folders that agents write in. Phase 4's
-    test in the browser is lane 2's, with the fake engine. The run on a real model waits for an answer above.
+    test in the browser is lane 2's, with the fake engine. On macOS two small tickets went from filed to merged and
+    closed on a real model, DeepSeek V4.1 Flash, with real omp and a Float plan each. The first showed that a
+    Dockmaster never heard what its Skipper answered (decision 32). The second ran with that mended.
 11. **Taken: the server side of phase 5,** the Float plans. Done: the rules (`crates/domain/src/plans.rs`), the store,
-    the checks (`crates/server/src/checks.rs`), the tools, the routes and held plans in `GET /api/v1/waiting`. Not
-    tried: a Checker on a real model. A Checker and a set-up command end with their server, also when it is killed.
+    the checks (`crates/server/src/checks.rs`), the tools, the routes and held plans in `GET /api/v1/waiting`. On
+    a real model the Checker gave suggestions twice and had both plans pass. Not seen there: a bug that it must find, a
+    held plan, compaction, and a repository with a remote. A Checker and a set-up command end with their server, also
+    when it is killed.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.

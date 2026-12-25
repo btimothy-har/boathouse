@@ -179,6 +179,10 @@ What an agent says at the end of a turn joins the conversation by itself. If tha
 could answer each other for ever. An agent that wants another to act says so in a post. Entries that Boathouse writes
 itself wake nobody either.
 
+There is one exception, and it goes one way only: a Skipper's answer to its Dockmaster wakes the Dockmaster. In the first
+run on a real model the Skipper merged, said so, and the Dockmaster waited for ever. When the Skipper moved a ticket in
+that turn or wrote to the Dockmaster itself, its answer wakes nobody, since the Dockmaster hears anyway.
+
 ## 33. A mark that nobody knows is passed over
 
 An adapter repeats what it reports until it is answered, whatever the refusal says. After a restore the store may not

@@ -158,7 +158,11 @@ fn the_last_words_of_a_turn_answer_the_post_that_started_it() {
     let answer = posts.last().expect("posts");
     assert_eq!(answer.text, "Half way.");
     assert!(matches!(&answer.author, Person::Skipper { agent_id, .. } if *agent_id == agent));
-    assert!(answer.receipts.is_empty(), "last words wake nobody");
+    // For the dockmaster, whose question it answers, and for nobody else.
+    assert!(
+        matches!(&answer.receipts[..], [Receipt { agent: Person::Dockmaster { agent_id, .. }, progress: Progress::Posted }]
+            if *agent_id == dock_agent(1))
+    );
     let by = answer.id;
     for id in [asked, joined] {
         let post = posts.iter().find(|p| p.id == id).expect("the post");
@@ -433,4 +437,64 @@ fn an_assignment_that_is_sent_twice_tells_the_skipper_once() {
     let said = read(&store, first.ticket.conversation_id);
     assert_eq!(said.iter().filter(|p| p.text == "Yours.").count(), 1);
     assert_eq!(refused(assign(&Caller::Human)), Conflict);
+}
+
+#[test]
+fn a_dockmaster_hears_what_its_skipper_answers() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let (number, conversation) = held(&store);
+    let session = start(&store, 1, &AgentId::mint(1)).expect("start");
+    let heard = |text: &str| {
+        let posts = read(&store, conversation);
+        let post = posts.iter().find(|p| p.text == text).expect("the post");
+        let mut agents = post.receipts.iter().map(|r| match &r.agent {
+            Person::Dockmaster { agent_id, .. } => agent_id.clone(),
+            other => panic!("{other:?}"),
+        });
+        (agents.next(), agents.next())
+    };
+    let own = (Some(dock_agent(1)), None);
+    let turn = |by: &Caller, mark: &str, during: &dyn Fn(), words: &str| {
+        post(&store, by, conversation, mark, &[AgentId::mint(1)]);
+        next(&store, &session, &[], mark);
+        store.take(&session, mark, 300).expect("take");
+        during();
+        end(&store, &session, Some(mark), Some(words));
+    };
+
+    turn(&dockmaster(1), "merge it", &|| (), "It is merged.");
+    assert_eq!(heard("It is merged."), own);
+    // The report comes again when its answer was lost.
+    end(&store, &session, Some("merge it"), Some("It is merged."));
+    assert_eq!(heard("It is merged."), own);
+    let write = || {
+        post(&store, &skipper(1), conversation, "On main.", &[]);
+    };
+    turn(&dockmaster(1), "where?", &write, "I said where.");
+    assert_eq!(heard("On main."), own);
+    let name = || {
+        let to = [dock_agent(1)];
+        post(&store, &skipper(1), conversation, "Look here.", &to);
+    };
+    turn(&dockmaster(1), "what now?", &name, "Named you.");
+    assert_eq!(heard("Look here."), own);
+
+    // Nobody else's question is the dockmaster's, and neither is one of another dock.
+    turn(&Caller::Human, "and you?", &|| (), "Fine.");
+    assert_eq!(heard("Fine."), (None, None));
+    // What it did to a ticket says it already, or will when it is done.
+    let finish = || drop(moved(&store, &skipper(1), number, TicketAction::Finish));
+    turn(&dockmaster(1), "finish it", &finish, "Finished.");
+    let after = read(&store, conversation);
+    assert_eq!(after.last().expect("posts").text, "why");
+    assert_eq!(heard("why").1, None);
+
+    // The dockmaster's own last words still wake nobody, so the two never go on by themselves.
+    let other = start(&store, 2, &dock_agent(1)).expect("start");
+    next(&store, &other, &[], "d1");
+    store.take(&other, "d1", 400).expect("take");
+    end(&store, &other, Some("d1"), Some("Good."));
+    assert_eq!(heard("Good."), (None, None));
 }
