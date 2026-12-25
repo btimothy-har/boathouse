@@ -11,10 +11,11 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/host`: finding a place's repository, git working copies, their set-up commands, locks, patches, process runner | 29, on real git repositories |
 | `crates/host`: the person's shell environment (`shell`), and an engine's files on disk (`unpack`) | 7 |
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
+| Install, upgrade and uninstall: `crates/boathouse/src/install.rs`, and `crates/host` (`service`) for launchd and systemd | 2 with the system's own login service and 3 on its files. CI skips the 2 where its user has no such service |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
-| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 6 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
-| `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, and what each role may write | 3, with the fake engine. omp runs the same ones |
+| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 7 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
+| `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2, 3 and 6, and what each role may write | 4, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 57. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 21, twelve of them on the crew with a machine in memory, and 39 that run the built binary. One kills it three times while eight clients write, nine are about agents and three about Float plans, on the fake engine or on what a session sends |
@@ -30,8 +31,9 @@ with nobody attached on both. [headless-proof.md](headless-proof.md) is how that
 
 Nothing waits for the owner. Their latest answers:
 
-- **MCP servers and omp extensions stay off** for Boathouse's agents, for now. Both can open a dialog that waits for
-  ever, and no setting limits it. Skills, rules, sign-ins and models stay the person's.
+- **MCP servers and omp extensions are not loaded** for Boathouse's agents, for now. They are meant to be allowed
+  later, and how is still open: both can open a dialog that waits for ever, and no setting limits it. Skills, rules,
+  sign-ins and models stay the person's.
 - **Runs on a real model use DeepSeek through OpenRouter,** and no dearer model without asking.
 - **Publishing or releasing anything needs a separate yes.**
 
@@ -133,8 +135,10 @@ server was killed and started again.
    the core, so repeat it by hand with `BOATHOUSE_REQUIRE_CORE=1 BOATHOUSE_REQUIRE_OMP=1 make test`.
 7. Phase 3's test: **passes on both** in the same way, as `boathouse_rig::phase_3`. That ends the adapter and session
    side of phase 3.
-8. **Taken: phase 6,** install, upgrade and uninstall, without publishing. New files in `crates/boathouse/src` for the
-   commands, and `crates/host` for launchd and systemd. `serve` and the store stay lane 1's.
+8. **Taken: phase 6,** without publishing. Done: `boathouse install`, which also upgrades, `uninstall`, `on` and `off`,
+   and the test, `boathouse_rig::phase_6`: a ticket is worked on while its server is upgraded. It passes on macOS and on
+   Linux, with the fake engine and with real omp. **Missing:** release files, the command that fetches them, and the
+   same test on a clean machine from those files.
 
 **Ends with** phase 6's test.
 
@@ -200,6 +204,10 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 - **The tests in a real core skip themselves where `herdr-core` is missing,** and CI is such a place. Run them with
   `BOATHOUSE_REQUIRE_CORE=1 cargo test -p boathouse-host --test real_core`, which fails instead of skipping. They start
   a core of their own and leave a running one alone.
+- **An omp session takes about 0.7 GB.** On a machine that runs out, omp stands still and looks like a deadlock. With
+  8 GB, run the tests of `boathouse-recipe` with `-- --test-threads=2`.
+- **The install tests skip themselves without a login service.** `BOATHOUSE_REQUIRE_SERVICE=1` fails instead. On Linux
+  they need `XDG_RUNTIME_DIR` and a systemd that runs for the user. They install into a throwaway `BOATHOUSE_HOME`.
 - **The omp tests skip themselves where omp is missing.** `BOATHOUSE_REQUIRE_OMP=1 cargo test -p boathouse-recipe` fails
   instead. They use a home of their own and never call a real model.
 - **Cargo builds examples only when all of a crate's tests are asked for,** so the binary's tests build the fake engine

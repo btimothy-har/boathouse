@@ -1,6 +1,9 @@
 //! Everything the one binary does, for whichever engine it is given.
 
 mod client;
+mod install;
+
+pub use install::{UpgradeStore, upgrade_store};
 
 use boathouse_protocol::LinkResponse;
 use boathouse_server::{Folders, HOLD, MakeEngine, Settings, kept, now, serve};
@@ -10,19 +13,31 @@ use std::process::{Command, ExitCode, Stdio};
 const HELP: &str = "\
 Boathouse runs a crew of coding agents on your repositories.
 
-  boathouse serve              Run the server until it is told to stop
+  boathouse install            Put this program in place and keep its server running from login on.
+                               Brings an older one up to date, and puts it back if that fails
+  boathouse uninstall          Remove everything but your data. Refuses while agents run, unless
+                               you add --stop-agents
+  boathouse on                 Start the installed server
+  boathouse off                Stop it. Agents go on
   boathouse open               Sign a browser on this machine in
   boathouse link [ADDRESS]     Print a sign-in link, for example for a phone. ADDRESS is what the
                                other device calls this server, such as https://box.example.net
   boathouse status             Say whether the server runs, and where
   boathouse restore            List the backups
   boathouse restore DAY|FILE   Put a backup in place of the store. The server has to be stopped
+  boathouse serve              Run the server here until it is told to stop
   boathouse version            Say which version this is
 ";
 
 /// `make_engine` is asked for the engine with the environment of the person's login shell.
 #[must_use]
 pub fn run(make_engine: MakeEngine) -> ExitCode {
+    run_with(make_engine, upgrade_store)
+}
+
+/// The same, for tests of an upgrade that fails.
+#[must_use]
+pub fn run_with(make_engine: MakeEngine, upgrade_store: UpgradeStore) -> ExitCode {
     // First, because this process stands between a terminal and an engine and must do nothing else.
     let mut raw = std::env::args_os().skip(1);
     if raw.next().is_some_and(|first| first == HOLD) {
@@ -31,6 +46,11 @@ pub fn run(make_engine: MakeEngine) -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args.as_slice() {
+        ["install"] => install::install(&make_engine, upgrade_store),
+        ["uninstall"] => install::uninstall(false),
+        ["uninstall", "--stop-agents"] => install::uninstall(true),
+        ["on"] => install::on(),
+        ["off"] => install::off(),
         ["serve"] => run_server(make_engine),
         ["open"] => open(),
         ["link"] => link(None).map(|link| println!("{link}")),

@@ -7,6 +7,7 @@ pub mod git;
 pub mod hold;
 mod random;
 pub mod run;
+pub mod service;
 pub mod shell;
 pub mod terminals;
 #[cfg(test)]

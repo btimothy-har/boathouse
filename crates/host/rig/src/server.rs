@@ -1,4 +1,4 @@
-use crate::until;
+use crate::{until, until_or};
 use boathouse_fake_engine::Script;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 /// A running server, and the person's own way to ask it.
 pub struct Server {
-    child: Child,
+    /// `None` when the system keeps it running.
+    child: Option<Child>,
     host: String,
     key: String,
 }
@@ -18,6 +19,11 @@ pub struct Server {
 pub struct Answer {
     pub status: u16,
     pub body: Value,
+}
+
+fn read(home: &Path, file: &str) -> String {
+    let text = std::fs::read_to_string(home.join(file)).expect("what the server wrote");
+    text.trim().to_owned()
 }
 
 impl Server {
@@ -33,18 +39,31 @@ impl Server {
                 break host.to_owned();
             }
         };
-        let key = std::fs::read_to_string(home.join("config/key")).expect("the key");
         Self {
-            child,
+            child: Some(child),
             host,
-            key: key.trim().to_owned(),
+            key: read(home, "config/key"),
+        }
+    }
+
+    /// The one that was installed.
+    pub(crate) fn installed(home: &Path) -> Self {
+        let address = read(home, "state/server.url");
+        Self {
+            child: None,
+            host: address
+                .strip_prefix("http://")
+                .expect("an address")
+                .to_owned(),
+            key: read(home, "config/key"),
         }
     }
 
     /// As a crash or a power cut would.
     pub fn kill(mut self) {
-        self.child.kill().expect("kill");
-        self.child.wait().expect("wait");
+        let child = self.child.as_mut().expect("a server of the test's own");
+        child.kill().expect("kill");
+        child.wait().expect("wait");
     }
 
     pub fn ask(&self, method: &str, path: &str, body: Option<&Value>) -> Answer {
@@ -102,8 +121,10 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(child) = self.child.as_mut() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 
@@ -194,7 +215,7 @@ impl<'a> Agent<'a> {
     /// Waits until a post got this far.
     pub fn progress(&self, post: i64, wanted: &str) {
         let mut blocked = None;
-        until(&format!("{wanted} for {post} of {}", self.id), || {
+        let look = || {
             let all = self.line();
             let post = all.iter().find(|p| p["id"] == post).expect("the post");
             if post["receipts"][0]["progress"] == wanted {
@@ -202,7 +223,16 @@ impl<'a> Agent<'a> {
             }
             self.waits_for_nobody(&self.now(), &mut blocked);
             None
-        });
+        };
+        let what = format!("{wanted} for {post} of {}", self.id);
+        until_or(&what, look, || self.explain());
+    }
+
+    /// What it is doing, for a failure.
+    fn explain(&self) -> String {
+        let entries = self.transcript();
+        let last = &entries[entries.len().saturating_sub(4)..];
+        format!("{}\n{}\n{last:#?}", self.now(), self.screen())
     }
 
     /// Has it say these words, and waits until the person has them, once.
