@@ -622,6 +622,26 @@ ran. That was a guess from the time that had passed.
   agent hears after a compaction use the same words.
 - A change of status alone sends no line. What decision 61 tells is told as before.
 
+## 76. A place can say where its checkouts go, and which folders are in them
+
+`copies` in `settings.json` has both, for a place's Boats and its Dockmasters:
+
+```json
+{"copies": {"/work/shop": {"folder": "/big/copies", "only": ["libs/shared"]}}}
+```
+
+In airport the person's own two commands for a folder made and removed its copies, and could do this. Two settings need
+no script, and the server keeps its promise that nothing is lost, because it still makes and removes every checkout.
+
+- **`folder` holds the checkouts of that place.** Saved patches stay with Boathouse's own files, so changing the setting
+  loses none. A Dockmaster's checkout that was made before stays where it is.
+- **`only` adds to the place's own folder.** A checkout has both, and the files directly in the folders above them, as
+  git's sparse checkout does it. Without `only` it has everything, also when the place is a folder in a repository.
+- **git writes `extensions.worktreeConfig` into the repository for this,** the only thing here that touches the person's
+  own configuration. It happens only for a place that sets `only`. Their own checkout keeps all its files.
+- **The agent is told** that folders may be missing and how to bring one in, or it would take them for deleted.
+- What an agent writes outside those folders is saved and put back like everything else.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

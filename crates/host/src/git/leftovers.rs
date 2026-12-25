@@ -47,6 +47,12 @@ impl Present {
         }
     }
 
+    /// The worktree whose folder has this name.
+    pub(super) fn named(self, name: &str) -> Option<PathBuf> {
+        let mut paths = self.worktrees.into_iter().map(|tree| tree.path);
+        paths.find(|path| path.ends_with(name) && path.is_dir())
+    }
+
     fn inside(&self, path: &Path) -> Option<&Path> {
         let mut others = self.worktrees.iter().map(|tree| tree.path.as_path());
         others.find(|other| *other != path && other.starts_with(path) && other.exists())

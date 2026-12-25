@@ -1,10 +1,10 @@
 //! The Dockmaster's own checkout: a worktree on no branch, at the default branch. It is named after its dock, so that a
 //! dock finds it again.
 
-use super::copy::place_inside;
+use super::copy::{add_worktree, give_up, place_inside};
 use super::fetch::{known_start_point, start_point};
 use super::find::is_in_repository;
-use super::locks::with_worktree_lock;
+use super::leftovers::present;
 use super::remove::is_linked_worktree;
 use super::{
     Context, Git, GitError, Removed, Repository, TREE_TIMEOUT, WorkingCopy, find_repository,
@@ -25,12 +25,15 @@ pub fn dock_folder(ctx: &Context<'_>, place: &Path, dock: &DockId) -> Result<Pat
         return Ok(place.to_owned());
     }
     let repository = find_repository(ctx, place)?;
-    let root = ctx.folder_for(&repository);
-    let path = root.join(name(dock));
+    let path = path_of(ctx, &repository, dock)?;
+    let inside = place_inside(ctx, place);
     if !path.exists() {
+        let root = ctx.checkouts_for(&repository);
         private_dir(&root)
             .map_err(|e| GitError::new(format!("cannot create {}: {e}", root.display())))?;
-        check_out(ctx, &repository, &path)?;
+        let base = known_start_point(ctx, &repository)?;
+        add_worktree(ctx, &repository, &path, &base, inside.as_deref())
+            .map_err(|error| give_up(ctx, &repository, &path, error))?;
     } else if !is_linked_worktree(ctx, &repository, &path).map_err(GitError::new)? {
         return Err(GitError::new(format!(
             "{} is in the way: it is no checkout of this repository. Move it somewhere else",
@@ -38,27 +41,18 @@ pub fn dock_folder(ctx: &Context<'_>, place: &Path, dock: &DockId) -> Result<Pat
         )));
     }
     // A folder that exists only in the person's checkout is not in this one.
-    let inside = place_inside(ctx, place).map(|folder| path.join(folder));
+    let inside = inside.map(|folder| path.join(folder));
     Ok(inside.filter(|folder| folder.is_dir()).unwrap_or(path))
 }
 
-fn check_out(ctx: &Context<'_>, repository: &Repository, path: &Path) -> Result<(), GitError> {
-    let base = known_start_point(ctx, repository)?;
-    let git = Git {
-        ctx,
-        dir: &repository.main,
-    };
-    let to = path.to_string_lossy();
-    // By force, since git still knows a checkout whose folder somebody deleted.
-    let args = ["worktree", "add", "--force", "--detach", &to, &base];
-    let added = with_worktree_lock(&repository.main, || git.timed(&args, TREE_TIMEOUT));
-    if added.code == 0 {
-        return Ok(());
+/// Where a dock's checkout is, or is to be. One that was made before another folder was set stays where it is.
+fn path_of(ctx: &Context<'_>, repository: &Repository, dock: &DockId) -> Result<PathBuf, GitError> {
+    let path = ctx.checkouts_for(repository).join(name(dock));
+    if path.exists() {
+        return Ok(path);
     }
-    Err(GitError::new(format!(
-        "git worktree add {to} failed: {}",
-        first_line(&added.stderr)
-    )))
+    let known = present(ctx, repository)?.named(&name(dock));
+    Ok(known.unwrap_or(path))
 }
 
 /// Moves a dock's checkout to the default branch as the remote has it now. One that would lose something stays as it is,
@@ -73,7 +67,7 @@ pub fn refresh_dock_folder(
         return Ok(None);
     }
     let repository = find_repository(ctx, place)?;
-    let path = ctx.folder_for(&repository).join(name(dock));
+    let path = path_of(ctx, &repository, dock)?;
     if !is_linked_worktree(ctx, &repository, &path).map_err(GitError::new)? {
         return Ok(None);
     }
@@ -123,7 +117,7 @@ pub fn refresh_dock_folder(
 /// Removes a dock's own checkout as [`remove_copy`] does, so nothing in it is lost. `None` when it has none.
 pub fn remove_dock_folder(ctx: &Context<'_>, place: &Path, dock: &DockId) -> Option<Removed> {
     let repository = find_repository(ctx, place).ok()?;
-    let path = ctx.folder_for(&repository).join(name(dock));
+    let path = path_of(ctx, &repository, dock).ok()?;
     let copy = WorkingCopy {
         // Commits that nothing else holds get a branch whose name starts with this.
         branch: format!("boat/{}", name(dock)),
@@ -139,6 +133,7 @@ pub fn remove_dock_folder(ctx: &Context<'_>, place: &Path, dock: &DockId) -> Opt
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::Checkout;
     use crate::git::test_support::*;
     use std::fs;
 
@@ -274,5 +269,37 @@ mod tests {
         let refused = dock_folder(&ctx, &s.main_dir, &dock()).unwrap_err();
         assert!(refused.message.contains("is in the way"), "{refused}");
         assert!(taken.join("x").exists());
+    }
+
+    #[test]
+    fn a_dock_stays_where_it_is_when_another_folder_is_set() {
+        let s = Scratch::new("dock-set");
+        let mut ctx = s.ctx(&SandboxRunner);
+        let place = s.main_dir.join("areas/team-a");
+        let before = dock_folder(&ctx, &place, &dock()).unwrap();
+        fs::write(before.join("mine.txt"), "mine").unwrap();
+        ctx.checkout = Checkout {
+            folder: Some(s.root.join("elsewhere")),
+            only: Some(Vec::new()),
+        };
+        assert_eq!(dock_folder(&ctx, &place, &dock()).unwrap(), before);
+
+        let other = DockId::mint(8);
+        let folder = dock_folder(&ctx, &place, &other).unwrap();
+        assert!(folder.starts_with(s.root.join("elsewhere")));
+        assert!(folder.join("a.txt").exists());
+        assert!(!folder.join("../team-b").exists());
+        commit_file(&s.peer, "areas/team-b/b.txt", "newer");
+        let pushed = commit_file(&s.peer, "areas/team-a/a.txt", "newer");
+        run_git(&s.peer, &["push", "-q", "origin", "main"]);
+        let refreshed = refresh_dock_folder(&ctx, &place, &other, &|| true);
+        assert_eq!(refreshed, Ok(None));
+        assert_eq!(run_git(&folder, &["rev-parse", "HEAD"]), pushed);
+        assert!(!folder.join("../team-b").exists());
+
+        for (id, folder) in [(dock(), before), (other, folder)] {
+            let removed = remove_dock_folder(&ctx, &place, &id).unwrap();
+            assert!(!removed.kept && !folder.exists(), "{}", removed.line);
+        }
     }
 }

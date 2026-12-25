@@ -88,12 +88,12 @@ boathouse_fake_engine::contract_tests!(rig);
 2's test: five agents at once, one killed, the server killed and started again, and unsaved work kept. The fake runs it
 there and omp in its own tests, which also cause every stop that a person's settings can. `phase_3` is phase 3's: a post
 to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket. `upgrade` works on a
-ticket while its server is upgraded, `comes_back` starts a core again, `two_engines` has two of them in one server, and `by_hand` and `in_a_workspace` are a person
-at a terminal.
+ticket while its server is upgraded, `comes_back` starts a core again, `two_engines` has two of them in one server,
+`own_folders` has a place with its own `copies` setting, and `by_hand` and `in_a_workspace` are a person at a terminal.
 
-The fake speaks to a real server too, and `crates/boathouse/examples/fake-boathouse.rs` is the whole binary with it.
-It has omp as well, and `BOATHOUSE_FIRST` puts that first. Give the server `Fake::new(program, folder)` as an engine and post
-`Script::then_say(steps, "words").words()`.
+The fake speaks to a real server too, and `crates/boathouse/examples/fake-boathouse.rs` is the whole binary with it. It
+has omp as well, and `BOATHOUSE_FIRST` puts that first. Give the server `Fake::new(program, folder)` as an engine and
+post `Script::then_say(steps, "words").words()`.
 
 It plays the Checker of a Float plan too, and follows the first script it finds in what the server asks. Put it into a
 criterion of the step, or for a second look into the text of the answer that says an item is fixed:

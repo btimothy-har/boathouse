@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// Branches that Boathouse makes start with this, so that nobody mistakes one for the person's.
 pub(super) const BRANCH_PREFIX: &str = "boat/";
 
-/// A boat's own checkout of the whole repository.
+/// A boat's own checkout of the repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkingCopy {
     pub path: PathBuf,
@@ -60,16 +60,18 @@ fn make_copy_within(
     limit: Duration,
 ) -> Result<WorkingCopy, GitError> {
     let base = start_point(ctx, repository)?;
-    let root = ctx.folder_for(repository);
+    let root = ctx.checkouts_for(repository);
     private_dir(&root).map_err(|e| cannot_create(&root, &e))?;
     let (path, branch) = claim_folder(ctx, repository, &root)?;
-    let finished = check_out(ctx, repository, &path, &base).and_then(|()| {
+    let inside = place_inside(ctx, folder);
+    let added = add_worktree(ctx, repository, &path, &base, inside.as_deref());
+    let finished = added.and_then(|()| {
         // A folder that exists only in the person's checkout is not in the copy.
         let copy = WorkingCopy {
             path: real(&path),
             branch,
             base,
-            subfolder: place_inside(ctx, folder).filter(|folder| path.join(folder).is_dir()),
+            subfolder: inside.filter(|folder| path.join(folder).is_dir()),
         };
         if let Some(setup) = setup {
             set_up(ctx, repository, &copy, setup, limit)?;
@@ -80,29 +82,41 @@ fn make_copy_within(
     finished.map_err(|error| give_up(ctx, repository, &path, error))
 }
 
-/// On no branch yet: a branch outlives its copy, so it comes last, when nothing can fail any more.
-fn check_out(
+/// Checks `base` out in `path`, for work in the folder `inside` it. On no branch yet: a branch outlives its copy, so it
+/// comes last, when nothing can fail any more. The caller takes away what a failure leaves.
+pub(super) fn add_worktree(
     ctx: &Context<'_>,
     repository: &Repository,
     path: &Path,
     base: &str,
+    inside: Option<&str>,
 ) -> Result<(), GitError> {
-    let git = Git {
-        ctx,
-        dir: &repository.main,
+    let step = |dir: &Path, args: &[&str]| {
+        let out = Git { ctx, dir }.timed(args, TREE_TIMEOUT);
+        if out.code == 0 {
+            return Ok(());
+        }
+        let why = first_line(&out.stderr);
+        let what = args[..2].join(" ");
+        let path = path.display();
+        Err(GitError::new(format!("git {what} {path} failed: {why}")))
     };
-    let arg = path.to_string_lossy();
-    let added = with_worktree_lock(&repository.main, || {
-        git.timed(&["worktree", "add", "--detach", &arg, base], TREE_TIMEOUT)
-    });
-    if added.code == 0 {
-        return Ok(());
-    }
-    Err(GitError::new(format!(
-        "git worktree add {} failed: {}",
-        path.display(),
-        first_line(&added.stderr)
-    )))
+    let to = path.to_string_lossy();
+    // By force, since git still knows a checkout whose folder somebody deleted.
+    let mut add = vec!["worktree", "add", "--force", "--detach"];
+    let Some(only) = &ctx.checkout.only else {
+        add.extend([to.as_ref(), base]);
+        return with_worktree_lock(&repository.main, || step(&repository.main, &add));
+    };
+    add.extend(["--no-checkout", to.as_ref(), base]);
+    let mut set = vec!["sparse-checkout", "set", "--cone"];
+    set.extend(inside.into_iter().chain(only.iter().map(String::as_str)));
+    // git keeps the list with the worktree. To do so it sets `extensions.worktreeConfig` in the repository.
+    with_worktree_lock(&repository.main, || {
+        step(&repository.main, &add)?;
+        step(path, &set)
+    })?;
+    step(path, &["checkout", "--quiet", "--detach", "HEAD"])
 }
 
 fn set_up(
@@ -177,8 +191,8 @@ fn start_branch(ctx: &Context<'_>, copy: &WorkingCopy) -> Result<(), GitError> {
     )))
 }
 
-/// Takes back a copy that was not finished. The error says so when something is left.
-fn give_up(
+/// Takes back a checkout that was not finished. The error says so when something is left.
+pub(super) fn give_up(
     ctx: &Context<'_>,
     repository: &Repository,
     path: &Path,
@@ -235,7 +249,8 @@ fn claim_folder(
     let time = utc_stamp(ctx.now);
     loop {
         let name = format!("{time}-{:016x}", ctx.random.bits());
-        if root.join(format!("{name}.patch")).exists() {
+        let patches = ctx.folder_for(repository);
+        if patches.join(format!("{name}.patch")).exists() {
             continue;
         }
         let path = root.join(&name);

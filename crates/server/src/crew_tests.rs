@@ -221,6 +221,10 @@ impl Machine for Shared {
         Ok((removed(line), deleted.into_iter().collect()))
     }
 
+    fn has_only_some_folders(&self, _: &PlaceKey) -> bool {
+        false
+    }
+
     fn repository(&self, place: &PlaceKey) -> Result<String, String> {
         Ok(place.to_string())
     }

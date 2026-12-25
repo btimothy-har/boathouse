@@ -164,7 +164,9 @@ pub fn put_back(worktree: &Path, tree: &str, runner: &dyn CommandRunner) -> Resu
         if write_worktree_tree(worktree, &tmp.0, runner)? == tree {
             return Ok(());
         }
-        let args = ["read-tree", "--reset", "-u", tree];
+        // In a checkout of only some folders, git would otherwise take away the files outside them that it puts back.
+        // The index still says which files were never there.
+        let args = ["read-tree", "--reset", "-u", "--no-sparse-checkout", tree];
         with_index(runner, worktree, &idx_env, &args)?;
     }
     Err(GitError::new(

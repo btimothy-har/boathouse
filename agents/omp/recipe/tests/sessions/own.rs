@@ -274,7 +274,11 @@ fn open_to_dos_start_no_turn() {
 
 /// Has a subagent write `probe.txt` with omp's own tool, under settings of the person's that say the opposite of ours.
 /// Answers with whether the file is in the agent's folder afterwards, and everything the model read.
-fn a_subagent_writes(role: Role, isolated: bool) -> Option<(bool, String)> {
+fn a_subagent_writes(
+    role: Role,
+    isolated: bool,
+    only_some_folders: bool,
+) -> Option<(bool, String)> {
     let settings = match role {
         Role::Dockmaster => "task: {isolation: {enabled: false, apply: true}}",
         Role::Skipper => "task: {isolation: {enabled: false, apply: false}}",
@@ -283,13 +287,27 @@ fn a_subagent_writes(role: Role, isolated: bool) -> Option<(bool, String)> {
     let (mut rig, model) = support::set_up(&settings)?;
     rig.role = role;
     let work = rig.folder.join("work");
+    let git = |args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(args)
+            .current_dir(&work)
+            .output();
+        let out = out.expect("git");
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).expect("text")
+    };
     // A copy is made of a commit.
-    let git = std::process::Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
-        .args(["commit", "-q", "--allow-empty", "-m", "Start"])
-        .current_dir(&work)
-        .status();
-    assert!(git.expect("git").success());
+    for name in ["here", "not-here"] {
+        std::fs::create_dir(work.join(name)).expect("a folder");
+        std::fs::write(work.join(name).join("a.txt"), "one").expect("a file");
+    }
+    git(&["add", "here", "not-here"]);
+    git(&["commit", "-q", "-m", "Start"]);
+    if only_some_folders {
+        git(&["sparse-checkout", "set", "--cone", "here"]);
+    }
+    let before = git(&["status", "--porcelain"]);
 
     let look = shell("echo \"at=[$(pwd -P)] file=[$(cat probe.txt)]\"");
     let worker = Script::then_say([Step::Write("probe.txt".into()), look], "Done.");
@@ -325,12 +343,16 @@ fn a_subagent_writes(role: Role, isolated: bool) -> Option<(bool, String)> {
     assert!(read.contains("at=[/"), "no subagent ran: {read}");
     let at_home = read.contains(&format!("at=[{}]", work.display()));
     assert_eq!(at_home, !isolated, "{read}");
+    // Nobody takes a folder that was left out for one that was deleted.
+    let after = git(&["status", "--porcelain"]);
+    let changed: Vec<_> = after.lines().filter(|l| !before.contains(l)).collect();
+    assert!(changed.iter().all(|l| *l == "?? probe.txt"), "{changed:?}");
     Some((work.join("probe.txt").exists(), read))
 }
 
 #[test]
 fn what_a_dockmasters_subagent_changes_stays_in_its_own_copy() {
-    let Some((came_back, read)) = a_subagent_writes(Role::Dockmaster, true) else {
+    let Some((came_back, read)) = a_subagent_writes(Role::Dockmaster, true, false) else {
         return;
     };
     assert!(read.contains("file=[written]"), "{read}");
@@ -339,7 +361,7 @@ fn what_a_dockmasters_subagent_changes_stays_in_its_own_copy() {
 
 #[test]
 fn a_dockmasters_subagent_without_a_copy_changes_nothing() {
-    let Some((written, read)) = a_subagent_writes(Role::Dockmaster, false) else {
+    let Some((written, read)) = a_subagent_writes(Role::Dockmaster, false, false) else {
         return;
     };
     assert!(read.contains("File a ticket instead."), "{read}");
@@ -348,11 +370,14 @@ fn a_dockmasters_subagent_without_a_copy_changes_nothing() {
 
 #[test]
 fn what_a_skippers_subagent_changes_comes_back() {
-    let Some((came_back, read)) = a_subagent_writes(Role::Skipper, true) else {
-        return;
-    };
-    assert!(read.contains("file=[written]"), "{read}");
-    assert!(came_back);
+    for only_some_folders in [false, true] {
+        let done = a_subagent_writes(Role::Skipper, true, only_some_folders);
+        let Some((came_back, read)) = done else {
+            return;
+        };
+        assert!(read.contains("file=[written]"), "{read}");
+        assert!(came_back);
+    }
 }
 
 /// As when a dockmaster gets a checkout of its own, and goes on with what it said in the person's folder.

@@ -205,7 +205,7 @@ anew. Left out on purpose:
 
 ## After launch
 
-A remote store per place, hosts other than Herdr, other engines, partial copies, alerts while the page is closed,
+A remote store per place, hosts other than Herdr, other engines, alerts while the page is closed,
 signing an engine in from the browser, cost reports, review records, and compaction checkpoints. A new idea joins this
 list and not a phase. A phase changes only when its test cannot pass without the change.
 

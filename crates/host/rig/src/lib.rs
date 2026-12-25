@@ -6,6 +6,7 @@
 mod by_hand;
 mod comes_back;
 mod guards;
+mod own_folders;
 mod phase_2;
 mod phase_3;
 mod server;
@@ -15,6 +16,7 @@ mod upgrade;
 pub use by_hand::{by_hand, in_a_workspace};
 pub use comes_back::comes_back;
 pub use guards::guards;
+pub use own_folders::own_folders;
 pub use phase_2::phase_2;
 pub use phase_3::phase_3;
 pub use server::{Agent, Answer, Server};

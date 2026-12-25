@@ -2,6 +2,7 @@ use super::*;
 use crate::Random;
 use crate::git::NETWORK_TIMEOUT;
 use crate::git::test_support::*;
+use crate::git::{Checkout, remove_copy};
 use crate::run::{CommandRunner, RunOptions};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
@@ -405,4 +406,57 @@ fn a_branch_that_the_setup_command_made_is_kept() {
     );
     assert_eq!((folders(&s), worktrees(&s)), (0, 1));
     assert!(branches(&s).starts_with("boat/"));
+}
+
+#[test]
+fn a_copy_goes_where_the_person_wants_it_with_the_files_they_named() {
+    let s = Scratch::new("copy-set");
+    let place = s.main_dir.join("areas/team-a");
+    let mut ctx = s.ctx(&SandboxRunner);
+    ctx.checkout = Checkout {
+        folder: Some(s.root.join("elsewhere")),
+        only: Some(vec!["tools".into()]),
+    };
+    let copy = make_copy(&ctx, &s.repository("alpha"), &place, None).unwrap();
+    assert_eq!(copy.path.parent().unwrap(), s.root.join("elsewhere"));
+    assert_eq!(copy.subfolder.as_deref(), Some("areas/team-a"));
+    let has = |file: &str| copy.path.join(file).exists();
+    assert!(has("a.txt") && has("areas/team-a/a.txt") && has("tools/meta/cfg.yml"));
+    assert!(!has("areas/team-b"));
+    assert_eq!(run_git(&copy.path, &["status", "--porcelain"]), "");
+    // Nobody else's checkout loses a file.
+    assert!(s.main_dir.join("areas/team-b/b.txt").exists());
+    assert_eq!(run_git(&s.main_dir, &["status", "--porcelain"]), "");
+    let whole = s.make(&SandboxRunner, &s.main_dir).unwrap();
+    assert!(whole.path.join("areas/team-b/b.txt").exists());
+
+    // What is written outside those folders is saved too, and the patch is where all the others are.
+    commit_file(&copy.path, "areas/team-a/a.txt", "mine");
+    fs::create_dir(copy.path.join("areas/team-b")).unwrap();
+    fs::write(copy.path.join("areas/team-b/new.txt"), "new").unwrap();
+    let removed = remove_copy(&ctx, &s.repository("alpha"), &copy);
+    assert!(!removed.kept, "{}", removed.line);
+    let patch = removed.patch_path.unwrap();
+    assert_eq!(patch.parent().unwrap(), s.copies.join("alpha"));
+    let patch = fs::read_to_string(patch).unwrap();
+    assert!(
+        patch.contains("team-b/new.txt") && !patch.contains("deleted file"),
+        "{patch}"
+    );
+}
+
+#[test]
+fn a_part_of_a_repository_that_cannot_be_checked_out_leaves_nothing_behind() {
+    let s = Scratch::new("copy-part");
+    let fails = Intercept::new(|_, args: &[&str], _: &RunOptions<'_>| {
+        args.contains(&"sparse-checkout")
+            .then(|| cmd_out(128, "", "fatal: no room"))
+    });
+    let mut ctx = s.ctx(&fails);
+    ctx.checkout.only = Some(Vec::new());
+    let err = make_copy(&ctx, &s.repository("alpha"), &s.main_dir, None).unwrap_err();
+    assert!(err.message.contains("fatal: no room"), "{err}");
+    assert_eq!(fs::read_dir(s.copies.join("alpha")).unwrap().count(), 0);
+    let list = run_git(&s.main_dir, &["worktree", "list"]);
+    assert_eq!(list.lines().count(), 1, "{list}");
 }
