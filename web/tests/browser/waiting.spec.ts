@@ -11,14 +11,14 @@ test("a question is answered where it is listed, and its asker hears of it", asy
 }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
-  workspace.addAgent(REPO, SKIPPER);
+  workspace.addAgent(REPO, DOCKMASTER);
   const { conversation_id } = workspace.file({ place: REPO, title: "Queue", body: "Why." });
   await page.goto("/#/waiting");
   await expect(page.getByText("Nothing waits for you")).toBeVisible();
   await expect.poll(() => server.feeds.size).toBe(1);
 
-  workspace.ask(conversation_id, "Which order?", SKIPPER);
-  const second = workspace.ask(conversation_id, "And **how many**?", SKIPPER);
+  workspace.ask(conversation_id, "Which order?", DOCKMASTER);
+  const second = workspace.ask(conversation_id, "And **how many**?", DOCKMASTER);
   await expect(badge(page)).toContainText("2 waiting for you");
   // One answer goes to both, so there is one place to write it.
   await expect(card(page, "Asked in #1 Queue")).toContainText("Which order?");
@@ -32,7 +32,7 @@ test("a question is answered where it is listed, and its asker hears of it", asy
   await page.goto(`/#/channels/${conversation_id}`);
   await expect(page.getByText("You answered")).toHaveCount(2);
   await expect(page.getByRole("list", { name: "Who has seen it" })).toHaveText(
-    "kestrel has not seen it yet",
+    "Dockmaster has not seen it yet",
   );
 });
 
@@ -46,7 +46,9 @@ test("an open question shows in its conversation until its agent is closed", asy
   const { conversation_id } = workspace.file({ place: REPO, title: "Queue", body: "Why." });
   workspace.ask(conversation_id, "Shall I go on?", SKIPPER);
   await page.goto(`/#/channels/${conversation_id}`);
-  await expect(page.getByText("Waits for your answer")).toBeVisible();
+  await expect(page.getByText("Waits for the Dockmaster")).toBeVisible();
+  // Its Dockmaster answers it, so the person is not asked to.
+  await expect(badge(page)).not.toContainText("waiting for you");
   await expect.poll(() => server.feeds.size).toBe(1);
   await page.evaluate(() => fetch("/api/v1/agents/ag_1/close", { method: "POST" }));
   await expect(page.getByText("Not needed any more")).toBeVisible();

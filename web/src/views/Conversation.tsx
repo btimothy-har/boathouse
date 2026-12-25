@@ -7,10 +7,10 @@ import { Time } from "../ui/bits";
 import { Composer } from "../ui/Composer";
 import { Failure, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
-import type { PlaceKey, PostsResponse, Receipt } from "../wire";
+import type { PlaceKey, Post, PostsResponse, Receipt } from "../wire";
 import {
   agentsToMention,
-  askWords,
+  askLine,
   changeWords,
   clock,
   dayName,
@@ -100,6 +100,9 @@ function PostList({ page }: { page: PostsResponse }) {
   );
 }
 
+/** Whether the person is the one who has to answer it. */
+const yours = ({ ask, author }: Post) => ask?.state === "open" && author.kind !== "skipper";
+
 function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
   const { post, startsDay, startsNew, joins } = line;
   const name = personName(post.author);
@@ -119,7 +122,9 @@ function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
         </p>
       )}
       {post.text && <Markdown text={post.text} place={place} />}
-      {post.ask && <p class={`ask ask-${post.ask.state}`}>{askWords[post.ask.state]}</p>}
+      {post.ask && (
+        <p class={yours(post) ? "ask ask-open" : "ask"}>{askLine(post.ask, post.author)}</p>
+      )}
       {post.receipts.length > 0 && <Receipts receipts={post.receipts} />}
     </li>
   );

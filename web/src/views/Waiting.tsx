@@ -23,7 +23,9 @@ export function WaitingView() {
           <div class="waiting">
             {asks.length + plans.length + agents.length === 0 && (
               <Empty title="Nothing waits for you">
-                <p>Questions from agents, held plans and agents that cannot go on show up here.</p>
+                <p>
+                  Questions from Dockmasters, held plans and agents that cannot go on show up here.
+                </p>
               </Empty>
             )}
             {byConversation(asks).map(({ conversation, posts }) => (

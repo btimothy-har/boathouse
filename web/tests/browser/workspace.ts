@@ -304,7 +304,7 @@ export class Workspace {
     return this.setPlan(id, { stage: over ? "finished" : "working" });
   }
 
-  /** An agent asks the person something. */
+  /** A Dockmaster asks the person something, or a Skipper its Dockmaster. */
   ask(conversation: number, text: string, agent: Person): Post {
     const post = this.enter(this.conversation(conversation), agent, text, null);
     post.ask = { state: "open" };
@@ -314,7 +314,7 @@ export class Workspace {
   private waiting(): WaitingResponse {
     const asks = this.conversations.flatMap((one) =>
       one.posts
-        .filter((post) => post.ask?.state === "open")
+        .filter((post) => post.ask?.state === "open" && post.author.kind === "dockmaster")
         .map((post) => ({ conversation: this.about(one), post })),
     );
     const plans = this.plans.filter((one) => one.stage === "held");
