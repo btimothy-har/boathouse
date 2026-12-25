@@ -13,8 +13,8 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/host`: agent sessions in Herdr's core (`terminals`), and the launcher that starts an engine (`hold`) | 17 against a stand-in core and real processes, and 2 in a real core |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
-| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 5 in the built server and a real core, and 6 on the recipe. On macOS only, and CI skips those that need omp |
-| `crates/host/rig`: the built server in a real core with nobody attached, phase 2's test, and what each role may write | 2, with the fake engine. omp runs the same ones |
+| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 6 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
+| `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, and what each role may write | 3, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 56. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 21, twelve of them on the crew with a machine in memory, and 39 that run the built binary. One kills it three times while eight clients write, nine are about agents and three about Float plans, on the fake engine or on what a session sends |
@@ -23,25 +23,25 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
 | `make check`, and the same check in CI | Violations were planted, and each was caught |
 
-`make check` passes on Linux and on macOS (Apple silicon). Real omp has run under the real core
-with nobody attached, on macOS only: [headless-proof.md](headless-proof.md).
+`make check` passes on Linux and on macOS (Apple silicon). Real omp runs under the real core
+with nobody attached on both. [headless-proof.md](headless-proof.md) is how that was tried first, on macOS.
 
 ## Open
 
-- **Question for the owner: may Boathouse's agents use the person's MCP servers and omp extensions?** Both can open a
-  dialog that waits for ever, and no setting limits it. Until there is an answer, both are off for Boathouse's agents.
-  Skills, rules, sign-ins and models stay the person's.
-- **Question for the owner: where does phase 2's Linux test run?** It needs Herdr's core and omp on Linux. A container
-  would do, but both would have to be installed in it, and omp needs a sign-in for the runs with a real model.
-- **Question for the owner: may phase 4's test run on your omp sign-in, and with which model?** One ticket goes from filed
-  to merged in a throwaway repository, with a real Dockmaster and a real Skipper, so it costs tokens. With the fake
-  engine the same way through works in the browser, except that the test itself runs git for the Skipper.
+- **Question for the owner: which model may the one real ticket run on?** The run itself has their yes: one ticket, in a
+  throwaway repository on macOS. Lane 1 runs it once the model is confirmed, and lane 3 helps with faults in omp.
+
+Their latest answers:
+
+- **MCP servers and omp extensions stay off** for Boathouse's agents, for now. Both can open a dialog that waits for
+  ever, and no setting limits it. Skills, rules, sign-ins and models stay the person's.
+- **Publishing or releasing anything needs a separate yes.**
 
 ## Next step
 
 Lane 2: nothing is left until phase 6. A run on a real model may show something for it.
-Lane 1: a Checker on a real model, which waits for the same answer as phase 4's test.
-Lane 3: phase 2's Linux run, which waits for a machine.
+Lane 1: phase 4's test on a real model, which waits for the owner to confirm the model. Then a Checker on one.
+Lane 3: phase 6.
 
 ## Lanes
 
@@ -126,14 +126,15 @@ server was killed and started again.
 5. Done: set-up commands for working copies. Lane 1 keeps one per repository and hands it to `make_copy` as `Setup`,
    with the environment of the person's login shell. `shell::environment` reads that once at the server's start, and
    `unpack::unpack` puts the engine's files where a session can read them.
-6. Phase 2's test: **passes on macOS**, with the fake engine and with real omp on a stand-in model. It is in
-   `crates/host/rig` and `agents/omp/recipe/tests/sessions/server.rs`. **Missing: the same on Linux.** Run
-   `BOATHOUSE_REQUIRE_CORE=1 BOATHOUSE_REQUIRE_OMP=1 make test` there.
-7. After phase 2's test: the adapter and session side of phase 3, then phase 6 without publishing. Lane 1 has the server
-   side of phases 3, 4 and 5.
+6. Phase 2's test: **passes on macOS and on Linux** (arm64, in a container), with the fake engine and with real omp on a
+   stand-in model. It is in `crates/host/rig` and `agents/omp/recipe/tests/sessions/server.rs`. CI has neither omp nor
+   the core, so repeat it by hand with `BOATHOUSE_REQUIRE_CORE=1 BOATHOUSE_REQUIRE_OMP=1 make test`.
+7. Phase 3's test: **passes on both** in the same way, as `boathouse_rig::phase_3`. That ends the adapter and session
+   side of phase 3.
+8. **Taken: phase 6,** install, upgrade and uninstall, without publishing. New files in `crates/boathouse/src` for the
+   commands, and `crates/host` for launchd and systemd. `serve` and the store stay lane 1's.
 
-**Ends with** phase 2's test. It needs lane 1's server. macOS cannot replace the Linux run, because the phase asks for
-Linux with only Herdr's core.
+**Ends with** phase 6's test.
 
 ### Shared files
 

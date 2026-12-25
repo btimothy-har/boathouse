@@ -1,14 +1,16 @@
 //! The built server on a machine of its own: a private `herdr-core` that nobody is attached to, a home and a repository,
 //! all in folders of their own. The core that a person runs is never touched.
 //!
-//! An engine's crate runs [`phase_2`] with a binary that has its engine inside.
+//! An engine's crate runs [`phase_2`] and [`phase_3`] with a binary that has its engine inside.
 
 mod guards;
 mod phase_2;
+mod phase_3;
 mod server;
 
 pub use guards::guards;
 pub use phase_2::phase_2;
+pub use phase_3::phase_3;
 pub use server::{Agent, Answer, Server};
 
 use std::collections::BTreeMap;
@@ -53,7 +55,10 @@ impl Binary {
 
 /// Everything one run needs. Dropping it stops the core and removes the folder.
 pub struct Rig {
+    /// Short and temporary, for the core and for whatever a test needs.
     pub folder: PathBuf,
+    /// Where Boathouse keeps its files.
+    home: PathBuf,
     /// The place that the agents work in.
     pub repository: PathBuf,
     env: BTreeMap<String, String>,
@@ -79,7 +84,7 @@ impl Rig {
         // Short, because a socket's path may have 103 bytes on macOS.
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let folder = std::env::temp_dir().join(format!("br{}-{n}", std::process::id()));
-        std::fs::create_dir_all(folder.join("config")).expect("a folder");
+        std::fs::create_dir_all(&folder).expect("a folder");
         let folder = folder.canonicalize().expect("a real path");
         let sub = |name: &str| {
             let path = folder.join(name);
@@ -100,7 +105,6 @@ impl Rig {
             ("TMPDIR".to_owned(), sub("t")),
             ("XDG_RUNTIME_DIR".to_owned(), sub("r")),
             ("HC_SESSION".to_owned(), "t".to_owned()),
-            ("BOATHOUSE_HOME".to_owned(), folder.display().to_string()),
         ]);
         // A session keeps the address it was started with, so the server has to come back on the same one.
         let port = std::net::TcpListener::bind("127.0.0.1:0")
@@ -108,15 +112,21 @@ impl Rig {
             .expect("a free port")
             .port();
         let settings = format!("{{\"port\": {port}}}");
-        std::fs::write(folder.join("config/settings.json"), settings).expect("settings");
         // Not in a temporary folder, where every agent may write.
         let own = std::env::current_exe().expect("this test's path");
         let target = own.ancestors().nth(3).expect("the target folder");
-        let repository = target.join("tmp").join(folder.file_name().expect("a name"));
-        std::fs::create_dir_all(&repository).expect("a folder");
-        let repository = repository.canonicalize().expect("a real path");
+        let lasting = target.join("tmp").join(folder.file_name().expect("a name"));
+        let [home, repository] = ["home", "repository"].map(|name| {
+            let path = lasting.join(name);
+            std::fs::create_dir_all(&path).expect("a folder");
+            path.canonicalize().expect("a real path")
+        });
+        std::fs::create_dir_all(home.join("config")).expect("a folder");
+        std::fs::write(home.join("config/settings.json"), settings).expect("settings");
+        all.insert("BOATHOUSE_HOME".to_owned(), home.display().to_string());
         let rig = Self {
             folder,
+            home,
             repository,
             env: all,
             program,
@@ -157,7 +167,7 @@ impl Rig {
     }
 
     pub fn serve(&self) -> Server {
-        Server::start(self.command(&self.program), &self.folder)
+        Server::start(self.command(&self.program), &self.home)
     }
 }
 
@@ -172,7 +182,7 @@ impl Drop for Rig {
             assert!(stopped, "the core did not stop");
         }
         let _ = std::fs::remove_dir_all(&self.folder);
-        let _ = std::fs::remove_dir_all(&self.repository);
+        let _ = std::fs::remove_dir_all(self.home.parent().expect("the folder of both"));
     }
 }
 
