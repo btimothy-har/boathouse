@@ -66,7 +66,8 @@ pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
         "providers:\n  standin:\n    baseUrl: http://127.0.0.1:{port}/v1\n    api: openai-completions\n    \
          apiKey: none\n    models:\n      - {{id: m, name: m, contextWindow: 200000, maxTokens: 8000}}\n      \
          - {{id: \"deep:free\", name: deep, reasoning: true, contextWindow: 200000, maxTokens: 8000}}\n      \
-         - {{id: small, name: small, reasoning: true, contextWindow: 200000, maxTokens: 8000}}\n"
+         - {{id: small, name: small, reasoning: true, contextWindow: 200000, maxTokens: 8000}}\n      \
+         - {{id: flat, name: flat, reasoning: false, contextWindow: 200000, maxTokens: 8000}}\n"
     );
     fs::write(agent.join("models.yml"), models).expect("a model");
 

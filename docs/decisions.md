@@ -757,6 +757,9 @@ effort, for each engine by itself, with an override per place. Hopper has no def
   it had, since that is what its engine does.
 - **An effort that the engine does not have stops the agent or the check, with the words to choose from.** The engines
   themselves would pass over it or fail without a reason. A model's name is only checked by the engine.
+- **The page offers models in a list and has no field to type one,** by the owner's wish. Each engine says which there
+  are when the page asks, and no model is called for it. Next to a model stand only the efforts that it takes. A name
+  that the file has and the list does not is shown and kept.
 - **What the person set for subagents counts before what the agent asks for.** The agent would otherwise choose a dearer
   one without anybody knowing. A fork in Claude Code keeps its agent's model, since it goes on with the same
   conversation, and gets the effort alone.

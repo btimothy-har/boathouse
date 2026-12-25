@@ -80,7 +80,8 @@ A place starts with one channel, `general`, which cannot be archived.
 - `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
   `job_default`, `job_low`, `checker` and `subagents`. `place_models` has the same for a place. What is `null` in
   `job_high` or `job_low` comes from `job_default`, and any other `null` leaves it to the engine (decision 82).
-- `offers` of an engine has its words for efforts, and whether subagents can have a model or an effort of their own.
+- `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
+  when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an effort of their own.
 - `problem` says why the file cannot be read. What is shown is then what held before, and a change is refused.
 - A change counts at once, except for what `waits_for_restart` names. No event on the live feed tells of one.
 

@@ -127,11 +127,26 @@ export interface EngineState {
 }
 
 export interface ModelsOffered {
+  /** What this person can choose from, in the engine's order. */
+  models: OfferedModel[];
+  /** Why the engine did not say which models there are. */
+  models_problem: string | null;
   /** Its words for how hard a model thinks, the least first. */
   efforts: string[];
   /** Whether subagents can have a model of their own. */
   subagent_model: boolean;
   subagent_effort: boolean;
+}
+
+export interface OfferedModel {
+  /** What the settings say to choose it. */
+  name: string;
+  /** What a person calls it. */
+  label: string;
+  /** Who provides it, where the engine has several. */
+  group: string | null;
+  /** The engine's words that this model takes. Empty when it cannot be told how hard to think. */
+  efforts: string[];
 }
 
 export interface EnginesResponse {

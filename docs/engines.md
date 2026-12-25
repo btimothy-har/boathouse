@@ -29,7 +29,7 @@ stops only the agents and checks that need it, and each says why (decision 74).
 
 `Launch` and `Once` carry the model and the effort for the agent and for its subagents, as the person wrote them. Where
 one is missing, the engine says nothing about it to its program. `Can` lists the efforts it knows, and says whether
-subagents can have a model or an effort of their own (decision 82).
+subagents can have a model or an effort of their own (decision 82). `models` lists the models for the settings page.
 
 To add one, implement `Engine` in `agents/<engine>/`, and add `.and(NAME, make)` in `main.rs`.
 

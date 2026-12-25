@@ -1,7 +1,8 @@
 use crate::script::{Script, Step};
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, Once, Page, Position, Used,
+    Answered, Can, Command, Engine, EngineError, Entry, File, Launch, OfferedModel, Once, Page,
+    Position, Used,
 };
 use serde_json::Value;
 use std::fs;
@@ -52,6 +53,15 @@ impl Engine for Fake {
                 "the fake engine is not built".to_owned(),
             ))
         }
+    }
+
+    fn models(&self) -> Result<Vec<OfferedModel>, EngineError> {
+        Ok(vec![OfferedModel {
+            name: "plain".into(),
+            label: "Plain".into(),
+            group: None,
+            efforts: vec!["little".into()],
+        }])
     }
 
     fn files(&self) -> Vec<File> {

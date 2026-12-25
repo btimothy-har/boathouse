@@ -1,7 +1,7 @@
 use crate::wire::{Key, Reference};
 use hopper_domain::SessionId;
 use hopper_domain::plans::Used;
-use hopper_protocol::ModelChoice;
+use hopper_protocol::{ModelChoice, OfferedModel};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
@@ -16,6 +16,10 @@ pub trait Engine: Send + Sync {
     /// out belongs here when the engine can tell without a session. Asked before each session and each check, so it
     /// has to be quick.
     fn installed(&self) -> Result<String, EngineError>;
+
+    /// The models that this person can use now, without asking any of them. Only for the settings page, so it may take a
+    /// few seconds.
+    fn models(&self) -> Result<Vec<OfferedModel>, EngineError>;
 
     /// The files its sessions read. The server unpacks them into a folder named after what they hold, so that an
     /// upgrade never changes them under a running session.

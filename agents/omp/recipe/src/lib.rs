@@ -5,8 +5,8 @@ mod used;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Models, Once, Page,
-    Position, Role,
+    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Models, OfferedModel,
+    Once, Page, Position, Role,
 };
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
 use serde_json::Value;
@@ -15,6 +15,7 @@ use std::io::{self, BufRead, BufReader};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 const ADAPTER: &str = "omp/adapter.ts";
 const SESSION: &str = "omp/session.yml";
@@ -57,6 +58,33 @@ const QUIET: [(&str, &str); 4] = [
 pub struct Recipe {
     program: String,
     env: Vec<(String, String)>,
+}
+
+/// omp reads what it knows of its models from the disk, but it may look for new ones first.
+const LIST_LIMIT: Duration = Duration::from_secs(20);
+
+/// One row of omp's list.
+fn offered(row: &Value) -> Option<OfferedModel> {
+    let name = row["selector"].as_str()?;
+    let takes: Vec<&str> = row["thinking"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    // It lists no effort for a model that it has not tried yet. All words are possible then.
+    let is_known = |word: &&&str| match **word {
+        "off" | "auto" => true,
+        word => takes.is_empty() || takes.contains(&word),
+    };
+    let thinks = row["reasoning"] == true;
+    let efforts = EFFORTS.iter().filter(|_| thinks).filter(is_known);
+    Some(OfferedModel {
+        name: name.to_owned(),
+        label: row["name"].as_str().unwrap_or(name).to_owned(),
+        group: row["provider"].as_str().map(str::to_owned),
+        efforts: efforts.map(|&word| word.to_owned()).collect(),
+    })
 }
 
 impl Recipe {
@@ -207,6 +235,25 @@ impl Engine for Recipe {
             )));
         }
         Ok(dotted(found))
+    }
+
+    fn models(&self) -> Result<Vec<OfferedModel>, EngineError> {
+        let said = self.run(
+            &["models", "--json"],
+            RunOptions {
+                timeout: Some(LIST_LIMIT),
+                ..RunOptions::default()
+            },
+        );
+        let listed: Value = serde_json::from_str(&said.stdout).unwrap_or_default();
+        let Some(rows) = listed["models"].as_array() else {
+            return Err(EngineError::Failed(format!(
+                "omp did not list its models (exit code {}). Run `omp models` to see why.",
+                said.code
+            )));
+        };
+        let chats = rows.iter().filter(|row| row["kind"] == "chat");
+        Ok(chats.filter_map(offered).collect())
     }
 
     fn files(&self) -> Vec<File> {

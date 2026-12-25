@@ -1,5 +1,12 @@
 import { Field } from "../ui/Dialog";
-import type { EngineState, ModelChoice, ModelsChoice, OpenSettings, PlaceKey } from "../wire";
+import type {
+  EngineState,
+  ModelChoice,
+  ModelsChoice,
+  OfferedModel,
+  OpenSettings,
+  PlaceKey,
+} from "../wire";
 
 type Role = keyof ModelsChoice;
 /** What the person changed and did not save yet, by the name of the engine. */
@@ -37,18 +44,28 @@ export function ModelFields({
   onChange: (choice: ModelsChoice) => void;
 }) {
   const { name, offers } = engine;
+  const models = offers?.models ?? [];
   const mine = choice ?? NOTHING;
   const usual = everywhere ?? NOTHING;
   const change = (role: Role, field: keyof ModelChoice, text: string) =>
-    onChange({ ...mine, [role]: { ...mine[role], [field]: text.trim() || null } });
+    onChange({ ...mine, [role]: { ...mine[role], [field]: text || null } });
 
   /** What a role gets while its own field is empty. The server looks in the same order. */
-  const unset = (role: Role, field: keyof ModelChoice) => {
+  const inherited = (role: Role, field: keyof ModelChoice) => {
     const isLevel = role === "job_high" || role === "job_low";
-    const word =
-      usual[role][field] ??
-      (isLevel ? (mine.job_default[field] ?? usual.job_default[field]) : null);
+    return (
+      usual[role][field] ?? (isLevel ? (mine.job_default[field] ?? usual.job_default[field]) : null)
+    );
+  };
+  const unset = (role: Role, field: keyof ModelChoice) => {
+    const set = inherited(role, field);
+    const word = models.find((one) => field === "model" && one.name === set)?.label ?? set;
     return word ? `Not set: ${word}` : "Not set";
+  };
+  /** The words that the role's model takes, or all of them when nobody can say which model it is. */
+  const effortsOf = (role: Role) => {
+    const model = mine[role].model ?? inherited(role, "model");
+    return models.find((one) => one.name === model)?.efforts ?? offers?.efforts ?? [];
   };
   const takes = (role: Role, field: keyof ModelChoice) => {
     if (role !== "subagents" || !offers) return true;
@@ -58,24 +75,25 @@ export function ModelFields({
 
   return (
     <>
-      <p class="quiet">
-        In {name}'s own words. Where nothing is set, {name} uses what it is set to on the machine.
-      </p>
+      <p class="quiet">Where nothing is set, {name} uses what it is set to on the machine.</p>
+      {offers?.models_problem && <p class="failure">{offers.models_problem}</p>}
       {ROLES.map(([role, label]) => {
         const { model, effort } = mine[role];
-        const efforts = offers?.efforts ?? [];
+        const efforts = effortsOf(role);
         return (
           <div key={role} class="field-pair">
             {takes(role, "model") && (
               <Field label={`${label} model`}>
-                <input
+                <select
                   value={model ?? ""}
-                  placeholder={unset(role, "model")}
-                  autocomplete="off"
-                  autocapitalize="off"
-                  spellcheck={false}
-                  onInput={(event) => change(role, "model", event.currentTarget.value)}
-                />
+                  onChange={(event) => change(role, "model", event.currentTarget.value)}
+                >
+                  <option value="">{unset(role, "model")}</option>
+                  {model && !models.some(({ name }) => name === model) && (
+                    <option value={model}>{model} (not in the list)</option>
+                  )}
+                  <ModelOptions models={models} />
+                </select>
               </Field>
             )}
             {takes(role, "effort") && (
@@ -87,7 +105,7 @@ export function ModelFields({
                   <option value="">{unset(role, "effort")}</option>
                   {effort && !efforts.includes(effort) && (
                     <option value={effort}>
-                      {offers ? `${effort} (not known to ${name})` : effort}
+                      {offers ? `${effort} (not for this model)` : effort}
                     </option>
                   )}
                   {efforts.map((word) => (
@@ -106,6 +124,30 @@ export function ModelFields({
           {name} cannot give subagents {refused.map((word) => `their own ${word}`).join(" or ")}.
         </p>
       )}
+    </>
+  );
+}
+
+/** The models under who provides them, in the order of the engine. */
+function ModelOptions({ models }: { models: OfferedModel[] }) {
+  const groups = new Map<string | null, OfferedModel[]>();
+  for (const one of models) groups.set(one.group, [...(groups.get(one.group) ?? []), one]);
+  return (
+    <>
+      {[...groups].map(([group, all]) => {
+        const options = all.map(({ name, label }) => (
+          <option key={name} value={name}>
+            {label}
+          </option>
+        ));
+        return group ? (
+          <optgroup key={group} label={group}>
+            {options}
+          </optgroup>
+        ) : (
+          options
+        );
+      })}
     </>
   );
 }

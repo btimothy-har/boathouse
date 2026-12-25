@@ -4,8 +4,8 @@ mod transcript;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
-    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Once, Page, Position,
-    Used,
+    Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, OfferedModel, Once,
+    Page, Position, Used,
 };
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
 use serde_json::{Value, json};
@@ -129,6 +129,19 @@ impl Recipe {
     }
 }
 
+/// One model of the list. `default` is no model of its own: a blank setting means it, or what the person chose.
+fn offered(row: &Value) -> Option<OfferedModel> {
+    let name = row["value"].as_str().filter(|name| *name != "default")?;
+    let efforts = row["supportedEffortLevels"].as_array();
+    let efforts = efforts.into_iter().flatten().filter_map(Value::as_str);
+    Some(OfferedModel {
+        name: name.to_owned(),
+        label: row["displayName"].as_str().unwrap_or(name).to_owned(),
+        group: None,
+        efforts: efforts.map(str::to_owned).collect(),
+    })
+}
+
 /// What each model used, its subagents' share in it.
 fn used(result: &Value) -> Vec<Used> {
     let models = result["modelUsage"].as_object().into_iter().flatten();
@@ -221,6 +234,47 @@ impl Engine for Recipe {
             ));
         }
         Ok(dotted(found))
+    }
+
+    /// Claude Code has no command for it, but it tells a program that starts it which models there are. No prompt is sent.
+    fn models(&self) -> Result<Vec<OfferedModel>, EngineError> {
+        let ask = json!({
+            "type": "control_request",
+            "request_id": "models",
+            "request": {"subtype": "initialize"},
+        });
+        let failed = |why: String| {
+            EngineError::Failed(format!("Claude Code did not list its models: {why}"))
+        };
+        let ask = Private::write("models.json", &format!("{ask}\n"));
+        let ask = ask.map_err(|error| failed(error.to_string()))?;
+        let said = self.run(
+            &[
+                "--print",
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+                "--verbose",
+                "--strict-mcp-config",
+                "--no-chrome",
+                "--no-session-persistence",
+            ],
+            RunOptions {
+                cwd: Some(&std::env::temp_dir()),
+                timeout: Some(Duration::from_secs(20)),
+                stdin_file: Some(&ask.0),
+                ..RunOptions::default()
+            },
+        );
+        let lines = said.stdout.lines();
+        let mut lines = lines.filter_map(|line| serde_json::from_str::<Value>(line).ok());
+        let answer = lines.find(|line| line["type"] == "control_response");
+        let answer = answer.unwrap_or_default();
+        let Some(rows) = answer["response"]["response"]["models"].as_array() else {
+            return Err(failed(format!("exit code {}", said.code)));
+        };
+        Ok(rows.iter().filter_map(offered).collect())
     }
 
     fn files(&self) -> Vec<File> {

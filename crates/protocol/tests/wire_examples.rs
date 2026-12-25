@@ -613,6 +613,13 @@ fn examples() -> String {
                     version: Some("1.2".into()),
                     problem: None,
                     offers: Some(ModelsOffered {
+                        models: vec![OfferedModel {
+                            name: "maker/a-model".into(),
+                            label: "A model".into(),
+                            group: Some("maker".into()),
+                            efforts: vec!["low".into()],
+                        }],
+                        models_problem: Some("the list could not be read".into()),
                         efforts: vec!["low".into(), "high".into()],
                         subagent_model: true,
                         subagent_effort: false,
