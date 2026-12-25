@@ -257,7 +257,7 @@ fn a_closed_ticket_stays_listed_while_something_is_unread() {
 }
 
 #[test]
-fn an_ask_is_open_until_the_person_says_something_there() {
+fn a_foreman_asks_in_a_channel_and_the_ask_is_open_until_the_person_says_something_there() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
@@ -265,12 +265,23 @@ fn an_ask_is_open_until_the_person_says_something_there() {
         let found = store.ticket(&Human, &repo(), number).expect("get");
         found.ticket.conversation_id
     };
-    let ticket = ready(&store, "t");
-    let (here, elsewhere) = (line(ticket), line(file(&store, "u")));
-    moved(&store, &operator(1), ticket, TicketAction::Claim);
+    let ticket = line(ready(&store, "t"));
+    let here = general(&store).id;
+    let wanted = OpenChannel {
+        place: repo(),
+        name: "release".into(),
+    };
+    let elsewhere = store.open_channel(&Human, &wanted, 4).expect("open").id;
     let ask =
         |caller: &Caller, id| store.ask(caller, id, &say("Which?", Some(&format!("k{id}"))), 5);
     assert_eq!(refused(ask(&Human, here)), Forbidden);
+    let own_line = store
+        .agent(&floor_agent(1))
+        .expect("a foreman")
+        .conversation_id;
+    for nobody_looks in [ticket, own_line] {
+        assert_eq!(refused(ask(&foreman(1), nobody_looks)), Invalid);
+    }
     let first = ask(&foreman(1), here).expect("ask");
     assert_eq!(ask(&foreman(1), here).expect("again").id, first.id);
     let other = ask(&foreman(1), elsewhere).expect("ask");
@@ -281,23 +292,17 @@ fn an_ask_is_open_until_the_person_says_something_there() {
     assert_eq!(open(), [first.id, other.id]);
     assert_eq!(store.open_asks().expect("list")[0].conversation.id, here);
 
-    // Another agent's opinion is no answer, and neither is what the person says elsewhere.
-    let opinion = store.write_post(&operator(1), here, &say("this one", None), 6);
-    opinion.expect("post");
-    let general = general(&store).id;
-    let aside = store.write_post(&Human, general, &say("hello", None), 6);
+    // What the foreman adds is no answer, and neither is what the person says elsewhere.
+    let more = store.write_post(&foreman(1), here, &say("or that one", None), 6);
+    more.expect("post");
+    let aside = store.write_post(&Human, ticket, &say("hello", None), 6);
     aside.expect("post");
     assert_eq!(open(), [first.id, other.id]);
 
     let answer = store.write_post(&Human, here, &say("The first.", None), 7);
     let answer = answer.expect("post");
     let heard: Vec<&Person> = answer.receipts.iter().map(|r| &r.agent).collect();
-    let has = |wanted: AgentId| {
-        heard.iter().any(|person| {
-            matches!(person, Person::Operator { agent_id, .. } | Person::Foreman { agent_id, .. } if *agent_id == wanted)
-        })
-    };
-    assert!(heard.len() == 2 && has(floor_agent(1)) && has(AgentId::mint(1)));
+    assert!(matches!(heard[..], [Person::Foreman { agent_id, .. }] if *agent_id == floor_agent(1)));
     assert_eq!(open(), [other.id]);
     let state = |id, post| {
         let page = store.posts(&Human, id, None, None).expect("read");
@@ -305,22 +310,19 @@ fn an_ask_is_open_until_the_person_says_something_there() {
     };
     assert_eq!(state(here, first.id), Some(Ask::Answered { by: answer.id }));
     assert_eq!(state(here, answer.id), None);
-    let more = store.write_post(&Human, here, &say("Or not.", None), 8);
-    let more = more.expect("post").receipts.len();
-    assert_eq!(more, 2, "the holder, and the foreman as for every post");
 
     let theirs = store
-        .ask(&operator(1), elsewhere, &say("How?", Some("s")), 8)
+        .ask(&operator(1), ticket, &say("How?", Some("s")), 8)
         .expect("ask");
     assert_eq!(open(), [other.id, theirs.id]);
     let closed = store.close_agent(&Human, &AgentId::mint(1), None, 9);
     closed.expect("close");
-    assert_eq!(state(elsewhere, theirs.id), Some(Ask::Withdrawn));
-    let late = store.write_post(&Human, elsewhere, &say("Yes.", None), 10);
-    // Its foreman is there still, and has asked too.
+    assert_eq!(state(ticket, theirs.id), Some(Ask::Withdrawn));
+    let late = store.write_post(&Human, ticket, &say("Yes.", None), 10);
+    // Its foreman is there still.
     assert_eq!(late.expect("post").receipts.len(), 1);
-    assert_eq!(state(elsewhere, theirs.id), Some(Ask::Withdrawn));
-    assert_eq!(open(), Vec::<i64>::new());
+    assert_eq!(state(ticket, theirs.id), Some(Ask::Withdrawn));
+    assert_eq!(open(), [other.id]);
 }
 
 #[test]
@@ -351,13 +353,21 @@ fn an_operators_question_is_answered_by_its_foreman_or_by_the_person() {
     assert_eq!(state(&first), Some(Ask::Answered { by: answer.id }));
     assert_eq!(answer.receipts.len(), 1);
 
-    // The foreman passes the next one on, and what the person says answers both.
+    // The foreman brings the next one to the person. It stays open until somebody answers it in the ticket.
     let second = ask(&operator(1), here, 8).expect("ask");
-    let passed_on = ask(&foreman(1), here, 9).expect("ask");
+    let general = general(&store).id;
+    ask(&foreman(1), general, 9).expect("ask");
+    let answer = store.write_post(&Human, general, &say("The second.", None), 10);
+    assert_eq!(answer.expect("post").receipts.len(), 1);
     assert_eq!(state(&second), Some(Ask::Open));
-    let answer = store.write_post(&Human, here, &say("The second.", None), 10);
+    let answer = store.write_post(&foreman(1), here, &say("The second.", None), 11);
     let answer = answer.expect("post");
-    let by = Some(Ask::Answered { by: answer.id });
-    assert_eq!((state(&second), state(&passed_on)), (by, by));
+    assert_eq!(state(&second), Some(Ask::Answered { by: answer.id }));
+
+    // The person may answer there too.
+    let third = ask(&operator(1), here, 12).expect("ask");
+    let answer = store.write_post(&Human, here, &say("The third.", None), 13);
+    let answer = answer.expect("post");
+    assert_eq!(state(&third), Some(Ask::Answered { by: answer.id }));
     assert_eq!(answer.receipts.len(), 2);
 }

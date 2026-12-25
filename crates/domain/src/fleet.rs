@@ -137,8 +137,10 @@ impl Trouble {
         };
         match self {
             Self::Ended => format!(
-                "The operator of {job} does not run any more. {line}. Ask the person before you start it again with \
-                 restart_job."
+                "The operator of {job} does not run any more. {line}. If it has a ticket, start it again with \
+                 restart_job, and it goes on where it was. If that did not help before, see read_screen, close the \
+                 job and assign the ticket to another one. Say there which branch has the work so far. Without a \
+                 ticket, close the job."
             ),
             Self::Failed => format!(
                 "The last turn of the operator of {job} failed{shown}. See read_screen. It goes on when you write to \
@@ -146,7 +148,8 @@ impl Trouble {
             ),
             Self::Waits => format!(
                 "Something at the terminal of the operator of {job} waits for an answer{shown}. It takes no posts \
-                 until somebody answers there, so tell the person. See read_screen."
+                 until somebody answers there, so see read_screen, and tell the person with \
+                 ask_person."
             ),
             Self::Idle => format!(
                 "The operator of {job} has ended its turn, and its ticket is neither finished nor blocked. Read the \
@@ -361,7 +364,7 @@ mod tests {
         }
         let ended = Trouble::Ended.told("swift", "Its program ended by itself");
         assert!(
-            ended.contains("by itself. Ask the person before"),
+            ended.contains("by itself. If it has a ticket, start it again"),
             "{ended}"
         );
     }

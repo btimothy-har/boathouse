@@ -253,7 +253,9 @@ fn what_the_person_types_answers_what_that_agent_asked() {
 
     ask(&operator(1), other, "Which colour?");
     ask(&operator(1), ticket, "Which size?");
-    ask(&foreman(1), ticket, "Shall I merge?");
+    let general = store.channel(&foreman(1), &repo(), "general");
+    let general = general.expect("a channel");
+    ask(&foreman(1), general, "Shall I merge?");
     typed(&session, "t1", "  ");
     assert_eq!(open().len(), 3);
     typed(&session, "t1", " Blue, and large.\n");
@@ -271,11 +273,11 @@ fn what_the_person_types_answers_what_that_agent_asked() {
     typed(&session, "t1", " Blue, and large.\n");
     assert_eq!(open(), ["Shall I merge?", "Which shade?"]);
 
-    // Whoever holds the ticket hears what the person told the foreman there.
+    // What they told the foreman stands in the channel, and it has heard it.
     typed(&boss, "t2", &"x".repeat(40_000));
     assert_eq!(open(), ["Which shade?"]);
-    let last = read(&store, ticket).pop().expect("a post");
-    assert_eq!(last.receipts.len(), 1);
+    let last = read(&store, general).pop().expect("a post");
+    assert_eq!(last.receipts.len(), 0);
     assert!(last.text.ends_with("The session has the rest.]"));
 }
 

@@ -1,7 +1,7 @@
 //! An agent's runs. Each is one session, with a credential of its own that ends with it.
 
 use crate::tokens::{self, NewToken};
-use crate::{Result, Store, agents, conversations, fleet, stored, unreadable};
+use crate::{Result, Store, agents, fleet, stored, unreadable};
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::{AgentId, PlaceKey, Refusal, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -159,11 +159,6 @@ impl Store {
             })
             .collect()
         })
-    }
-
-    /// The direct line of the agent that this session runs.
-    pub fn own_line(&self, session: &SessionId) -> Result<i64> {
-        self.read(|db| conversations::direct_line(db, &agent_of(db, session)?))
     }
 }
 

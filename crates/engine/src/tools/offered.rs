@@ -60,6 +60,10 @@ pub fn of(role: Role) -> Vec<Tool> {
         json!({"type": "integer", "description": "The id of the first post you have."});
     let mut write = conversation;
     let mut ask = write.clone();
+    if runs_the_board {
+        let fields = ask.as_object_mut().expect("fields");
+        fields.remove("ticket");
+    }
     write["text"] = json!({"type": "string"});
     write["mentions"] = json!({
         "type": "array", "items": {"type": "string"},
@@ -154,9 +158,10 @@ pub fn of(role: Role) -> Vec<Tool> {
     if runs_the_board {
         tools.push(tool(
             ASK_PERSON,
-            "Notes in a ticket what you ask the person, or without one in your direct line. What they say next, here \
-             or there, is added as the answer, and whoever asked you hears it too. They do not see it in this chat, so \
-             ask here as well, and then end your turn.",
+            "Asks the person something in a channel, in #general unless you name another. They look for questions \
+             there and nowhere else, so say which ticket it is about. While they talk to you here, ask here as well. \
+             What they say next, here or there, is the answer to all you asked there: ask again what it leaves open. \
+             End your turn after it.",
             ask,
             &["text"],
             false,
@@ -216,7 +221,7 @@ fn jobs() -> [Tool; 7] {
         tool(
             RESTART_JOB,
             "Starts a job's operator again, in the same conversation and working copy. A turn that runs is cut off, so \
-             use it for one that failed, hangs or has to stop. Ask the person first about one that ended.",
+             use it for one that failed, hangs or has to stop. One that ended goes on where it was.",
             json!({"job": job}),
             &["job"],
             false,

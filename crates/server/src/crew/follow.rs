@@ -7,11 +7,12 @@ use crate::machine::Watching;
 use crate::now;
 use hopper_domain::fleet::{Looked, Standing, Trouble, has_lasted, look_due, waits_for_person};
 use hopper_domain::plans::Stage;
+use hopper_domain::reminders::Waiting;
 use hopper_domain::tickets::TicketState;
-use hopper_domain::{AgentId, Caller, SessionId, printable_line};
+use hopper_domain::{AgentId, Caller, JobId, SessionId, printable_line};
 use hopper_host::terminals::{End, News, Session, State};
-use hopper_protocol::Person;
-use hopper_store::{AgentRecord, Run, StoreError};
+use hopper_protocol::{ConversationKind, JobRef, Person};
+use hopper_store::{AgentRecord, Run, StoreError, TicketFilter};
 use std::collections::HashMap;
 use std::sync::{Arc, TryLockError};
 use std::time::{Duration, Instant};
@@ -53,6 +54,7 @@ impl Crew {
             if checked.elapsed() >= LOOK_AROUND {
                 checked = Instant::now();
                 let _ = self.tell_of_stopped(now());
+                let _ = self.remind_foremen(now());
                 let _ = self.refresh_floors(now());
             }
         }
@@ -219,34 +221,131 @@ impl Crew {
     /// Tells each foreman of its operators that do not go on. One that ended was told of when it did.
     pub(super) fn tell_of_stopped(&self, at: i64) -> Result<(), StoreError> {
         for record in self.store.agents(None, false)? {
-            let seen =
-                session_of(&record).and_then(|session| lock(&self.sight).of(session).cloned());
-            let (Person::Operator { .. }, Some(seen)) = (&record.person, seen) else {
+            let Some(state) = self.lasting(&record, at) else {
                 continue;
             };
-            let since = seen.since_ms.and_then(|ms| i64::try_from(ms).ok());
-            if !has_lasted(since, at) {
-                continue;
+            if state == State::Working {
+                self.store.agent_works(&record.id)?;
+            } else if let Some((trouble, line)) = self.trouble(&record, state)? {
+                self.store
+                    .operator_stopped(&record.id, trouble, &printable_line(&line), at)?;
             }
-            let (trouble, line) = match seen.state {
-                State::Unknown | State::Gone(_) => continue,
-                State::Working => {
-                    self.store.agent_works(&record.id)?;
-                    continue;
-                }
-                State::Blocked { line, .. } => (Trouble::Waits, line),
-                State::Error { line } => (Trouble::Failed, line),
-                State::Idle | State::Done => {
-                    if !self.sits_idle(&record)? {
-                        continue;
-                    }
-                    (Trouble::Idle, String::new())
-                }
-            };
-            self.store
-                .operator_stopped(&record.id, trouble, &printable_line(&line), at)?;
         }
         Ok(())
+    }
+
+    /// The state that a running operator has been in for long enough to say something about it.
+    fn lasting(&self, record: &AgentRecord, at: i64) -> Option<State> {
+        let seen = lock(&self.sight).of(session_of(record)?).cloned()?;
+        let since = seen.since_ms.and_then(|ms| i64::try_from(ms).ok());
+        let is_operator = matches!(record.person, Person::Operator { .. });
+        (is_operator && has_lasted(since, at)).then_some(seen.state)
+    }
+
+    /// What keeps a running operator from going on, with what its terminal says.
+    fn trouble(
+        &self,
+        record: &AgentRecord,
+        state: State,
+    ) -> Result<Option<(Trouble, String)>, StoreError> {
+        Ok(match state {
+            State::Unknown | State::Gone(_) | State::Working => None,
+            State::Blocked { line, .. } => Some((Trouble::Waits, line)),
+            State::Error { line } => Some((Trouble::Failed, line)),
+            State::Idle | State::Done => self
+                .sits_idle(record)?
+                .then(|| (Trouble::Idle, String::new())),
+        })
+    }
+
+    /// Tells each foreman at rest again of what has waited for it for a while. It heard of each thing when that began.
+    pub(super) fn remind_foremen(&self, at: i64) -> Result<(), StoreError> {
+        let records = self.store.agents(None, false)?;
+        lock(&self.reminders).retain(|agent, _| records.iter().any(|r| r.id == *agent));
+        for foreman in &records {
+            let (Person::Foreman { .. }, Some(session)) = (&foreman.person, session_of(foreman))
+            else {
+                continue;
+            };
+            let waiting = self.waits_for(foreman, &records, at)?;
+            let said = {
+                let mut reminders = lock(&self.reminders);
+                let mine = reminders.entry(foreman.id.clone()).or_default();
+                mine.update(waiting, at);
+                // One in a turn may be about to deal with it.
+                self.rests(session).and_then(|_| mine.due(at))
+            };
+            if let Some(said) = said {
+                self.store.remind(&foreman.id, &said, at)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// What goes on only when this foreman does something.
+    fn waits_for(
+        &self,
+        foreman: &AgentRecord,
+        records: &[AgentRecord],
+        at: i64,
+    ) -> Result<Vec<Waiting>, StoreError> {
+        let place = &foreman.place;
+        let mut found = Vec::new();
+        for plan in self.store.plans(Some(place), None, false)? {
+            if let (Stage::Held { hold, .. }, Person::Operator { job, .. }) =
+                (&plan.plan.stage, &plan.operator)
+            {
+                found.push(Waiting::Held {
+                    job: job.name.clone(),
+                    hold: *hold,
+                });
+            }
+        }
+        for ask in self.store.open_asks()? {
+            if let (Person::Operator { job, .. }, ConversationKind::Ticket { number, .. }) =
+                (&ask.post.author, &ask.conversation.about)
+                && ask.conversation.place == *place
+            {
+                found.push(Waiting::Question {
+                    job: job.name.clone(),
+                    ticket: *number,
+                    post: ask.post.id,
+                });
+            }
+        }
+        for record in records.iter().filter(|record| record.place == *place) {
+            let Person::Operator { job, .. } = &record.person else {
+                continue;
+            };
+            let trouble = if matches!(record.run, Run::Ended { .. }) {
+                self.has_work(record, &job.id)?.then_some(Trouble::Ended)
+            } else if let Some(state) = self.lasting(record, at) {
+                self.trouble(record, state)?.map(|(trouble, _)| trouble)
+            } else {
+                None
+            };
+            found.extend(trouble.map(|trouble| Waiting::Stopped {
+                job: job.name.clone(),
+                trouble,
+            }));
+        }
+        Ok(found)
+    }
+
+    /// Whether an operator holds a ticket, or was given one that it has not claimed.
+    fn has_work(&self, record: &AgentRecord, job: &JobId) -> Result<bool, StoreError> {
+        if !record.holds.is_empty() {
+            return Ok(true);
+        }
+        let filter = TicketFilter {
+            place: Some(record.place.clone()),
+            ..TicketFilter::default()
+        };
+        let open = self.store.tickets(&Caller::Human, &filter)?.tickets;
+        let is_its = |to: &JobRef| to.id == *job;
+        Ok(open
+            .iter()
+            .any(|ticket| ticket.assigned_to.as_ref().is_some_and(is_its)))
     }
 
     /// Since when an agent has been at rest. An engine is not while a subagent of its own runs.

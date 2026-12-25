@@ -182,7 +182,7 @@ pub struct Post {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ask {
-    /// Without one, a foreman asks in its direct line and an operator in the ticket it holds.
+    /// Without one, a foreman asks in the channel that every place has, and an operator in the ticket it holds.
     pub at: Option<Where>,
     pub text: String,
 }
@@ -514,6 +514,11 @@ mod tests {
         assert!(refused(ASK_FOREMAN, both).contains("either a ticket or a channel"));
         assert!(refused(ASK_PERSON, json!({"text": "hi"})).contains("no such tool"));
         assert!(refused(LIST_TICKETS, json!({"place": "/x"})).contains("unknown field"));
+        // The person looks for questions in channels alone, so a foreman is offered nothing else.
+        let ask = of(Role::Foreman).into_iter().find(|t| t.name == ASK_PERSON);
+        let fields = ask.expect("the tool").parameters["properties"].clone();
+        assert_eq!(fields["ticket"], Value::Null);
+        assert_eq!(fields["channel"]["type"], "string");
     }
 
     /// Models fill in what they mean to leave out.

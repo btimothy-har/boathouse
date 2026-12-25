@@ -11,6 +11,7 @@ use crate::machine::Machine;
 use crate::{now, random, secret};
 use hopper_domain::fleet::{JobLevel, Looked, Standing, Status, terminal_name, waits_for_person};
 use hopper_domain::plans::Stage;
+use hopper_domain::reminders::Reminders;
 use hopper_domain::{
     AgentId, Caller, FloorId, JobId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
 };
@@ -57,6 +58,8 @@ pub(crate) struct Crew {
     left_open: Mutex<HashMap<AgentId, String>>,
     /// When each foreman's checkout was last looked at, and whether it was told that it stays behind.
     looked: Mutex<HashMap<AgentId, (Looked, bool)>>,
+    /// What waits for each foreman. A server that starts again counts from its start.
+    reminders: Mutex<HashMap<AgentId, Reminders>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -139,6 +142,7 @@ impl Crew {
             busy: Mutex::new(HashMap::new()),
             left_open: Mutex::new(HashMap::new()),
             looked: Mutex::new(HashMap::new()),
+            reminders: Mutex::new(HashMap::new()),
         };
         // The first engine is the one there was before a session had a name for it. When this fails, so does whatever
         // needs that name, and says so.

@@ -775,6 +775,27 @@ model.
 - **The binary calls the crate `hopper-second-recipe`.** So `main.rs` names no engine, as with omp, and the root
   `Cargo.toml` has the one line that says which it is. `make layout` holds that line to its exact words.
 
+## 84. The Foreman carries what the web app no longer shows
+
+The owner agreed to a design of the web app without plans, with questions only in channels, and without a mark on an
+agent that stopped while it holds a ticket. So three things that the person used to see are the Foreman's.
+
+- **It asks the person in a channel, and the server refuses it anywhere else.** `ask_person` takes #general unless it
+  names another. An Operator's question stays open in its ticket until the Foreman writes the answer there. Before, both
+  could be asked in the ticket, and one answer did for both.
+- **It answers held plans.** The person still can through the API, but no text counts on that.
+- **It starts an Operator again that ended with a ticket, without asking.** The Operator goes on in the same
+  conversation and working copy, so nothing is lost by trying. When that did not help before, the Foreman closes the
+  Job, which saves what was not committed, and gives the ticket to another one. Until now it had to ask the person
+  first, and overnight that left the work lying.
+- **What it leaves lying comes back to it.** It was told of each thing once, and a turn that ended without an answer
+  lost it. Now it is reminded of held plans, unanswered questions of its Operators, and Operators that stopped with work:
+  after 10 minutes, and then after 20, 40, 80 and so on, all in one update. Only a Foreman at rest is reminded. The gaps
+  double because it may have a reason to wait, such as a question to the person. A server that starts again counts from
+  its start.
+
+A Foreman that itself failed or ended hears of nothing until somebody starts it again.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed, as in airport: an assignment is guidance, not a

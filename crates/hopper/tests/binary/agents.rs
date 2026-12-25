@@ -537,9 +537,9 @@ fn a_person_at_the_terminal_leaves_no_post_and_no_ask_waiting() {
         tool: "ask_person".into(),
         arguments: json!({"text": "Which colour?"}),
     };
-    let start = say(&server, line, &Script::then_say([ask], "Waiting for you."));
-    progress(&server, line, start, "answered");
+    say(&server, line, &Script::then_say([ask], "Waiting for you."));
     let asks = || server.get("/api/v1/waiting")["asks"].clone();
+    until("the ask", || (asks() != json!([])).then_some(()));
     assert_eq!(asks().as_array().expect("a list").len(), 1);
 
     // The answer is typed, and a post that comes meanwhile joins that turn.
@@ -579,7 +579,7 @@ fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
 }
 
 #[test]
-fn a_foreman_asks_the_person_and_the_answer_starts_its_next_turn() {
+fn a_foreman_asks_the_person_in_a_channel_and_the_answer_starts_its_next_turn() {
     let mut crew = Crew::new();
     let run = crew.enlist(&foreman());
     let server = crew.home.serve();
@@ -589,18 +589,22 @@ fn a_foreman_asks_the_person_and_the_answer_starts_its_next_turn() {
         tool: "ask_person".into(),
         arguments: json!({"text": "Which colour?"}),
     };
-    let start = say(&server, line, &Script::then_say([ask], "Waiting for you."));
-    progress(&server, line, start, "answered");
+    say(&server, line, &Script::then_say([ask], "Waiting for you."));
     let asks = || server.get("/api/v1/waiting")["asks"].clone();
+    until("the ask", || (asks() != json!([])).then_some(()));
     let open = asks();
     assert_eq!(open.as_array().expect("a list").len(), 1);
-    assert_eq!(open[0]["conversation"]["id"], line);
+    assert_eq!(open[0]["conversation"]["name"], "general");
+    let general = open[0]["conversation"]["id"].as_i64().expect("an id");
     assert_eq!(open[0]["post"]["text"], "Which colour?");
     assert_eq!(open[0]["post"]["ask"], json!({"state": "open"}));
 
-    let answer = say(&server, line, &Script::say("Blue it is."));
-    progress(&server, line, answer, "answered");
+    // The answer stands beside the question, and counts as an update like all that they write in a channel.
+    say(&server, general, &Script::say("Blue it is."));
     assert_eq!(asks(), json!([]));
+    until("the foreman hears of it", || {
+        (crew.heard("1 from the person") == 1).then_some(())
+    });
 }
 
 #[test]

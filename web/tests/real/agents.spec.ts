@@ -66,19 +66,18 @@ test.describe("in a real core", () => {
     await page.goto("/#/agents");
     await page.getByRole("link", { name: /^Foreman/ }).click();
     await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
-    // Without a ticket it asks in its direct line.
+    // It asks in a channel, which is #general unless it names another.
     const ask = { tool: "ask_person", arguments: { text: "Which order?" } };
     await tell(page, "Foreman", play({ steps: [{ call: ask }] }));
     await page.getByRole("link", { name: /^Waiting.*1/ }).click();
-    const card = page.getByRole("region", { name: "Asked in Foreman" });
+    const card = page.getByRole("region", { name: "Asked in #general" });
     await expect(card).toContainText("Which order?");
-    const answer = `PLAY ${JSON.stringify({ say: "Newest first it is." })}`;
-    await card.getByRole("textbox", { name: "Answer Foreman" }).fill(answer);
+    await card.getByRole("textbox", { name: "Answer in #general" }).fill("Newest first.");
     await card.getByRole("button", { name: "Send" }).click();
     await expect(page.getByText("Nothing waits for you")).toBeVisible();
     await page.goto("/#/agents");
     await page.getByRole("link", { name: /^Foreman/ }).click();
-    await expect(session(page).getByText("Newest first it is.", { exact: true })).toBeVisible();
+    await expect(session(page)).toContainText("1 from the person");
   });
 
   test("a post in a channel waits for a Floor, and stays open until its Foreman answers", async ({
