@@ -284,3 +284,16 @@ fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
         "{said}"
     );
 }
+
+#[test]
+fn a_skipper_is_reminded_of_its_plan_when_it_claims_and_not_once_it_has_one() {
+    let boat = Boat::new();
+    let claim = |branch: &str| {
+        let again = json!({"number": 1, "action": "claim", "branch": branch});
+        boat.good("skipper", "act_on_ticket", again)
+    };
+    assert!(claim("one").contains("file_plan"));
+    boat.file("it adds up");
+    let said = claim("two");
+    assert!(!said.contains("file_plan"), "{said}");
+}

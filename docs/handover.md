@@ -18,7 +18,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, an upgrade, a core that has to be started again, and what each role may write | 5, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 58. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
-| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 24, fifteen of them on the crew with a machine in memory, and 43 that run the built binary. One kills it three times while eight clients write, nine are about agents and four about Float plans, on the fake engine or on what a session sends |
+| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 24, fifteen of them on the crew with a machine in memory, and 45 that run the built binary. One kills it three times while eight clients write, nine are about agents and five about Float plans, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
@@ -104,6 +104,9 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
     asked already, and a Checker named a finding with its text, so that its verdict was lost. A Checker has no guards,
     by the owner's decision: it may read anywhere and try things out in the files, which the server puts back afterwards
     (decision 53). A Checker and a set-up command end with their server, also when it is killed.
+    A large change from airport's history was then done the same way, from its behaviour alone and by two Boats. It
+    passed the tests that airport had written for it. In the second half the Checker found two changes of state that
+    told nobody, and both were mended. The first half had no plan, so nobody checked it: a claim now reminds a Skipper.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.

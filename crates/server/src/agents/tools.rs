@@ -10,8 +10,8 @@ use boathouse_domain::{Caller, DockId, PlaceKey, SessionId};
 use boathouse_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use boathouse_engine::wire::ToolResult;
 use boathouse_protocol::{
-    ActOnPlan, Agent, AssignTicket, FileTicket, OpenBoat, Person, Plan, StrikeEntry, WriteEntry,
-    WritePost,
+    ActOnPlan, Agent, AssignTicket, FileTicket, OpenBoat, Person, Plan, StrikeEntry, TicketAction,
+    WriteEntry, WritePost,
 };
 use boathouse_store::{AgentRecord, EntrySearch, Store, TicketFilter, call_key};
 use serde::Serialize;
@@ -136,7 +136,17 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         Call::ActOnTicket(number, wanted) => {
             let ticket =
                 store.act_on_ticket_once(caller, &place, number, &wanted, Some(&key), now())?;
-            Ok(format!("Ticket {number} is {}.", ticket.state.as_str()))
+            let mut said = format!("Ticket {number} is {}.", ticket.state.as_str());
+            if let (TicketAction::Claim, Caller::Skipper { agent, .. }) = (wanted.action, caller)
+                && store.plans(None, Some(agent), false)?.is_empty()
+            {
+                // A model that read the rules long before the work forgets the plan, and then nobody checks it.
+                said.push_str(
+                    " Before you change how something behaves, file a plan with file_plan: without one nobody checks \
+                     your work.",
+                );
+            }
+            Ok(said)
         }
         Call::ReadPosts(ReadPosts::New) => {
             let posts = store.take_new(session, call, now())?;
