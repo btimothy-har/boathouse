@@ -713,7 +713,7 @@ The owner chose the names. Everything in the repository uses them, from the data
   other names, and Hopper leaves both alone.
 - **A Job is not a background job,** which the engines have too, nor one of GitHub's. In prose it has a capital, and the
   agents' tools say "a job" for nothing else.
-- The repository on GitHub keeps its address until the owner renames it. Only `scripts/install.sh` reads it.
+- The owner renamed the repository on GitHub afterwards. Only `scripts/install.sh` reads its address.
 
 ## 80. A Claude Code agent works without the person's plugins, and with a fixed list of tools
 

@@ -7,7 +7,7 @@ set -eu
 
 # Everything is in a function, so that a download of this file that is cut short does nothing.
 main() {
-  releases=${HOPPER_RELEASES:-https://github.com/btimothy-har/boathouse/releases/latest/download}
+  releases=${HOPPER_RELEASES:-https://github.com/btimothy-har/hopper/releases/latest/download}
   known=${1:-}
   for tool in curl tar; do
     command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing: install it first"
