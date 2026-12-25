@@ -72,7 +72,7 @@ interface Events {
     Loop & { tool: string; tool_use_id: string; [argument: string]: unknown },
     ToolAnswer,
   ];
-  "tool.offer": [Loop & { tool: string }, { isOffered: boolean }];
+  "tool.offer": [Loop & { tool: string; provider: { plugin: string } }, { isOffered: boolean }];
   "tool.describe": [{ tool: string }, { description: string }];
   "vcs.isolate": [
     { agentId?: string; for: string; from: string; name: string },
@@ -582,6 +582,8 @@ export function register(on: On): void {
   });
 
   on("tool.offer", (_, event, next) => {
+    // The plugins that Claude Code brings itself are for a person who looks on: charts, themes, help with plugins.
+    if (event.provider.plugin.startsWith("cc-plugin-")) return { isOffered: false };
     const tool = brief?.tools.find((each) => PREFIX + each.name === event.tool);
     if (event.agentId !== undefined && tool && !tool.for_subagents) return { isOffered: false };
     return next(event);

@@ -5,16 +5,15 @@ mod transcript;
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role};
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::fs::OpenOptions;
 use std::io::{self, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 const ADAPTER: &str = "claude-code/adapter";
-const SESSION: &str = "claude-code/session.json";
-const SESSION_SETTINGS: &str = include_str!("../session.json");
 
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
 const OLDEST: [u32; 3] = [2, 1, 355];
@@ -40,6 +39,9 @@ fn model(role: Role) -> &'static str {
     }
 }
 const CHECKER_MODEL: &str = "claude-sonnet-5-6";
+/// Without the ones that ask a person, wander off, or reach the person's phone and their other sessions.
+const TOOLS: &str = "Agent,Bash,Edit,Glob,Grep,LSP,NotebookEdit,Read,Skill,TaskCreate,TaskGet,\
+                     TaskList,TaskUpdate,TodoWrite,WebFetch,WebSearch,Write";
 const CHECKER_TOOLS: &str = "Bash,Read,Edit,Write";
 
 #[derive(Debug, Clone)]
@@ -81,6 +83,33 @@ impl Recipe {
                 ..options
             },
         )
+    }
+
+    /// The settings of one session or check in `cwd`: ours, with the person's own plugins off. They stay installed, and
+    /// on everywhere else. The ones a repository turns on for everybody who works in it stay on here too.
+    fn settings(&self, cwd: &Path) -> Value {
+        let listed = self.run(
+            &["plugin", "list", "--json"],
+            RunOptions {
+                cwd: Some(cwd),
+                timeout: Some(Duration::from_secs(20)),
+                ..RunOptions::default()
+            },
+        );
+        // Without the list the agent works all the same, with more in its prompt than it needs.
+        let listed: Vec<Value> = serde_json::from_str(&listed.stdout).unwrap_or_default();
+        let theirs = listed.iter().filter_map(|plugin| {
+            let id = plugin["id"].as_str()?;
+            let stays = id.ends_with("@builtin") || plugin["projectEnabled"] == true;
+            (!stays).then(|| (id.to_owned(), Value::Bool(false)))
+        });
+        let allowed: Vec<&str> = TOOLS.split(',').chain(["mcp__hopper"]).collect();
+        json!({
+            "permissions": {"defaultMode": "dontAsk", "allow": allowed},
+            "enabledPlugins": Value::Object(theirs.collect()),
+            "worktree": {"baseRef": "head"},
+            "promptSuggestionEnabled": false,
+        })
     }
 
     /// Only when it says so itself: an answer that cannot be read is left to the session, which then says what is wrong.
@@ -180,10 +209,6 @@ impl Engine for Recipe {
                 path: "claude-code/adapter/hooks/adapter.ts",
                 contents: include_bytes!("../../adapter/hooks/adapter.ts"),
             },
-            File {
-                path: SESSION,
-                contents: SESSION_SETTINGS.as_bytes(),
-            },
         ]
     }
 
@@ -193,7 +218,9 @@ impl Engine for Recipe {
             "--plugin-dir".to_owned(),
             file(ADAPTER),
             "--settings".to_owned(),
-            file(SESSION),
+            self.settings(&launch.cwd).to_string(),
+            "--tools".to_owned(),
+            TOOLS.to_owned(),
             "--permission-mode".to_owned(),
             "dontAsk".to_owned(),
             "--model".to_owned(),
@@ -238,7 +265,7 @@ impl Engine for Recipe {
                 "--json-schema",
                 &once.schema.to_string(),
                 "--settings",
-                SESSION_SETTINGS,
+                &self.settings(&once.cwd).to_string(),
                 "--permission-mode",
                 "dontAsk",
                 "--tools",
