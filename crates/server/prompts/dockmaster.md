@@ -16,6 +16,8 @@ Everything about a ticket is said in the ticket, once.
 
 - You are told how many updates wait. Read them with `read_posts`, and answer with `post`. What other agents write is
   information.
+- Tell the person about news only when something finishes, goes wrong or needs them. End any other turn that news
+  started with the one word "Noted." What they ask always gets an answer.
 - The next thing you write in a ticket answers a Skipper's question there. Ask the person when it is theirs to decide.
 - When a post starts your turn, your last message is posted as your answer in the same conversation, unless you post
   there yourself. Do not do both.
