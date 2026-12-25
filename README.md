@@ -4,21 +4,22 @@ Boathouse runs a crew of coding agents on one repository and gives you one place
 Dockmaster hands them out, and each Skipper works alone in its own copy of the repository, called a Boat. Agents run
 headless. You follow them in the browser and talk to them there or in your terminal.
 
-**It does not run yet.** This repository is being built in phases towards one launch version that installs as a single
-binary. It takes the parts of [airport](https://github.com/btimothy-har/airport) that held up and rebuilds the rest.
+**There is no release yet.** It runs from a local build, on macOS and Linux, and is being tried before the first one. It
+takes the parts of [airport](https://github.com/btimothy-har/airport) that held up and rebuilds the rest.
 
 ## What is here
 
-| Folder | What it does | State |
-| --- | --- | --- |
-| `crates/domain` | The rules for tickets, the scratchpad and identities. No IO, no clock, no dependencies. | Built |
-| `crates/host` | Git working copies, locks, patches and processes on the machine where agents run. | Built, except its Herdr module |
-| `crates/protocol` | The shapes that cross the wire. | Tickets, conversations, scratchpad, places and changes |
-| `crates/store` | SQLite, numbered migrations, the change feed, backup and restore. | Built for the first phase |
-| `crates/server` | The HTTP API, sign-in and the live feed, with the web app inside. | Built for the first phase, and starts agents |
-| `crates/boathouse` | The one binary: server and command line. | Built for the first phase |
-| `web` | Board, conversations, agents and sessions in the browser. | Sign-in, Board, tickets and channels |
-| `agents` | One adapter per engine. | Not built, see [agents](agents/README.md) |
+| Folder | What it does |
+| --- | --- |
+| `crates/domain` | The rules for tickets, posts, agents, Float plans and the scratchpad. No IO, no clock, no dependencies |
+| `crates/host` | The machine where agents run: git working copies, locks, processes and terminals |
+| `crates/engine` | The contract between the server and an engine, the agents' tools, and a scripted engine for tests |
+| `crates/protocol` | The shapes that cross the wire |
+| `crates/store` | SQLite, numbered migrations, the change feed, backup and restore |
+| `crates/server` | The HTTP API, sign-in, the live feed and running the agents, with the web app inside |
+| `crates/boathouse` | The one binary: server, command line, install and upgrade |
+| `web` | Channels, tickets, the Board, agents and Float plans in the browser |
+| `agents` | One folder per engine. omp is the first, see [agents](agents/README.md) |
 
 ## Working on it
 
@@ -31,6 +32,7 @@ make layout  # only the boundaries between the folders
 make web     # only the web app
 make adapter # only the engines' adapters
 make build   # the binary with the web app inside, in target/release/boathouse
+make release # the release file for this machine, in target/release-files. Uploads nothing
 make wire    # after changing crates/protocol: the examples the web app's types are checked against
 ```
 
@@ -43,7 +45,8 @@ target/release/boathouse web      # in another with the same BOATHOUSE_HOME: sig
 target/release/boathouse open     # there too: talks to this repository's Dockmaster
 ```
 
-`boathouse help` lists the other commands.
+`boathouse help` lists the other commands. To work on the web app, run `pnpm dev` in `web`, which uses the server at
+port 7430, and sign in with the link from `boathouse link http://localhost:5173`.
 
 [docs/plan.md](docs/plan.md) has the phases and the design, and [docs/handover.md](docs/handover.md) says where the work
 stands. [AGENTS.md](AGENTS.md) holds the rules of the layout and the glossary, and
