@@ -255,7 +255,7 @@ impl Store {
         self.write_as(caller, id, wanted, Origin::Written, now)
     }
 
-    /// Asks something: a foreman the person, and an operator its foreman. It waits until they say something in that
+    /// Asks something: a foreman the person in a channel, and an operator its foreman in a ticket. It waits until they say something in that
     /// conversation.
     pub fn ask(&self, caller: &Caller, id: i64, wanted: &WritePost, now: i64) -> Result<Post> {
         let about = self.read(|db| by_id(db, id))?;

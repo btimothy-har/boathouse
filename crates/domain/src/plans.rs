@@ -872,8 +872,8 @@ pub fn notices(before: &Plan, after: &Plan, by: Mover, job: &str, text: &str) ->
                 Reason::ChangeAsked { .. } => "its operator asks to change what it is measured by",
             };
             Some(format!(
-                "The plan of {job} is held at step {number}: {why}. See read_plan, and answer with answer_hold. The \
-                 person can answer it too."
+                "The plan of {job} is held at step {number}: {why}. See read_plan, look at the work, and answer \
+                 with answer_hold. It waits for you and for nobody else."
             ))
         }
         _ => None,

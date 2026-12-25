@@ -310,7 +310,7 @@ fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
     job.after_check();
     let question = json!({"text": "Which sum?"});
     job.good("operator", "ask_foreman", question);
-    let question = json!({"ticket": 1, "text": "Is base ten right?"});
+    let question = json!({"text": "Is base ten right?"});
     job.good("foreman", "ask_person", question);
     let later =
         json!({"title": "Later", "body": "Not now.", "waits_for": [1], "labels": ["after-may"]});
@@ -323,7 +323,7 @@ fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
         &[
             "Standing rules (search_notes):\n- [1] Merge on Fridays only.\n\n",
             "- swift asks you in ticket #1: Which sum?\n",
-            "- you asked the person in ticket #1: Is base ten right?\n",
+            "- you asked the person in #general: Is base ten right?\n",
             &format!("Held plans (read_plan):\n- swift, {held}"),
             "holds #1; its plan is held",
             "(list_tickets):\n- #1 claimed, held by swift: Work\n- #2 new, waits for #1, after-may: Later\n",

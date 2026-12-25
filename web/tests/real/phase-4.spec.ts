@@ -55,7 +55,7 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   const copy = about(page).locator("dd code");
   const branch = await copy.nth(0).innerText();
   const folder = await copy.nth(1).innerText();
-  const asks = play([call("ask_person", { ticket: 1, text: "It is done. Shall I merge it?" })]);
+  const asks = play([call("ask_person", { text: "#1 is done. Shall I merge it?" })]);
   await page.goto(ticket);
   await page
     .getByRole("textbox", { name: "Write in #1" })
@@ -75,12 +75,13 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   // The Foreman is told only how many updates wait, and the fake engine follows nothing but a script.
   await tell(page, "Foreman", asks);
   await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });
-  const card = page.getByRole("region", { name: "Asked in #1 Show the queue" });
+  const card = page.getByRole("region", { name: "Asked in #general" });
   await expect(card).toContainText("Shall I merge it?");
   const note = call("write_note", { text: "The person merges on a yes.", standing_rule: true });
-  await card.getByRole("textbox").fill(play([note], "Then it gets merged."));
+  await card.getByRole("textbox").fill("Merge it.");
   await card.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Nothing waits for you")).toBeVisible();
+  await tell(page, "Foreman", play([note]));
 
   // The fake engine has no shell, so the test does here what an Operator does with git.
   await git(folder, "add", "queue.txt");

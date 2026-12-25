@@ -152,12 +152,12 @@ conversation.
   read them.
 - `unanswered` counts the person's posts in a conversation of which no receipt is `answered`. In a channel it counts
   those that no Foreman has had yet too.
-- A post whose `ask` is set asks something, and only agents can write one: a Foreman asks the person, and an Operator
-  asks its Foreman in a ticket. It is `open` until the one who is asked says anything in that conversation, which
-  answers every such ask that is open there and is for whoever asked. The person's words answer an Operator too. Moving
-  a ticket without a word answers nothing, and neither does a Foreman that asks the person there. What the person types
-  at the agent's terminal answers what that agent asked, and is added to the conversation as their post. When the
-  agent is closed first, it is `withdrawn`.
+- A post whose `ask` is set asks something, and only agents can write one: a Foreman asks the person in a channel and
+  nowhere else, and an Operator asks its Foreman in a ticket. It is `open` until the one who is asked says anything in
+  that conversation, which answers every such ask that is open there and is for whoever asked. The person's words answer
+  an Operator too. Moving a ticket without a word answers nothing. What the person types at the agent's terminal answers
+  what that agent asked, and is added to the conversation as their post. When the agent is closed first, it is
+  `withdrawn`.
 
 ## Waiting on you
 
@@ -165,8 +165,9 @@ conversation.
 agents that do not go on without the person, in every place. Those are the agents that are `blocked`, `failed` or
 `ended`, and those that are `idle` or `done` while they hold tickets. One that is at rest and has asked something is not
 among them, since its question waits already.
-One whose plan is held shows only as that plan, and one whose plan is being checked waits for nobody. Read it again on
-every change that says `posted`, `agent_changed` or `plan_changed`, or that a ticket moved.
+One whose plan is held shows only as that plan, and one whose plan is being checked waits for nobody. Held Plans and
+stopped Operators are the Foreman's to deal with, and it is told of them again until it does (decision 84). Read it
+again on every change that says `posted`, `agent_changed` or `plan_changed`, or that a ticket moved.
 
 ## Agents
 

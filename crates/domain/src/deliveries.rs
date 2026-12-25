@@ -55,6 +55,8 @@ pub enum News {
     Question,
     /// A foreman's own checkout stays behind.
     Folder,
+    /// Something that a foreman heard of before still waits for it.
+    Reminder,
     Message,
 }
 
@@ -67,6 +69,7 @@ impl News {
             Self::Job(trouble) => trouble.as_str(),
             Self::Question => "question",
             Self::Folder => "folder",
+            Self::Reminder => "reminder",
             Self::Message => "message",
         }
     }
@@ -77,6 +80,7 @@ impl News {
             "plan" => Some(Self::Plan),
             "question" => Some(Self::Question),
             "folder" => Some(Self::Folder),
+            "reminder" => Some(Self::Reminder),
             "message" => Some(Self::Message),
             other => UpdateKind::parse(other)
                 .map(Self::Ticket)
@@ -227,6 +231,7 @@ pub fn count_line(waiting: &[News]) -> String {
                 },
                 News::Question => format!("{n} question{}", s(n)),
                 News::Folder => "your folder is behind".to_owned(),
+                News::Reminder => format!("{n} reminder{} of what waits for you", s(n)),
                 News::Message => format!("{n} new message{}", s(n)),
             }
         })
@@ -267,7 +272,7 @@ pub fn judge_of(is_foreman: bool) -> Judge {
 
 /// Whether an entry `by` one of them answers the questions for `asked` that are open in its conversation. Whatever they
 /// say there next does: they have just read them, and an answer has no other mark. The person can answer every question.
-/// A foreman that asks the person there passes the question on, and that is no answer.
+/// Asking something is no answer.
 pub fn answers(by: Judge, asked: Judge, origin: Origin, text: &str) -> bool {
     let may = by == Judge::Person || by == asked;
     may && origin == Origin::Written && !text.trim().is_empty()
@@ -517,11 +522,11 @@ mod tests {
 
     #[test]
     fn a_count_says_what_waits_by_type() {
-        use News::{Folder, Job, Message, Person, Plan, Question, Ticket};
+        use News::{Folder, Job, Message, Person, Plan, Question, Reminder, Ticket};
         let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
         for news in changes
             .chain(Trouble::ALL.map(Job))
-            .chain([Person, Plan, Question, Folder, Message])
+            .chain([Person, Plan, Question, Folder, Reminder, Message])
         {
             assert_eq!(News::parse(news.as_str()), Some(news));
         }
@@ -533,6 +538,10 @@ mod tests {
         assert_eq!(count_line(&[done]), "1 update: 1 ticket finished");
         assert_eq!(count_line(&[Person]), "1 from the person");
         assert_eq!(count_line(&[Folder]), "1 update: your folder is behind");
+        assert_eq!(
+            count_line(&[Reminder]),
+            "1 update: 1 reminder of what waits for you"
+        );
         assert_eq!(
             count_line(&[done, Person, Message, Person]),
             "2 from the person, 2 updates: 1 ticket finished, 1 new message"
