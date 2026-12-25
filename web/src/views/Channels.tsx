@@ -12,7 +12,7 @@ import type { Conversation, Place } from "../wire";
 import { agentId, GENERAL, inCategory } from "../words";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
 import { DockLine } from "./DockLine";
-import { AddPlaceDialog } from "./places";
+import { AddPlaceDialog, ByPlace } from "./places";
 import { SessionPage } from "./Session";
 import { TicketPage } from "./Ticket";
 
@@ -33,34 +33,25 @@ export function ChannelsView({ conversation }: { conversation: number | null }) 
 function Sidebar({ open }: { open: number | null }) {
   const [archived, setArchived] = useState(false);
   const [adding, setAdding] = useState(false);
-  const places = useQuery(queries.places());
   const conversations = useQuery(queries.conversations(archived));
   const leaving = useSending(signOut);
 
   return (
     <div class="sidebar">
       <h1 class="sidebar-title">Channels</h1>
-      <Loaded answer={places}>
-        {(held) => (
-          <Loaded answer={conversations}>
-            {(all) => (
-              <>
-                {held.places.length === 0 && (
-                  <p class="quiet">Add a place to start: a repository, or a folder in one.</p>
-                )}
-                {held.places.map((place) => (
-                  <PlaceGroup
-                    key={place.key}
-                    place={place}
-                    open={open}
-                    conversations={all.conversations.filter((one) => one.place === place.key)}
-                  />
-                ))}
-              </>
-            )}
-          </Loaded>
+      <ByPlace
+        answer={conversations}
+        none="Add a place to start: a repository, or a folder in one."
+      >
+        {(place, all) => (
+          <PlaceGroup
+            key={place.key}
+            place={place}
+            open={open}
+            conversations={all.conversations.filter((one) => one.place === place.key)}
+          />
         )}
-      </Loaded>
+      </ByPlace>
       <div class="sidebar-foot">
         <button type="button" class="link" onClick={() => setAdding(true)}>
           Add a place

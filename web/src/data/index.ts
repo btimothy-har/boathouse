@@ -6,7 +6,7 @@ import { Cache, type Held } from "./cache";
 import { Connection, type FeedStatus } from "./connection";
 import { SharedFeed, type TabChannel } from "./feed";
 
-export { ApiError, isUnreachable, queries } from "./api";
+export { ApiError, mayBeLost, queries } from "./api";
 export type { FeedStatus } from "./connection";
 
 /** A value that components can follow. */

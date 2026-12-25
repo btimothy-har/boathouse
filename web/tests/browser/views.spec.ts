@@ -369,7 +369,10 @@ test("a ticket that is not there says so", async ({ page, server }) => {
   await expect(page.getByRole("alert")).toContainText("there is no ticket #9");
 });
 
-test("no view is wider than its screen", async ({ page, server }) => {
+test("no view is wider than its screen, and no button too narrow for its words", async ({
+  page,
+  server,
+}) => {
   const { workspace } = server;
   workspace.addPlace(REPO, "a-place-with-quite-a-long-name-to-show");
   workspace.file(ticket(`A${"very".repeat(20)}long title`, { labels: ["one", "two", "three"] }));
@@ -378,7 +381,7 @@ test("no view is wider than its screen", async ({ page, server }) => {
     await expect(page.getByRole("heading").first()).toBeAttached();
     await expect(page.getByText("Loading…")).toHaveCount(0);
     const wide = await page.evaluate(() =>
-      [...document.querySelectorAll(".page, .split-list, .view")]
+      [...document.querySelectorAll(".page, .split-list, .view, .button")]
         .filter((part) => part.scrollWidth > part.clientWidth + 1)
         .map((part) => part.className),
     );

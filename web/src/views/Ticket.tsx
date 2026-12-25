@@ -1,11 +1,9 @@
-import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { api, cache, isUnreachable, queries, ticketsMoved, useQuery } from "../data";
+import { api, cache, mayBeLost, queries, ticketsMoved, useQuery } from "../data";
 import { useDraft, useDraftFields } from "../drafts";
 import { Markdown, safeHref } from "../markdown";
-import { hrefTo } from "../route";
-import { Labels, StateBadge, Time } from "../ui/bits";
-import { Failure, Field, FormDialog, useSending } from "../ui/Dialog";
+import { Fact, Labels, StateBadge, TicketLink, Time } from "../ui/bits";
+import { ActionButton, Field, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type {
@@ -21,13 +19,13 @@ import type {
 import {
   type ActionName,
   fullTime,
-  type Offer,
   offersFor,
   personName,
   readLabels,
   readNumbers,
   reasonNames,
   seenHolder,
+  type TicketOffer,
 } from "../words";
 import { PostComposer, Posts } from "./Conversation";
 import { readParent, TicketFields } from "./ticket-fields";
@@ -93,11 +91,7 @@ export function TicketPage({
 
 function Facts({ ticket }: { ticket: TicketDetail }) {
   const { place, number } = ticket;
-  const [open, setOpen] = useState<Offer | "edit" | "assign" | null>(null);
-  const withdrawing = useSending(async () => {
-    await api.withdraw(place, number);
-    ticketsMoved(place);
-  });
+  const [open, setOpen] = useState<TicketOffer | "edit" | "assign" | null>(null);
 
   return (
     <aside class="ticket-facts" aria-label="About this ticket">
@@ -139,15 +133,14 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
           {ticket.assigned_to && (
             <Fact name="Assigned to">
               {ticket.assigned_to.name}{" "}
-              <button
-                type="button"
-                class="link"
-                disabled={withdrawing.sending}
-                onClick={() => void withdrawing.send()}
-              >
-                Take it back
-              </button>
-              <Failure message={withdrawing.failure} />
+              <ActionButton
+                name="Take it back"
+                look="link"
+                action={async () => {
+                  await api.withdraw(place, number);
+                  ticketsMoved(place);
+                }}
+              />
             </Fact>
           )}
           {ticket.done_by && <Fact name="Finished by">{personName(ticket.done_by)}</Fact>}
@@ -192,21 +185,11 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
   );
 }
 
-const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => (
-  <div>
-    <dt>{name}</dt>
-    <dd>{children}</dd>
-  </div>
-);
-
 const Refs = ({ place, tickets }: { place: PlaceKey; tickets: TicketRef[] }) => (
   <ul>
     {tickets.map((ticket) => (
       <li key={ticket.number}>
-        <a href={hrefTo({ view: "ticket", place, number: ticket.number })}>
-          #{ticket.number} {ticket.title}
-        </a>{" "}
-        <StateBadge state={ticket.state} />
+        <TicketLink place={place} ticket={ticket} /> <StateBadge state={ticket.state} />
       </li>
     ))}
   </ul>
@@ -237,7 +220,7 @@ function ActionDialog({
   onClose,
 }: {
   ticket: TicketDetail;
-  offer: Offer;
+  offer: TicketOffer;
   onClose: () => void;
 }) {
   const { place, number } = ticket;
@@ -256,17 +239,14 @@ function ActionDialog({
       named = { action, rank: at };
     } else named = { action };
     try {
-      await api.act(place, number, { ...named, text: words.text, pull: pull || null });
-    } catch (error) {
-      if (!isUnreachable(error)) throw error;
-      // It may have happened all the same. Doing it blindly again could do something else.
-      ticketsMoved(place);
-      throw new Error(
-        "The answer got lost, so this may have happened or not. Check the ticket before you try again.",
+      await mayBeLost(
+        api.act(place, number, { ...named, text: words.text, pull: pull || null }),
+        "Check the ticket",
       );
+    } finally {
+      ticketsMoved(place);
     }
     setWords({ text: "" });
-    ticketsMoved(place);
     cache.again(queries.posts(ticket.conversation_id).path);
   }
 

@@ -1,11 +1,10 @@
-import type { ComponentChildren } from "preact";
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
-import { agentMoved, api, isUnreachable, queries, useQuery } from "../data";
+import { agentMoved, api, mayBeLost, queries, useQuery } from "../data";
 import { Markdown } from "../markdown";
 import { hrefTo } from "../route";
 import { type Item, itemsOf, withMore } from "../transcript";
-import { AgentBadge, PlanBadge, StateBadge, Time } from "../ui/bits";
-import { Failure, FormDialog, useSending } from "../ui/Dialog";
+import { AgentBadge, Fact, PlanBadge, StateBadge, TicketLink, Time } from "../ui/bits";
+import { ActionButton, Failure, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type { Agent, AgentId, PlaceKey, TerminalKey, TranscriptEntry } from "../wire";
@@ -62,13 +61,6 @@ export function SessionPage({ id }: { id: AgentId }) {
 
 type Tab = "Session" | "Terminal" | "Notes";
 
-const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => (
-  <div>
-    <dt>{name}</dt>
-    <dd>{children}</dd>
-  </div>
-);
-
 function About({ id, agent }: { id: AgentId; agent: Agent }) {
   const [asking, setAsking] = useState<"restart" | "close" | null>(null);
   const line = agentLine(agent);
@@ -95,7 +87,11 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
         {agentOffers(agent).map((offer) =>
           offer === "stop" ? (
             // Another state is another button: what went wrong with a stop does not outlast the turn.
-            <StopButton key={`stop ${agent.state} ${agent.since}`} id={id} />
+            <ActionButton
+              key={`stop ${agent.state} ${agent.since}`}
+              name="Stop"
+              action={() => api.stopAgent(id)}
+            />
           ) : (
             <button key={offer} type="button" class="button" onClick={() => setAsking(offer)}>
               {OFFER_NAMES[offer]}
@@ -116,9 +112,7 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
               <Fact name="Holds">
                 {agent.holds.map((ticket) => (
                   <p key={ticket.number}>
-                    <a href={hrefTo({ view: "ticket", place: agent.place, number: ticket.number })}>
-                      #{ticket.number} {ticket.title}
-                    </a>{" "}
+                    <TicketLink place={agent.place} ticket={ticket} />{" "}
                     <StateBadge state={ticket.state} />
                   </p>
                 ))}
@@ -156,23 +150,6 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
   );
 }
 
-export function StopButton({ id }: { id: AgentId }) {
-  const stopping = useSending(() => api.stopAgent(id));
-  return (
-    <>
-      <button
-        type="button"
-        class="button"
-        disabled={stopping.sending}
-        onClick={() => void stopping.send()}
-      >
-        Stop
-      </button>
-      <Failure message={stopping.failure} />
-    </>
-  );
-}
-
 const OFFER_NAMES: Record<Exclude<AgentOffer, "stop">, string> = {
   restart: "Restart",
   close: "Close",
@@ -197,11 +174,9 @@ function SureDialog({
       onClose={onClose}
       onSubmit={async () => {
         try {
-          await (offer === "restart" ? api.restartAgent(id) : api.closeAgent(id));
-        } catch (error) {
-          if (!isUnreachable(error)) throw error;
-          throw new Error(
-            "The answer got lost, so this may have happened or not. Look at its state before you try again.",
+          await mayBeLost(
+            offer === "restart" ? api.restartAgent(id) : api.closeAgent(id),
+            "Look at its state",
           );
         } finally {
           agentMoved(agent.place, id);

@@ -1,4 +1,6 @@
-import type { Agent, Plan, TicketLabel, TicketState } from "../wire";
+import type { ComponentChildren } from "preact";
+import { hrefTo } from "../route";
+import type { Agent, PlaceKey, Plan, TicketLabel, TicketRef, TicketState } from "../wire";
 import { agentState, fullTime, planStages, stateNames, stoppedWithWork } from "../words";
 
 export const StateBadge = ({ state }: { state: TicketState }) => (
@@ -13,6 +15,26 @@ export const AgentBadge = ({ agent }: { agent: Agent }) => (
 
 export const PlanBadge = ({ plan }: { plan: Plan }) => (
   <span class={`state plan-${plan.stage}`}>{planStages[plan.stage]}</span>
+);
+
+export const TicketLink = ({
+  place,
+  ticket: { number, title },
+}: {
+  place: PlaceKey;
+  ticket: Pick<TicketRef, "number" | "title">;
+}) => (
+  <a href={hrefTo({ view: "ticket", place, number })}>
+    #{number} {title}
+  </a>
+);
+
+/** One line of a `dl`. */
+export const Fact = ({ name, children }: { name: string; children: ComponentChildren }) => (
+  <div>
+    <dt>{name}</dt>
+    <dd>{children}</dd>
+  </div>
 );
 
 export const Labels = ({ labels }: { labels: readonly TicketLabel[] }) => (

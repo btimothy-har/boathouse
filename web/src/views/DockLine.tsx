@@ -1,11 +1,11 @@
 import { useState } from "preact/hooks";
-import { agentMoved, queries, useQuery } from "../data";
+import { agentMoved, api, queries, useQuery } from "../data";
 import { hrefTo } from "../route";
 import { AgentBadge } from "../ui/bits";
+import { ActionButton } from "../ui/Dialog";
 import type { PlaceKey } from "../wire";
 import { agentId, agentOffers, leadsDock } from "../words";
 import { OpenDockDialog } from "./Agents";
-import { StopButton } from "./Session";
 
 /** Who reads a place's channels and what it is doing, with a way to interrupt it. */
 export function DockLine({ place }: { place: PlaceKey }) {
@@ -24,7 +24,12 @@ export function DockLine({ place }: { place: PlaceKey }) {
           <a href={hrefTo({ view: "agents", agent: id })}>Dockmaster</a>
           <AgentBadge agent={dockmaster} />
           {agentOffers(dockmaster).includes("stop") && (
-            <StopButton key={`${dockmaster.state} ${dockmaster.since}`} id={id} />
+            <ActionButton
+              key={`${dockmaster.state} ${dockmaster.since}`}
+              name="Stop"
+              look="button small"
+              action={() => api.stopAgent(id)}
+            />
           )}
         </>
       ) : (

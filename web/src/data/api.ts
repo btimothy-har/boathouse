@@ -52,8 +52,19 @@ export class ApiError extends Error {
 }
 
 /** Whether the answer got lost, so that nobody knows if the request was carried out. */
-export const isUnreachable = (error: unknown) =>
-  error instanceof ApiError && error.kind === "unreachable";
+const isUnreachable = (error: unknown) => error instanceof ApiError && error.kind === "unreachable";
+
+/** Waits for something that is not safe to do twice. When its answer got lost, it says to `look` before a next try. */
+export async function mayBeLost(answer: Promise<unknown>, look: string): Promise<void> {
+  try {
+    await answer;
+  } catch (error) {
+    if (!isUnreachable(error)) throw error;
+    throw new Error(
+      `The answer got lost, so this may have happened or not. ${look} before you try again.`,
+    );
+  }
+}
 
 export type Fetch = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -126,13 +137,7 @@ export const queries = {
 
   places: (): Query<PlacesResponse> => ({
     path: "/api/v1/places",
-    // It carries counts of open tickets and unread posts.
-    touchedBy: (change) =>
-      change.type !== "scratchpad_changed" &&
-      change.type !== "ticket_edited" &&
-      change.type !== "receipt" &&
-      change.type !== "agent_changed" &&
-      change.type !== "plan_changed",
+    touchedBy: (change) => change.type === "place_added",
   }),
 
   tickets: (filter: {

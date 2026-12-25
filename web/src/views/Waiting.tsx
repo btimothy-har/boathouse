@@ -1,7 +1,7 @@
 import { cache, queries, useQuery } from "../data";
 import { Markdown } from "../markdown";
 import { hrefTo, type KnownRoute } from "../route";
-import { AgentBadge, Time } from "../ui/bits";
+import { AgentBadge, TicketLink, Time } from "../ui/bits";
 import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
 import type { Agent, Conversation, OpenAsk, Plan, Post } from "../wire";
@@ -141,12 +141,9 @@ function AgentCard({ agent, place }: { agent: Agent; place: string }) {
         </span>
       </p>
       {line && <p class="session-line">{line}</p>}
-      {agent.holds.map(({ number, title }) => (
-        <p key={number}>
-          Holds{" "}
-          <a href={hrefTo({ view: "ticket", place: agent.place, number })}>
-            #{number} {title}
-          </a>
+      {agent.holds.map((ticket) => (
+        <p key={ticket.number}>
+          Holds <TicketLink place={agent.place} ticket={ticket} />
         </p>
       ))}
     </section>
