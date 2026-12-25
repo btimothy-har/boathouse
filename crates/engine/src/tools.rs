@@ -11,10 +11,6 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-/// What the host types at the terminal of an engine that cannot take a delivery.
-pub const READ_YOUR_POSTS: &str =
-    "You have new posts in Boathouse. Read them with the read_posts tool.";
-
 /// A call that names a tool of this role and fits it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {

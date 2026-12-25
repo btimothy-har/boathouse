@@ -33,17 +33,11 @@ fn failed(error: io::Error) -> EngineError {
 }
 
 impl Engine for Fake {
-    fn name(&self) -> &'static str {
-        "Fake"
-    }
-
     fn can(&self) -> Can {
         Can {
             deliver_while_busy: true,
             guards: true,
             tell_subagents_apart: true,
-            apply_subagents_back: false,
-            structured_results: true,
         }
     }
 

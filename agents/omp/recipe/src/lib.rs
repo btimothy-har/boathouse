@@ -127,17 +127,11 @@ impl Drop for Private {
 }
 
 impl Engine for Recipe {
-    fn name(&self) -> &'static str {
-        "omp"
-    }
-
     fn can(&self) -> Can {
         Can {
             deliver_while_busy: true,
             guards: true,
             tell_subagents_apart: true,
-            apply_subagents_back: true,
-            structured_results: true,
         }
     }
 
