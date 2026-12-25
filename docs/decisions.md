@@ -405,6 +405,16 @@ like every other update, when a Skipper of its own
 All but the first have to last for 30 seconds, since the next post or somebody at the terminal often ends them. Each is
 told once, until the Skipper works again. The Dockmaster can look at the terminal with `read_screen`.
 
+## 63. What a rule can say where it is needed stays out of the prompts
+
+Airport has about 130 KB of prompts and skills. Boathouse has under 8 KB, and says a rule at the moment it is for: with
+the number of updates that wait, with the news that a ticket is finished or a Skipper ended, and as a refusal.
+`close_boat` refuses once when the Boat holds a ticket, has an open plan or files that are not committed, and does it at
+the second call. The standing rules in the scratchpad follow the Dockmaster's rules at every turn.
+
+Text that an agent publishes in the person's name needs no yes to its words, by the owner's decision. It carries a
+footer that says so. The Dockmaster merges a pull request itself, on the person's yes to that commit.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
