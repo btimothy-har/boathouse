@@ -19,7 +19,8 @@ The owner has settled these things:
 - **Text published in the person's name needs no yes to its exact words.** It goes out with the footer "[posted by
   <Name>'s AI agent, without human review]". It still waits for the person when it commits them to something, disagrees
   with a reviewer or may hold private data.
-- **Otherwise as airport:** the Dockmaster merges on the person's yes, and a Skipper's question goes to it first.
+- **Otherwise as airport:** a Skipper's question goes to the Dockmaster first. Merging has rules of its own since
+  (decision 71).
 
 ## To decide
 
@@ -112,7 +113,7 @@ it fixes. *Settled* follows from the owner's words above. *Owner* is a question 
 | A held plan | The Dockmaster answers or brings it to you. You can type `/flightplan` in the Skipper's session | The Dockmaster answers. You can only in the web app | *Airport's* way through the Dockmaster, without the command. *Owner* (4) for one case |
 | Looking at a Skipper | You open it from Herdr's list. The Dockmaster reads its screen | From Herdr's list too, or `boathouse open BOAT`. The Dockmaster can't | *Settled* for you. *Airport's* for the Dockmaster |
 | Typing to a Skipper | Your word counts. It changes its plan, then tells the Dockmaster | It works, and nobody is told | *Airport's* |
-| Merging | On your yes to that pull request, the Dockmaster merges the commit it checked | On your yes, the Skipper merges | *Airport's*. Without a remote the Skipper still merges |
+| Merging | On your yes to that pull request, the Dockmaster merges the commit it checked | The Dockmaster merges what is ready, without a yes | *Owner*, decision 71 |
 | Closing a Boat | The Skipper wraps up first. A patch and the branch are kept | The same without wrapping up. Files in nested repositories are looked after | *Airport's* order, *Boathouse's* safety: nested files were lost |
 | Going away and coming back | Five ready-made prompts | Nothing | *Settled*: you say it, and one line tells it what that means |
 | The scratchpad | Standing rules are in the prompt at every turn. `/scratchpad` shows it to you | It has to look them up. You read it in the web app | *Airport's* for the rules. You ask the Dockmaster for the rest |
@@ -140,8 +141,7 @@ Airport has about 130 KB of prompts and skills, Boathouse 8 KB. These are the ru
 - Ask in this chat, in plain words, one question at the end of your turn, with what you would do.
 - Say what changed, what it does in use, and what you checked yourself and what you were only told.
 - A remark is not a decision. File what comes up beside the subject, name it in a line, and go back to the subject.
-- A yes to merge is for one pull request at the commit you looked at. Write it down, then merge that commit.
-- When the person goes away, carry on with what is settled, merge nothing, and keep a list for their return.
+- When the person goes away, carry on with what is settled, and keep a list for their return.
 - Nothing tells you when a build of a pull request ends. Set yourself a timer in the background and end your turn.
 
 **In the Skipper's prompt, one line:** what the person types here is their word. Change the plan first, then post in the

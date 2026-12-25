@@ -439,7 +439,7 @@ the number of updates that wait, with the news that a ticket is finished or a Sk
 the second call. The standing rules in the scratchpad follow the Dockmaster's rules at every turn.
 
 Text that an agent publishes in the person's name needs no yes to its words, by the owner's decision. It carries a
-footer that says so. The Dockmaster merges a pull request itself, on the person's yes to that commit.
+footer that says so.
 
 ## 64. After a compaction the server says where an agent stands
 
@@ -536,6 +536,27 @@ and a model has to remember it.
   Dockmaster is told so once, among its other updates, until it is current again.
 - Nothing is ever discarded, not even a file that git ignores.
 - A remote that cannot be reached is asked again the next time, and nobody is told. Opening a Boat says why it fails.
+
+## 71. Only the Dockmaster merges, and it needs no yes
+
+By the owner's decision, so that work goes on while they are away. Before, the Dockmaster merged a pull request on their
+yes, and a Skipper merged where there was no remote. On a cheap model the second half swallowed the first: Skippers
+merged without anybody's yes.
+
+- **Only the Dockmaster merges,** with git where there is no remote. Where the person has the default branch checked out
+  with files that are not committed, it waits and tells them.
+- **Ready** means that the ticket is finished, the build is green on that very commit, the Checker passed it and no
+  question is open. What the Checker could not check is the Dockmaster's to decide, and a trivial change needs only its
+  own look.
+- **One at a time,** what others build on first. The next branch then catches up and its tests run again. A conflict
+  goes to its Skipper, which updates its own branch.
+- **When the default branch breaks,** it stops, takes that change back with `git revert` and tells the person.
+- **A yes is still needed** for a release, a deployment, what cannot be undone, a change to secrets or permissions, and
+  a ticket or repository marked "ask me first". A repository where a merge deploys counts as a deployment.
+- **The repository's own rules win.** It never goes around a protected branch or a required review.
+
+These are words in the prompts, and nothing in the server enforces them. An agent has a shell, so only the remote can
+refuse a merge for certain.
 
 ## Open
 
