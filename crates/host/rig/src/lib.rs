@@ -7,15 +7,15 @@ mod comes_back;
 mod guards;
 mod phase_2;
 mod phase_3;
-mod phase_6;
 mod server;
+mod upgrade;
 
 pub use comes_back::comes_back;
 pub use guards::guards;
 pub use phase_2::phase_2;
 pub use phase_3::phase_3;
-pub use phase_6::phase_6;
 pub use server::{Agent, Answer, Server};
+pub use upgrade::upgrade;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

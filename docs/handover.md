@@ -15,7 +15,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 18, on the fake engine in a terminal |
 | `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 18 and 4 of its own on real omp with a stand-in model, 8 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
-| `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2, 3 and 6, a core that has to be started again, and what each role may write | 5, with the fake engine. omp runs the same ones |
+| `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, an upgrade, a core that has to be started again, and what each role may write | 5, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 57. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
 | `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 22, thirteen of them on the crew with a machine in memory, and 39 that run the built binary. One kills it three times while eight clients write, nine are about agents and three about Float plans, on the fake engine or on what a session sends |
@@ -39,9 +39,15 @@ Nothing waits for the owner. Their latest answers:
 
 ## Next step
 
-Lane 2: nothing is left until phase 6. A run on a real model may show something for it.
-Lane 1: nothing is left until phase 6. Two tickets on a real model went through, see item 10 below.
-Lane 3: phase 6.
+Phase 6, acceptance: the checklist in [plan.md](plan.md), on local builds. It ends with the owner trying one. The release
+is phase 7 and comes last: the workflow, the first release, and installing from it. Install and upgrade are built already.
+
+Lane 1: runs on a real model. Two tickets went through, see item 10 below.
+Lane 2: nothing is left. Those runs may show something for it.
+Lane 3: faults in omp's adapter that those runs show.
+
+Open on the checklist: a planted bug on a real model (2), the night (3), the guesses (4), a real phone (5), the same Mac
+as airport (7), the README (9) and the owner's try (10). Item 6 passes with trial versions.
 
 ## Lanes
 
@@ -135,19 +141,19 @@ server was killed and started again.
    the core, so repeat it by hand with `BOATHOUSE_REQUIRE_CORE=1 BOATHOUSE_REQUIRE_OMP=1 make test`.
 7. Phase 3's test: **passes on both** in the same way, as `boathouse_rig::phase_3`. That ends the adapter and session
    side of phase 3.
-8. **Phase 6, without publishing.** Done: `boathouse install`, `upgrade`, `uninstall`, `on` and `off`. `make release` builds
-   the file for the machine it runs on into `target/release-files`. The test is `boathouse_rig::phase_6`: a ticket is
+8. Install and upgrade, without publishing. Done: `boathouse install`, `upgrade`, `uninstall`, `on` and `off`. `make release` builds
+   the file for the machine it runs on into `target/release-files`. The test is `boathouse_rig::upgrade`: a ticket is
    worked on while its server is upgraded. **It passes on a clean Linux machine** (arm64, a container with systemd) from
    release files, from 0.1.0 to a trial 0.1.1, with real omp on a stand-in model. There the server also came back after
    a reboot. On macOS it passes from the release file, but on a Mac that was not clean.
    To repeat it, put the test program of `boathouse-recipe` on such a machine, and set `BOATHOUSE_TEST_BINARY` and
    `BOATHOUSE_TEST_UPGRADE` to the two programs.
-9. **Missing for phase 6:** a clean Mac, x86-64 Linux, and a workflow that builds the files. The owner wants no release
-   yet, so there is no workflow, tag or release. Until there is one, `upgrade` finds nothing to download.
+9. **Left for phase 7:** a clean Mac, x86-64 Linux, and a workflow that builds the files. Until there is a release,
+   `upgrade` finds nothing to download.
 10. Done: the server starts Herdr's core when none runs, and never stops or restarts one (decision 57). The test is
     `boathouse_rig::comes_back`, with a core of its own.
 
-**Ends with** phase 6's test.
+**Ends with** the acceptance checklist.
 
 ### Shared files
 
