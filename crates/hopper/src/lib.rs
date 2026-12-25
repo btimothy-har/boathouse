@@ -15,25 +15,25 @@ const HELP: &str = "\
 Hopper runs a crew of coding agents on your repositories.
 
   hopper open [JOB]        Talk to the Foreman of the repository you are in, or of this folder,
-                               or to the Operator of a Job. Starts whatever is missing. In the app
-                               that holds your terminals it opens a tab, with the Jobs listed below
+                           or to the Operator of a Job. Starts whatever is missing. In the app
+                           that holds your terminals it opens a tab, with the Jobs listed below
   hopper jobs              List the Jobs
-                               Ctrl+\\ leaves a Foreman or an Operator, who goes on without you
-  hopper install            Put this program in place and keep its server running from login on.
-                               Brings an older one up to date, and puts it back if that fails
-  hopper upgrade            Download the newest release and install it
-  hopper uninstall          Remove everything but your data. Refuses while agents run, unless
-                               you add --stop-agents
-  hopper on                 Start the installed server
-  hopper off                Stop it. Agents go on
-  hopper web                Sign a browser on this machine in
-  hopper link [ADDRESS]     Print a sign-in link, for example for a phone. ADDRESS is what the
-                               other device calls this server, such as https://box.example.net
-  hopper status             Say whether the server runs, and where
-  hopper restore            List the backups
-  hopper restore DAY|FILE   Put a backup in place of the store. The server has to be stopped
-  hopper serve              Run the server here until it is told to stop
-  hopper version            Say which version this is
+                           Ctrl+\\ leaves a Foreman or an Operator, who goes on without you
+  hopper install           Put this program in place and keep its server running from login on.
+                           Brings an older one up to date, and puts it back if that fails
+  hopper upgrade           Download the newest release and install it
+  hopper uninstall         Remove everything but your data. Refuses while agents run, unless
+                           you add --stop-agents
+  hopper on                Start the installed server
+  hopper off               Stop it. Agents go on
+  hopper web               Sign a browser on this machine in
+  hopper link [ADDRESS]    Print a sign-in link, for example for a phone. ADDRESS is what the
+                           other device calls this server, such as https://box.example.net
+  hopper status            Say whether the server runs, and where
+  hopper restore           List the backups
+  hopper restore DAY|FILE  Put a backup in place of the store. The server has to be stopped
+  hopper serve             Run the server here until it is told to stop
+  hopper version           Say which version this is
 ";
 
 /// `engines` are made with the environment of the person's login shell.
