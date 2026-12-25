@@ -1,8 +1,8 @@
 //! The rig's tests with the fake engine in the server.
 
 use boathouse_rig::{
-    Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2, phase_3,
-    two_engines, upgrade,
+    AfterStop, Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2,
+    phase_3, two_engines, upgrade,
 };
 
 #[test]
@@ -15,7 +15,7 @@ fn five_agents_outlive_the_server_and_lose_nothing() {
 #[test]
 fn every_post_arrives_once_and_a_stopped_agent_goes_on() {
     if let Some(rig) = Rig::new(Binary::WithTheFake, &[]) {
-        phase_3(&rig);
+        phase_3(&rig, AfterStop::TakesPosts);
     }
 }
 

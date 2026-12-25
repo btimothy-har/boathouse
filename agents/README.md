@@ -25,7 +25,8 @@ The contract between the server and an engine is in [docs/engines.md](../docs/en
 
 ## Claude Code
 
-Not linked into the binary yet: that waits for its tests on the built server.
+Not linked into the binary yet: that waits for a ticket from filed to merged on a real model. Its tests have the whole
+binary with it in `recipe/examples`.
 
 - `claude-code/recipe` is the Rust half: how to start and resume Claude Code, its settings (`session.json`), its
   transcripts, and one question outside a session. The model of each role is in `src/lib.rs`.

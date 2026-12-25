@@ -12,9 +12,11 @@ boathouse-host.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+boathouse = { path = "../../../crates/boathouse" }
 boathouse-domain.workspace = true
 boathouse-fake-engine.workspace = true
 boathouse-rig.workspace = true
+boathouse-server.workspace = true
 
 [lints]
 workspace = true

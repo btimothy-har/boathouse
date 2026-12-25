@@ -7,9 +7,17 @@ const READY: &[&str] = &["idle", "done"];
 /// Longer than any test waits.
 const FOR_EVER: Step = Step::Wait(300_000);
 
+/// What an engine does with a post that comes after its turn was stopped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterStop {
+    TakesPosts,
+    /// It leaves the post waiting, and reads it with the next words that somebody types at its terminal.
+    WaitsForTyping,
+}
+
 /// Phase 3's test in docs/plan.md: posts to an idle agent, a busy one and a restarted one, stops a long turn, and reads a
 /// plain answer in the ticket.
-pub fn phase_3(rig: &Rig) {
+pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     let server = rig.serve();
     server.open_dock(&rig.repository).reaches(READY);
     let boat = server.open_boat(&rig.repository, "avocet");
@@ -33,7 +41,16 @@ pub fn phase_3(rig: &Rig) {
     boat.act("/stop");
     boat.reaches(READY);
     assert!(stopping.elapsed() < Duration::from_secs(20));
-    boat.answers("after the stop");
+    if after_stop == AfterStop::TakesPosts {
+        boat.answers("after the stop");
+    } else {
+        let waits = boat.tell(&Script::say("after the stop"));
+        std::thread::sleep(Duration::from_secs(3));
+        boat.reaches(READY);
+        boat.progress(waits, "posted");
+        rig.types_to("boat-avocet", &Script::say("typed after the stop").words());
+        boat.progress(waits, "answered");
+    }
 
     // It dies in the middle of a turn, and the next post comes while nobody is there.
     let cut = boat.tell(&Script::then_say([FOR_EVER], "cut off"));

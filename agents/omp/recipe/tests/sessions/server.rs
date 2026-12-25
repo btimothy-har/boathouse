@@ -5,8 +5,8 @@ use crate::support::model::Model;
 use boathouse_fake_engine::contract;
 use boathouse_fake_engine::{Script, Step};
 use boathouse_rig::{
-    Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2, phase_3,
-    two_engines, until, upgrade,
+    AfterStop, Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2,
+    phase_3, two_engines, until, upgrade,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -61,7 +61,7 @@ fn a_core_that_is_gone_is_started_and_the_agent_goes_on() {
 #[test]
 fn every_post_arrives_once_and_a_stopped_agent_goes_on() {
     if let Some((rig, _model, _omp)) = rig("") {
-        phase_3(&rig);
+        phase_3(&rig, AfterStop::TakesPosts);
     }
 }
 

@@ -16,8 +16,8 @@ Phases 1 to 5 are built, and so are install, upgrade and uninstall. Phase 6, acc
 | Tickets from filed to merged on a real model, the last one typed in a terminal | macOS, on DeepSeek V4.1 Flash and Sonnet 5.6, in repositories without GitHub |
 
 Claude Code is being built as a second engine, in `agents/claude-code` (decision 77). It passes the engine's tests on a
-stand-in model and is not in the binary yet. Left for it: its tests on the built server, a word that tells an adapter to
-stop a turn, and a ticket from filed to merged.
+stand-in model, also in the built server, and is not in the binary yet. Left for it: a ticket from filed to merged on a
+real model, its line in `main.rs`, and a word that tells an adapter to stop a turn.
 
 Nobody has seen an agent merge a real pull request yet, with a build and a protected branch.
 

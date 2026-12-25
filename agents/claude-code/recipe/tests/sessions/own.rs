@@ -200,7 +200,7 @@ fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
 }
 
 /// Starts an agent in a repository with one commit, and has it start a subagent that does these steps. The agent has
-/// changed to another folder by then.
+/// changed to another folder by then. A skipper's checkout has only one of the two folders, as a place may want it.
 fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, Mark)> {
     let (mut rig, model) = support::set_up(&json!({}))?;
     rig.role = role;
@@ -208,7 +208,15 @@ fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, M
     for (key, value) in [("user.name", "Them"), ("user.email", "them@example.com")] {
         git(&work, &["config", key, value]);
     }
-    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    for name in ["here", "not-here"] {
+        std::fs::create_dir(work.join(name)).expect("a folder");
+        std::fs::write(work.join(name).join("a.txt"), "one").expect("a file");
+    }
+    git(&work, &["add", "here", "not-here"]);
+    git(&work, &["commit", "-q", "-m", "Start"]);
+    if role == Role::Skipper {
+        git(&work, &["sparse-checkout", "set", "--cone", "here"]);
+    }
     let server = StandIn::start();
     server.guard(Guard::WritesOnlyIn {
         folders: match role {
@@ -234,14 +242,14 @@ fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, M
     Some((run, model, post))
 }
 
-/// The branches that subagents left, with the files on them.
+/// The branches that subagents left, with what changed on them.
 fn left(work: &Path) -> Vec<(String, String)> {
     let branches = git(work, &["branch", "--format=%(refname:short)"]);
     branches
         .lines()
         .filter(|branch| *branch != "main")
         .map(|branch| {
-            let files = git(work, &["ls-tree", "-r", "--name-only", branch]);
+            let files = git(work, &["diff", "--name-status", "main", branch]);
             (branch.to_owned(), files)
         })
         .collect()
@@ -263,7 +271,7 @@ fn what_a_subagent_changes_waits_on_a_branch_and_the_agent_is_told_to_merge_it()
         let left = left(&work);
         assert_eq!(left.len(), 1, "{left:?}");
         let (branch, files) = &left[0];
-        assert_eq!(files, "done.txt\nleft.txt");
+        assert_eq!(files, "A\tdone.txt\nA\tleft.txt");
         let read = json!(model.requests()).to_string();
         assert!(read.contains(&format!("git merge --squash {branch}")));
         // Nothing of it is in the agent's own folder, nor a copy that closing a Boat would trip over.
@@ -271,6 +279,20 @@ fn what_a_subagent_changes_waits_on_a_branch_and_the_agent_is_told_to_merge_it()
         assert!(!work.join("done.txt").exists());
         assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
     }
+}
+
+#[test]
+fn a_subagent_that_changed_nothing_leaves_nothing() {
+    let look = [shell("ls")];
+    let Some((mut run, model, post)) = delegate(Role::Skipper, true, &look) else {
+        return;
+    };
+    run.end_of(&post);
+    let work = run.rig.folder.join("work");
+    assert_eq!(left(&work), []);
+    assert_eq!(git(&work, &["worktree", "list"]).lines().count(), 1);
+    let read = json!(model.requests()).to_string();
+    assert!(!read.contains("git merge --squash worktree"), "{read}");
 }
 
 #[test]
@@ -314,7 +336,7 @@ fn what_a_subagent_did_until_it_was_stopped_is_kept() {
     std::thread::sleep(Duration::from_millis(500));
     run.terminal.press("\x1b");
     assert_eq!(run.end_of(&post).how, Ending::Stopped);
-    while !left(&work).iter().any(|(_, files)| files == "half.txt") {
+    while !left(&work).iter().any(|(_, files)| files == "A\thalf.txt") {
         assert!(Instant::now() < patience, "it is on no branch");
         std::thread::sleep(Duration::from_millis(100));
     }

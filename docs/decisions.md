@@ -656,6 +656,9 @@ denied, and what they want to be asked about is refused, since nobody is there t
   for that before it reports a post as taken or a turn as ended, or a crash could lose what the server counts on.
 - **A subagent changes files only in a copy of its own,** a git worktree from its agent's last commit. The same guard as
   in omp refuses a Dockmaster's own writes.
+- **The adapter makes that copy, in the agent's folder.** Every agent of Boathouse works in a git worktree. From there
+  Claude Code would make the copy in the person's own folder, and then refuse to write in it.
+- **Its terminal title stays on.** Without it Claude Code does not tell Herdr either whether it works or waits.
 - **Nothing is put back by itself.** Claude Code tells the agent where the copy is and names its branch, and does not
   say that somebody has to merge it. The adapter adds that line. It first commits what the subagent left, on that branch,
   and takes the copy away: it lies inside the agent's folder, where it would pass for a change and keep a Boat from

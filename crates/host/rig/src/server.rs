@@ -1,4 +1,4 @@
-use crate::{until, until_or};
+use crate::until_or;
 use boathouse_fake_engine::Script;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -158,7 +158,7 @@ impl<'a> Agent<'a> {
     /// Waits for one of these states.
     pub fn reaches(&self, wanted: &[&str]) -> Value {
         let mut blocked = None;
-        until(&format!("{wanted:?} of {}", self.id), || {
+        let look = || {
             let now = self.now();
             let state = now["state"].as_str().expect("a state");
             if wanted.contains(&state) {
@@ -168,7 +168,9 @@ impl<'a> Agent<'a> {
             assert!(!over, "{now}\n{}", self.screen());
             self.waits_for_nobody(&now, &mut blocked);
             None
-        })
+        };
+        let what = format!("{wanted:?} of {}", self.id);
+        until_or(&what, look, || format!("{}\n{}", self.now(), self.screen()))
     }
 
     /// Nobody would answer. An engine may still ask and answer itself a moment later.
@@ -229,7 +231,7 @@ impl<'a> Agent<'a> {
     }
 
     /// What it is doing, for a failure.
-    fn explain(&self) -> String {
+    pub(crate) fn explain(&self) -> String {
         let entries = self.transcript();
         let last = &entries[entries.len().saturating_sub(4)..];
         format!("{}\n{}\n{last:#?}", self.now(), self.screen())

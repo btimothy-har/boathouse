@@ -74,7 +74,10 @@ interface Events {
   ];
   "tool.offer": [Loop & { tool: string }, { isOffered: boolean }];
   "tool.describe": [{ tool: string }, { description: string }];
-  "vcs.isolate": [{ agentId?: string }, { path?: string }];
+  "vcs.isolate": [
+    { agentId?: string; for: string; from: string; name: string },
+    { path?: string; vcs?: string; branch?: string; deny?: string },
+  ];
 }
 
 type Hook<E extends keyof Events> = (
@@ -397,11 +400,24 @@ async function git($: Claude, cwd: string, ...args: string[]): Promise<string> {
   return stdout.trim();
 }
 
-/** Claude Code makes the copies inside the agent's folder, where they would pass for changes of the agent's. */
-async function hide($: Claude, copy: string): Promise<void> {
-  if (dirname(copy).endsWith("/.claude/worktrees")) {
-    await $.fs.write(`${dirname(copy)}/.gitignore`, "*\n");
-  }
+/** The commit that each copy began at, by the copy's path. */
+const began = new Map<string, string>();
+
+/**
+ * Makes a subagent's copy where Claude Code makes them for an ordinary repository. In a git worktree, as every agent of
+ * Boathouse has one, it would make them in the person's own folder, and then refuse to write there.
+ */
+async function isolate($: Claude, from: string, name: string): Promise<{ path: string }> {
+  const flat = name.replaceAll("/", "+");
+  const parent = `${await git($, from, "rev-parse", "--show-toplevel")}/.claude/worktrees`;
+  const copy = { path: `${parent}/${flat}`, vcs: "boathouse", branch: `worktree-${flat}` };
+  if (began.has(copy.path)) return copy;
+  const start = await git($, from, "rev-parse", "HEAD");
+  // Or the copies would pass for changes of the agent's.
+  await $.fs.write(`${parent}/.gitignore`, "*\n");
+  await git($, from, "worktree", "add", "-q", "-b", copy.branch, copy.path, start);
+  began.set(copy.path, start);
+  return copy;
 }
 
 /** By copy, since its end is told in two places at once. */
@@ -420,14 +436,20 @@ async function commit($: Claude, copy: string): Promise<void> {
   await git($, copy, "commit", "-q", "-m", "What a subagent left");
 }
 
-/** Takes a copy away when a branch has all of it, and says where its work is. */
-async function put($: Claude, copy: string): Promise<string> {
+/** Takes a copy away when a branch has all of it, and says where its work is. Without any work the branch goes too. */
+async function put($: Claude, copy: string): Promise<string | undefined> {
   await keep($, copy);
   try {
     const branch = await git($, copy, "symbolic-ref", "--short", "HEAD");
     if ((await git($, copy, "status", "--porcelain")) !== "") throw new Error("not committed");
     // Twice, since Claude Code may not have unlocked it yet.
+    const isUnchanged = (await git($, copy, "rev-parse", "HEAD")) === began.get(copy);
     await git($, folder, "worktree", "remove", "--force", "--force", copy);
+    began.delete(copy);
+    if (isUnchanged) {
+      await git($, folder, "branch", "-q", "-D", branch);
+      return undefined;
+    }
     return (
       `What it changed is committed on the branch ${branch}, and is not in your folder. If it has not gone out in a ` +
       `pull request, look at it and merge what you want to keep: git merge --squash ${branch}`
@@ -454,7 +476,8 @@ async function delegate(
   const { worktreePath: copy } = (done.result ?? {}) as { worktreePath?: string };
   if (done.deny !== undefined || copy === undefined) return done;
   for (const [agent, its] of copies) if (its === copy) copies.delete(agent);
-  return { ...done, context: [...(done.context ?? []), await put($, copy)] };
+  const where = await put($, copy);
+  return where === undefined ? done : { ...done, context: [...(done.context ?? []), where] };
 }
 
 // ---- Tools ----
@@ -577,11 +600,9 @@ export function register(on: On): void {
   });
 
   on("vcs.isolate", async ($, event, next) => {
-    const made = await next(event);
-    if (made.path !== undefined && event.agentId !== undefined) {
-      copies.set(event.agentId, made.path);
-      await hide($, made.path).catch(() => {});
-    }
+    if (event.for !== "agent" || event.agentId === undefined) return next(event);
+    const made = await isolate($, event.from, event.name);
+    copies.set(event.agentId, made.path);
     return made;
-  });
+  }).catch(() => ({ deny: "No copy could be made. That needs a git repository with a commit." }));
 }

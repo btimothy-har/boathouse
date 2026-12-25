@@ -3,6 +3,7 @@
 //! Skipped where Claude Code is not installed. `BOATHOUSE_REQUIRE_CLAUDE_CODE=1` makes that a failure instead.
 
 mod own;
+mod server;
 mod support;
 
 /// The contract that every engine is held to, but for two tests of what a post does after Escape. Claude Code takes none

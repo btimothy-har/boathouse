@@ -1,4 +1,4 @@
-use crate::{Rig, Server, programs_in, until};
+use crate::{Rig, Server, programs_in, until, until_or};
 use boathouse_fake_engine::{Script, Step};
 use serde_json::json;
 use std::process::Command;
@@ -104,7 +104,8 @@ pub fn upgrade(rig: &Rig) {
         let found = server.get(&format!("{path}?place={place}"));
         found["state"].as_str().expect("a state").to_owned()
     };
-    until("the claim", || (state(&server) == "claimed").then_some(()));
+    let claimed = || (state(&server) == "claimed").then_some(());
+    until_or("the claim", claimed, || boat.explain());
     let id = boat.id.clone();
 
     let (is_done, said) = run(newer, &["install"]);
