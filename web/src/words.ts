@@ -52,6 +52,23 @@ export function conversationName(conversation: Conversation): string {
   }
 }
 
+/** The channel that every place has and keeps. */
+export const GENERAL = "general";
+
+/** The parts of a place's category in the sidebar, each in the order it is shown. */
+export function inCategory(conversations: readonly Conversation[]) {
+  const channels = conversations.filter((one) => one.kind === "channel");
+  return {
+    // The catch-all is always in the same spot, whatever the others are called.
+    channels: [
+      ...channels.filter((one) => one.name === GENERAL),
+      ...channels.filter((one) => one.name !== GENERAL),
+    ],
+    tickets: conversations.filter((one) => one.kind === "ticket"),
+    directs: conversations.filter((one) => one.kind === "direct"),
+  };
+}
+
 export const askWords: Record<Ask["state"], string> = {
   open: "Waits for your answer",
   answered: "You answered",

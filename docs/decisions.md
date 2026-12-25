@@ -392,6 +392,15 @@ A person at an agent's terminal and one in a conversation are the same person, s
 - A turn answers every post that the agent read in it, so one that joined a typed turn is answered as well.
 - Escape starts nothing. A post that waited then is read in the next turn, whoever starts it.
 
+## 62. A place is a category in the sidebar
+
+A place has one Dock at a time, and its channels and tickets outlive that Dock. So the category is the place, and a new
+Dock finds everything where the last one left it.
+
+- In it stand `general`, the other channels, the open tickets, and the direct lines, in that order. `general` is always
+  first, since it is where anything may go.
+- A category folds, and this browser remembers it. What has something new still shows, so folding hides no post.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

@@ -1,12 +1,14 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
+import { useFolded } from "../folded";
 import { go, hrefTo } from "../route";
 import { Unread } from "../ui/bits";
 import { Failure, Field, FormDialog, useSending } from "../ui/Dialog";
+import { FoldIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
 import { Page, Split } from "../ui/Shell";
 import type { Conversation, Place } from "../wire";
-import { personName } from "../words";
+import { GENERAL, inCategory, personName } from "../words";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
 import { AddPlaceDialog } from "./places";
 import { TicketPage } from "./Ticket";
@@ -86,17 +88,29 @@ function PlaceGroup({
 }) {
   const [opening, setOpening] = useState(false);
   const [everything, setEverything] = useState(false);
-  const channels = conversations.filter((one) => one.kind === "channel");
-  const directs = conversations.filter((one) => one.kind === "direct");
-  const tickets = conversations.filter((one) => one.kind === "ticket");
-  const shown = tickets.filter(
+  const [folded, setFolded] = useFolded(place.key);
+  const { channels, tickets, directs } = inCategory(conversations);
+  const short = tickets.filter(
     (one, index) => everything || index < SHOWN_TICKETS || one.unread > 0 || one.id === open,
   );
+  // What is new or open stays in sight, also in a folded category.
+  const shown = (all: Conversation[]) =>
+    folded ? all.filter((one) => one.unread > 0 || one.id === open) : all;
 
   return (
     <section class="place-group" aria-label={place.label}>
       <header>
-        <h2 title={place.key}>{place.label}</h2>
+        <h2 title={place.key}>
+          <button
+            type="button"
+            class="category"
+            aria-expanded={!folded}
+            onClick={() => setFolded(!folded)}
+          >
+            <FoldIcon />
+            <span>{place.label}</span>
+          </button>
+        </h2>
         <button
           type="button"
           class="icon-button"
@@ -106,8 +120,37 @@ function PlaceGroup({
           +
         </button>
       </header>
-      <ul>
-        {[...channels, ...directs, ...shown].map((one) => (
+      <Rows name="Channels" conversations={shown(channels)} open={open} />
+      <Rows name="Tickets" titled conversations={shown(short)} open={open} />
+      {!folded && short.length < tickets.length && (
+        <button type="button" class="link" onClick={() => setEverything(true)}>
+          Show {tickets.length - short.length} more tickets
+        </button>
+      )}
+      <Rows name="Direct lines" titled conversations={shown(directs)} open={open} />
+      {opening && <OpenChannelDialog place={place} onClose={() => setOpening(false)} />}
+    </section>
+  );
+}
+
+function Rows({
+  name,
+  titled = false,
+  conversations,
+  open,
+}: {
+  name: string;
+  /** Whether the name stands above them. The channels need none. */
+  titled?: boolean;
+  conversations: Conversation[];
+  open: number | null;
+}) {
+  if (conversations.length === 0) return null;
+  return (
+    <>
+      {titled && <h3>{name}</h3>}
+      <ul aria-label={name}>
+        {conversations.map((one) => (
           <li key={one.id}>
             <a
               href={hrefTo({ view: "channels", conversation: one.id })}
@@ -124,13 +167,7 @@ function PlaceGroup({
           </li>
         ))}
       </ul>
-      {shown.length < tickets.length && (
-        <button type="button" class="link" onClick={() => setEverything(true)}>
-          Show {tickets.length - shown.length} more tickets
-        </button>
-      )}
-      {opening && <OpenChannelDialog place={place} onClose={() => setOpening(false)} />}
-    </section>
+    </>
   );
 }
 
@@ -213,7 +250,7 @@ function Channel({ conversation }: { conversation: ChannelConversation }) {
       title={`#${name}`}
       back={LIST}
       // Every place keeps its general channel.
-      tools={!archived && name !== "general" && button("Archive")}
+      tools={!archived && name !== GENERAL && button("Archive")}
       scrolls={false}
       foot={
         <>

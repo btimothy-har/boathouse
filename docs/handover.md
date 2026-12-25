@@ -29,10 +29,20 @@ with nobody attached on both. [headless-proof.md](headless-proof.md) is how that
 
 ## Open
 
-**The web app is parked,** and the person is taken to work in a terminal, by the owner's word on 25 December 2026. How
-they work there is to follow airport. [terminal.md](terminal.md) compares the two, lists what has to change, and starts
-with six questions for the owner. Lane 3 has taken steps 1 and 2 of its list, and lane 1 steps 3 to 6. Step 3, how a
-Dockmaster hears of its tickets, is done (decision 59), and so is step 4 (decisions 44 and 50).
+**The web app is built out again,** in the style of Slack, by the owner's word on 25 December 2026. What they settled:
+
+- **Each Dock is a category in the sidebar,** with one fixed `general` channel as the catch-all.
+- **Only the person creates channels.** Today a Dockmaster may too.
+- **A post in a channel never cuts into the Dockmaster's turn.** It joins the line that counts ticket updates
+  (decision 59). Today a Dockmaster hears of such a post only when it is mentioned, and then at once.
+
+To follow unless there is a reason against it: the person's posts come first in that line, a post of theirs stays open
+until the Dockmaster answered it and the app shows which are, and Stop stays a button. Direct lines stay as they are,
+since whether to keep them is still open.
+
+**Working in a terminal stays,** and follows airport. [terminal.md](terminal.md) compares the two, lists what has to
+change, and starts with six questions for the owner. Lane 3 has taken steps 1 and 2 of its list, and lane 1 steps 3
+to 6. Step 3, how a Dockmaster hears of its tickets, is done (decision 59), and so is step 4 (decisions 44 and 50).
 
 Their latest answers:
 
@@ -51,7 +61,8 @@ Phase 6, acceptance: the checklist in [plan.md](plan.md), on local builds. It en
 is phase 7 and comes last: the workflow, the first release, and installing from it. Install and upgrade are built already.
 
 Lane 1: runs on a real model. Two tickets went through, see item 10 below.
-Lane 2: parked. Its code stays, and so do its checks.
+Lane 2: the web app in the style of Slack. The sidebar is done (decision 62). Next: open posts, Stop beside the
+conversation, and the other views. The first needs the queue rules above, which are lane 1's.
 Lane 3: faults in omp's adapter that those runs show.
 
 Open on the checklist: a planted bug on a real model (2), the night (3), the guesses (4), a real phone (5), the same Mac
