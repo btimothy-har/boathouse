@@ -10,8 +10,8 @@ use boathouse_domain::{Caller, DockId, PlaceKey, Refusal, SessionId};
 use boathouse_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use boathouse_engine::wire::ToolResult;
 use boathouse_protocol::{
-    ActOnPlan, Agent, AssignTicket, FileTicket, OpenBoat, Person, Plan, StrikeEntry, TicketAction,
-    WriteEntry, WritePost,
+    ActOnPlan, Agent, AssignTicket, FileTicket, OpenBoat, Person, Plan, Post, StrikeEntry,
+    TicketAction, WriteEntry, WritePost,
 };
 use boathouse_store::{AgentRecord, EntrySearch, Store, TicketFilter, call_key};
 use serde::Serialize;
@@ -175,8 +175,17 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         Call::ReadPosts(ReadPosts::In { at, before }) => {
             let id = conversation(store, caller, &place, &at)?;
             let page = store.posts(caller, id, before, None)?;
+            let ids: Vec<i64> = page.posts.iter().map(|post| post.id).collect();
+            let news = store.read_in_place(session, &ids, now())?;
+            let is_finished =
+                |post: &Post| post.change == Some(UpdateKind::Done) && news.contains(&post.id);
+            let look = match caller {
+                Caller::Dockmaster { .. } if page.posts.iter().any(is_finished) => LOOK_YOURSELF,
+                _ => "",
+            };
             // The conversation around them says nothing the agent did not ask for by name.
-            Ok(text(&json!({"posts": page.posts, "older": page.older})))
+            let said = text(&json!({"posts": page.posts, "older": page.older}));
+            Ok(said + look)
         }
         Call::Post(wanted) => {
             let id = conversation(store, caller, &place, &wanted.at)?;
