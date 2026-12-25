@@ -797,7 +797,6 @@ a.button {
   margin-top: 0.5rem;
 }
 
-.label,
 .state {
   padding: 0 0.4375rem;
   border-radius: 1rem;
@@ -808,7 +807,28 @@ a.button {
   line-height: 1.25rem;
 }
 
-.label-red,
+/* A tag with a dot. A state is filled, and both use the same colours. */
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  color: var(--text);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+
+.label::before {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--dot, var(--control));
+  content: "";
+}
+
 .state-blocked,
 .agent-blocked,
 .agent-failed,
@@ -816,7 +836,6 @@ a.button {
   --tint: light-dark(#fbd9dd, #62242e);
 }
 
-.label-green,
 .state-done,
 .agent-working,
 .plan-finished,
@@ -824,26 +843,43 @@ a.button {
   --tint: light-dark(#d3efd8, #1f4d2b);
 }
 
-.label-yellow,
 .agent-stopped,
 .step-approved {
   --tint: light-dark(#fbe9b5, #55420f);
 }
 
-.label-blue,
 .state-claimed,
 .plan-working,
 .plan-checking {
   --tint: light-dark(#d6e4fb, #24406b);
 }
 
-.label-magenta {
-  --tint: light-dark(#f3d8f1, #55275a);
-}
-
-.label-cyan,
 .state-ready {
   --tint: light-dark(#cdeef3, #17484f);
+}
+
+.label-red {
+  --dot: light-dark(#c0364c, #ff8fa0);
+}
+
+.label-green {
+  --dot: light-dark(#2c8a45, #6cc985);
+}
+
+.label-yellow {
+  --dot: light-dark(#a87800, #e3b740);
+}
+
+.label-blue {
+  --dot: light-dark(#2f6bc4, #82b1f5);
+}
+
+.label-magenta {
+  --dot: light-dark(#a63a9e, #e58ade);
+}
+
+.label-cyan {
+  --dot: light-dark(#15808f, #5cc6d6);
 }
 
 /* Ticket */

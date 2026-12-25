@@ -348,3 +348,18 @@ test("the board shows what one agent has, and keeps the order of the whole queue
   await page.getByRole("combobox", { name: "Agent" }).selectOption("Every agent");
   await expect(cards).toHaveCount(4);
 });
+
+test("a label does not look like a state", async ({ page, server }) => {
+  // The stand-in gives every label the colour that Ready has.
+  server.workspace.addPlace(REPO);
+  server.workspace.file(ticket("Labelled", { labels: ["web"] }));
+  Object.assign(server.workspace.tickets[0] ?? {}, { state: "ready", rank: 1 });
+  await page.goto(at("tickets/1"));
+  const fill = (text: string) =>
+    page
+      .getByRole("main")
+      .getByText(text, { exact: true })
+      .first()
+      .evaluate((chip) => getComputedStyle(chip).backgroundColor);
+  expect(await fill("Ready")).not.toBe(await fill("web"));
+});
