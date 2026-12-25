@@ -599,7 +599,9 @@ fn a_dockmaster_sends_a_boat_out_and_keeps_notes() {
         skipper().as_str()
     );
     let word = json!({"ticket": 1, "text": "Look here.", "mentions": ["swift"]});
-    assert!(tool("p", "post", word).0);
+    // It may be in the middle of a turn, and the dockmaster must not think that a post has stopped it.
+    let (posted, answer) = tool("p", "post", word);
+    assert!(posted && answer.contains("does not stop"), "{answer}");
     let last = posts(&server, ticket_line(&server)).pop().expect("a post");
     assert_eq!(last["receipts"][0]["agent"]["agent_id"], skipper().as_str());
     assert!(tool("w", "withdraw_assignment", json!({"number": 1})).0);
