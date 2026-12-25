@@ -2,7 +2,7 @@
 //! that the crew's own rules can be tested without any of them.
 
 use crate::{Folders, Settings};
-use boathouse_domain::{PlaceKey, SessionId};
+use boathouse_domain::{DockId, PlaceKey, SessionId};
 use boathouse_engine::Engine;
 use boathouse_host::git::{self, Context, Setup, WorkingCopy};
 use boathouse_host::run::SystemRunner;
@@ -35,6 +35,10 @@ pub(crate) trait Machine: Send + Sync {
     fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String>;
     /// Says what became of it.
     fn remove_copy(&self, place: &PlaceKey, copy: &CopyRecord) -> String;
+    /// The folder a dockmaster works in, made when it is not there: a checkout of its own, or the place outside git.
+    fn dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Result<PathBuf, String>;
+    /// Says what became of that checkout, when there was one.
+    fn remove_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<String>;
     /// The files of a working copy as they are now, as a git tree.
     fn tree(&self, copy: &CopyRecord) -> Result<String, String>;
     /// Makes the files of a working copy what they were when that tree was taken.
@@ -148,6 +152,16 @@ impl Machine for RealMachine {
                 Err(e) => format!("Its working copy stays at {}: {}", copy.path, e.message),
             },
         )
+    }
+
+    fn dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Result<PathBuf, String> {
+        self.with_git(|ctx| git::dock_folder(ctx, Path::new(place.as_str()), dock))
+            .map_err(|e| e.message)
+    }
+
+    fn remove_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<String> {
+        self.with_git(|ctx| git::remove_dock_folder(ctx, Path::new(place.as_str()), dock))
+            .map(|removed| removed.line)
     }
 
     fn tree(&self, copy: &CopyRecord) -> Result<String, String> {

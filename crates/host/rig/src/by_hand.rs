@@ -83,14 +83,15 @@ pub fn by_hand(rig: &Rig) {
     has_it_say(&mut terminal, &dock, "typed two");
 
     // Leaving leaves the agent as it is, and coming back is the same command.
-    let working = programs_in(&rig.repository);
+    let own = rig.dock_folder().expect("a checkout");
+    let working = programs_in(&own);
     terminal.press("\x1c");
     let said = ends(&mut terminal);
     assert!(
         said.contains("goes on. `boathouse open` brings you back"),
         "{said}"
     );
-    assert_eq!(programs_in(&rig.repository), working);
+    assert_eq!(programs_in(&own), working);
     let mut terminal = types(rig, &rig.repository, &["open"]);
     has_it_say(&mut terminal, &dock, "typed three");
 

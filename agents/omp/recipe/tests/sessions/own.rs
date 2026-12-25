@@ -354,3 +354,30 @@ fn what_a_skippers_subagent_changes_comes_back() {
     assert!(read.contains("file=[written]"), "{read}");
     assert!(came_back);
 }
+
+/// As when a dockmaster gets a checkout of its own, and goes on with what it said in the person's folder.
+#[test]
+fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
+    let Some((rig, _model)) = support::set_up("") else {
+        return;
+    };
+    let before = rig.folder.join("before");
+    std::fs::create_dir(&before).expect("a folder");
+    let (mut run, ..) = play(rig, &Script::say("One."));
+    let conversation = run.conversation();
+    run.terminal.kill();
+    let file = std::path::Path::new(&conversation.0);
+    let text = std::fs::read_to_string(file).expect("a conversation");
+    let work = run.rig.folder.join("work");
+    assert!(text.contains("/work\"}"), "{text}");
+    std::fs::write(file, text.replace("/work", "/before")).expect("a file");
+
+    let Run { server, rig, .. } = run;
+    let mut run = rig.run(server, Some(conversation));
+    let script = Script::then_say([shell("echo \"at=[$(pwd -P)]\"")], "Two.");
+    let post = run.server.post(&script.words());
+    assert_eq!(run.end_of(&post).answer.as_deref(), Some("Two."));
+    let results = returned(&run.entries(|kind| matches!(kind, EntryKind::Returned { .. })));
+    let here = format!("at=[{}]", work.display());
+    assert!(results[0].0.contains(&here), "{results:?}");
+}

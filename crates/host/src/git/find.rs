@@ -46,6 +46,12 @@ pub fn find_repository(ctx: &Context<'_>, folder: &Path) -> Result<Repository, G
     )))
 }
 
+/// Whether git has `folder` in a checkout.
+pub(super) fn is_in_repository(ctx: &Context<'_>, folder: &Path) -> Result<bool, GitError> {
+    // A folder that is not there gets its own words from `find_repository`.
+    Ok(!folder.is_dir() || top_of(ctx, folder)?.is_some())
+}
+
 /// The top of the checkout that `folder` is in, if it is in one.
 fn top_of(ctx: &Context<'_>, folder: &Path) -> Result<Option<PathBuf>, GitError> {
     let out = Git { ctx, dir: folder }.run(&["rev-parse", "--show-toplevel"]);

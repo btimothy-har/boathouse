@@ -202,7 +202,7 @@ fn give_up(
 }
 
 /// Where `folder` is in its checkout, which may be a worktree beside the main one. `None` at the top.
-fn place_inside(ctx: &Context<'_>, folder: &Path) -> Option<String> {
+pub(super) fn place_inside(ctx: &Context<'_>, folder: &Path) -> Option<String> {
     let top = Git { ctx, dir: folder }.run(&["rev-parse", "--show-toplevel"]);
     let top = (top.code == 0).then(|| PathBuf::from(top.stdout.trim_end_matches('\n')))?;
     subfolder_of(&top, folder)

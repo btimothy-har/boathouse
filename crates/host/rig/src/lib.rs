@@ -167,6 +167,23 @@ impl Rig {
         Some(rig)
     }
 
+    /// The dockmaster's own checkout, while there is one dock.
+    fn dock_folder(&self) -> Option<PathBuf> {
+        let name = self.repository.file_name().expect("a name");
+        let copies = std::fs::read_dir(self.home.join("state/copies").join(name)).ok()?;
+        let paths = copies.map(|entry| entry.expect("one").path());
+        let is_a_docks = |path: &PathBuf| {
+            let name = path.file_name().expect("a name").to_string_lossy();
+            name.starts_with("dock-") && path.is_dir()
+        };
+        let found: Vec<_> = paths.filter(is_a_docks).collect();
+        assert!(
+            found.len() < 2,
+            "one dock and more than one checkout: {found:?}"
+        );
+        found.into_iter().next()
+    }
+
     fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
         let mut command = Command::new(program);
         command
