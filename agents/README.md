@@ -14,9 +14,10 @@ The contract between the server and an engine is in [docs/engines.md](../docs/en
 
 ## omp
 
-- `omp/recipe` is the Rust half, linked into the binary: how to start and resume omp, its settings (`session.yml`,
-  `once.yml`), its transcripts, and one question outside a session. The crate is called `boathouse-recipe`, so that the
-  binary that links it does not name the engine either.
+- `omp/recipe` is the Rust half, linked into the binary: how to start and resume omp, its settings (`session.yml` for
+  every agent, `dockmaster.yml` on top for a Dockmaster, `once.yml` for a question), its transcripts, and one question
+  outside a session. The crate is called `boathouse-recipe`, so that the binary that links it does not name the engine
+  either.
 - `omp/adapter/adapter.ts` runs inside omp, which loads TypeScript as it is. It has no build and imports only Node's own
   modules. Check it with `pnpm install && pnpm check` in its folder.
 - The tests run real omp with a stand-in for its model, and are skipped where omp is missing.

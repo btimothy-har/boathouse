@@ -35,8 +35,8 @@ The owner has settled these things:
 4. **A step that no Checker could check.** Only you may let it pass, and only the web app can say so. **Settled:** the
    Dockmaster decides, and its reason is kept on the plan.
 5. **The Dockmaster's folder.** Airport gives it a checkout of its own at the default branch. In Boathouse it reads your
-   folder, with whatever branch and unfinished work is there. Proposal: airport's, as the last step. The plan has it
-   after launch.
+   folder, with whatever branch and unfinished work is there. **Settled:** a copy of its own. Its subagents may change
+   files, each in another copy (decision 68).
 6. **What the launch waits for.** The plan's tests for phases 4 and 5 and item 5 of the acceptance checklist need a
    browser. Proposal: the same runs from a terminal replace them, and the web app comes after launch.
 
@@ -162,7 +162,7 @@ Sizes: S is a small PR, M is a full one, L is several.
 | 5 | News of Skippers that ended, failed, wait or sit idle, and a tool that shows a Skipper's screen | M | 1: `crates/domain`, `crates/server/src/crew.rs`. 3: `crates/engine/src/tools.rs` |
 | 6 | The rules above, in the server, the tools and the prompts | S | 1: `crates/server`. 3: `crates/engine/src/tools.rs` |
 | 7 | One ticket from filed to merged, typed in a terminal, on the cheap real model | S | 1 and 3 |
-| 8 | The Dockmaster's own checkout, if decided (5) | L | 3: `crates/host/src/git`. 1: `crates/server/src/crew.rs` |
+| 8 | The Dockmaster's own checkout (5). Done: its subagents' copies | L | 3: `crates/host/src/git`. 1: `crates/server/src/crew.rs` |
 
 Steps 1 and 2 make it usable, and 3 to 6 make it work as described. Lane 2 has nothing to do, except to keep its checks
 green where a tool that its tests play changes its meaning.

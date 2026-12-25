@@ -1,0 +1,7 @@
+# Read after session.yml by a Dockmaster's omp alone.
+
+task:
+  # What a subagent changes stays in its own copy. It commits, pushes and opens a pull request for what is worth keeping.
+  isolation: { enabled: true, apply: false }
+  # A subagent starts when the Dockmaster has finished asking for it, and not on a guess.
+  speculativeLaunch: false

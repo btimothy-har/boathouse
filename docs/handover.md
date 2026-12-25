@@ -14,7 +14,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | Install, upgrade and uninstall: `crates/boathouse/src/install.rs`, and `crates/host` (`service`) for launchd and systemd | 2 with the system's own login service, 3 on its files and 1 on downloads. CI skips the first 2 where its user has no such service |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 20, on the fake engine in a terminal |
-| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 20 and 8 of its own on real omp with a stand-in model, 10 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
+| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 20 and more of its own on real omp with a stand-in model, 10 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
 | `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, an upgrade, a core that has to be started again, a person at the terminal and in a workspace, and what each role may write | 7, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 63. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
@@ -66,7 +66,8 @@ is phase 7 and comes last: the workflow, the first release, and installing from 
 Lane 1: runs on a real model. Three tickets went through, the last one typed in a terminal.
 Lane 2: the web app in the style of Slack. The sidebar, Stop in a channel, open posts and
 leaving direct lines out are done (decisions 65 to 67). Next: what the owner finds when they use it.
-Lane 3: stopped after step 2 of [terminal.md](terminal.md). Next, faults in omp's adapter that those runs show.
+Lane 3: step 8 of [terminal.md](terminal.md). Settings for each role are done (decision 68). Next, the Dockmaster's own
+copy of the repository, keeping it current, and a line about it in the prompt.
 
 Open on the checklist: a planted bug on a real model (2), the night (3), the guesses (4), a real phone (5), the same Mac
 as airport (7), the README (9) and the owner's try (10). Item 6 passes with trial versions.

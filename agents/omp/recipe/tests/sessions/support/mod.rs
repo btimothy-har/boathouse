@@ -2,7 +2,7 @@
 
 pub mod model;
 
-use boathouse_engine::Engine;
+use boathouse_engine::{Engine, Role};
 use boathouse_fake_engine::contract::Rig;
 use boathouse_recipe::Recipe;
 use model::Model;
@@ -101,6 +101,7 @@ pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
     }
     let rig = Rig {
         engine: Box::new(engine),
+        role: Role::Dockmaster,
         env: env
             .into_iter()
             .map(|(name, value)| (name.into(), value.into()))

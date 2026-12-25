@@ -16,6 +16,7 @@ use std::time::Duration;
 /// An engine, set up for one test.
 pub struct Rig {
     pub engine: Box<dyn Engine>,
+    pub role: Role,
     /// A folder of this test's own, by its real path. The agent works in `work`, and `files` has the engine's files.
     pub folder: PathBuf,
     /// The whole environment, except for what the engine's command adds.
@@ -78,7 +79,7 @@ impl Rig {
     pub fn run(self, server: StandIn, resume: Option<Reference>) -> Run {
         let command = self.engine.command(&Launch {
             session: SessionId::mint(1),
-            role: Role::Dockmaster,
+            role: self.role,
             cwd: self.folder.join("work"),
             files: self.folder.join("files"),
             resume,
