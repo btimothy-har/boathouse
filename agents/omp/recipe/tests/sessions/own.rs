@@ -5,7 +5,7 @@ use crate::support::model::{Model, words};
 use boathouse_engine::wire::{Ending, TurnEnded};
 use boathouse_engine::{Entry, EntryKind, Once, Position};
 use boathouse_fake_engine::contract::{Rig, Run};
-use boathouse_fake_engine::stand_in::{Heard, RULES};
+use boathouse_fake_engine::stand_in::{Heard, RULES, StandIn};
 use boathouse_fake_engine::{Script, Step};
 use serde_json::{Value, json};
 
@@ -67,6 +67,54 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
         .filter(|request| !request["messages"].to_string().contains(probe))
         .collect();
     assert_eq!(others, Vec::<Value>::new());
+}
+
+#[test]
+fn an_agent_whose_conversation_omp_shortens_by_itself_asks_nothing_before_it_knows_where_it_stands()
+{
+    let settings = "compaction: {keepRecentTokens: 1, thresholdTokens: 30000}";
+    let Some((rig, model)) = support::set_up(settings) else {
+        return;
+    };
+    let server = StandIn::start();
+    server.remind("You hold ticket 7.");
+    let mut run = rig.run(server, None);
+    // In the middle of a turn, and then when the next one starts.
+    let much = || shell("seq -f 'line %g of quite a few' 1 1500");
+    let many = [much(), much(), much(), much(), much(), much()];
+    for script in [
+        Script::then_say(many, "Done."),
+        Script::say("Done again."),
+        Script::say("And again."),
+    ] {
+        let post = run.server.post(&script.words());
+        run.end_of(&post);
+    }
+    let turns = turns(&model);
+    let is_for_a_summary = |turn: &&Value| {
+        let last = turn["messages"].as_array().and_then(|all| all.last());
+        last.is_some_and(|last| words(last).contains("Write a handoff document"))
+    };
+    let sizes: Vec<(usize, bool)> = turns
+        .iter()
+        .filter(|turn| !is_for_a_summary(turn))
+        .map(|turn| {
+            let messages = turn["messages"].as_array().expect("messages");
+            let told = messages
+                .iter()
+                .any(|message| words(message).contains("You hold ticket 7."));
+            (messages.len(), told)
+        })
+        .collect();
+    let shortened = sizes.windows(2).position(|two| two[1].0 < two[0].0);
+    let shortened = shortened.expect("nothing was shortened") + 1;
+    assert!(
+        sizes[shortened..].iter().all(|(_, told)| *told),
+        "{sizes:?}"
+    );
+    let heard = run.server.heard();
+    let ends = heard.iter().filter(|h| matches!(h, Heard::TurnEnded(_)));
+    assert_eq!(ends.count(), 3, "it starts no turn");
 }
 
 #[test]

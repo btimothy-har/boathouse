@@ -67,6 +67,7 @@ interface Events {
   session_switch: object;
   session_branch: object;
   session_compact: object;
+  context: { messages: Message[] };
   session_shutdown: object;
   before_agent_start: { systemPrompt: string[] };
   agent_start: object;
@@ -99,7 +100,7 @@ interface Omp {
   ): Promise<void>;
   sendMessage(
     message: { customType: string; content: string; display: boolean; attribution: "agent" },
-    options: { deliverAs: "nextTurn" | "aside" },
+    options: { deliverAs: "nextTurn" },
   ): void;
 }
 
@@ -186,6 +187,29 @@ interface Turn {
   posts: string[];
 }
 
+/** Where the agent stands, since its conversation was shortened. Until those words are in it, if they get there. */
+interface Standing {
+  come: Promise<void>;
+  words?: string;
+  waited?: boolean;
+  /** How many messages the model reads before them. */
+  at?: number;
+}
+
+/** Waits for those words, once and not for long, since a server that is away must not hold omp up. */
+async function inTime(standing: Standing): Promise<void> {
+  if (standing.waited) return;
+  await Promise.race([standing.come, pause(2000)]);
+  standing.waited = true;
+}
+
+const fromServer = (words: string) => ({
+  customType: "boathouse",
+  content: words,
+  display: true,
+  attribution: "agent" as const,
+});
+
 const newTurn = (): Turn => ({ id: randomUUID(), posts: [] });
 
 // A subagent binds this module again, in the same process, and finds what the main session was told.
@@ -270,6 +294,7 @@ export default function boathouse(omp: Omp): void {
   const unread: string[] = [];
   /** Posts of the last turn, if it was cut off. They are still open when the person types what to do instead. */
   let cutOff: string[] = [];
+  let standing: Standing | undefined;
   let fetching = false;
   /** How many turns came to a good end. */
   let finished = 0;
@@ -316,13 +341,9 @@ export default function boathouse(omp: Omp): void {
     }
   }
 
-  /** Puts words from the server before the model at its next step, without starting a turn. */
-  function putBefore(words: string, ctx: Context): void {
-    omp.sendMessage(
-      { customType: "boathouse", content: words, display: true, attribution: "agent" },
-      { deliverAs: ctx.isIdle() ? "nextTurn" : "aside" },
-    );
-  }
+  /** Writes words from the server into the conversation of an idle agent, without starting a turn. */
+  const write = (words: string): void =>
+    omp.sendMessage(fromServer(words), { deliverAs: "nextTurn" });
 
   async function open(ctx: Context): Promise<void> {
     if (ctx.agent.kind !== "main") return;
@@ -335,7 +356,7 @@ export default function boathouse(omp: Omp): void {
     }
     for (const tool of brief.tools) offer(tool);
     // Before a post can start a turn that would miss it.
-    if (brief.state) putBefore(brief.state, ctx);
+    if (brief.state) write(brief.state);
     if (fetching) return;
     fetching = true;
     fetchPosts(ctx).catch(() => {});
@@ -397,12 +418,34 @@ export default function boathouse(omp: Omp): void {
 
   omp.on("session_compact", (_event, ctx) => {
     if (ctx.agent.kind !== "main") return undefined;
-    const put = tell<{ text: string | null }>("compacted", {}).then((reminder) => {
-      if (reminder?.text) putBefore(reminder.text, ctx);
+    const now: Standing = { come: Promise.resolve() };
+    now.come = tell<{ text: string | null }>("compacted", {}).then((reminder) => {
+      now.words = reminder?.text ?? undefined;
+      if (now.words !== undefined && ctx.isIdle()) write(now.words);
     });
-    // omp goes on after this, and the agent should not without knowing where it stands. But a server that is away must
-    // not hold it up, and then the words come when they come.
-    return Promise.race([put, pause(2000)]);
+    standing = now;
+    return inTime(now);
+  });
+
+  // While a turn is prepared or runs, omp would take the words one step late, or start a turn for them. So they are kept
+  // out of the conversation then, and at one place in what the model reads.
+  omp.on("context", async (event, ctx) => {
+    const now = standing;
+    if (ctx.agent.kind !== "main" || !now) return undefined;
+    await inTime(now);
+    const { words } = now;
+    if (words === undefined) return undefined;
+    const { messages } = event;
+    if (messages.some((message) => textOf(message).includes(words))) {
+      if (standing === now) standing = undefined;
+      return undefined;
+    }
+    now.at ??= messages.length;
+    let at = Math.min(now.at, messages.length);
+    // Nothing may come between a call and what it returned.
+    while (messages[at]?.role === "toolResult") at += 1;
+    const said = { ...fromServer(words), role: "custom", timestamp: Date.now() };
+    return { messages: [...messages.slice(0, at), said, ...messages.slice(at)] };
   });
 
   omp.on("tool_call", (event, ctx) => {

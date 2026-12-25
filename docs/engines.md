@@ -38,7 +38,8 @@ agent runs as the same user and could find it, so the server lets a key do only 
   `taken` says that the line was seen. It belongs to no conversation, so nothing answers it.
 - **Where an agent stands is put before it without starting a turn:** straight after its conversation was shortened, and
   when a session goes on from an earlier one. The server writes it from its records (decision 64).
-  The omp adapter holds omp up for it after a compaction, for two seconds at most.
+  In the middle of a turn omp would take it one step late, or start a turn for it. So its adapter keeps it out of the
+  conversation then, and at one place in what the model reads. It waits for the server for two seconds at most.
 - **`turn-ended` names every post that the agent read in the turn,** also in one that a person started by typing. The
   answer is for all of them.
 - **A stopped turn is not followed by another.** Whoever pressed Escape has something to say first. Posts that the agent

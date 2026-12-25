@@ -441,6 +441,9 @@ gets the same, as does the first Dockmaster after another one in the same place.
 The omp adapter sends it from `session_compact`, straight after the summary. Handling `session_before_compact` would let
 it into the summary itself, but omp 19.8.11 then stops compacting in the background, and the agent has to wait.
 
+In the middle of a turn omp waits for no extension, and would hand the words over one step late or start a turn for
+them. So the adapter adds them to what the model reads instead, at one place, until the next compaction.
+
 ## 65. A place is a category in the sidebar
 
 A place has one Dock at a time, and its channels and tickets outlive that Dock. So the category is the place, and a new

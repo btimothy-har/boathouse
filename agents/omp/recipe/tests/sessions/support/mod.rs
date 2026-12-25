@@ -55,9 +55,12 @@ pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
     let (model, port) = Model::start();
     let agent = folder.join("home/.omp/agent");
     // Anything is worth shortening, however short.
-    let settings = format!(
-        "setupVersion: 9999\nmodelRoles: {{default: standin/m}}\ncompaction: {{keepRecentTokens: 1}}\n{settings}"
-    );
+    let shortens = match settings.contains("compaction:") {
+        true => "",
+        false => "compaction: {keepRecentTokens: 1}",
+    };
+    let settings =
+        format!("setupVersion: 9999\nmodelRoles: {{default: standin/m}}\n{shortens}\n{settings}");
     fs::write(agent.join("config.yml"), settings).expect("settings");
     let models = format!(
         "providers:\n  standin:\n    baseUrl: http://127.0.0.1:{port}/v1\n    api: openai-completions\n    \
