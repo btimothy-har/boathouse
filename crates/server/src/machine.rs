@@ -45,6 +45,8 @@ pub(crate) trait Machine: Send + Sync {
     fn changed(&self, copy: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String>;
     /// Makes sure that something runs which can hold terminals. Never stops or restarts it.
     fn wake(&self) -> Result<(), String>;
+    /// Where that listens.
+    fn socket(&self) -> &Path;
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError>;
     fn end(&self, session: &SessionId) -> Result<(), TerminalError>;
     fn list(&self) -> Result<Vec<Session>, TerminalError>;
@@ -168,6 +170,10 @@ impl Machine for RealMachine {
 
     fn wake(&self) -> Result<(), String> {
         self.terminals.wake(&SystemRunner, || Ok(self.ready()?.env))
+    }
+
+    fn socket(&self) -> &Path {
+        self.terminals.socket()
     }
 
     fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {

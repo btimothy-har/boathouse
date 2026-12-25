@@ -177,6 +177,7 @@ dependencies = [
 name = "boathouse-rig"
 version = "0.1.0"
 dependencies = [
+ "boathouse-engine",
  "boathouse-fake-engine",
  "serde_json",
 ]

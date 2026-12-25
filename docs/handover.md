@@ -14,11 +14,11 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | Install, upgrade and uninstall: `crates/boathouse/src/install.rs`, and `crates/host` (`service`) for launchd and systemd | 2 with the system's own login service, 3 on its files and 1 on downloads. CI skips the first 2 where its user has no such service |
 | `crates/engine`: the engine contract, what a session and the server exchange, and the agents' tools. [engines.md](engines.md) | 8 |
 | `crates/engine/fake`: a scripted engine, a stand-in for the server, and the tests every engine must pass | 20, on the fake engine in a terminal |
-| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 20 and 8 of its own on real omp with a stand-in model, 8 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
-| `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, an upgrade, a core that has to be started again, and what each role may write | 5, with the fake engine. omp runs the same ones |
+| `agents/omp`: the omp engine, in two halves. [agents/README.md](../agents/README.md) | The same 20 and 8 of its own on real omp with a stand-in model, 9 in the built server and a real core, and 6 on the recipe. CI skips those that need omp |
+| `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, an upgrade, a core that has to be started again, a person at the terminal, and what each role may write | 6, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 63. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
-| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 24, fifteen of them on the crew with a machine in memory, and 46 that run the built binary. One kills it three times while eight clients write, ten are about agents and five about Float plans, on the fake engine or on what a session sends |
+| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 24, fifteen of them on the crew with a machine in memory, and 47 that run the built binary. One kills it three times while eight clients write, ten are about agents and five about Float plans, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
@@ -41,8 +41,8 @@ until the Dockmaster answered it and the app shows which are, and Stop stays a b
 line to an agent,** so the app has none (decision 66).
 
 **Working in a terminal stays,** and follows airport. [terminal.md](terminal.md) compares the two, lists what has to
-change, and starts with six questions for the owner. Lane 3 has taken steps 1 and 2 of its list, and lane 1 steps 3
-to 6. Step 3, how a Dockmaster hears of its tickets, is done (decision 59), and so are the steps 4 (decisions 44
+change, and starts with six questions for the owner. Steps 1 to 6 of its list are done: lane 3 did steps 1 and 2
+(decisions 60 and 62), and lane 1 step 3, how a Dockmaster hears of its tickets (decision 59), and steps 4 (decisions 44
 and 50), 5 (decision 61) and 6 (decision 63).
 
 Their latest answers:
@@ -65,7 +65,7 @@ Lane 1: runs on a real model. Two tickets went through, see item 10 below.
 Lane 2: the web app in the style of Slack. The sidebar, Stop in a channel (decision 65)
 and leaving direct lines out (decision 66) are done.
 Next: open posts, which need the queue rules above from lane 1, and the other views.
-Lane 3: faults in omp's adapter that those runs show.
+Lane 3: stopped after step 2 of [terminal.md](terminal.md). Next, faults in omp's adapter that those runs show.
 
 Open on the checklist: a planted bug on a real model (2), the night (3), the guesses (4), a real phone (5), the same Mac
 as airport (7), the README (9) and the owner's try (10). Item 6 passes with trial versions.
@@ -180,6 +180,8 @@ server was killed and started again.
    `upgrade` finds nothing to download.
 10. Done: the server starts Herdr's core when none runs, and never stops or restarts one (decision 57). The test is
     `boathouse_rig::comes_back`, with a core of its own.
+11. Done: `boathouse dock`, `boathouse boat` and `boathouse boats` (decision 62). The test is `boathouse_rig::by_hand`. It
+    runs the binary in a terminal and types, with the fake engine and with real omp. Tried on macOS only.
 
 **Ends with** the acceptance checklist.
 

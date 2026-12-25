@@ -2,7 +2,7 @@
 
 What Boathouse has to change for a person who types to the Dockmaster in a terminal and never opens the web app. The
 starting point is what airport does at `0631dae`. Lane 3 has taken steps 1 and 2 of the list at the end, and lane 1 has
-taken steps 3 to 6. Steps 7 and 8 wait.
+taken steps 3 to 6. Steps 1 and 2 are done. Steps 7 and 8 wait.
 
 The owner has settled these things:
 
@@ -51,10 +51,11 @@ Boathouse does not need the app.
 arrived in omp, and the tab then showed omp and its state like any other. In a plain terminal, typing started turns,
 and the agent went on after detaching.
 
-So this is to be built: **`boathouse dock [FOLDER]`** for the Dockmaster of a folder, by default the one you are in,
-**`boathouse boat NAME`** for a Skipper, and a short list of Boats. `dock` opens the Dock when there is none and starts
-the agent again when it has ended, since only the web app or the API can do either today. A restart makes a new terminal
-and throws out whoever was attached, so the commands should go along to the new one. There is no tab, layout or key.
+So there are three commands: **`boathouse dock [FOLDER]`** for the Dockmaster of a folder, by default the repository you
+are in, **`boathouse boat NAME`** for a Skipper, and **`boathouse boats`** for a short list of Boats. The first two start
+the server, open the Dock and start the agent again, whichever is missing, and go along when a restart makes a new
+terminal (decision 62). There is no tab, layout or key. Opening, typing and leaving also worked in a tab of a scratch
+Herdr app, with the fake engine.
 
 **Terminals have readable names:** `dock-<folder>` and `boat-<name>`. A second one of the same name, for example for
 another folder called the same, has the end of its session's id behind it.
@@ -99,7 +100,7 @@ it fixes. *Settled* follows from the owner's words above. *Owner* is a question 
 
 | Moment | Airport | Boathouse | Verdict |
 | --- | --- | --- | --- |
-| Open the Dockmaster | A key or `airport open tower` gives a tab, and the conversation goes on | Only the web app or the API | *Settled*: `boathouse dock` |
+| Open the Dockmaster | A key or `airport open tower` gives a tab, and the conversation goes on | `boathouse dock` | *Settled*, and done |
 | Type to it, and its answers | A session like any other | The same once attached, apart from the faults | *Airport's* |
 | Its questions | Plain text at the end of its turn, one at a time, with a recommendation | `ask_person`, seen only in the web app | *Airport's* |
 | Filing and promoting | `new` until the two of you settled it, then promoted without asking about each | The same | *Boathouse's* rules: two tickets could be first, and a late note could claim one |
@@ -110,7 +111,7 @@ it fixes. *Settled* follows from the owner's words above. *Owner* is a question 
 | A Skipper that ended, failed, waits at a dialog or sits idle with work | The Dockmaster is told | Only the web app shows it | *Airport's* |
 | A Skipper needs a decision | It tells the Dockmaster, which settles it or brings it to you | `ask_person`, past the Dockmaster | *Airport's*, in the ticket |
 | A held plan | The Dockmaster answers or brings it to you. You can type `/flightplan` in the Skipper's session | The Dockmaster answers. You can only in the web app | *Airport's* way through the Dockmaster, without the command. *Owner* (4) for one case |
-| Looking at a Skipper | You open it from Herdr's list. The Dockmaster reads its screen | Attach by hand. The Dockmaster can't | *Settled* for you: `boathouse boat NAME`. *Airport's* for the Dockmaster |
+| Looking at a Skipper | You open it from Herdr's list. The Dockmaster reads its screen | `boathouse boat NAME`. The Dockmaster can't | *Settled* for you: `boathouse boat NAME`. *Airport's* for the Dockmaster |
 | Typing to a Skipper | Your word counts. It changes its plan, then tells the Dockmaster | It works, and nobody is told | *Airport's* |
 | Merging | On your yes to that pull request, the Dockmaster merges the commit it checked | On your yes, the Skipper merges | *Airport's*. Without a remote the Skipper still merges |
 | Closing a Boat | The Skipper wraps up first. A patch and the branch are kept | The same without wrapping up. Files in nested repositories are looked after | *Airport's* order, *Boathouse's* safety: nested files were lost |

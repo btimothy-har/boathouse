@@ -3,6 +3,7 @@
 //!
 //! An engine's crate runs these with a binary that has its engine inside.
 
+mod by_hand;
 mod comes_back;
 mod guards;
 mod phase_2;
@@ -10,6 +11,7 @@ mod phase_3;
 mod server;
 mod upgrade;
 
+pub use by_hand::by_hand;
 pub use comes_back::comes_back;
 pub use guards::guards;
 pub use phase_2::phase_2;

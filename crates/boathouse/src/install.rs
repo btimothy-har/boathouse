@@ -62,8 +62,8 @@ pub fn upgrade() -> Result<(), String> {
 }
 
 /// Where everything of one Boathouse is.
-struct Place {
-    folders: Folders,
+pub(crate) struct Place {
+    pub(crate) folders: Folders,
     program: PathBuf,
     service: Service,
     /// Everything is in `BOATHOUSE_HOME`.
@@ -71,7 +71,7 @@ struct Place {
 }
 
 impl Place {
-    fn find() -> Result<Self, String> {
+    pub(crate) fn find() -> Result<Self, String> {
         let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
         let folders = Folders::from_env()?;
         if let Some(home) = var("BOATHOUSE_HOME").map(PathBuf::from) {
@@ -130,15 +130,22 @@ impl Place {
         }
     }
 
+    /// The address of a server that answers.
+    pub(crate) fn address(&self) -> Result<String, String> {
+        let address = self.folders.address()?;
+        client::request(&address, "GET", "/api/v1/health", None, "").map(|_| address)
+    }
+
+    pub(crate) fn is_installed(&self) -> bool {
+        self.service.is_installed()
+    }
+
     /// Starts the server and waits until it answers.
-    fn start(&self) -> Result<String, String> {
+    pub(crate) fn start(&self) -> Result<String, String> {
         self.service.start(&SystemRunner)?;
         let end = Instant::now() + STARTING;
         loop {
-            let found = self.folders.address().and_then(|address| {
-                client::request(&address, "GET", "/api/v1/health", None).map(|_| address)
-            });
-            match found {
+            match self.address() {
                 Ok(address) => return Ok(address),
                 Err(_) if Instant::now() < end => sleep(Duration::from_millis(100)),
                 Err(why) => return Err(format!("the server does not answer: {why}")),
@@ -148,12 +155,17 @@ impl Place {
 
     fn terminals(&self) -> Result<Terminals, String> {
         let socket = core_socket(|name| std::env::var_os(name)).ok_or("set HOME")?;
+        Ok(self.terminals_at(socket))
+    }
+
+    /// The terminals of this Boathouse in the core that listens there.
+    pub(crate) fn terminals_at(&self, socket: PathBuf) -> Terminals {
         let launcher = vec![self.program.display().to_string(), HOLD.to_owned()];
-        Ok(Terminals::new(
+        Terminals::new(
             socket,
             &self.folders.state().display().to_string(),
             launcher,
-        ))
+        )
     }
 
     /// The agents that run now. Without the core there are none, since it is what they run in.
@@ -197,6 +209,7 @@ pub fn install(make_engine: &MakeEngine, upgrade_store: UpgradeStore) -> Result<
     };
     println!("Boathouse {version} {what} and runs at {address}");
     println!("Sign a browser in with `boathouse open`.");
+    println!("Talk to a Dockmaster with `boathouse dock`, in the folder it is to work on.");
     let folder = place.program.parent().unwrap_or(Path::new("/"));
     let path = std::env::var_os("PATH").unwrap_or_default();
     if !std::env::split_paths(&path).any(|known| known == folder) {

@@ -4,7 +4,7 @@ use crate::support;
 use crate::support::model::Model;
 use boathouse_fake_engine::contract;
 use boathouse_fake_engine::{Script, Step};
-use boathouse_rig::{Binary, Rig, comes_back, guards, phase_2, phase_3, until, upgrade};
+use boathouse_rig::{Binary, Rig, by_hand, comes_back, guards, phase_2, phase_3, until, upgrade};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
@@ -44,6 +44,13 @@ fn every_post_arrives_once_and_a_stopped_agent_goes_on() {
 fn an_upgrade_leaves_the_agents_working() {
     if let Some((rig, _model, _omp)) = rig("") {
         upgrade(&rig);
+    }
+}
+
+#[test]
+fn a_person_works_from_a_terminal() {
+    if let Some((rig, _model, _omp)) = rig("") {
+        by_hand(&rig);
     }
 }
 

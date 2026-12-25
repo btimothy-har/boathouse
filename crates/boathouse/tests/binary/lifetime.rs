@@ -227,3 +227,20 @@ fn the_command_line_explains_itself() {
     assert!(home.fail(&["link", "box.example.net"]).contains("https://"));
     assert!(home.fail(&["restore"]).contains("no backups"));
 }
+
+#[test]
+fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
+    let home = Home::new();
+    for args in [&["dock"][..], &["boat", "swift"]] {
+        let said = home.fail(args);
+        assert!(said.contains("run it in a terminal"), "{said}");
+    }
+    let said = home.fail(&["boats"]);
+    assert!(said.contains("run `boathouse install`"), "{said}");
+    let _server = home.serve();
+    let said = home.say(&["boats"]);
+    assert_eq!(
+        said,
+        "No Boat is open. The Dockmaster opens them: `boathouse dock`\n"
+    );
+}

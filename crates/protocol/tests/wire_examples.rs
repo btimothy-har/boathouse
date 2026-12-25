@@ -9,7 +9,7 @@ use boathouse_domain::plans::{
 use boathouse_domain::tickets::{
     CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
-use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey};
+use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey, SessionId};
 use boathouse_protocol::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -811,6 +811,15 @@ fn examples() -> String {
         OpenBoat {
             place: place(),
             name: "kestrel".into(),
+        },
+    );
+    out.one(
+        "agentTerminal",
+        "AgentTerminal",
+        AgentTerminal {
+            agent: agents().remove(0),
+            session: Some(SessionId::mint(1)),
+            socket: "/run/core.sock".into(),
         },
     );
     out.one("screen", "Screen", Screen { text: "> _".into() });
