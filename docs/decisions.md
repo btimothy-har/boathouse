@@ -763,6 +763,15 @@ effort, for each engine by itself, with an override per place. Hopper has no def
 - **Both engines can give subagents a model and an effort of their own.** An engine says in `Can` when it cannot, and
   the settings page then says so and has no field for it.
 
+## 83. Claude Code is in the binary, and works only where the settings name it
+
+The owner wants it as a choice in the settings, after a trial in which it took a ticket from filed to landed on a real
+model.
+
+- **omp stays first,** so nothing changes for a person who sets nothing (decision 74).
+- **The binary calls the crate `hopper-second-recipe`.** So `main.rs` names no engine, as with omp, and the root
+  `Cargo.toml` has the one line that says which it is. `make layout` holds that line to its exact words.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed, as in airport: an assignment is guidance, not a

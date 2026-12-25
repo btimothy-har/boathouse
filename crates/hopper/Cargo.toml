@@ -12,6 +12,7 @@ hopper-engine.workspace = true
 hopper-host.workspace = true
 hopper-protocol.workspace = true
 hopper-recipe.workspace = true
+hopper-second-recipe.workspace = true
 hopper-server.workspace = true
 hopper-store.workspace = true
 serde.workspace = true

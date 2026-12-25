@@ -304,6 +304,7 @@ dependencies = [
 name = "hopper"
 version = "0.1.0"
 dependencies = [
+ "hopper-claude-code",
  "hopper-domain",
  "hopper-engine",
  "hopper-fake-engine",

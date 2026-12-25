@@ -19,7 +19,7 @@ takes the parts of [airport](https://github.com/btimothy-har/airport) that held 
 | `crates/server` | The HTTP API, sign-in, the live feed and running the agents, with the web app inside |
 | `crates/hopper` | The one binary: server, command line, install and upgrade |
 | `web` | Channels, tickets, the Board, agents and Plans in the browser |
-| `agents` | One folder per engine. omp is the first, see [agents](agents/README.md) |
+| `agents` | One folder per engine. omp is the first and Claude Code the second, see [agents](agents/README.md) |
 
 ## Working on it
 

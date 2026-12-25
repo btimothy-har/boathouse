@@ -28,6 +28,7 @@ hopper-host = { path = "crates/host" }
 hopper-protocol = { path = "crates/protocol" }
 hopper-recipe = { path = "agents/omp/recipe" }
 hopper-rig = { path = "crates/host/rig" }
+hopper-second-recipe = { package = "hopper-claude-code", path = "agents/claude-code/recipe" }
 hopper-server = { path = "crates/server" }
 hopper-store = { path = "crates/store" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
