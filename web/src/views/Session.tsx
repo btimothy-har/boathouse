@@ -9,7 +9,15 @@ import { Failure, FormDialog, useSending } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type { Agent, AgentId, PlaceKey, TerminalKey, TranscriptEntry } from "../wire";
-import { type AgentOffer, agentLine, agentOffers, clock, fullTime, personName } from "../words";
+import {
+  type AgentOffer,
+  agentLine,
+  agentOffers,
+  clock,
+  fullTime,
+  personName,
+  terminalCommand,
+} from "../words";
 import { FromTheEnd } from "./Conversation";
 
 const LIST = hrefTo({ view: "agents", agent: null });
@@ -82,6 +90,11 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
         )}
       </p>
       {line && <p class="session-line">{line}</p>}
+      {agent.state !== "closed" && (
+        <p class="session-line">
+          <span class="quiet">Talk to it in a terminal:</span> <code>{terminalCommand(agent)}</code>
+        </p>
+      )}
       <div class="buttons">
         {agentOffers(agent).map((offer) =>
           offer === "stop" ? (

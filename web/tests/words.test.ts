@@ -10,6 +10,7 @@ import type {
   TicketState,
 } from "../src/wire";
 import {
+  type AgentPerson,
   agentLine,
   agentOffers,
   agentState,
@@ -26,12 +27,27 @@ import {
   seenHolder,
   stepStanding,
   stepState,
+  terminalCommand,
   unreadIn,
 } from "../src/words";
 import { people, plans } from "./wire/examples";
 
 const HUMAN: Person = { kind: "human" };
 const SKIPPER = people[3] as Person;
+
+test("the command for a terminal survives a shell", () => {
+  const dockmaster = people[2] as AgentPerson;
+  const at = (place: string) => terminalCommand({ person: dockmaster, place });
+  expect(at("/work/repo")).toBe("boathouse dock /work/repo");
+  expect(at("/work/it's $HOME")).toBe("boathouse dock '/work/it'\\''s $HOME'");
+  const skipper = SKIPPER as AgentPerson;
+  expect(terminalCommand({ person: skipper, place: "/work" })).toBe("boathouse boat kestrel");
+  if (skipper.kind !== "skipper") throw new Error("not a skipper");
+  const boat = { ...skipper.boat, name: "-x" };
+  expect(terminalCommand({ person: { ...skipper, boat }, place: "/work" })).toBe(
+    "boathouse boat '-x'",
+  );
+});
 
 test("general comes first in its category, whatever the other channels are called", () => {
   const held = { place: "/work/repo", unread: 0, read_through: 0, last_post_at: null };

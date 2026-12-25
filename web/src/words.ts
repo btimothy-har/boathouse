@@ -257,6 +257,19 @@ export function agentLine(agent: Agent): string | null {
 export const leadsDock = ({ person, state }: Pick<Agent, "person" | "state">) =>
   person.kind === "dockmaster" && state !== "closed";
 
+/** A word as a shell reads it, quoted when it needs to be. */
+const quoted = (word: string) =>
+  /^[\p{L}\p{N}/._+@][\p{L}\p{N}/._+@-]*$/u.test(word)
+    ? word
+    : `'${word.replaceAll("'", "'\\''")}'`;
+
+/** What opens an agent in a terminal, on the machine that Boathouse runs on. */
+export function terminalCommand({ person, place }: Pick<Agent, "person" | "place">): string {
+  return person.kind === "skipper"
+    ? `boathouse boat ${quoted(person.boat.name)}`
+    : `boathouse dock ${quoted(place)}`;
+}
+
 export type AgentOffer = "stop" | "restart" | "close";
 
 /** Which buttons there are for an agent. The server decides whether one goes through. */
