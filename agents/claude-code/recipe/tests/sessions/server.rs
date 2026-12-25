@@ -95,6 +95,16 @@ fn copies_go_where_a_place_wants_them_with_the_folders_it_names() {
     }
 }
 
+fn shell(command: &str) -> Step {
+    Step::Call {
+        tool: "Bash".to_owned(),
+        arguments: json!({"command": command, "description": "A test"}),
+    }
+}
+
+const COMMIT: &str = "echo new > new.txt; git add new.txt; \
+     git -c user.name=t -c user.email=t@example.com commit -qm New";
+
 #[test]
 fn a_closed_boat_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
     let Some((rig, _own)) = rig() else {
@@ -107,7 +117,7 @@ fn a_closed_boat_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
     let folder = boat.folder();
     let task = json!({
         "description": "A test",
-        "prompt": Script::then_say([Step::Write("new.txt".into())], "Changed it.").words(),
+        "prompt": Script::then_say([shell(COMMIT)], "Changed it.").words(),
         "subagent_type": "general-purpose",
         "isolation": "worktree",
     });
@@ -115,9 +125,18 @@ fn a_closed_boat_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
         tool: "Agent".to_owned(),
         arguments: task,
     };
-    let post = boat.tell(&Script::then_say([delegate], "handed out"));
+    let post = boat.tell(&Script::then_say(
+        [shell("git branch by-hand"), delegate],
+        "handed out",
+    ));
     boat.progress(post, "answered");
     boat.said_once("handed out");
+    // The server clears away what is written down here, once nobody has used it for long. An older git writes nothing.
+    let state = folder.ancestors().nth(3).expect("the server's own folder");
+    let record = std::fs::read_to_string(state.join("touched.log")).unwrap_or_default();
+    if record.contains("\"by-hand\"") {
+        assert!(record.contains("\"worktree-agent-"), "{record}");
+    }
     let theirs = rig.repository.join(".claude");
     assert!(
         !theirs.exists(),

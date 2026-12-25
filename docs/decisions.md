@@ -658,10 +658,13 @@ denied, and what they want to be asked about is refused, since nobody is there t
   in omp refuses a Dockmaster's own writes.
 - **The adapter makes that copy, in the agent's folder.** Every agent of Boathouse works in a git worktree. From there
   Claude Code would make the copy in the person's own folder, and then refuse to write in it.
+- **What a subagent commits is recorded, and what the adapter commits for it is not** (decision 73). Claude Code lets no
+  git hook run for a plugin, and the adapter does not get around that. So the agent is told to have a subagent commit. A
+  branch that has only what the adapter saved stays until somebody deletes it.
 - **Its terminal title stays on.** Without it Claude Code does not tell Herdr either whether it works or waits.
 - **Nothing is put back by itself.** Claude Code tells the agent where the copy is and names its branch, and does not
-  say that somebody has to merge it. The adapter adds that line. It first commits what the subagent left, on that branch,
-  and takes the copy away: it lies inside the agent's folder, where it would pass for a change and keep a Boat from
+  say that somebody has to merge it. The adapter adds that line. It first commits what the subagent left, on that
+  branch, and takes the copy away: it lies inside the agent's folder, where it would pass for a change and keep a Boat from
   closing. It does the same when the turn was stopped. The branch goes like any other (decision 73).
 - **Background tasks are off,** for commands too. Otherwise Claude Code runs subagents beside the turn, which then ends
   without their work.
