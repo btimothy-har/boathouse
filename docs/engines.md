@@ -69,10 +69,12 @@ boathouse_fake_engine::contract_tests!(rig);
 `crates/host/rig` runs the built server in a private core that nobody is attached to. `boathouse_rig::phase_2` is phase
 2's test: five agents at once, one killed, the server killed and started again, and unsaved work kept. The fake runs it
 there and omp in its own tests, which also cause every stop that a person's settings can. `phase_3` is phase 3's: a post
-to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket. `upgrade`
-is about installing: a ticket is worked on while its server is upgraded.
+to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket. `upgrade` works on a
+ticket while its server is upgraded, `comes_back` starts a core again, and `by_hand` and `in_a_workspace` are a person
+at a terminal.
 
-The fake speaks to a real server too. Give the server `Fake::new(program, folder)` as its engine and post
+The fake speaks to a real server too, and `crates/boathouse/examples/fake-boathouse.rs` is the whole binary with it.
+Give the server `Fake::new(program, folder)` as its engine and post
 `Script::then_say(steps, "words").words()`.
 
 It plays the Checker of a Float plan too, and follows the first script it finds in what the server asks. Put it into a

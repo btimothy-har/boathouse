@@ -1,8 +1,8 @@
 # Plan
 
-One launch version of Boathouse, installed as one binary. Nobody uses it before then, so there is nothing to stay
-compatible with: no shims and no half-ported old paths. There are no dates. A phase ends when its test passes, and the
-next one builds on it. [handover.md](handover.md) says where the work stands.
+One launch version of Boathouse, installed as one binary. Until then only its data has to stay readable: no shims and no
+half-ported old paths. There are no dates. A phase ends when its test passes, and the next one builds on it.
+[handover.md](handover.md) says where the work stands.
 
 "Airport" below means [btimothy-har/airport](https://github.com/btimothy-har/airport) at commit `0631dae`. It stays
 untouched and in use until the launch.
@@ -16,7 +16,7 @@ Of 77 failures sorted from airport's history, 43 came from guessing one of three
   (#26, #324, #333).
 - **What an agent's state means.** Too much was concluded from it: finished, ended, failed to start (#287, #389).
 
-So the half that stores things is ported, and the half that agents and people touch is rebuilt. Agents have ids that
+So the half that stores things was ported, and the half that agents and people touch was rebuilt. Agents have ids that
 the server mints, only the agent's own side can say that a post was taken, and a state never stands for anything else.
 
 ## Phases
@@ -38,13 +38,7 @@ Three rules hold in every phase:
 - **Tests run against the built binary, from phase 1.** Packaging is then never a surprise at the end.
 - **Acceptance runs use throwaway repositories and a throwaway store.** From phase 2 they include real omp sessions,
   which cost tokens.
-- **The database format can change freely until launch.** The launch format becomes version 1, and every later version
-  has to upgrade from it.
-
-Airport's server tests are the best source of acceptance tests: about 470 in 94 files under `server/tests`. They drive
-the server over HTTP, so names and routes change and the expected results mostly don't. About 150 belong to phase 1, 30
-to phase 2, 35 to phase 3, 60 to phase 4 and 70 to phase 5. The older ones that read the database directly need
-rewriting.
+- **Data that is there still opens.** Every change of the database format is a new numbered migration.
 
 ## The binary
 
@@ -69,9 +63,10 @@ branch prefix (`boat/`). One repository belongs to one of the two at a time, sin
 
 ## The Herdr boundary
 
-Herdr is a module in `crates/host` with five calls: **start, stop, list, watch and type**. Reading the terminal's screen
-and pressing keys belong to it too. Nothing else names Herdr, and agents and adapters never know it is there. It speaks
-to `herdr-core` alone. Nothing may need the Herdr app: no tabs, spaces, peeks, keys or mods.
+Herdr is a module in `crates/host`, `terminals`. It starts, ends, lists and watches sessions, types a line, presses
+keys, reads the screen and attaches a person. Nothing else names Herdr, and agents and adapters never know it is there.
+It speaks to `herdr-core` alone, and nothing may need the Herdr app. The app shows no terminal that was started this
+way, so `boathouse open` attaches to it, in a tab of the app when it runs in one (decision 62).
 
 | Herdr's core, for every engine | The adapter in the session |
 | --- | --- |
@@ -127,24 +122,19 @@ omp is the first engine, a scripted fake engine is the second, and Claude Code c
 - The adapter keeps no state. A restarted session asks the server for everything.
 - A check that takes minutes answers at once and arrives later as a post.
 
-Build the contract, the tool list and the fake engine first. The omp adapter follows, as one
-TypeScript file that omp loads without a build, and passes the same contract tests. omp takes the server's JSON Schema
-as it is. omp itself runs on Bun, so the adapter imports only Node's own modules.
-
-"Engine recipe in the server" and "only `agents/omp/` names omp" have to hold together. The simplest way that does is a
-small Rust crate at `agents/omp/recipe` that the binary links, next to the adapter at `agents/omp/adapter`. The server
-knows only the trait.
+The server knows only the trait. The recipe is a small crate in the engine's own folder that the binary links, so that
+only this folder names the engine. [engines.md](engines.md) has what a session says to the server.
 
 ## Where an agent can stop for a person
 
-Nothing may wait at a terminal. All but the last three were caused on purpose with omp 19.8.11 on macOS, and
-[headless-proof.md](headless-proof.md) has what happened. The tests in `agents/omp/recipe` repeat those that a command,
-a setting, a sign-in or a missing model can cause, on macOS and on Linux.
+Nothing may wait at a terminal, since nobody may be there. All but the last three were caused on purpose with omp
+19.8.11 on macOS, and [headless-proof.md](headless-proof.md) has what happened. The tests in `agents/omp/recipe` repeat
+those that a command, a setting, a sign-in or a missing model can cause, on macOS and on Linux.
 
 | Stop | What Boathouse does |
 | --- | --- |
 | Tool approval | `tools.approvalMode` is `yolo` for the role, and no folder is restricted. The adapter allows, once, what the person's own settings still ask about. What they forbid stays forbidden |
-| A question to the person | The `ask` tool is off. The agent posts an ask, answered in the browser |
+| A question to the person | The `ask` tool is off, since an open dialog holds back every post. The agent asks in a post, answered in the browser or by typing (decision 44) |
 | Plan approval | Built-in plan mode is off. Approval is in the Plan view |
 | A command that wants a password or a yes | omp starts with no controlling terminal, so nothing can ask there. `PI_NO_PTY=1` removes the interactive option, and git and SSH are told never to prompt. The command fails and the agent says why |
 | The agent changes an omp setting | Cannot be turned off. `ask.timeout` refuses it after a second |
@@ -152,7 +142,7 @@ a setting, a sign-in or a missing model can cause, on macOS and on Linux.
 | A form from an MCP server | MCP servers are off. No setting limits the wait |
 | A dialog from the person's own extensions | Only the adapter is loaded |
 | Sign-in expired, or a usage limit | The turn ends as `error`, with the reason, and shows under Waiting on you. Signing in again happens on the machine |
-| No model chosen, or no sign-in for it | omp would sit at `idle` with the post unsent. The adapter ends the session and says why, and the post waits for the restart |
+| No model chosen, or no sign-in for it | omp would sit at `idle` with the post unsent. The adapter reports an error with the reason, and the post goes in once turns work |
 | First start | `startup.setupWizard` and the worktree question are off. An offer to import other tools' settings can appear once. It shows as `blocked`, and Escape clears it |
 | Resuming when the folder is gone | Resume by the session file's path, never by its id |
 | Updates | `startup.checkUpdate` and `update.auto` are off |
@@ -162,32 +152,15 @@ a setting, a sign-in or a missing model can cause, on macOS and on Linux.
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow
 keys. Herdr has both calls, and airport's client has only the one that reads.
 
-## What comes from airport
+## What came from airport
 
-Sizes are lines without tests, rounded.
+The half that stores things was ported with its tests: sign-in, the change feed, backups, tickets, the scratchpad,
+working copies and Float plans. Messages, starting and stopping agents, the omp extension and the prompts were made
+anew. Left out on purpose:
 
-| Part | Size | What to do | Why |
-| --- | --- | --- | --- |
-| Sign-in and tokens | 1,100 | Port | No failure sits here |
-| Events, backup, request log, base store | 3,900 | Port, with numbered migrations | One ordering bug, fixed with a test (#324) |
-| Towers, flights, agents, sessions | 5,100 | Port the newest version | Holds the identity rebuild. Leave out the display session keys |
-| Tickets | 3,800 | Port, notes become posts | Sound rules and good tests |
-| Scratchpad | 700 | Port | One scope bug, fixed (#83) |
-| Working copies and patches | 2,500 | Ported, full copies only | Ordinary bugs, all with tests |
-| Herdr connection and event feed | 1,400 | Port as the module above | Core connection only |
-| Float plans and server-run checks | 8,200 | Port last | Rebuilt just before the freeze |
-| Messages, deliveries, unread counts, channels | 2,300 | Redesign | Five overlapping ways to say something become one |
-| Agent state | in the parts above | Port | The feed already supplies it |
-| Launch, stop and close | 4,300 | Rework | Keep the order of steps and their tests. Start without a login shell |
-| Opening a tower | 3,000 | Redesign, much smaller | The Dockmaster starts like any other agent |
-| omp extension | 5,600 | Rework | Tools and logic move to the server. One thin adapter stays |
-| Prompts and skills | 1,500 | Rewrite | Several failures were text that disagreed with the program |
-| Command line and install | 3,800 | Mostly drop | Keep open, server on or off, and version |
-| Herdr keys, layout, folder choosers, `/park`, terminal plan view, problem reporter | 1,700 | Drop | The web app replaces them |
-| Extras | separate | Leave out | Airport installs them into omp's shared folder already |
-| Compaction checkpoints, the lead agent's own checkout and its watcher, partial copies | 2,000 | After launch | The launch version does not need them |
-
-A file comes with its tests, and its old names go in the same commit.
+- layouts, keys and folder choosers in Herdr, and `/park`,
+- the plan view in a terminal and the problem reporter,
+- the extras that airport installs into omp's shared folder already.
 
 ## The data model
 
@@ -195,7 +168,7 @@ A file comes with its tests, and its old names go in the same commit.
   is the only source of truth and the local server forwards to it. Ticket numbers count per place for that reason.
 - **Dock, Boat, agent:** ids the server mints. An agent keeps its id across restarts. A session is one run of it.
 - **Ticket:** state, queue rank, holder and assignment. `crates/domain` decides every change.
-- **Conversation:** a channel, a ticket's own, or later a direct line to one agent. Everything anybody says is a post in
+- **Conversation:** a channel, a ticket's own, or the direct line to one agent. Everything anybody says is a post in
   one of these, and a ticket's changes are entries in the same timeline.
 - **Change:** what the live feed sends. It names what to read again and carries nobody's words.
 - **Scratchpad:** private to the Dockmaster. The person can read it from that agent's page.
@@ -204,23 +177,25 @@ A file comes with its tests, and its old names go in the same commit.
 
 ### One way to talk
 
-- **Who is woken:** the agent holding the ticket, and anyone mentioned. Everyone else sees it as unread.
+- **Who is woken:** the agent holding the ticket, anyone mentioned, and the place's Dockmaster, which gets a line with a
+  count (decision 59). Everyone else sees it as unread.
 - **Receipts:** each post shows posted, taken by the session, then answered.
 - **Answers come back by themselves:** when a post starts a turn and the agent posts nothing, its final answer is added
   to that conversation.
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
-- **Asks:** a post can ask the person something. It stays under Waiting on you until it is answered.
+- **Asks:** a Dockmaster's post can ask the person something, and stays under Waiting on you until it is answered. A
+  Skipper asks its Dockmaster.
 
 ## The web app
 
 | View | Shows | Can do |
 | --- | --- | --- |
 | Waiting on you | Asks, held plans, blocked or failed agents, and agents that stopped with open work, in every place | Answer, approve, refuse, open the conversation |
-| Channels | Places with their channels and tickets, with unread counts | Read, post, mention, open a channel |
+| Channels | Places with their channels and tickets, with unread counts and what waits for an answer | Read, post, mention, open a channel, stop the Dockmaster's turn |
 | Ticket | Text, state, holder, links and conversation | Edit, post, assign, change state |
 | Board | Tickets by state, filtered by place, label or agent | File, move, assign |
-| Agents | State, ticket, last post, branch and working copy | Message, stop, restart, close, start one |
-| Session | One agent's conversation as it happens, with tool calls folded, and its terminal screen as plain text | Post, stop, press Enter, Escape or arrow keys |
+| Agents | State, tickets, branch and working copy | Start one, open its session |
+| Session | One agent's conversation as it happens, with tool calls folded, its terminal screen as plain text, and a Dockmaster's notes | Stop, restart, close, press Enter, Escape or arrow keys |
 | Plan | Steps, criteria, check results and holds | Continue, approve, refuse, stop |
 
 - On a phone, the same pages in one column with four tabs at the bottom: Waiting, Channels, Board, Agents.

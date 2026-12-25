@@ -3,7 +3,7 @@
 What the server answers, for the web app and the command line. The shapes are in `crates/protocol`, and in TypeScript
 in `web/src/wire.ts`. When this page and the program disagree, the page is wrong: fix it in the same pull request.
 
-Only the person signs in for now. The routes that agents use come with phases 2 to 4.
+These routes are for the person. What a session calls, under `/agent/v1/`, is in [engines.md](engines.md).
 
 ## Rules for every route
 
@@ -28,8 +28,9 @@ A refused or failed request changed nothing and answers with an `ErrorResponse`.
 
 **Sending again.** When the answer to a write is lost, the client cannot know whether it was written. Filing a ticket,
 writing a post and assigning a ticket with a text take a `key` that the client makes up, 1 to 64 letters, digits,
-hyphens or underscores. Send the same key again and the answer is what was written the first time. Adding a place, marking as read and archiving are
-safe to repeat without one, and so is opening a channel. For an action on a ticket, read the ticket again first.
+hyphens or underscores. Send the same key again and the answer is what was written the first time. Adding a place,
+marking as read, archiving and opening a channel are safe to repeat without one. For an action on a ticket, read the
+ticket again first.
 
 ## Reaching the server
 

@@ -30,7 +30,8 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// A turn's last words come whole, as does what a person typed, and refusing long ones would make the session send them for ever.
+/// A turn's last words come whole, as does what a person typed, and refusing long ones would make the session send them
+/// for ever.
 const MAX_REPORT: usize = 8 * 1024 * 1024;
 
 pub(crate) fn routes() -> [(&'static str, MethodRouter<App>); 7] {

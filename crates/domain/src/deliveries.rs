@@ -96,10 +96,10 @@ pub enum Way {
 
 /// The agents an entry is for, each once.
 ///
-/// A dockmaster hears of everything in the tickets of its place, and of what the person writes in its channels. For everybody else last words are for nobody, since two
-/// agents would answer each other for ever. What Boathouse itself records wakes nobody else either, unless it was
-/// written to tell them, and nobody hears of what they wrote themselves or were
-/// told at their terminal.
+/// A dockmaster hears of everything in the tickets of its place, and of what the person writes in its channels. For
+/// everybody else last words are for nobody, since two agents would answer each other for ever. What Boathouse itself
+/// records wakes nobody else either, unless it was written to tell them, and nobody hears of what they wrote themselves
+/// or were told at their terminal.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
     let records = *said.author == Actor::Program && !matches!(said.origin, Origin::Told(_));
     let mut found: Vec<AgentId> = Vec::new();

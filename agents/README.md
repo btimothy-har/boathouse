@@ -21,6 +21,4 @@ The contract between the server and an engine is in [docs/engines.md](../docs/en
 - `omp/adapter/adapter.ts` runs inside omp, which loads TypeScript as it is. It has no build and imports only Node's own
   modules. Check it with `pnpm install && pnpm check` in its folder.
 - The tests run real omp with a stand-in for its model, and are skipped where omp is missing.
-  `BOATHOUSE_REQUIRE_OMP=1 cargo test -p boathouse-recipe` makes that a failure.
-
-A second engine follows to prove that the seam holds.
+  [docs/handover.md](../docs/handover.md) says how to run them all the same.

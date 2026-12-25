@@ -25,7 +25,8 @@ const KEPT: usize = 200;
 type Slot = Arc<Mutex<Option<ToolResult>>>;
 
 /// Calls that start or end programs, or that move a plan on. A key in the store cannot tell that they were made before,
-/// so one that comes again waits for the first and gets its answer. After a restart of the server the rules have to do: a name is taken, a boat is closed.
+/// so one that comes again waits for the first and gets its answer. After a restart of the server the rules have to do: a
+/// name is taken, a boat is closed.
 #[derive(Default)]
 pub(crate) struct Calls(Mutex<VecDeque<(String, Slot)>>);
 
