@@ -5,6 +5,7 @@ mod api;
 mod browser;
 mod crew;
 mod feed;
+mod install;
 mod lifetime;
 mod machine;
 mod plans;

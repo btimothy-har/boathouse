@@ -1,16 +1,18 @@
 //! The built server on a machine of its own: a private `herdr-core` that nobody is attached to, a home and a repository,
 //! all in folders of their own. The core that a person runs is never touched.
 //!
-//! An engine's crate runs [`phase_2`] and [`phase_3`] with a binary that has its engine inside.
+//! An engine's crate runs [`phase_2`], [`phase_3`] and [`phase_6`] with a binary that has its engine inside.
 
 mod guards;
 mod phase_2;
 mod phase_3;
+mod phase_6;
 mod server;
 
 pub use guards::guards;
 pub use phase_2::phase_2;
 pub use phase_3::phase_3;
+pub use phase_6::phase_6;
 pub use server::{Agent, Answer, Server};
 
 use std::collections::BTreeMap;
@@ -101,10 +103,21 @@ impl Rig {
             ("XDG_CACHE_HOME".to_owned(), sub("e")),
         ]);
         all.extend(env.iter().cloned());
+        // systemd is reached through the user's own one. The core's name keeps it apart from any other there.
+        let runtime = std::env::var("XDG_RUNTIME_DIR").ok();
+        let runtime = runtime.filter(|_| cfg!(target_os = "linux"));
+        let name = match &runtime {
+            Some(_) => folder.file_name().expect("a name").to_string_lossy(),
+            None => "t".into(),
+        };
+        let name = name.into_owned();
         all.extend([
             ("TMPDIR".to_owned(), sub("t")),
-            ("XDG_RUNTIME_DIR".to_owned(), sub("r")),
-            ("HC_SESSION".to_owned(), "t".to_owned()),
+            (
+                "XDG_RUNTIME_DIR".to_owned(),
+                runtime.unwrap_or_else(|| sub("r")),
+            ),
+            ("HC_SESSION".to_owned(), name),
         ]);
         // A session keeps the address it was started with, so the server has to come back on the same one.
         let port = std::net::TcpListener::bind("127.0.0.1:0")
@@ -187,13 +200,18 @@ impl Drop for Rig {
 }
 
 /// Looks until there is an answer.
-pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+pub fn until<T>(what: &str, look: impl FnMut() -> Option<T>) -> T {
+    until_or(what, look, String::new)
+}
+
+/// The same, with something to say about it when it never comes.
+fn until_or<T>(what: &str, mut look: impl FnMut() -> Option<T>, explain: impl Fn() -> String) -> T {
     let end = Instant::now() + PATIENCE;
     loop {
         if let Some(found) = look() {
             return found;
         }
-        assert!(Instant::now() < end, "{what} never came");
+        assert!(Instant::now() < end, "{what} never came\n{}", explain());
         std::thread::sleep(Duration::from_millis(50));
     }
 }

@@ -1,0 +1,185 @@
+//! Installing, upgrading and uninstalling, with the system's own login service.
+//!
+//! Skipped where the user has none, such as in most containers. `BOATHOUSE_REQUIRE_SERVICE=1` makes that a failure
+//! instead. Everything is in a temporary `BOATHOUSE_HOME`, and the service has a name made from it.
+
+use crate::machine::{Answer, Home, example, send};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+fn has_service() -> bool {
+    let asked = if cfg!(target_os = "macos") {
+        // SAFETY: `getuid` takes nothing, always succeeds and touches no memory.
+        #[allow(unsafe_code)]
+        let user = unsafe { libc::getuid() };
+        Command::new("launchctl")
+            .args(["print", &format!("gui/{user}")])
+            .output()
+    } else {
+        Command::new("systemctl")
+            .args(["--user", "show-environment"])
+            .output()
+    };
+    let found = asked.is_ok_and(|out| out.status.success());
+    let is_required = std::env::var_os("BOATHOUSE_REQUIRE_SERVICE").is_some();
+    assert!(
+        found || !is_required,
+        "BOATHOUSE_REQUIRE_SERVICE is set and there is no login service"
+    );
+    if !found {
+        eprintln!("skipped: this user has no login service");
+    }
+    found
+}
+
+/// Takes the service away again, whatever became of the test.
+struct Installed(Home);
+
+impl Installed {
+    fn new() -> Self {
+        let home = Self(Home::new());
+        home.0.say(&["install"]);
+        home
+    }
+
+    fn program(&self) -> PathBuf {
+        self.0.path("bin/boathouse")
+    }
+
+    fn ask(&self, method: &str, path: &str, body: Option<&serde_json::Value>) -> Answer {
+        let host = std::fs::read_to_string(self.0.path("state/server.url")).expect("an address");
+        let host = host
+            .trim()
+            .strip_prefix("http://")
+            .expect("an address")
+            .to_owned();
+        let key = format!("Authorization: Bearer {}", self.0.key());
+        send(&host, method, path, &[&key], body).expect("an answer")
+    }
+
+    fn titles(&self) -> Vec<String> {
+        let tickets = self.ask("GET", "/api/v1/tickets?limit=100", None).json();
+        let tickets = tickets["tickets"].as_array().expect("a list").clone();
+        tickets
+            .iter()
+            .map(|t| t["title"].as_str().expect("a title").to_owned())
+            .collect()
+    }
+
+    fn file(&self, title: &str) {
+        let place = json!({"key": "/work/repo"});
+        assert_eq!(self.ask("POST", "/api/v1/places", Some(&place)).status, 200);
+        let ticket = json!({"place": "/work/repo", "title": title, "body": "Do it.", "key": title});
+        assert_eq!(
+            self.ask("POST", "/api/v1/tickets", Some(&ticket)).status,
+            200
+        );
+    }
+}
+
+impl Drop for Installed {
+    fn drop(&mut self) {
+        let _ = self.0.run(&["uninstall", "--stop-agents"]);
+    }
+}
+
+fn same(a: &Path, b: &Path) -> bool {
+    std::fs::read(a).expect("read") == std::fs::read(b).expect("read")
+}
+
+#[test]
+fn installing_twice_keeps_everything_and_uninstalling_leaves_the_data() {
+    if !has_service() {
+        return;
+    }
+    let home = Installed::new();
+    assert!(home.0.say(&["status"]).contains("running at"));
+    home.file("Before");
+    let key = home.0.key();
+
+    // Another program of the same version stands for a newer one.
+    let newer = example("fake-boathouse");
+    assert!(!same(&home.program(), &newer));
+    let said = home.0.command(&["install"]);
+    let mut upgrade = Command::new(&newer);
+    upgrade.args(said.get_args());
+    for (name, value) in said.get_envs() {
+        upgrade.env(name, value.expect("a value"));
+    }
+    let out = upgrade.output().expect("run");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("is up to date"), "{text}");
+    assert!(same(&home.program(), &newer));
+    assert_eq!(
+        (home.titles(), home.0.key()),
+        (vec!["Before".to_owned()], key.clone())
+    );
+    assert!(!home.0.path("bin/.boathouse.old").exists());
+    assert!(!home.0.path("bin/.boathouse.new").exists());
+
+    home.0.say(&["off"]);
+    assert!(home.0.fail(&["status"]).contains("not running"));
+    home.0.say(&["on"]);
+    assert_eq!(home.titles(), ["Before"]);
+
+    home.0.say(&["uninstall"]);
+    assert!(home.0.fail(&["status"]).contains("not running"));
+    assert!(home.0.fail(&["on"]).contains("not installed"));
+    let left = |folder: &str| {
+        let mut names: Vec<String> = std::fs::read_dir(home.0.path(folder))
+            .expect("list")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .into_string()
+                    .expect("text")
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(left("bin"), [""; 0]);
+    assert_eq!(left("service"), [""; 0]);
+    assert_eq!(left("config"), ["key", "settings.json"]);
+    assert_eq!(left("state"), ["backups", "boathouse.db"]);
+    assert_eq!(home.0.key(), key);
+
+    // What was left is taken up again.
+    home.0.say(&["install"]);
+    assert_eq!(home.titles(), ["Before"]);
+}
+
+#[test]
+fn an_upgrade_that_fails_puts_the_old_version_and_the_store_back() {
+    if !has_service() {
+        return;
+    }
+    let home = Installed::new();
+    home.file("Before");
+    let old = home.0.path("old");
+    std::fs::copy(home.program(), &old).expect("copy");
+    for (how, why) in [
+        ("store", "could not be brought up to date"),
+        ("serve", "does not answer"),
+    ] {
+        let known = home.0.command(&["install"]);
+        let mut upgrade = Command::new(example("broken-boathouse"));
+        upgrade.arg("install").env("BOATHOUSE_BROKEN", how);
+        for (name, value) in known.get_envs() {
+            upgrade.env(name, value.expect("a value"));
+        }
+        let out = upgrade.output().expect("run");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success());
+        assert!(said.contains(why) && said.contains("is back"), "{said}");
+        assert!(same(&home.program(), &old));
+        assert_eq!(home.titles(), ["Before"]);
+    }
+}

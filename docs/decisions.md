@@ -313,6 +313,18 @@ about files that changed does not count, whoever changed them.
 Otherwise a Skipper could finish a ticket whose check is still open, or that failed it. Blocking and releasing stay
 possible, since both say that the work is not done. A plan is never needed: the Skipper's rules say when to file one.
 
+## 55. The new version installs itself, and an install over an old one is the upgrade
+
+Only the new version knows what the new store looks like, so it does the work and there is one command to get right. It
+stops the server, copies the store's files, brings the store up to date, swaps the program in one step and waits until
+the server answers. If anything fails on the way, the old program, its service and the copied files come back. They are
+the very same bytes, so nobody has to sign in again. A restored daily backup ends every sign-in, since it may be old.
+
+## 56. Uninstalling asks the terminals about agents, not the server
+
+A server that is stopped or broken is a common reason to uninstall. Working copies stay, because they can hold work that
+nobody committed.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
