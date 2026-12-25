@@ -10,7 +10,9 @@ use std::time::Duration;
 pub trait Engine: Send + Sync {
     fn can(&self) -> Can;
 
-    /// The version on this machine, or why it cannot be used, in words for the person who has to fix it.
+    /// The version on this machine, or why it cannot be used, in words for the person who has to fix it. Being signed
+    /// out belongs here when the engine can tell without a session. Asked before each session and each check, so it
+    /// has to be quick.
     fn installed(&self) -> Result<String, EngineError>;
 
     /// The files its sessions read. The server unpacks them into a folder named after what they hold, so that an

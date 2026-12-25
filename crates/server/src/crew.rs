@@ -6,6 +6,7 @@
 mod follow;
 
 use crate::answer::ApiError;
+use crate::engines::Work;
 use crate::machine::Machine;
 use crate::{now, random, secret};
 use boathouse_domain::fleet::{Looked, Standing, terminal_name, waits_for_person};
@@ -147,6 +148,9 @@ impl Crew {
             left_open: Mutex::new(HashMap::new()),
             looked: Mutex::new(HashMap::new()),
         };
+        // The first engine is the one there was before a session had a name for it. When this fails, so does whatever
+        // needs that name, and says so.
+        let _ = crew.store.name_engine(&crew.machine.first_engine());
         crew.settle_starts();
         let crew = Arc::new(crew);
         crew.resume_checks();
@@ -296,7 +300,17 @@ impl Crew {
         if record.run != Run::Preparing {
             return Ok(());
         }
-        let ready = self.machine.ready()?;
+        // Only the engine that had its conversation can go on with it, whatever was set since.
+        let last = self.store.last_talk(agent).map_err(store)?;
+        let work = match &record.person {
+            Person::Skipper { .. } => Work::Skipper,
+            _ => Work::Dockmaster,
+        };
+        let engine = match &last {
+            Some(last) => last.engine.clone(),
+            None => self.machine.engine_for(&record.place, work),
+        };
+        let ready = self.machine.engine(&engine)?.check()?;
         let (role, cwd) = match &record.person {
             Person::Skipper { boat, .. } => {
                 let copy = match record.copy {
@@ -335,11 +349,7 @@ impl Crew {
             role,
             cwd: cwd.clone(),
             files,
-            resume: self
-                .store
-                .last_reference(agent)
-                .map_err(store)?
-                .map(Reference),
+            resume: last.as_ref().map(|last| Reference(last.reference.clone())),
             server: self.address.clone(),
             key: SessionKey::new(secret.clone()),
         };
@@ -369,7 +379,7 @@ impl Crew {
             secret: &secret,
         };
         self.store
-            .start_session(&session, agent, &token, now())
+            .start_session(&session, agent, &engine, &token, now())
             .map_err(store)?;
         let name = terminal_name(&record.place, boat.map(|boat| boat.name.as_str()));
         let start = Start {
@@ -503,19 +513,20 @@ impl Crew {
             fresh: true,
         };
         self.store.agent(agent)?;
-        let Some(reference) = self.store.last_reference(agent)? else {
+        let Some(last) = self.store.last_talk(agent)? else {
             return Ok(empty);
         };
         let mut hasher = DefaultHasher::new();
-        reference.hash(&mut hasher);
+        last.reference.hash(&mut hasher);
         let name = format!("{:x}", hasher.finish());
         let known = from
             .and_then(|from| from.split_once('.'))
             .filter(|(which, _)| *which == name)
             .and_then(|(_, at)| at.parse().ok());
-        let ready = self.machine.ready().map_err(ApiError::unavailable)?;
+        let ready = self.machine.engine(&last.engine);
+        let ready = ready.map_err(ApiError::unavailable)?;
         let from = Position(known.unwrap_or(0));
-        let page = match ready.engine.transcript(&Reference(reference), from) {
+        let page = match ready.engine.transcript(&Reference(last.reference), from) {
             Ok(page) => page,
             // An engine may write nothing down before the first turn.
             Err(EngineError::NoConversation) => return Ok(empty),

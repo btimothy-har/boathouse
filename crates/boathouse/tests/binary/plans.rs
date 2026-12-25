@@ -65,7 +65,7 @@ impl Boat {
                 id: TokenId::mint(n),
                 secret: ["dockmaster", "skipper"][n as usize - 1],
             };
-            let started = store.start_session(&SessionId::mint(n), agent, &token, 60);
+            let started = store.start_session(&SessionId::mint(n), agent, "fake", &token, 60);
             started.expect("a session");
         }
         let boat = Self {

@@ -7,7 +7,7 @@ mod terminal;
 pub use install::{UpgradeStore, upgrade_store};
 
 use boathouse_protocol::LinkResponse;
-use boathouse_server::{Folders, HOLD, MakeEngine, RECORD, Settings, kept, now, serve};
+use boathouse_server::{Engines, Folders, HOLD, RECORD, Settings, kept, now, serve};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
@@ -36,15 +36,15 @@ Boathouse runs a crew of coding agents on your repositories.
   boathouse version            Say which version this is
 ";
 
-/// `make_engine` is asked for the engine with the environment of the person's login shell.
+/// `engines` are made with the environment of the person's login shell.
 #[must_use]
-pub fn run(make_engine: MakeEngine) -> ExitCode {
-    run_with(make_engine, upgrade_store)
+pub fn run(engines: Engines) -> ExitCode {
+    run_with(engines, upgrade_store)
 }
 
 /// The same, for tests of an upgrade that fails.
 #[must_use]
-pub fn run_with(make_engine: MakeEngine, upgrade_store: UpgradeStore) -> ExitCode {
+pub fn run_with(engines: Engines, upgrade_store: UpgradeStore) -> ExitCode {
     // First, because this process stands between a terminal and an engine and must do nothing else.
     let mut raw = std::env::args_os().skip(1);
     if raw.next().is_some_and(|first| first == HOLD) {
@@ -58,7 +58,7 @@ pub fn run_with(make_engine: MakeEngine, upgrade_store: UpgradeStore) -> ExitCod
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args.as_slice() {
-        ["install"] => install::install(&make_engine, upgrade_store),
+        ["install"] => install::install(&engines, upgrade_store),
         ["upgrade"] => install::upgrade(),
         ["uninstall"] => install::uninstall(false),
         ["uninstall", "--stop-agents"] => install::uninstall(true),
@@ -68,7 +68,7 @@ pub fn run_with(make_engine: MakeEngine, upgrade_store: UpgradeStore) -> ExitCod
         ["open", boat] => terminal::open(Some(boat)),
         [terminal::VIEW, agent] => terminal::view(agent),
         ["boats"] => terminal::boats(),
-        ["serve"] => run_server(make_engine),
+        ["serve"] => run_server(engines),
         ["web"] => web(),
         ["link"] => link(None).map(|link| println!("{link}")),
         ["link", address] => link(Some(address)).map(|link| println!("{link}")),
@@ -97,7 +97,7 @@ pub fn run_with(make_engine: MakeEngine, upgrade_store: UpgradeStore) -> ExitCod
     }
 }
 
-fn run_server(make_engine: MakeEngine) -> Result<(), String> {
+fn run_server(engines: Engines) -> Result<(), String> {
     let folders = Folders::from_env()?;
     let settings = Settings::read(&folders.settings_file())?;
     tokio::runtime::Builder::new_multi_thread()
@@ -115,7 +115,7 @@ fn run_server(make_engine: MakeEngine) -> Result<(), String> {
                     _ = interrupt.recv() => {}
                 }
             };
-            serve(&folders, &settings, make_engine, stop).await
+            serve(&folders, &settings, engines, stop).await
         })
 }
 

@@ -19,13 +19,15 @@ use tokio::sync::watch;
 
 #[path = "checks_tests.rs"]
 mod checks;
+#[path = "engines_tests.rs"]
+mod engines;
 #[path = "leftovers_tests.rs"]
 mod leftovers;
 
 const LIMIT: Duration = Duration::from_secs(77);
 
 /// Knows one conversation, `talk`, with two entries.
-struct Scripted(Arc<Pretend>);
+struct Scripted(Arc<Pretend>, String);
 
 impl Engine for Scripted {
     fn can(&self) -> Can {
@@ -37,7 +39,10 @@ impl Engine for Scripted {
     }
 
     fn installed(&self) -> Result<String, EngineError> {
-        Ok("1".into())
+        match lock(&self.0.0).unusable.get(&self.1) {
+            Some(why) => Err(EngineError::NotInstalled(why.clone())),
+            None => Ok("1".into()),
+        }
     }
 
     fn files(&self) -> Vec<File> {
@@ -49,6 +54,7 @@ impl Engine for Scripted {
         if resume == "lost" {
             return Err(EngineError::NoConversation);
         }
+        lock(&self.0.0).worked.push(self.1.clone());
         Ok(Command {
             program: "engine".into(),
             args: vec![resume.to_owned()],
@@ -76,6 +82,7 @@ impl Engine for Scripted {
     /// Waits for an answer that a test puts there, and changes the files when the test says so.
     fn run_once(&self, once: &Once) -> Result<serde_json::Value, EngineError> {
         lock(&self.0.0).asked.push(once.clone());
+        lock(&self.0.0).worked.push(format!("{} checks", self.1));
         let play = until("an answer", || lock(&self.0.0).answers.pop_front());
         play(&mut lock(&self.0.0))
     }
@@ -114,6 +121,12 @@ struct Memory {
     no_wake: Option<String>,
     no_put_back: Option<String>,
     woken: usize,
+    /// The engine that is set for each kind of work. The others are done by `first`.
+    set: Vec<(Work, String)>,
+    /// The engines that cannot be used, and why.
+    unusable: HashMap<String, String>,
+    /// The engine of each start and each check.
+    worked: Vec<String>,
     /// What the engine was asked outside a session, and what it does with the next questions.
     asked: Vec<Once>,
     answers: VecDeque<Play>,
@@ -150,9 +163,19 @@ fn removed(line: String) -> Removed {
 }
 
 impl Machine for Shared {
-    fn ready(&self) -> Result<Ready, String> {
+    fn first_engine(&self) -> String {
+        "first".into()
+    }
+
+    fn engine_for(&self, _: &PlaceKey, work: Work) -> String {
+        let set = lock(&self.0.0).set.clone();
+        let mut found = set.into_iter().filter(|(one, _)| *one == work);
+        found.next().map_or("first".into(), |(_, name)| name)
+    }
+
+    fn engine(&self, name: &str) -> Result<Ready, String> {
         Ok(Ready {
-            engine: Arc::new(Scripted(Arc::clone(&self.0))),
+            engine: Arc::new(Scripted(Arc::clone(&self.0), name.to_owned())),
             env: vec![
                 ("PATH".into(), "/bin".into()),
                 ("KEY".into(), "theirs".into()),

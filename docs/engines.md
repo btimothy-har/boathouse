@@ -9,6 +9,24 @@ How the server works with an engine, and what a running session says to the serv
   transcripts, and answers one question outside a session.
 - **The adapter** runs inside the session. It asks the server and is never called, so a session opens no port.
 
+## More than one
+
+A server can hold several engines, each under a name. `main.rs` lists them, and the first does whatever nobody set.
+`settings.json` says who works on which, and is read when the server starts:
+
+```json
+{
+  "engines": {"dockmaster": "omp", "skipper": "omp", "checker": "omp"},
+  "place_engines": {"/path/to/a/place": {"skipper": "omp"}}
+}
+```
+
+What is left out of `place_engines` comes from `engines`, and what is left out there is the first engine. An agent whose
+conversation has begun stays with its engine, whatever is set later. An engine that is missing or that nobody knows
+stops only the agents and checks that need it, and each says why (decision 74).
+
+To add one, implement `Engine` in `agents/<engine>/`, and add `.and(NAME, make)` in `main.rs`.
+
 ## What an adapter sends
 
 Every request is a `POST` of JSON with the session's key as `Authorization: Bearer`. The key says which session is
@@ -70,11 +88,11 @@ boathouse_fake_engine::contract_tests!(rig);
 2's test: five agents at once, one killed, the server killed and started again, and unsaved work kept. The fake runs it
 there and omp in its own tests, which also cause every stop that a person's settings can. `phase_3` is phase 3's: a post
 to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket. `upgrade` works on a
-ticket while its server is upgraded, `comes_back` starts a core again, and `by_hand` and `in_a_workspace` are a person
+ticket while its server is upgraded, `comes_back` starts a core again, `two_engines` has two of them in one server, and `by_hand` and `in_a_workspace` are a person
 at a terminal.
 
 The fake speaks to a real server too, and `crates/boathouse/examples/fake-boathouse.rs` is the whole binary with it.
-Give the server `Fake::new(program, folder)` as its engine and post
+It has omp as well, and `BOATHOUSE_FIRST` puts that first. Give the server `Fake::new(program, folder)` as an engine and post
 `Script::then_say(steps, "words").words()`.
 
 It plays the Checker of a Float plan too, and follows the first script it finds in what the server asks. Put it into a

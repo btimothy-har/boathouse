@@ -42,6 +42,9 @@ pub struct Recipe {
 }
 
 impl Recipe {
+    /// What settings call this engine.
+    pub const NAME: &str = "omp";
+
     /// The program under its usual name, wherever the `PATH` in `env` has it. For callers that may not name it.
     pub fn from_env(env: &[(String, String)]) -> Self {
         Self::new("omp", env.to_vec())

@@ -9,6 +9,7 @@ mod guards;
 mod phase_2;
 mod phase_3;
 mod server;
+mod two_engines;
 mod upgrade;
 
 pub use by_hand::{by_hand, in_a_workspace};
@@ -17,6 +18,7 @@ pub use guards::guards;
 pub use phase_2::phase_2;
 pub use phase_3::phase_3;
 pub use server::{Agent, Answer, Server};
+pub use two_engines::two_engines;
 pub use upgrade::upgrade;
 
 use std::collections::BTreeMap;
@@ -165,6 +167,15 @@ impl Rig {
         rig.git(&rig.repository, &["commit", "-q", "-m", "first"]);
         rig.core("start");
         Some(rig)
+    }
+
+    /// Changes what the person has set. The server reads that when it starts.
+    fn set(&self, name: &str, value: &serde_json::Value) {
+        let file = self.home.join("config/settings.json");
+        let text = std::fs::read_to_string(&file).expect("settings");
+        let mut all: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        all[name] = value.clone();
+        std::fs::write(file, all.to_string()).expect("settings");
     }
 
     /// The dockmaster's own checkout, while there is one dock.

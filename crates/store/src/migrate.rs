@@ -10,6 +10,7 @@ use std::time::Duration;
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_start.sql"),
     include_str!("../migrations/0002_leftovers.sql"),
+    include_str!("../migrations/0003_engines.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
