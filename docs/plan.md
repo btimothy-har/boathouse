@@ -28,8 +28,10 @@ the server mints, only the agent's own side can say that a post was taken, and a
 | 3. Conversations and sessions | Ticket conversations, channels and direct lines reach agents, with receipts and captured answers. A session can be read in the browser | Post to an idle agent, a busy one and a restarted one: each post arrives once. Stop ends a long turn, and the next post still lands. A plain answer appears in the ticket. The same tests pass on the fake engine and omp |
 | 4. Dockmaster | It opens on a folder, files tickets, sends Skippers and asks the person things. Waiting on you is complete | One ticket goes from filed to merged in a throwaway repository, with a person using only the browser |
 | 5. Float plans | Plans with checks run by the server, and the Plan view | A plan with a planted bug is held, and the person answers it from a phone. A checker that crashes or runs too long never counts as a pass |
-| 6. Install and upgrade | Release builds for macOS on Apple silicon and Linux, with install, upgrade and uninstall | On a clean machine with only the binary, Herdr's core and omp: install, run a ticket, upgrade while an agent works, lose nothing, then uninstall and leave only the data |
-| 7. Acceptance and launch | The launch version is ready | The launch checklist below, then the owner's go-ahead to publish |
+| 6. Acceptance | Everything but the release is ready, tried from local builds. Installing, upgrading and uninstalling from one are part of it | The acceptance checklist below, which ends with the owner trying a local build |
+| 7. Release | A workflow that builds the files for macOS on Apple silicon and Linux, the first release, and installing from it | The release checklist below. It starts with the owner's go-ahead |
+
+The release comes last, by the owner's decision: everything else is ready first.
 
 Three rules hold in every phase:
 
@@ -230,16 +232,29 @@ A remote store per place, hosts other than Herdr, other engines, partial copies,
 signing an engine in from the browser, cost reports, review records, and compaction checkpoints. A new idea joins this
 list and not a phase. A phase changes only when its test cannot pass without the change.
 
-## Launch checklist
+## Acceptance checklist
 
-1. The tests that end phases 1 to 6 pass on macOS and Linux, from the release files.
+This ends phase 6. All of it runs on local builds, from `make build` or `make release`.
+
+1. The tests that end phases 1 to 5 pass on macOS and Linux.
 2. A full ticket, with a Float plan and a planted bug, finishes on a machine with no Herdr app and nothing ever
    attached.
 3. Five agents work overnight in two repositories while the server is restarted several times. No post is lost or
    doubled, and no work is lost.
 4. Each kind of guess under "Why this is not a straight port" has tests, or a line saying why it can't happen now.
 5. Every view works on a phone over a private network.
-6. An upgrade from the launch version to a test version keeps all data, and a failed upgrade puts the old version back.
+6. An upgrade while an agent works keeps all data, a failed one puts the old version back, and uninstalling leaves only
+   the data.
 7. Boathouse and airport run side by side on one Mac without touching each other's files.
 8. `make layout` passes, and the fake engine passes the same contract tests as omp.
-9. The owner has tried it in a throwaway repository and says go.
+9. The README says what Boathouse does now and how to try it.
+10. The owner has tried a local build in a throwaway repository and says go.
+
+## Release checklist
+
+This ends phase 7. Nothing in it starts before the acceptance checklist is done and the owner has said yes.
+
+1. A GitHub workflow builds the release files for macOS on Apple silicon and for Linux on x86-64 and arm64.
+2. The first release is published from those files.
+3. On a clean Mac and a clean x86-64 Linux machine, with only the binary, Herdr's core and omp: install from the release,
+   run a ticket, upgrade to a test version while an agent works, lose nothing, then uninstall and leave only the data.
