@@ -94,7 +94,8 @@ test("a plan with a planted bug is held, and goes on when the person has it fixe
   await planned(page, boathouse, [finds({ blocking: ["2 + 2 is not 5"] })]);
   await tell(page, "kestrel", play([endStep("It is 5.")]));
   await openPlan(page);
-  await expect(steps(page).first()).toContainText("2 + 2 is not 5", { timeout: 30_000 });
+  // What it found is in the criterion too, since that is the Checker's script. Only the finding has a number.
+  await expect(steps(page).first()).toContainText("B1 Must be fixed", { timeout: 30_000 });
   await tell(page, "kestrel", play([answerB1("declined", "I like 5."), endStep("It is 5.")]));
 
   await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });
