@@ -1,11 +1,13 @@
 //! An agent's runs, and the posts they are handed. A session's adapter sends each report until it is answered, so every
 //! write here can come twice and happens once.
 
-use crate::conversations::{self, NewPost};
+use crate::conversations::{self, Audience, NewPost};
 use crate::people::{Named, People};
 use crate::tokens::{self, NewToken};
 use crate::{Result, Store, agents, changes, fleet, news, unreadable};
-use boathouse_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer};
+use boathouse_domain::deliveries::{
+    Answer, Ending, News, Origin, READ_AT_ONCE, answer, answers_asks, fitting,
+};
 use boathouse_domain::tickets::{TicketNumber, UpdateKind};
 use boathouse_domain::{Actor, AgentId, PlaceKey, Refusal, SessionId};
 use boathouse_protocol::{ChangeBody, ConversationKind, Person};
@@ -42,8 +44,8 @@ pub enum Next {
 /// The end of a turn, as the session reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ended<'a> {
-    /// The mark of the post that started it.
-    pub started_by: Option<&'a str>,
+    /// The marks of the posts that the agent read in it.
+    pub posts: &'a [&'a str],
     pub how: Ending,
     pub last_words: Option<&'a str>,
 }
@@ -310,66 +312,114 @@ impl Store {
         })
     }
 
-    /// Notes that a turn ended. When a post started it, the turn's answer joins that post's conversation, and answers
-    /// every post there that this session has taken. A report that comes again finds those last words as the agent's own
-    /// post, and changes nothing.
+    /// Takes the end of a turn. What the agent said answers each post that it read in it.
     pub fn end_turn(&self, session: &SessionId, ended: &Ended<'_>, now: i64) -> Result<()> {
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
-            let Some(mark) = ended.started_by else {
-                return Ok(());
-            };
-            // Without `taken`, which comes first, there is nothing to answer.
-            let started: Option<(i64, i64)> = tx
-                .prepare_cached(
-                    "SELECT s.conversation_id, d.taken_after FROM deliveries d JOIN posts s ON s.id = d.post_id
-                     WHERE d.mark = ?1 AND d.agent_id = ?2 AND d.taken_at IS NOT NULL",
-                )?
-                .query_row(params![mark, agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
-                .optional()?;
-            let Some((conversation, after)) = started else {
-                return Ok(());
-            };
-            let own: Option<i64> = tx
-                .prepare_cached(
-                    "SELECT MAX(id) FROM posts
-                     WHERE conversation_id = ?1 AND id > ?2 AND author_agent = ?3 AND text <> ''",
-                )?
-                .query_row(params![conversation, after, agent.as_str()], |r| r.get(0))?;
-            let by = match answer(ended.how, ended.last_words, own) {
-                Answer::None => return Ok(()),
-                Answer::Posted(own) => own,
-                Answer::Say { words, cut } => {
-                    let words = if cut {
-                        Cow::Owned(format!("{words}\n\n[Cut here. The session has the rest.]"))
-                    } else {
-                        Cow::Borrowed(words)
-                    };
-                    let post = NewPost {
-                        text: &words,
-                        change: None,
-                        key: None,
-                        origin: Origin::Captured,
-                        audience: conversations::Audience::default(),
-                    };
-                    conversations::say(tx, conversation, &Actor::Agent(agent.clone()), &post, now)?
-                }
-            };
-            let answered: Vec<i64> = tx
-                .prepare_cached(
-                    "UPDATE deliveries SET answer = ?4
-                     WHERE agent_id = ?1 AND taken_by = ?2 AND answer IS NULL AND post_id < ?4
-                       AND post_id IN (SELECT id FROM posts WHERE conversation_id = ?3)
-                     RETURNING post_id",
-                )?
-                .query_map(
-                    params![agent.as_str(), session.as_str(), conversation, by],
-                    |r| r.get(0),
-                )?
-                .collect::<rusqlite::Result<_>>()?;
-            answered.into_iter().try_for_each(|post| announce(tx, post, now))
+            for mark in ended.posts {
+                answer_post(tx, session, &agent, mark, ended, now)?;
+            }
+            Ok(())
         })
     }
+
+    /// Takes what the person typed at an agent's terminal. It answers whatever that agent waits for the person with, and
+    /// joins the conversation there. Otherwise only the session has it.
+    pub fn typed(&self, session: &SessionId, key: &str, text: &str, now: i64) -> Result<()> {
+        self.write(|tx| {
+            let agent = agent_of(tx, session)?;
+            if !answers_asks(&Actor::Human, text) || conversations::find_key(tx, key)?.is_some() {
+                return Ok(());
+            }
+            let (words, cut) = fitting(text.trim());
+            let words = marked(words, cut);
+            // One key names one post, and the rest are written with it or not at all.
+            let mut key = Some(key);
+            for conversation in conversations::asked_in(tx, &agent)? {
+                let holder = conversations::holder(tx, conversation)?;
+                let post = NewPost {
+                    text: &words,
+                    change: None,
+                    key: key.take(),
+                    origin: Origin::Written,
+                    audience: Audience {
+                        holder: holder.as_ref(),
+                        typed_to: Some(&agent),
+                        ..Audience::default()
+                    },
+                };
+                conversations::say(tx, conversation, &Actor::Human, &post, now)?;
+            }
+            Ok(())
+        })
+    }
+}
+
+/// Says so when words were cut.
+fn marked(words: &str, cut: bool) -> Cow<'_, str> {
+    if cut {
+        Cow::Owned(format!("{words}\n\n[Cut here. The session has the rest.]"))
+    } else {
+        Cow::Borrowed(words)
+    }
+}
+
+/// Answers a post with the end of a turn, and with it whatever else the session took in that conversation before the
+/// answer was written.
+fn answer_post(
+    tx: &Transaction<'_>,
+    session: &SessionId,
+    agent: &AgentId,
+    mark: &str,
+    ended: &Ended<'_>,
+    now: i64,
+) -> Result<()> {
+    // Without `taken`, which comes first, there is nothing to answer.
+    let open: Option<(i64, i64)> = tx
+        .prepare_cached(
+            "SELECT s.conversation_id, d.taken_after FROM deliveries d JOIN posts s ON s.id = d.post_id
+             WHERE d.mark = ?1 AND d.agent_id = ?2 AND d.taken_at IS NOT NULL AND d.answer IS NULL",
+        )?
+        .query_row(params![mark, agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    let Some((conversation, after)) = open else {
+        return Ok(());
+    };
+    let own: Option<i64> = tx
+        .prepare_cached(
+            "SELECT MAX(id) FROM posts
+             WHERE conversation_id = ?1 AND id > ?2 AND author_agent = ?3 AND text <> ''",
+        )?
+        .query_row(params![conversation, after, agent.as_str()], |r| r.get(0))?;
+    let by = match answer(ended.how, ended.last_words, own) {
+        Answer::None => return Ok(()),
+        Answer::Posted(own) => own,
+        Answer::Say { words, cut } => {
+            let post = NewPost {
+                text: &marked(words, cut),
+                change: None,
+                key: None,
+                origin: Origin::Captured,
+                audience: Audience::default(),
+            };
+            conversations::say(tx, conversation, &Actor::Agent(agent.clone()), &post, now)?
+        }
+    };
+    let answered: Vec<i64> = tx
+        .prepare_cached(
+            "UPDATE deliveries SET answer = ?4
+             WHERE agent_id = ?1 AND taken_by = ?2 AND answer IS NULL AND taken_after < ?4
+               AND post_id IN (SELECT id FROM posts WHERE conversation_id = ?3)
+             RETURNING post_id",
+        )?
+        .query_map(
+            params![agent.as_str(), session.as_str(), conversation, by],
+            |r| r.get(0),
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    answered
+        .into_iter()
+        .try_for_each(|post| announce(tx, post, now))
 }
 
 fn agent_of(db: &Connection, session: &SessionId) -> Result<AgentId> {

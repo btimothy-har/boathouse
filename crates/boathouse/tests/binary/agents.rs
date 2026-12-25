@@ -33,8 +33,17 @@ impl Drop for Engineer {
 impl Engineer {
     /// Presses Escape in its terminal.
     fn stop_turn(&mut self) {
+        self.press("\x1b");
+    }
+
+    /// Types a line in its terminal.
+    fn types(&mut self, script: &Script) {
+        self.press(&format!("{}\r", script.words()));
+    }
+
+    fn press(&mut self, text: &str) {
         let keys = self.0.stdin.as_mut().expect("its keys");
-        keys.write_all(b"\x1b")
+        keys.write_all(text.as_bytes())
             .and_then(|()| keys.flush())
             .expect("press");
     }
@@ -452,7 +461,7 @@ fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
     let taken = json!({"mark": "post_00000000000000aa"});
     assert_eq!(crew.ask(&server, "/agent/v1/taken", &taken).status, 200);
     let long = "x".repeat(1024 * 1024);
-    let ended = json!({"turn": "t", "started_by": null, "how": "finished", "answer": long});
+    let ended = json!({"turn": "t", "posts": [], "how": "finished", "answer": long});
     assert_eq!(
         crew.ask(&server, "/agent/v1/turn-ended", &ended).status,
         200
@@ -497,7 +506,7 @@ fn very_long_last_words_are_cut_and_say_so() {
     let mark = next["mark"].clone();
     crew.ask(&server, "/agent/v1/taken", &json!({"mark": mark}));
     let ended =
-        json!({"turn": "t", "started_by": mark, "how": "finished", "answer": "x".repeat(40_000)});
+        json!({"turn": "t", "posts": [mark], "how": "finished", "answer": "x".repeat(40_000)});
     for _ in 0..2 {
         assert_eq!(
             crew.ask(&server, "/agent/v1/turn-ended", &ended).status,
@@ -513,6 +522,35 @@ fn very_long_last_words_are_cut_and_say_so() {
 }
 
 #[test]
+fn a_person_at_the_terminal_leaves_no_post_and_no_ask_waiting() {
+    let mut crew = Crew::new();
+    let run = crew.enlist(&skipper());
+    let server = crew.home.serve();
+    let mut agent = crew.launch(&server, &run);
+    let line = line(&server);
+    let ask = Step::Call {
+        tool: "ask_person".into(),
+        arguments: json!({"text": "Which colour?"}),
+    };
+    let start = say(&server, line, &Script::then_say([ask], "Waiting for you."));
+    progress(&server, line, start, "answered");
+    let asks = || server.get("/api/v1/waiting")["asks"].clone();
+    assert_eq!(asks().as_array().expect("a list").len(), 1);
+
+    // The answer is typed, and a post that comes meanwhile joins that turn.
+    agent.types(&Script::then_say([Step::Wait(1000)], "Blue it is."));
+    until("the ask is answered", || {
+        (asks() == json!([])).then_some(())
+    });
+    let joined = say(&server, line, &Script::say("Both done."));
+    progress(&server, line, joined, "answered");
+    let said = posts(&server, line).pop().expect("posts");
+    assert_eq!(said["text"], "Both done.");
+    // What was typed was read where it was typed.
+    assert_eq!(crew.heard("Blue it is."), 1);
+}
+
+#[test]
 fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
     let mut crew = Crew::new();
     crew.enlist(&skipper());
@@ -525,7 +563,7 @@ fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
             .json();
         let mark = next["mark"].clone();
         crew.ask(&server, "/agent/v1/taken", &json!({"mark": mark}));
-        let ended = json!({"turn": how, "started_by": mark, "how": how, "answer": "half a thou"});
+        let ended = json!({"turn": how, "posts": [mark], "how": how, "answer": "half a thou"});
         assert_eq!(
             crew.ask(&server, "/agent/v1/turn-ended", &ended).status,
             200

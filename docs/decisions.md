@@ -378,6 +378,16 @@ and reads five at a time with `read_posts`. Airport did the same without the typ
 - Without anything new there is no second line. The next session of a Dockmaster hears of what the last one left.
 - A post in a finished ticket still reaches the Skipper that finished it, until the ticket or its Boat is closed.
 
+## 60. What a person types counts like a post
+
+A person at an agent's terminal and one in a conversation are the same person, so neither may leave the other waiting.
+
+- What is typed answers everything that this agent has asked the person, and joins the conversation of each ask. It
+  answers nothing that another agent asked there. As with a post, "let me think" answers too (decision 44).
+- Typed words that answer nothing stay in the session. Copying them would fill the conversations with half sentences.
+- A turn answers every post that the agent read in it, so one that joined a typed turn is answered as well.
+- Escape starts nothing. A post that waited then is read in the next turn, whoever starts it.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

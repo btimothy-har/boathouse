@@ -125,11 +125,12 @@ conversation.
   `mentions`, and in a ticket the Dockmaster of its place. Each has a receipt on the post: `posted`, then `taken` once
   it entered a turn of the agent or the agent read it with its tool, then `answered`. Everybody else only sees it as
   unread. Naming an agent that cannot read the conversation is refused.
-- When a turn ends and the agent wrote nothing in that conversation meanwhile, its last words are added there as its
-  post. In a ticket they are for its Dockmaster, and otherwise for nobody.
+- When a turn ends, it answers every post that the agent read in it. Where the agent wrote nothing in the conversation
+  meanwhile, its last words are added there as its post. In a ticket they are for its Dockmaster, and otherwise for nobody.
 - A post whose `ask` is set asks the person something, and only agents can write one. It is `open` until the person says
   anything in that conversation, which answers every ask that is open there and is for whoever asked. Moving a ticket
-  without a word answers nothing. When the agent is closed first, it is `withdrawn`.
+  without a word answers nothing. What the person types at the agent's terminal answers what that agent asked, and is
+  added to the conversation as their post. When the agent is closed first, it is `withdrawn`.
 
 ## Waiting on you
 

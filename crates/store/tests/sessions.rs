@@ -51,19 +51,19 @@ fn pair(mark: &str, text: &str) -> Option<(String, String)> {
     Some((mark.into(), text.into()))
 }
 
-fn end(store: &Store, session: &SessionId, mark: Option<&str>, words: Option<&str>) {
-    ended(store, session, mark, Ending::Finished, words);
+fn end(store: &Store, session: &SessionId, posts: &[&str], words: Option<&str>) {
+    ended(store, session, posts, Ending::Finished, words);
 }
 
 fn ended(
     store: &Store,
     session: &SessionId,
-    started_by: Option<&str>,
+    posts: &[&str],
     how: Ending,
     last_words: Option<&str>,
 ) {
     let ended = Ended {
-        started_by,
+        posts,
         how,
         last_words,
     };
@@ -152,8 +152,8 @@ fn the_last_words_of_a_turn_answer_the_post_that_started_it() {
         assert!(next(&store, &session, &[], mark).is_some());
         store.take(&session, mark, 300).expect("take");
     }
-    end(&store, &session, Some("m1"), Some(" Half way. "));
-    end(&store, &session, Some("m1"), Some(" Half way. "));
+    end(&store, &session, &["m1"], Some(" Half way. "));
+    end(&store, &session, &["m1"], Some(" Half way. "));
 
     let posts = read(&store, conversation);
     let answer = posts.last().expect("posts");
@@ -174,6 +174,107 @@ fn the_last_words_of_a_turn_answer_the_post_that_started_it() {
 }
 
 #[test]
+fn a_turn_answers_every_post_that_was_read_in_it() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let agent = AgentId::mint(1);
+    let line = line(&store, &agent);
+    let (_, ticket) = held(&store);
+    let session = start(&store, 1, &agent).expect("start");
+    post(&store, &Caller::Human, line, "Go on.", &[]);
+    post(&store, &dockmaster(1), ticket, "How far?", &[]);
+    post(&store, &dockmaster(1), ticket, "And when?", &[]);
+    let marks = ["m1", "m2", "m3"];
+    for mark in &marks[..2] {
+        next(&store, &session, &[], mark);
+        store.take(&session, mark, 300).expect("take");
+    }
+    // This is no answer to a question that it takes later.
+    post(&store, &skipper(1), ticket, "Half way.", &[]);
+    next(&store, &session, &[], "m3");
+    store.take(&session, "m3", 300).expect("take");
+    for _ in 0..2 {
+        end(&store, &session, &marks, Some("Tomorrow."));
+    }
+
+    let answer = |conversation: i64, asked: &str| {
+        let posts = read(&store, conversation);
+        let post = posts.iter().find(|p| p.text == asked).expect("the post");
+        let Progress::Answered { by, .. } = post.receipts[0].progress else {
+            panic!("{post:?}");
+        };
+        let answer = posts.iter().find(|p| p.id == by).expect("the answer");
+        (answer.text.clone(), answer.receipts.len())
+    };
+    assert_eq!(answer(line, "Go on."), ("Tomorrow.".into(), 0));
+    assert_eq!(answer(ticket, "How far?").0, "Half way.");
+    // The dockmaster hears it, since its question is answered there.
+    assert_eq!(answer(ticket, "And when?"), ("Tomorrow.".into(), 1));
+    for conversation in [line, ticket] {
+        let said = read(&store, conversation);
+        assert_eq!(said.iter().filter(|p| p.text == "Tomorrow.").count(), 1);
+    }
+}
+
+#[test]
+fn what_the_person_types_answers_what_that_agent_asked() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let agent = AgentId::mint(1);
+    let line = line(&store, &agent);
+    let (_, ticket) = held(&store);
+    let session = start(&store, 1, &agent).expect("start");
+    let boss = start(&store, 2, &dock_agent(1)).expect("start");
+    let ask = |by: &Caller, conversation: i64, text: &str| {
+        let wanted = WritePost {
+            text: text.into(),
+            key: None,
+            mentions: vec![],
+        };
+        store.ask(by, conversation, &wanted, 200).expect("ask");
+    };
+    let open = || -> Vec<String> {
+        let asks = store.open_asks().expect("asks");
+        asks.into_iter().map(|ask| ask.post.text).collect()
+    };
+    let typed = |session: &SessionId, key: &str, text: &str| {
+        store.typed(session, key, text, 300).expect("typed");
+    };
+    // Nothing is asked, so nobody but the session needs these words.
+    typed(&session, "t0", "hello");
+    assert!(read(&store, line).is_empty());
+
+    ask(&skipper(1), line, "Which colour?");
+    ask(&skipper(1), ticket, "Which size?");
+    ask(&dockmaster(1), ticket, "Shall I merge?");
+    typed(&session, "t1", "  ");
+    assert_eq!(open().len(), 3);
+    typed(&session, "t1", " Blue, and large.\n");
+    assert_eq!(open(), ["Shall I merge?"], "it was typed to somebody else");
+    // The agent has read it. In the ticket it is news for the dockmaster.
+    for (conversation, hearers) in [(line, 0), (ticket, 1)] {
+        let last = read(&store, conversation).pop().expect("a post");
+        assert_eq!(last.text, "Blue, and large.");
+        assert_eq!(last.author, Person::Human);
+        assert_eq!(last.receipts.len(), hearers);
+    }
+
+    // The same report again answers nothing that was asked since.
+    ask(&skipper(1), line, "Which shade?");
+    typed(&session, "t1", " Blue, and large.\n");
+    assert_eq!(open(), ["Shall I merge?", "Which shade?"]);
+
+    // Whoever holds the ticket hears what the person told the dockmaster there.
+    typed(&boss, "t2", &"x".repeat(40_000));
+    assert_eq!(open(), ["Which shade?"]);
+    let last = read(&store, ticket).pop().expect("a post");
+    assert_eq!(last.receipts.len(), 1);
+    assert!(last.text.ends_with("The session has the rest.]"));
+}
+
+#[test]
 fn an_agent_that_posted_itself_is_not_repeated() {
     let folder = Folder::new();
     let store = folder.open();
@@ -186,7 +287,7 @@ fn an_agent_that_posted_itself_is_not_repeated() {
     next(&store, &session, &[], "m1");
     store.take(&session, "m1", 300).expect("take");
     moved(&store, &skipper(1), number, TicketAction::Finish);
-    end(&store, &session, Some("m1"), Some("I finished it."));
+    end(&store, &session, &["m1"], Some("I finished it."));
     let posts = read(&store, conversation);
     let last = posts.last().expect("posts");
     assert_eq!(last.text, "why", "the words it finished with");
@@ -212,13 +313,13 @@ fn a_turn_that_was_cut_off_answers_nothing() {
     ended(
         &store,
         &session,
-        Some("m1"),
+        &["m1"],
         Ending::Stopped,
         Some("I was abou"),
     );
     // Nor does a turn that a person started at the terminal, or one whose mark a restored store does not know.
-    end(&store, &session, None, Some("At the terminal."));
-    end(&store, &session, Some("m9"), Some("To nobody."));
+    end(&store, &session, &[], Some("At the terminal."));
+    end(&store, &session, &["m9"], Some("To nobody."));
     store.take(&session, "m9", 300).expect("passed over");
     assert_eq!(
         told(&store, line),
@@ -474,7 +575,7 @@ fn a_dockmaster_is_told_how_many_updates_wait_and_takes_them_by_reading() {
 }
 
 fn end_with(store: &Store, session: &SessionId, mark: &str) {
-    end(store, session, Some(mark), Some("I read them."));
+    end(store, session, &[mark], Some("I read them."));
 }
 
 #[test]
@@ -577,7 +678,7 @@ fn a_dockmaster_hears_what_a_skipper_answers_in_a_ticket_and_not_the_other_way_r
         assert_eq!(next(&store, &session, &[], mark), pair(mark, mark));
         store.take(&session, mark, 300).expect("take");
         for _ in 0..2 {
-            end(&store, &session, Some(mark), Some(words));
+            end(&store, &session, &[mark], Some(words));
         }
     };
     turn(&dockmaster(1), "merge it", "It is merged.");
@@ -592,6 +693,6 @@ fn a_dockmaster_hears_what_a_skipper_answers_in_a_ticket_and_not_the_other_way_r
     post(&store, &Caller::Human, conversation, "look", &to);
     assert_eq!(next(&store, &boss, &[], "d1"), pair("d1", "look"));
     store.take(&boss, "d1", 400).expect("take");
-    end(&store, &boss, Some("d1"), Some("Good."));
+    end(&store, &boss, &["d1"], Some("Good."));
     assert_eq!(hearers("Good."), 0);
 }
