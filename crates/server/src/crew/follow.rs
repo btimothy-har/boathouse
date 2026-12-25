@@ -11,7 +11,7 @@ use hopper_domain::reminders::Waiting;
 use hopper_domain::tickets::TicketState;
 use hopper_domain::{AgentId, Caller, JobId, SessionId, printable_line};
 use hopper_host::terminals::{End, News, Session, State};
-use hopper_protocol::{ConversationKind, JobRef, Person};
+use hopper_protocol::{JobRef, Person};
 use hopper_store::{AgentRecord, Run, StoreError, TicketFilter};
 use std::collections::HashMap;
 use std::sync::{Arc, TryLockError};
@@ -301,18 +301,6 @@ impl Crew {
                 });
             }
         }
-        for ask in self.store.open_asks()? {
-            if let (Person::Operator { job, .. }, ConversationKind::Ticket { number, .. }) =
-                (&ask.post.author, &ask.conversation.about)
-                && ask.conversation.worksite == *worksite
-            {
-                found.push(Waiting::Question {
-                    job: job.name.clone(),
-                    ticket: *number,
-                    post: ask.post.id,
-                });
-            }
-        }
         for record in records.iter().filter(|record| record.worksite == *worksite) {
             let Person::Operator { job, .. } = &record.person else {
                 continue;
@@ -403,10 +391,8 @@ impl Crew {
         if !works || !matches!(record.run, Run::Running { opened: true, .. }) {
             return Ok(false);
         }
-        let asks = self.store.open_asks()?;
         let plans = self.store.plans(None, Some(&record.id), false)?;
-        let waits = asks.iter().any(|ask| ask.post.author == record.person)
-            || plans.iter().any(|plan| plan.plan.stage != Stage::Working);
+        let waits = plans.iter().any(|plan| plan.plan.stage != Stage::Working);
         Ok(waits_for_person(Standing::AtRest, works, waits))
     }
 

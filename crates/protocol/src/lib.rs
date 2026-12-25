@@ -13,13 +13,12 @@ mod tickets;
 mod worksites;
 
 pub use agents::{
-    Agent, AgentState, AgentTerminal, AgentsResponse, Copy, OpenAsk, OpenJob, PressKey, Said,
-    Screen, StartForeman, TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse,
-    WaitsFor,
+    Agent, AgentState, AgentTerminal, AgentsResponse, Copy, OpenJob, PressKey, Said, Screen,
+    StartForeman, TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
 };
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
-    Ask, Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
+    Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
     Post, PostsResponse, Progress, Receipt, WritePost,
 };
 pub use people::{JobRef, Person};

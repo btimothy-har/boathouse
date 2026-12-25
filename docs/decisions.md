@@ -797,8 +797,8 @@ agent that stopped while it holds a ticket. So three things that the person used
   Job, which saves what was not committed, and gives the ticket to another one. Until now it had to ask the person
   first, and overnight that left the work lying.
 - **What it leaves lying comes back to it.** It was told of each thing once, and a turn that ended without an answer
-  lost it. Now it is reminded of held plans, unanswered questions of its Operators, and Operators that stopped with work:
-  after 10 minutes, and then after 20, 40, 80 and so on, all in one update. Only a Foreman at rest is reminded. The gaps
+  lost it. Now it is reminded of held plans, unanswered questions of its Operators, and Operators that stopped with
+  work: after 10 minutes, and then after 20, 40, 80 and so on, all in one update. Only a Foreman at rest is reminded. The gaps
   double because it may have a reason to wait, such as a question to the person. A server that starts again counts from
   its start.
 
@@ -831,7 +831,24 @@ The owner tried a prototype and settled this design, one change after another.
 
 Files with a message were tried there too and are parked: the server would have to keep them, and agents to open them.
 
-## 86. A place is called a worksite
+## 86. A question is a post
+
+The owner said so of `ask_person`: asking is just a message. The same holds for `ask_foreman`, so both tools are gone,
+and with them the record of which questions are open.
+
+- **A Foreman asks in a channel, and an Operator in its ticket,** both with `post`. The tool and the prompts say where.
+  The server does not refuse a question elsewhere, since it cannot tell one from another post.
+- **Whoever is asked hears of it as of any post.** A Foreman hears of everything in its tickets, and the holder of a
+  ticket of every answer there. What the person writes in a channel reaches the Foreman first (decision 67).
+- **An Operator that asked and ended its turn counts as idle with open work.** So its Foreman is told after 30 seconds,
+  and again while it leaves the question lying (decision 84). An open question used to hold that back.
+- **What a person types at a terminal stays there.** It was reported only because it could answer an open question, so
+  `typed` is out of what an engine reports.
+
+This replaces the parts of decisions 44, 61, 67 and 84 on open questions. The columns `asks` and `answered_by` stay in
+the store unused, since taking them out would mean writing every post anew.
+
+## 87. A place is called a worksite
 
 The web app said "worksite" and everything under it said "place". The owner chose the word on the screen.
 

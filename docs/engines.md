@@ -45,13 +45,12 @@ agent runs as the same user and could find it, so the server lets a key do only 
 | `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: the role's rules, tools and guards, and where the agent stands if it goes on |
 | `next` | `Ask`, with the posts it holds that have not entered a turn | `Next`, after at most 25 seconds |
 | `taken` | `Taken` | `{}` |
-| `typed` | `Typed`, when what a person typed at the terminal enters a turn | `{}` |
 | `turn-ended` | `TurnEnded` | `{}` |
 | `compacted` | `{}` | `Reminder`: where the agent stands |
 | `tool` | `ToolCall` | `ToolResult` |
 
-- **Every request may come twice.** The adapter repeats it until it is answered. A `taken` repeats its mark, a turn and
-  typed words their key, and a tool call its id, so the server can tell.
+- **Every request may come twice.** The adapter repeats it until it is answered. A `taken` repeats its mark, a turn its
+  key, and a tool call its id, so the server can tell.
 - **`401` ends it.** The session was ended, and the adapter stops asking. Any other refusal of a repeated request is
   tried again.
 - **A post is handed out until it is taken,** also to the next session of the same agent. If it did enter the
@@ -68,7 +67,8 @@ agent runs as the same user and could find it, so the server lets a key do only 
   answer is for all of them.
 - **A stopped turn is not followed by another.** Whoever pressed Escape has something to say first. Posts that the agent
   had not read by then count for the next turn. Those it had read count for it only if a person starts it by typing.
-- **`typed` comes before a tool call that follows it,** so that words typed earlier never answer a question asked later.
+- **`taken` comes before a tool call that follows it,** so that what the agent writes counts as an answer to what it
+  read.
 - **A session that cannot start turns says so and stays,** for example with no model. Its state is an error with the
   reason, since the person may be at its terminal and can put it right there. The post it could not take goes in as soon
   as turns work again, or to the next session, because it was never reported as taken.

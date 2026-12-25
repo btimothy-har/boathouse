@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use hopper_domain::AgentId;
 use hopper_domain::Caller::{self, Human};
-use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
+use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
 use hopper_domain::tickets::CloseReason;
 use hopper_protocol::*;
 use hopper_store::Store;
@@ -257,117 +257,33 @@ fn a_closed_ticket_stays_listed_while_something_is_unread() {
 }
 
 #[test]
-fn a_foreman_asks_in_a_channel_and_the_ask_is_open_until_the_person_says_something_there() {
-    let folder = Folder::new();
-    let store = folder.open();
-    crew(&store);
-    let line = |number| {
-        let found = store.ticket(&Human, &repo(), number).expect("get");
-        found.ticket.conversation_id
-    };
-    let ticket = line(ready(&store, "t"));
-    let here = general(&store).id;
-    let wanted = OpenChannel {
-        worksite: repo(),
-        name: "release".into(),
-    };
-    let elsewhere = store.open_channel(&Human, &wanted, 4).expect("open").id;
-    let ask =
-        |caller: &Caller, id| store.ask(caller, id, &say("Which?", Some(&format!("k{id}"))), 5);
-    assert_eq!(refused(ask(&Human, here)), Forbidden);
-    let own_line = store
-        .agent(&floor_agent(1))
-        .expect("a foreman")
-        .conversation_id;
-    for nobody_looks in [ticket, own_line] {
-        assert_eq!(refused(ask(&foreman(1), nobody_looks)), Invalid);
-    }
-    let first = ask(&foreman(1), here).expect("ask");
-    assert_eq!(ask(&foreman(1), here).expect("again").id, first.id);
-    let other = ask(&foreman(1), elsewhere).expect("ask");
-    let open = || -> Vec<i64> {
-        let found = store.open_asks().expect("list");
-        found.iter().map(|ask| ask.post.id).collect()
-    };
-    assert_eq!(open(), [first.id, other.id]);
-    assert_eq!(store.open_asks().expect("list")[0].conversation.id, here);
-
-    // What the foreman adds is no answer, and neither is what the person says elsewhere.
-    let more = store.write_post(&foreman(1), here, &say("or that one", None), 6);
-    more.expect("post");
-    let aside = store.write_post(&Human, ticket, &say("hello", None), 6);
-    aside.expect("post");
-    assert_eq!(open(), [first.id, other.id]);
-
-    let answer = store.write_post(&Human, here, &say("The first.", None), 7);
-    let answer = answer.expect("post");
-    let heard: Vec<&Person> = answer.receipts.iter().map(|r| &r.agent).collect();
-    assert!(matches!(heard[..], [Person::Foreman { agent_id, .. }] if *agent_id == floor_agent(1)));
-    assert_eq!(open(), [other.id]);
-    let state = |id, post| {
-        let page = store.posts(&Human, id, None, None).expect("read");
-        page.posts.iter().find(|p| p.id == post).expect("it").ask
-    };
-    assert_eq!(state(here, first.id), Some(Ask::Answered { by: answer.id }));
-    assert_eq!(state(here, answer.id), None);
-
-    let theirs = store
-        .ask(&operator(1), ticket, &say("How?", Some("s")), 8)
-        .expect("ask");
-    assert_eq!(open(), [other.id, theirs.id]);
-    let closed = store.close_agent(&Human, &AgentId::mint(1), None, 9);
-    closed.expect("close");
-    assert_eq!(state(ticket, theirs.id), Some(Ask::Withdrawn));
-    let late = store.write_post(&Human, ticket, &say("Yes.", None), 10);
-    // Its foreman is there still.
-    assert_eq!(late.expect("post").receipts.len(), 1);
-    assert_eq!(state(ticket, theirs.id), Some(Ask::Withdrawn));
-    assert_eq!(open(), [other.id]);
-}
-
-#[test]
-fn an_operators_question_is_answered_by_its_foreman_or_by_the_person() {
+fn a_question_is_a_post_and_so_is_its_answer() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
     let ticket = ready(&store, "t");
     let here = moved(&store, &operator(1), ticket, TicketAction::Claim).conversation_id;
-    let lines = store
-        .conversations(&operator(1), None, false)
-        .expect("list");
-    let is_own = |c: &&Conversation| matches!(c.about, ConversationKind::Direct { .. });
-    let own_line = lines.iter().find(is_own).expect("a line").id;
-    let ask = |caller: &Caller, id, now| store.ask(caller, id, &say("Which?", None), now);
-    assert_eq!(refused(ask(&operator(1), own_line, 5)), Invalid);
-    let state = |post: &Post| {
-        let page = store.posts(&Human, here, None, None).expect("read");
-        page.posts.iter().find(|p| p.id == post.id).expect("it").ask
+    let hears = |post: &Post| -> Vec<Person> {
+        let receipts = post.receipts.iter();
+        receipts.map(|receipt| receipt.agent.clone()).collect()
     };
+    let is_boss = |all: &[Person]| matches!(all, [Person::Foreman { agent_id, .. }] if *agent_id == floor_agent(1));
+    let question = WritePost {
+        mentions: vec![floor_agent(1)],
+        ..say("Which?", None)
+    };
+    let asked = store.write_post(&operator(1), here, &question, 5);
+    assert!(is_boss(&hears(&asked.expect("post"))));
+    let answer = store.write_post(&foreman(1), here, &say("The first.", None), 6);
+    assert!(matches!(
+        hears(&answer.expect("post"))[..],
+        [Person::Operator { .. }]
+    ));
 
-    let first = ask(&operator(1), here, 5).expect("ask");
-    let colleague = store.write_post(&operator(2), here, &say("this one", None), 6);
-    colleague.expect("post");
-    assert_eq!(state(&first), Some(Ask::Open));
-    let answer = store.write_post(&foreman(1), here, &say("The first.", None), 7);
-    let answer = answer.expect("post");
-    assert_eq!(state(&first), Some(Ask::Answered { by: answer.id }));
-    assert_eq!(answer.receipts.len(), 1);
-
-    // The foreman brings the next one to the person. It stays open until somebody answers it in the ticket.
-    let second = ask(&operator(1), here, 8).expect("ask");
+    // What only the person can decide goes to them in a channel, and so comes their answer.
     let general = general(&store).id;
-    ask(&foreman(1), general, 9).expect("ask");
-    let answer = store.write_post(&Human, general, &say("The second.", None), 10);
-    assert_eq!(answer.expect("post").receipts.len(), 1);
-    assert_eq!(state(&second), Some(Ask::Open));
-    let answer = store.write_post(&foreman(1), here, &say("The second.", None), 11);
-    let answer = answer.expect("post");
-    assert_eq!(state(&second), Some(Ask::Answered { by: answer.id }));
-
-    // The person may answer there too.
-    let third = ask(&operator(1), here, 12).expect("ask");
-    let answer = store.write_post(&Human, here, &say("The third.", None), 13);
-    let answer = answer.expect("post");
-    assert_eq!(state(&third), Some(Ask::Answered { by: answer.id }));
-    assert_eq!(answer.receipts.len(), 2);
+    let asked = store.write_post(&foreman(1), general, &say("Which?", None), 7);
+    assert_eq!(hears(&asked.expect("post")), []);
+    let answer = store.write_post(&Human, general, &say("The second.", None), 8);
+    assert!(is_boss(&hears(&answer.expect("post"))));
 }

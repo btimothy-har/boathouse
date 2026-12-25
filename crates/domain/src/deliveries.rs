@@ -2,11 +2,10 @@
 //! agent's own side says it was taken. Nothing else proves that it landed.
 
 use crate::fleet::Trouble;
-use crate::plans::Judge;
 use crate::tickets::UpdateKind;
 use crate::{Actor, AgentId};
 
-/// How many characters of a turn's last words, or of what was typed, join the conversation. The session has them all.
+/// How many characters of a turn's last words join the conversation. The session has them all.
 pub const MAX_LAST_WORDS: usize = 32_000;
 
 /// An entry in a conversation, with the facts that decide who hears of it.
@@ -24,18 +23,12 @@ pub struct Said<'a> {
     /// Whose direct line it is, or whose job the ticket is being assigned to.
     pub addressed: Option<&'a AgentId>,
     pub mentioned: &'a [AgentId],
-    /// Those whose asks it answers.
-    pub asked_by: &'a [AgentId],
-    /// Who has read it already, because the person typed it at that agent's terminal.
-    pub typed_to: Option<&'a AgentId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
     /// Somebody chose to say it.
     Written,
-    /// An agent asks the person something with it.
-    Asked,
     /// The last words of a turn, added by Hopper.
     Captured,
     /// Hopper tells an agent something that it waits for.
@@ -52,7 +45,6 @@ pub enum News {
     Plan,
     /// An operator does not go on.
     Job(Trouble),
-    Question,
     /// A foreman's own checkout stays behind.
     Folder,
     /// Something that a foreman heard of before still waits for it.
@@ -67,7 +59,6 @@ impl News {
             Self::Ticket(change) => change.as_str(),
             Self::Plan => "plan",
             Self::Job(trouble) => trouble.as_str(),
-            Self::Question => "question",
             Self::Folder => "folder",
             Self::Reminder => "reminder",
             Self::Message => "message",
@@ -78,7 +69,6 @@ impl News {
         match raw {
             "person" => Some(Self::Person),
             "plan" => Some(Self::Plan),
-            "question" => Some(Self::Question),
             "folder" => Some(Self::Folder),
             "reminder" => Some(Self::Reminder),
             "message" => Some(Self::Message),
@@ -102,23 +92,20 @@ pub enum Way {
 ///
 /// A foreman hears of everything in the tickets of its worksite, and of what the person writes in its channels. For
 /// everybody else last words are for nobody, since two agents would answer each other for ever. What Hopper itself
-/// records wakes nobody else either, unless it was written to tell them, and nobody hears of what they wrote themselves
-/// or were told at their terminal.
+/// records wakes nobody else either, unless it was written to tell them, and nobody hears of what they wrote
+/// themselves.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
     let records = *said.author == Actor::Program && !matches!(said.origin, Origin::Told(_));
     let mut found: Vec<AgentId> = Vec::new();
     let mut add = |agent: &AgentId| {
         let is_author = matches!(said.author, Actor::Agent(author) if author == agent);
-        let knows = is_author || said.typed_to == Some(agent);
-        if !knows && !found.contains(agent) {
+        if !is_author && !found.contains(agent) {
             found.push(agent.clone());
         }
     };
     if said.origin != Origin::Captured && !records {
         let all = said.addressed.into_iter().chain(said.holder);
-        all.chain(said.mentioned)
-            .chain(said.asked_by)
-            .for_each(&mut add);
+        all.chain(said.mentioned).for_each(&mut add);
     }
     let hears = !said.in_channel || *said.author == Actor::Human;
     said.over.filter(|_| hears).into_iter().for_each(add);
@@ -129,8 +116,8 @@ pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
 /// in. So it hears only what the person says to it at once, and a channel is for what can wait. An operator has one
 /// piece of work, and a post is about that.
 pub fn way(said: Said<'_>, to: &AgentId, is_foreman: bool) -> Way {
-    let named = said.addressed.into_iter().chain(said.mentioned);
-    let to_it = named.chain(said.asked_by).any(|agent| agent == to);
+    let mut named = said.addressed.into_iter().chain(said.mentioned);
+    let to_it = named.any(|agent| agent == to);
     let by_person = *said.author == Actor::Human;
     if !is_foreman || (by_person && to_it && !said.in_channel) {
         return Way::Whole;
@@ -138,7 +125,6 @@ pub fn way(said: Said<'_>, to: &AgentId, is_foreman: bool) -> Way {
     Way::Counted(match (said.change, said.origin) {
         (Some(change), _) => News::Ticket(change),
         (None, Origin::Told(news)) => news,
-        (None, Origin::Asked) => News::Question,
         (None, Origin::Written) if by_person => News::Person,
         (None, Origin::Written | Origin::Captured) => News::Message,
     })
@@ -229,7 +215,6 @@ pub fn count_line(waiting: &[News]) -> String {
                     (Trouble::Waits, _) => format!("{n} Jobs wait at a dialog"),
                     (Trouble::Idle, _) => format!("{n} Job{} idle with work", s(n)),
                 },
-                News::Question => format!("{n} question{}", s(n)),
                 News::Folder => "your folder is behind".to_owned(),
                 News::Reminder => format!("{n} reminder{} of what waits for you", s(n)),
                 News::Message => format!("{n} new message{}", s(n)),
@@ -259,23 +244,6 @@ fn done_to_it(change: UpdateKind) -> &'static str {
         UpdateKind::Return => "returned to the queue",
         UpdateKind::Close => "closed",
     }
-}
-
-/// Who an agent asks. What only the person can decide, an operator's foreman brings to them.
-pub fn judge_of(is_foreman: bool) -> Judge {
-    if is_foreman {
-        Judge::Person
-    } else {
-        Judge::Foreman
-    }
-}
-
-/// Whether an entry `by` one of them answers the questions for `asked` that are open in its conversation. Whatever they
-/// say there next does: they have just read them, and an answer has no other mark. The person can answer every
-/// question. Asking something is no answer.
-pub fn answers(by: Judge, asked: Judge, origin: Origin, text: &str) -> bool {
-    let may = by == Judge::Person || by == asked;
-    may && origin == Origin::Written && !text.trim().is_empty()
 }
 
 /// How a turn ended.
@@ -332,8 +300,6 @@ mod tests {
             holder: None,
             addressed: None,
             mentioned,
-            asked_by: &[],
-            typed_to: None,
         }
     }
 
@@ -348,44 +314,6 @@ mod tests {
         };
         assert_eq!(recipients(post), [three, one, two]);
         assert!(recipients(said(&Actor::Human, &[])).is_empty());
-    }
-
-    #[test]
-    fn an_answer_is_for_whoever_asked() {
-        let [holder, asker] = [1, 2].map(AgentId::mint);
-        let answer = Said {
-            holder: Some(&holder),
-            asked_by: &[asker.clone(), holder.clone(), asker.clone()],
-            ..said(&Actor::Human, &[])
-        };
-        assert_eq!(recipients(answer), [holder.clone(), asker.clone()]);
-        let typed = Said {
-            typed_to: Some(&asker),
-            ..answer
-        };
-        assert_eq!(
-            recipients(typed),
-            std::slice::from_ref(&holder),
-            "it was told"
-        );
-    }
-
-    #[test]
-    fn a_foreman_answers_its_operators_and_the_person_everybody() {
-        use Judge::{Foreman, Person};
-        assert_eq!((judge_of(true), judge_of(false)), (Person, Foreman));
-        for (by, asked, may) in [
-            (Person, Person, true),
-            (Person, Foreman, true),
-            (Foreman, Foreman, true),
-            (Foreman, Person, false),
-        ] {
-            assert_eq!(answers(by, asked, Origin::Written, "yes"), may);
-            // Moving a ticket without a word, last words, or passing the question on are no answer.
-            assert!(!answers(by, asked, Origin::Written, " "));
-            assert!(!answers(by, asked, Origin::Captured, "yes"));
-            assert!(!answers(by, asked, Origin::Asked, "yes"));
-        }
     }
 
     #[test]
@@ -465,36 +393,24 @@ mod tests {
         assert_eq!(to_boss(said(&theirs, &names_it)), message);
         let from_person = Way::Counted(News::Person);
         assert_eq!(to_boss(said(&Actor::Human, &[])), from_person);
-        let answer = Said {
-            asked_by: &names_it,
-            ..said(&Actor::Human, &[])
-        };
-        assert_eq!(to_boss(answer), Way::Whole);
         // Nothing said in a channel cuts into its turn.
-        for entry in [said(&Actor::Human, &names_it), answer] {
-            let in_channel = Said {
-                in_channel: true,
-                ..entry
-            };
-            assert_eq!(to_boss(in_channel), from_person);
-        }
+        let in_channel = Said {
+            in_channel: true,
+            ..said(&Actor::Human, &names_it)
+        };
+        assert_eq!(to_boss(in_channel), from_person);
         let filed = Said {
             change: Some(UpdateKind::Filed),
             ..said(&Actor::Human, &[])
         };
         let news = News::Ticket(UpdateKind::Filed);
         assert_eq!(to_boss(filed), Way::Counted(news));
-        for (origin, news) in [
-            (Origin::Asked, News::Question),
-            (Origin::Told(News::Plan), News::Plan),
-        ] {
-            let entry = Said {
-                origin,
-                ..said(&theirs, &names_it)
-            };
-            assert_eq!(to_boss(entry), Way::Counted(news));
-            assert_eq!(way(entry, &operator, false), Way::Whole);
-        }
+        let entry = Said {
+            origin: Origin::Told(News::Plan),
+            ..said(&theirs, &names_it)
+        };
+        assert_eq!(to_boss(entry), Way::Counted(News::Plan));
+        assert_eq!(way(entry, &operator, false), Way::Whole);
     }
 
     #[test]
@@ -522,11 +438,11 @@ mod tests {
 
     #[test]
     fn a_count_says_what_waits_by_type() {
-        use News::{Folder, Job, Message, Person, Plan, Question, Reminder, Ticket};
+        use News::{Folder, Job, Message, Person, Plan, Reminder, Ticket};
         let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
         for news in changes
             .chain(Trouble::ALL.map(Job))
-            .chain([Person, Plan, Question, Folder, Reminder, Message])
+            .chain([Person, Plan, Folder, Reminder, Message])
         {
             assert_eq!(News::parse(news.as_str()), Some(news));
         }
@@ -547,8 +463,8 @@ mod tests {
             "2 from the person, 2 updates: 1 ticket finished, 1 new message"
         );
         assert_eq!(
-            count_line(&[Question, Plan]),
-            "2 updates: 1 plan held, 1 question"
+            count_line(&[Message, Plan]),
+            "2 updates: 1 plan held, 1 new message"
         );
         let [ended, _, waits, idle] = Trouble::ALL.map(Job);
         assert_eq!(

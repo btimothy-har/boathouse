@@ -220,68 +220,6 @@ fn a_turn_answers_every_post_that_was_read_in_it() {
 }
 
 #[test]
-fn what_the_person_types_answers_what_that_agent_asked() {
-    let folder = Folder::new();
-    let store = folder.open();
-    crew(&store);
-    let agent = AgentId::mint(1);
-    let other = ready(&store, "other");
-    let other = store.ticket(&Caller::Human, &repo(), other).expect("it");
-    let other = other.ticket.conversation_id;
-    let (_, ticket) = held(&store);
-    let session = start(&store, 1, &agent).expect("start");
-    let boss = start(&store, 2, &floor_agent(1)).expect("start");
-    let ask = |by: &Caller, conversation: i64, text: &str| {
-        let wanted = WritePost {
-            text: text.into(),
-            key: None,
-            mentions: vec![],
-        };
-        store.ask(by, conversation, &wanted, 200).expect("ask");
-    };
-    let open = || -> Vec<String> {
-        let asks = store.open_asks().expect("asks");
-        asks.into_iter().map(|ask| ask.post.text).collect()
-    };
-    let typed = |session: &SessionId, key: &str, text: &str| {
-        store.typed(session, key, text, 300).expect("typed");
-    };
-    // Nothing is asked, so nobody but the session needs these words.
-    let before = read(&store, ticket).len();
-    typed(&session, "t0", "hello");
-    assert_eq!(read(&store, ticket).len(), before);
-
-    ask(&operator(1), other, "Which colour?");
-    ask(&operator(1), ticket, "Which size?");
-    let general = store.channel(&foreman(1), &repo(), "general");
-    let general = general.expect("a channel");
-    ask(&foreman(1), general, "Shall I merge?");
-    typed(&session, "t1", "  ");
-    assert_eq!(open().len(), 3);
-    typed(&session, "t1", " Blue, and large.\n");
-    assert_eq!(open(), ["Shall I merge?"], "it was typed to somebody else");
-    // The agent has read it, and it is news for the foreman.
-    for conversation in [other, ticket] {
-        let last = read(&store, conversation).pop().expect("a post");
-        assert_eq!(last.text, "Blue, and large.");
-        assert_eq!(last.author, Person::Human);
-        assert_eq!(last.receipts.len(), 1);
-    }
-
-    // The same report again answers nothing that was asked since.
-    ask(&operator(1), other, "Which shade?");
-    typed(&session, "t1", " Blue, and large.\n");
-    assert_eq!(open(), ["Shall I merge?", "Which shade?"]);
-
-    // What they told the foreman stands in the channel, and it has heard it.
-    typed(&boss, "t2", &"x".repeat(40_000));
-    assert_eq!(open(), ["Which shade?"]);
-    let last = read(&store, general).pop().expect("a post");
-    assert_eq!(last.receipts.len(), 0);
-    assert!(last.text.ends_with("The session has the rest.]"));
-}
-
-#[test]
 fn an_agent_that_posted_itself_is_not_repeated() {
     let folder = Folder::new();
     let store = folder.open();
@@ -719,15 +657,6 @@ fn a_new_floor_hears_of_what_no_foreman_has_read_in_the_channels() {
     let session = start(&store, 1, &boss).expect("start");
     say(general, "read");
     store.take_new(&session, "r1", 300).expect("read");
-    let question = WritePost {
-        text: "Shall I?".into(),
-        key: None,
-        mentions: vec![],
-    };
-    store
-        .ask(&foreman(3), general, &question, 301)
-        .expect("ask");
-    store.typed(&session, "k", "typed", 302).expect("type");
     say(general, "left");
     for agent in [AgentId::mint(5), AgentId::mint(6), boss] {
         store
@@ -742,7 +671,7 @@ fn a_new_floor_hears_of_what_no_foreman_has_read_in_the_channels() {
             .expect("archive")
     };
     archive(true, 320);
-    assert_eq!(unanswered(&store, general), 2, "not what was typed to it");
+    assert_eq!(unanswered(&store, general), 3);
 
     let (floor, next) = (FloorId::mint(9), floor_agent(9));
     store

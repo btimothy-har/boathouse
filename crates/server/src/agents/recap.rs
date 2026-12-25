@@ -9,7 +9,7 @@ use hopper_domain::recap::{self, Section};
 use hopper_domain::tickets::TicketState;
 use hopper_domain::{AgentId, Caller, FloorId, WorksiteKey, deliveries};
 use hopper_engine::{Role, tools as offered};
-use hopper_protocol::{Agent, ConversationKind, JobRef, OpenAsk, Person, Plan, Ticket};
+use hopper_protocol::{Agent, JobRef, Person, Plan, Ticket};
 use hopper_store::{EntrySearch, TicketFilter};
 
 const BEFORE: &str = "Your conversation was shortened, or goes on in a new session. This is how things stand now, by \
@@ -75,13 +75,6 @@ fn foreman(
         .iter()
         .filter_map(|(agent, status)| job(agent, *status, &tickets, &plans));
 
-    let mut asks = store.open_asks()?;
-    asks.retain(|ask| ask.conversation.worksite == *worksite);
-    let asked = asks.iter().map(|ask| match name(&ask.post.author) {
-        Some(job) => format!("{job} asks you {}", question(ask)),
-        None => format!("you asked the person {}", question(ask)),
-    });
-
     let held = plans.iter().rev().filter_map(|plan| {
         let Stage::Held { because, .. } = &plan.plan.stage else {
             return None;
@@ -117,7 +110,6 @@ fn foreman(
                 rules.entries.iter().map(note).collect(),
             )
         },
-        section("Questions without an answer", "read_posts", asked.collect()),
         section("Held plans", "read_plan", held.collect()),
         section("Jobs", "list_jobs", jobs.collect()),
         section(
@@ -194,15 +186,9 @@ fn operator(
         }));
     }
 
-    let mut asks = store.open_asks()?;
-    asks.retain(|ask| ask.post.author == me);
-    let asks = asks
-        .iter()
-        .map(|ask| format!("you asked your foreman {}", question(ask)));
     Ok(vec![
         section("Your tickets", "read_ticket", own.collect()),
         section("Your plan", "read_plan", plan),
-        section("Questions without an answer", "read_posts", asks.collect()),
     ])
 }
 
@@ -210,14 +196,6 @@ fn name(person: &Person) -> Option<&str> {
     match person {
         Person::Operator { job, .. } => Some(&job.name),
         Person::Human | Person::Program | Person::Foreman { .. } => None,
-    }
-}
-
-fn question(ask: &OpenAsk) -> String {
-    match &ask.conversation.about {
-        ConversationKind::Ticket { number, .. } => format!("in ticket {number}: {}", ask.post.text),
-        ConversationKind::Channel { name, .. } => format!("in #{name}: {}", ask.post.text),
-        ConversationKind::Direct { .. } => format!("in the direct line: {}", ask.post.text),
     }
 }
 

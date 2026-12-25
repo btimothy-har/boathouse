@@ -1,9 +1,8 @@
-//! How a post is written: whom it reaches, and what it answers.
+//! How a post is written: whom it reaches, and which updates it answers.
 
-use super::read::{OPEN_ASKS, update_kind};
+use super::read::update_kind;
 use crate::{Result, changes, deliveries, fleet, news, people, stored, unreadable};
-use hopper_domain::deliveries::{Origin, Said, answers, judge_of, recipients, way};
-use hopper_domain::plans::Judge;
+use hopper_domain::deliveries::{Origin, Said, recipients, way};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
 use hopper_domain::{Actor, AgentId, Refusal, WorksiteKey};
 use hopper_protocol::ChangeBody;
@@ -23,8 +22,6 @@ pub(crate) struct Audience<'a> {
     pub holder: Option<&'a AgentId>,
     pub addressed: Option<&'a AgentId>,
     pub mentioned: &'a [AgentId],
-    /// The person typed it at this agent's terminal. It answers only what that agent asked.
-    pub typed_to: Option<&'a AgentId>,
 }
 
 /// What a key was used for the first time.
@@ -37,7 +34,7 @@ pub(crate) struct UsedKey {
     pub change: Option<UpdateKind>,
 }
 
-/// Writes a post, puts it before the agents it is for, and announces it. It may answer questions that are open there.
+/// Writes a post, puts it before the agents it is for, and announces it.
 pub(crate) fn say(
     tx: &Transaction<'_>,
     conversation: i64,
@@ -46,20 +43,6 @@ pub(crate) fn say(
     now: i64,
 ) -> Result<i64> {
     let post_id = insert_post(tx, conversation, author, post, now)?;
-    let judge = match author {
-        Actor::Human => Some(Judge::Person),
-        Actor::Agent(agent) if fleet::is_foreman(tx, agent)? => Some(Judge::Foreman),
-        Actor::Agent(_) | Actor::Program => None,
-    };
-    let asked_by = match judge {
-        Some(by) => {
-            let of = post.audience.typed_to;
-            answer_asks(tx, conversation, post_id, of, |asked| {
-                answers(by, asked, post.origin, post.text)
-            })?
-        }
-        None => Vec::new(),
-    };
     let (worksite, ticket, in_channel): (String, Option<u32>, bool) = tx
         .prepare_cached(
             "SELECT c.worksite, t.number, c.channel IS NOT NULL FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id
@@ -82,8 +65,6 @@ pub(crate) fn say(
         holder: post.audience.holder,
         addressed: post.audience.addressed,
         mentioned: post.audience.mentioned,
-        asked_by: &asked_by,
-        typed_to: post.audience.typed_to,
     };
     for agent in recipients(said) {
         let way = way(said, &agent, fleet::is_foreman(tx, &agent)?);
@@ -128,34 +109,6 @@ fn answer_updates(
         .try_for_each(|post| deliveries::announce(tx, post, now))
 }
 
-/// Notes the answer to each open question, of one agent or of all, that `answers` says it is one for, and says who
-/// asked.
-fn answer_asks(
-    tx: &Transaction<'_>,
-    conversation: i64,
-    answer: i64,
-    of: Option<&AgentId>,
-    answers: impl Fn(Judge) -> bool,
-) -> Result<Vec<AgentId>> {
-    let open: Vec<(i64, String, bool)> = tx
-        .prepare_cached(&format!(
-            "SELECT s.id, s.author_agent, a.kind = 'foreman' {OPEN_ASKS} AND s.conversation_id = ?1
-             AND (?2 IS NULL OR s.author_agent = ?2) ORDER BY s.id"
-        ))?
-        .query_map(params![conversation, of.map(AgentId::as_str)], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    open.into_iter()
-        .filter(|(_, _, is_foreman)| answers(judge_of(*is_foreman)))
-        .map(|(ask, agent, _)| {
-            tx.prepare_cached("UPDATE posts SET answered_by = ?2 WHERE id = ?1")?
-                .execute([ask, answer])?;
-            stored::agent_id(&agent)
-        })
-        .collect()
-}
-
 fn insert_post(
     tx: &Transaction<'_>,
     conversation: i64,
@@ -165,8 +118,8 @@ fn insert_post(
 ) -> Result<i64> {
     let (kind, agent) = people::columns(author);
     tx.prepare_cached(
-        "INSERT INTO posts (conversation_id, author_kind, author_agent, at, text, change, key, asks)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO posts (conversation_id, author_kind, author_agent, at, text, change, key)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?
     .execute(params![
         conversation,
@@ -175,8 +128,7 @@ fn insert_post(
         now,
         post.text,
         post.change.map(UpdateKind::as_str),
-        post.key,
-        post.origin == Origin::Asked
+        post.key
     ])?;
     Ok(tx.last_insert_rowid())
 }

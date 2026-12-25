@@ -1,10 +1,10 @@
 //! The list of tools that each role is offered, with their words and schemas.
 
 use super::{
-    ACT_ON_TICKET, ANSWER_HOLD, ANSWER_ITEMS, ASK_FOREMAN, ASK_PERSON, ASSIGN_TICKET, CHANGE_PLAN,
-    CLOSE_JOB, EDIT_TICKET, END_STEP, FILE_PLAN, FILE_TICKET, LIST_JOBS, LIST_TICKETS, OPEN_JOB,
-    POST, READ_NOTES, READ_PLAN, READ_POSTS, READ_SCREEN, READ_TICKET, RESTART_JOB, SEARCH_NOTES,
-    STOP_PLAN, STRIKE_NOTE, WITHDRAW_ASSIGNMENT, WRITE_NOTE,
+    ACT_ON_TICKET, ANSWER_HOLD, ANSWER_ITEMS, ASSIGN_TICKET, CHANGE_PLAN, CLOSE_JOB, EDIT_TICKET,
+    END_STEP, FILE_PLAN, FILE_TICKET, LIST_JOBS, LIST_TICKETS, OPEN_JOB, POST, READ_NOTES,
+    READ_PLAN, READ_POSTS, READ_SCREEN, READ_TICKET, RESTART_JOB, SEARCH_NOTES, STOP_PLAN,
+    STRIKE_NOTE, WITHDRAW_ASSIGNMENT, WRITE_NOTE,
 };
 use crate::Role;
 use crate::wire::Tool;
@@ -59,11 +59,6 @@ pub fn of(role: Role) -> Vec<Tool> {
     read["before"] =
         json!({"type": "integer", "description": "The id of the first post you have."});
     let mut write = conversation;
-    let mut ask = write.clone();
-    if runs_the_board {
-        let fields = ask.as_object_mut().expect("fields");
-        fields.remove("ticket");
-    }
     write["text"] = json!({"type": "string"});
     write["mentions"] = json!({
         "type": "array", "items": {"type": "string"},
@@ -71,11 +66,13 @@ pub fn of(role: Role) -> Vec<Tool> {
             "Who shall hear of it besides the ticket's holder: jobs by name, or \"{FOREMAN}\"."
         ),
     });
-    ask["text"] = json!({
-        "type": "string",
-        "description": "Say what has to be decided, what the choices are and which one you would take.",
-    });
-
+    let asks = if runs_the_board {
+        "A question for the person goes into a channel, general unless another fits better, since they look nowhere \
+         else: say which ticket it is about, what the choices are and which one you would take."
+    } else {
+        "A question for your foreman goes into the ticket: mention it, say what the choices are and which one you \
+         would take, and end your turn. The answer starts the next one."
+    };
     let act_says = if runs_the_board {
         "Moves a ticket: promote a new one into the queue, rerank it there, claim it, block it, finish it, release \
          it back to the queue, return a finished one to the queue, or close it."
@@ -144,8 +141,10 @@ pub fn of(role: Role) -> Vec<Tool> {
         ),
         tool(
             POST,
-            "Posts in a conversation. When a post started your turn, your last message is posted there for you unless \
-             you post there yourself.",
+            &format!(
+                "Posts in a conversation. When a post started your turn, your last message is posted there for you \
+                 unless you post there yourself. {asks}"
+            ),
             write,
             if runs_the_board {
                 &["text"]
@@ -156,28 +155,10 @@ pub fn of(role: Role) -> Vec<Tool> {
         ),
     ];
     if runs_the_board {
-        tools.push(tool(
-            ASK_PERSON,
-            "Asks the person something in a channel, in #general unless you name another. They look for questions \
-             there and nowhere else, so say which ticket it is about. While they talk to you here, ask here as well. \
-             What they say next, here or there, is the answer to all you asked there: ask again what it leaves open. \
-             End your turn after it.",
-            ask,
-            &["text"],
-            false,
-        ));
         tools.extend(jobs());
         tools.extend(scratchpad());
         tools.extend(plans_of_jobs());
     } else {
-        tools.push(tool(
-            ASK_FOREMAN,
-            "Asks your foreman something that you cannot go on without. It answers, or brings it to the person. \
-             Without a ticket it is asked in the one you hold. End your turn after it: the answer starts the next one.",
-            ask,
-            &["text"],
-            false,
-        ));
         tools.extend(own_plan());
     }
     tools

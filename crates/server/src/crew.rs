@@ -325,7 +325,6 @@ impl Crew {
 
     /// What waits for the person, in every worksite.
     pub fn waiting(&self) -> Result<WaitingResponse, ApiError> {
-        let mut asks = self.store.open_asks()?;
         let mut plans = self.store.plans(None, None, false)?;
         plans.retain(|plan| !matches!(plan.plan.stage, Stage::Working));
         let mut agents = self.agents(None, false)?;
@@ -337,19 +336,12 @@ impl Crew {
                 | AgentState::Failed { .. }
                 | AgentState::Ended { .. } => Standing::Stuck,
             };
-            let has_asked = asks.iter().any(|ask| ask.post.author == agent.person);
             let plan_waits = plans.iter().any(|plan| plan.operator == agent.person);
-            waits_for_person(standing, !agent.holds.is_empty(), has_asked || plan_waits)
+            waits_for_person(standing, !agent.holds.is_empty(), plan_waits)
         });
         plans.retain(|plan| matches!(plan.plan.stage, Stage::Held { .. }));
-        // An operator's question waits for its foreman.
-        asks.retain(|ask| matches!(ask.post.author, Person::Foreman { .. }));
         plans.reverse();
-        Ok(WaitingResponse {
-            asks,
-            plans,
-            agents,
-        })
+        Ok(WaitingResponse { plans, agents })
     }
 
     pub fn agent(&self, agent: &AgentId) -> Result<Agent, ApiError> {

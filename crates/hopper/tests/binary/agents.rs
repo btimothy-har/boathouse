@@ -37,11 +37,6 @@ impl Engineer {
         self.press("\x1b");
     }
 
-    /// Types a line in its terminal.
-    fn types(&mut self, script: &Script) {
-        self.press(&format!("{}\r", script.words()));
-    }
-
     fn press(&mut self, text: &str) {
         let keys = self.0.stdin.as_mut().expect("its keys");
         keys.write_all(text.as_bytes())
@@ -407,7 +402,7 @@ fn a_call_that_comes_again_does_nothing_twice() {
         .ask(&server, "/agent/v1/session", &json!({"conversation": "x"}))
         .json();
     assert!(next["rules"].as_str().expect("rules").contains("Operator"));
-    assert_eq!(next["tools"].as_array().expect("tools").len(), 13);
+    assert_eq!(next["tools"].as_array().expect("tools").len(), 12);
 }
 
 #[test]
@@ -528,35 +523,6 @@ fn very_long_last_words_are_cut_and_say_so() {
 }
 
 #[test]
-fn a_person_at_the_terminal_leaves_no_post_and_no_ask_waiting() {
-    let mut crew = Crew::new();
-    let run = crew.enlist(&foreman());
-    let server = crew.home.serve();
-    let mut agent = crew.launch(&server, &run);
-    let line = line_of(&server, &foreman());
-    let ask = Step::Call {
-        tool: "ask_person".into(),
-        arguments: json!({"text": "Which colour?"}),
-    };
-    say(&server, line, &Script::then_say([ask], "Waiting for you."));
-    let asks = || server.get("/api/v1/waiting")["asks"].clone();
-    until("the ask", || (asks() != json!([])).then_some(()));
-    assert_eq!(asks().as_array().expect("a list").len(), 1);
-
-    // The answer is typed, and a post that comes meanwhile joins that turn.
-    agent.types(&Script::then_say([Step::Wait(1000)], "Blue it is."));
-    until("the ask is answered", || {
-        (asks() == json!([])).then_some(())
-    });
-    let joined = say(&server, line, &Script::say("Both done."));
-    progress(&server, line, joined, "answered");
-    let said = posts(&server, line).pop().expect("posts");
-    assert_eq!(said["text"], "Both done.");
-    // What was typed was read where it was typed.
-    assert_eq!(crew.heard("Blue it is."), 1);
-}
-
-#[test]
 fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
     let mut crew = Crew::new();
     crew.enlist(&operator());
@@ -580,29 +546,28 @@ fn what_a_stopped_or_failed_turn_said_stays_out_of_the_conversation() {
 }
 
 #[test]
-fn a_foreman_asks_the_person_in_a_channel_and_the_answer_starts_its_next_turn() {
+fn a_foreman_asks_the_person_with_a_post_and_the_answer_starts_its_next_turn() {
     let mut crew = Crew::new();
     let run = crew.enlist(&foreman());
     let server = crew.home.serve();
     let _agent = crew.launch(&server, &run);
     let line = line_of(&server, &foreman());
     let ask = Step::Call {
-        tool: "ask_person".into(),
-        arguments: json!({"text": "Which colour?"}),
+        tool: "post".into(),
+        arguments: json!({"channel": "general", "text": "Which colour?"}),
     };
     say(&server, line, &Script::then_say([ask], "Waiting for you."));
-    let asks = || server.get("/api/v1/waiting")["asks"].clone();
-    until("the ask", || (asks() != json!([])).then_some(()));
-    let open = asks();
-    assert_eq!(open.as_array().expect("a list").len(), 1);
-    assert_eq!(open[0]["conversation"]["name"], "general");
-    let general = open[0]["conversation"]["id"].as_i64().expect("an id");
-    assert_eq!(open[0]["post"]["text"], "Which colour?");
-    assert_eq!(open[0]["post"]["ask"], json!({"state": "open"}));
+    let all = server.get("/api/v1/conversations");
+    let all = all["conversations"].as_array().expect("a list").clone();
+    let general = all.iter().find(|c| c["name"] == "general");
+    let general = general.expect("a channel")["id"].as_i64().expect("an id");
+    until("the question", || {
+        let last = posts(&server, general).pop()?;
+        (last["text"] == "Which colour?").then_some(())
+    });
 
     // The answer stands beside the question, and counts as an update like all that they write in a channel.
     say(&server, general, &Script::say("Blue it is."));
-    assert_eq!(asks(), json!([]));
     until("the foreman hears of it", || {
         (crew.heard("1 from the person") == 1).then_some(())
     });

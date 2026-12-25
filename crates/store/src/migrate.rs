@@ -12,7 +12,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_leftovers.sql"),
     include_str!("../migrations/0003_engines.sql"),
     include_str!("../migrations/0004_job_levels.sql"),
-    include_str!("../migrations/0005_worksites.sql"),
+    include_str!("../migrations/0005_questions.sql"),
+    include_str!("../migrations/0006_worksites.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -103,10 +104,26 @@ mod tests {
     }
 
     #[test]
+    fn a_question_that_waits_to_be_read_becomes_a_message() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", false).expect("set");
+        migrate_with(&mut db, &MIGRATIONS[..4]).expect("before");
+        db.execute_batch(
+            "INSERT INTO deliveries (post_id, agent_id, news) VALUES (1, 'a', 'question')",
+        )
+        .expect("insert");
+        migrate_with(&mut db, MIGRATIONS).expect("after");
+        let news: String = db
+            .query_row("SELECT news FROM deliveries", [], |r| r.get(0))
+            .expect("one row");
+        assert_eq!(news, "message");
+    }
+
+    #[test]
     fn a_store_from_before_worksites_keeps_what_it_had() {
         let mut db = Connection::open_in_memory().expect("open");
         db.pragma_update(None, "foreign_keys", true).expect("set");
-        migrate_with(&mut db, &MIGRATIONS[..4]).expect("the older store");
+        migrate_with(&mut db, &MIGRATIONS[..5]).expect("the older store");
         db.execute_batch(
             "INSERT INTO places (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
              INSERT INTO floors (id, place, created_at) VALUES ('fl_1', '/work/repo', 1);
