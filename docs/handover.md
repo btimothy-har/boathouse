@@ -29,7 +29,11 @@ with nobody attached on both. [headless-proof.md](headless-proof.md) is how that
 
 ## Open
 
-Nothing waits for the owner. Their latest answers:
+**The web app is parked,** and the person is taken to work in a terminal, by the owner's word on 25 December 2026. How
+they work there is to follow airport. [terminal.md](terminal.md) compares the two, lists what has to change, and starts
+with five questions for the owner. None of it is built, and nobody starts on it before they have answered.
+
+Their latest answers:
 
 - **MCP servers and omp extensions are not loaded** for Boathouse's agents, for now. They are meant to be allowed
   later, and how is still open: both can open a dialog that waits for ever, and no setting limits it. Skills, rules,
@@ -43,7 +47,7 @@ Phase 6, acceptance: the checklist in [plan.md](plan.md), on local builds. It en
 is phase 7 and comes last: the workflow, the first release, and installing from it. Install and upgrade are built already.
 
 Lane 1: runs on a real model. Two tickets went through, see item 10 below.
-Lane 2: nothing is left. Those runs may show something for it.
+Lane 2: parked. Its code stays, and so do its checks.
 Lane 3: faults in omp's adapter that those runs show.
 
 Open on the checklist: a planted bug on a real model (2), the night (3), the guesses (4), a real phone (5), the same Mac
