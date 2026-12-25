@@ -83,6 +83,7 @@ test("an agent is stopped, restarted and closed", async ({ page, server }) => {
   workspace.setState("ag_1", { state: "working" });
   await page.goto("/#/agents/ag_1");
   await expect(about(page)).toContainText("Working");
+  await expect(about(page).getByText("boathouse boat kestrel", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(about(page)).toContainText("Turn ended");
