@@ -10,12 +10,13 @@ const entries = (page: Page) =>
 test("a floor is opened, and then a job", async ({ page, server }) => {
   server.workspace.addPlace(REPO);
   await page.goto("/#/agents");
-  await page.getByRole("button", { name: "Open a floor" }).click();
+  await page.getByRole("button", { name: "Start a Foreman" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Start a Foreman in ");
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(heading(page)).toHaveText("Foreman");
   await expect(about(page)).toContainText("Starting");
   await page.goto("/#/agents");
-  await expect(page.getByRole("button", { name: "Open a floor" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start a Foreman" })).toHaveCount(0);
   await page.getByRole("button", { name: "Open a job" }).click();
   await page.getByLabel("Name").fill("heron");
   await page.getByLabel("Level").selectOption("high");
@@ -57,7 +58,7 @@ test("a channel shows what its Foreman does, and stops it", async ({ page, serve
   const { workspace } = server;
   workspace.addPlace(REPO);
   await page.goto("/#/channels/1");
-  await page.getByRole("button", { name: "Open a floor" }).click();
+  await page.getByRole("button", { name: "Start a Foreman" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   const floor = page.getByRole("region", { name: "Floor", exact: true });

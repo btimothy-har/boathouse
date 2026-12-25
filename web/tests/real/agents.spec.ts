@@ -14,7 +14,7 @@ async function openBoth(page: Page, hopper: Hopper) {
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
   await page.goto("/#/agents");
-  await page.getByRole("button", { name: "Open a floor" }).click();
+  await page.getByRole("button", { name: "Start a Foreman" }).click();
   await dialog(page).getByRole("button", { name: "Open" }).click();
   await expect(heading(page)).toHaveText("Foreman");
   await page.goto("/#/agents");
@@ -98,7 +98,7 @@ test.describe("in a real core", () => {
     const posts = page.getByRole("list", { name: "Posts" });
     await expect(posts).toContainText("OpenWaits for a Foreman");
 
-    await page.getByRole("button", { name: "Open a floor" }).click();
+    await page.getByRole("button", { name: "Start a Foreman" }).click();
     await dialog(page).getByRole("button", { name: "Open" }).click();
     await expect(posts).toContainText("Foreman has not seen it yet", { timeout: 30_000 });
     const answer = { tool: "post", arguments: { channel: "general", text: "Nothing." } };
