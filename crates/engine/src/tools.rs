@@ -191,7 +191,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
             tool.name
         ));
     }
-    let arguments = call.arguments.clone();
+    let arguments = without_blanks(&tool, call.arguments.clone());
     match tool.name.as_str() {
         LIST_TICKETS => fits(arguments).map(Call::ListTickets),
         READ_TICKET => numbered::<Nothing>(arguments).map(|(number, _)| Call::ReadTicket(number)),
@@ -308,6 +308,26 @@ struct Replies {
 #[serde(deny_unknown_fields)]
 struct StepResult {
     result: String,
+}
+
+/// Takes out the blank fields that a call does not need. Models fill in what they mean to leave out, and airport refused
+/// their calls for it (its issue 17). An edit keeps them: there they empty a text, or take a ticket from its parent.
+fn without_blanks(tool: &Tool, mut arguments: Value) -> Value {
+    let is_needed = |name: &str| {
+        let needed = tool.parameters["required"].as_array();
+        needed.is_some_and(|all| all.iter().any(|one| one == name))
+    };
+    let is_blank = |value: &Value| match value {
+        Value::Null => true,
+        Value::String(text) => text.trim().is_empty(),
+        _ => false,
+    };
+    if tool.name != EDIT_TICKET
+        && let Some(fields) = arguments.as_object_mut()
+    {
+        fields.retain(|name, value| is_needed(name) || !is_blank(value));
+    }
+    arguments
 }
 
 fn fits<T: DeserializeOwned>(arguments: Value) -> Result<T, String> {
@@ -891,6 +911,49 @@ mod tests {
         let both = json!({"text": "hi", "ticket": 1, "channel": "general"});
         assert!(refused(ASK_PERSON, both).contains("either a ticket or a channel"));
         assert!(refused(LIST_TICKETS, json!({"place": "/x"})).contains("unknown field"));
+    }
+
+    /// Models fill in what they mean to leave out.
+    #[test]
+    fn a_blank_field_that_is_not_needed_counts_as_left_out() {
+        for role in ROLES {
+            for tool in of(role) {
+                let fields = tool.parameters["properties"].as_object().expect("fields");
+                let needed = tool.parameters["required"].as_array().expect("needed");
+                let mut base = json!({});
+                for name in needed.iter().filter_map(Value::as_str) {
+                    base[name] = sample(&fields[name]);
+                }
+                if tool.name == POST {
+                    base["ticket"] = json!(1);
+                }
+                let without = read(role, &call(&tool.name, base.clone())).expect(&tool.name);
+                for (name, schema) in fields {
+                    // An edit names what it changes, and a text can be emptied.
+                    if !base[name.as_str()].is_null() || tool.name == EDIT_TICKET {
+                        continue;
+                    }
+                    let blanks = match schema["type"].as_str() {
+                        Some("string") => vec![json!(""), json!("  "), Value::Null],
+                        _ => vec![Value::Null],
+                    };
+                    for blank in blanks {
+                        let mut with = base.clone();
+                        with[name.as_str()] = blank;
+                        let with = read(role, &call(&tool.name, with));
+                        assert_eq!(with.as_ref(), Ok(&without), "{} {name}", tool.name);
+                    }
+                }
+            }
+        }
+        let emptied = json!({"number": 1, "body": ""});
+        let Ok(Call::EditTicket(_, edit)) = read(Role::Dockmaster, &call(EDIT_TICKET, emptied))
+        else {
+            panic!("an edit");
+        };
+        assert_eq!(edit.body.as_deref(), Some(""));
+        let needed = json!({"number": 1, "text": null});
+        assert!(read(Role::Skipper, &call(POST, needed)).is_err());
     }
 
     #[test]
