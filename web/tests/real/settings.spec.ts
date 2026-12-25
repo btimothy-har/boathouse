@@ -7,12 +7,21 @@ test("settings are written to the file, and count without a restart", async ({ p
   await expect(minutes).toHaveValue("60");
   await expect(
     page.getByRole("region", { name: "Engines here" }).getByRole("listitem"),
-  ).toHaveCount(1);
+  ).toHaveCount(2);
   await minutes.fill("90");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   const { port } = new URL(hopper.url);
   expect(await hopper.settings()).toEqual({ port: Number(port), check_minutes: 90 });
+
+  // The second engine of this Hopper can be chosen. The first one is what nobody set.
+  const operator = page.getByRole("group", { name: "Engines", exact: true }).getByLabel("Operator");
+  await operator.selectOption({ index: 2 });
+  const second = await operator.inputValue();
+  expect(second).not.toBe("");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(await hopper.settings()).toMatchObject({ engines: { operator: second } });
 
   await hopper.writeSettings({ port: Number(port), check_minutes: 45 });
   await page.reload();

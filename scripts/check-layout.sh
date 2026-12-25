@@ -30,7 +30,10 @@ refuse "Cargo.toml may name omp only as the path of hopper-recipe:" \
 
 # The lock file has the name of its crate.
 refuse "Only agents/claude-code/ may name Claude Code, its flags or its files:" '(?i)(?<![a-z])claude(?![a-z])' \
-  . ':!agents/claude-code/' ':!Cargo.lock' "${prose[@]}"
+  . ':!agents/claude-code/' ':!Cargo.toml' ':!Cargo.lock' "${prose[@]}"
+refuse "Cargo.toml may name Claude Code only where it says what hopper-second-recipe is:" \
+  '^(?!hopper-second-recipe = \{ package = "hopper-claude-code", path = "agents/claude-code/recipe" \}$).*(?i:claude)' \
+  Cargo.toml
 
 refuse "Only crates/host/ may name Herdr:" '(?i)herdr' . ':!crates/host/' "${prose[@]}"
 
@@ -61,7 +64,8 @@ depends hopper-store "hopper-domain hopper-protocol"
 depends hopper-engine "hopper-domain hopper-protocol"
 depends hopper-server "hopper-domain hopper-engine hopper-host hopper-protocol hopper-store"
 # The fake engine never ships.
-depends hopper "hopper-domain hopper-engine hopper-host hopper-protocol hopper-recipe hopper-server hopper-store"
+depends hopper "hopper-claude-code hopper-domain hopper-engine hopper-host hopper-protocol hopper-recipe hopper-server \
+hopper-store"
 
 extra=$(cargo tree --locked -p hopper-domain -e normal --prefix none | tail -n +2)
 if [[ -n $extra ]]; then
