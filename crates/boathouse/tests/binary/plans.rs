@@ -324,3 +324,33 @@ fn a_skippers_question_goes_to_its_dockmaster_in_the_ticket() {
     let news = boat.good("skipper", "read_posts", json!({}));
     assert!(news.contains("from the dockmaster") && news.contains("The first."));
 }
+
+#[test]
+fn a_dockmaster_starts_with_the_standing_rules_and_is_told_to_look_at_finished_work() {
+    let boat = Boat::new();
+    let note = |text: &str, holds: bool| {
+        let note = json!({"text": text, "standing_rule": holds});
+        boat.good("dockmaster", "write_note", note);
+    };
+    note("Merge on Fridays only.", true);
+    note("Swift is fast.", false);
+    let rules = |who: &str| {
+        let key = format!("Authorization: Bearer {who}");
+        let opened = json!({"conversation": "x"});
+        let host = &boat.server.host;
+        let brief = send(host, "POST", "/agent/v1/session", &[&key], Some(&opened));
+        let brief = brief.expect("an answer").json();
+        brief["rules"].as_str().expect("rules").to_owned()
+    };
+    let said = rules("dockmaster");
+    assert!(said.ends_with("] Merge on Fridays only.\n") && !said.contains("Swift is fast"));
+    assert!(!rules("skipper").contains("Fridays"));
+
+    let finish = json!({"number": 1, "action": "finish", "text": "All done."});
+    boat.good("skipper", "act_on_ticket", finish);
+    let news = boat.good("dockmaster", "read_posts", json!({}));
+    assert!(
+        news.contains("All done.\n(Look at the change itself"),
+        "{news}"
+    );
+}

@@ -42,8 +42,8 @@ since whether to keep them is still open.
 
 **Working in a terminal stays,** and follows airport. [terminal.md](terminal.md) compares the two, lists what has to
 change, and starts with six questions for the owner. Lane 3 has taken steps 1 and 2 of its list, and lane 1 steps 3
-to 6. Step 3, how a Dockmaster hears of its tickets, is done (decision 59), and so are step 4 (decisions 44 and
-50) and step 5 (decision 61).
+to 6. Step 3, how a Dockmaster hears of its tickets, is done (decision 59), and so are the steps 4 (decisions 44
+and 50), 5 (decision 61) and 6 (decision 63).
 
 Their latest answers:
 

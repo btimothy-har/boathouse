@@ -67,6 +67,8 @@ pub(crate) struct Crew {
     /// Held by whoever starts what holds the terminals, so that it is tried once at a time.
     waking: Mutex<()>,
     busy: Mutex<HashMap<AgentId, Arc<Mutex<()>>>>,
+    /// What each dockmaster was told that a boat leaves behind, so that it hears of that once.
+    left_open: Mutex<HashMap<AgentId, String>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -152,6 +154,7 @@ impl Crew {
             sight: Mutex::new(Sight::Lost(None)),
             waking: Mutex::new(()),
             busy: Mutex::new(HashMap::new()),
+            left_open: Mutex::new(HashMap::new()),
         };
         crew.settle_starts();
         let crew = Arc::new(crew);
@@ -423,6 +426,40 @@ impl Crew {
         })?;
         self.launch_soon(agent);
         Ok(self.view(record))
+    }
+
+    /// Refuses once when closing a boat would cut its work off, so that its skipper can wrap up first. The same words
+    /// are not said twice: whoever asks again wants it closed as it is.
+    pub fn check_wrapped_up(&self, skipper: &AgentId) -> Result<(), ApiError> {
+        let record = self.store.agent(skipper)?;
+        let mut open: Vec<String> = Vec::new();
+        for ticket in &record.holds {
+            open.push(format!("it holds ticket {}", ticket.number));
+        }
+        if !self.store.plans(None, Some(skipper), false)?.is_empty() {
+            open.push("its plan is not finished".to_owned());
+        }
+        // What git cannot say now, closing looks at again and keeps.
+        let files = record.copy.as_ref().and_then(|copy| {
+            let now = self.machine.tree(copy).ok()?;
+            self.machine.changed(copy, "HEAD", &now).ok()
+        });
+        if let Some(files) = files.filter(|files| !files.is_empty()) {
+            open.push(format!("{} of its files are not committed", files.len()));
+        }
+        if open.is_empty() {
+            return Ok(());
+        }
+        let open = open.join(", ");
+        let told = lock(&self.left_open).insert(skipper.clone(), open.clone());
+        if told.as_ref() == Some(&open) {
+            return Ok(());
+        }
+        Err(Refusal::conflict(format!(
+            "not closed yet: {open}. Have its skipper commit and say in the ticket where it stands. Call close_boat \
+             again to close it as it is"
+        ))
+        .into())
     }
 
     pub fn close(&self, who: &Caller, agent: &AgentId) -> Result<Agent, ApiError> {

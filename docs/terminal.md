@@ -122,14 +122,14 @@ it fixes. *Settled* follows from the owner's words above. *Owner* is a question 
 
 ## The few rules worth taking over
 
-Airport has about 130 KB of prompts and skills, Boathouse 7 KB. These are the rules whose absence would show in a day.
+Airport has about 130 KB of prompts and skills, Boathouse 8 KB. These are the rules whose absence would show in a day.
 
 **In the server or in a tool's answer:**
 
 | Rule | Where |
 | --- | --- |
 | Finish with the person first. News can wait | The line with the count |
-| Look at the change itself, not only at the report | The news that a ticket is finished |
+| Look at the change itself, not only at the report | The news that a ticket is finished, when it is read |
 | Ask the person before starting an ended Skipper again | The news that it ended, and `restart_boat` |
 | The Skipper commits and says where it stands before its Boat is closed | `close_boat` refuses once when work is open or not committed, and says so |
 | Standing rules hold at every turn | The server puts them after the role's rules |
