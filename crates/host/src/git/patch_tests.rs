@@ -274,6 +274,35 @@ fn round_trip_and_immutability_across_checkout_kinds_and_hostile_settings() {
 }
 
 #[test]
+fn files_are_put_back_as_they_were() {
+    let repo = Repo::new();
+    let wt = repo.linked_worktree("back");
+    apply_all_change_kinds(&wt);
+    git_ok(&wt, &["add", "app.txt"]);
+    let before = snapshot_worktree(&wt);
+    let tree = capture_tree(&wt, &SandboxRunner).unwrap();
+
+    fs::write(wt.join("app.txt"), "tried\n").unwrap();
+    fs::write(wt.join("new.txt"), "tried\n").unwrap();
+    fs::remove_file(wt.join("logo.bin")).unwrap();
+    fs::remove_file(wt.join("empty.txt")).unwrap();
+    fs::create_dir(wt.join("empty.txt")).unwrap();
+    fs::write(wt.join("empty.txt/inside.txt"), "tried\n").unwrap();
+    fs::set_permissions(wt.join("run.sh"), fs::Permissions::from_mode(0o644)).unwrap();
+    // It shows only once the list of ignored files is as it was.
+    fs::write(wt.join(".gitignore"), "*.log\nbuild/\nhidden\n").unwrap();
+    fs::create_dir(wt.join("trial")).unwrap();
+    fs::write(wt.join("trial/hidden"), "tried\n").unwrap();
+
+    put_back(&wt, &tree, &SandboxRunner).unwrap();
+    assert_eq!(snapshot_worktree(&wt), before);
+
+    let gone = "0123456789012345678901234567890123456789";
+    fs::write(wt.join("app.txt"), "tried\n").unwrap();
+    assert!(put_back(&wt, gone, &SandboxRunner).is_err());
+}
+
+#[test]
 fn patch_id_stability_and_sensitivity_table() {
     let repo = Repo::new();
     let dir = &repo.main;

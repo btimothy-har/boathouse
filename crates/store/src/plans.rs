@@ -18,6 +18,7 @@ pub(crate) struct Row {
     skipper: AgentId,
     start_tree: String,
     step_tree: String,
+    end_tree: Option<String>,
     seen_tree: Option<String>,
 }
 
@@ -31,12 +32,15 @@ pub struct DueCheck {
     pub step_tree: String,
     /// What the whole change of the plan is measured from.
     pub start_tree: String,
+    /// The files that are to be checked.
+    pub end_tree: String,
     pub copy: CopyRecord,
 }
 
 fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>> {
     let mut query = db.prepare_cached(&format!(
-        "SELECT p.id, p.body, p.step_tree, p.created_at, p.updated_at, d.place, a.id, p.seen_tree, p.start_tree
+        "SELECT p.id, p.body, p.step_tree, p.created_at, p.updated_at, d.place, a.id, p.seen_tree,
+                p.start_tree, p.end_tree
          FROM plans p JOIN boats b ON b.id = p.boat_id JOIN docks d ON d.id = b.dock_id
          JOIN agents a ON a.boat_id = b.id {which}"
     ))?;
@@ -58,6 +62,7 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>>
             step_tree: r.get(2)?,
             seen_tree: r.get(7)?,
             start_tree: r.get(8)?,
+            end_tree: r.get(9)?,
         });
     }
     Ok(found)
@@ -114,11 +119,25 @@ fn announce(tx: &Transaction<'_>, place: &PlaceKey, plan_id: i64, now: i64) -> R
 /// Writes the next plan. `tree` is how the files are now, and what the next step is measured from when one begins.
 fn store(tx: &Transaction<'_>, row: &Row, next: &rules::Plan, tree: &str, now: i64) -> Result<()> {
     let begins = next.open_step() != row.plan.plan.open_step();
-    let tree = if begins { tree } else { &row.step_tree };
+    let step = if begins { tree } else { &row.step_tree };
+    let sent = matches!(next.stage, Stage::Checking { .. });
+    let end = if sent {
+        Some(tree)
+    } else {
+        row.end_tree.as_deref()
+    };
     tx.prepare_cached(
-        "UPDATE plans SET stage = ?2, body = ?3, step_tree = ?4, updated_at = ?5 WHERE id = ?1",
+        "UPDATE plans SET stage = ?2, body = ?3, step_tree = ?4, end_tree = ?5, updated_at = ?6
+         WHERE id = ?1",
     )?
-    .execute(params![row.plan.id, stage(next), written(next)?, tree, now])?;
+    .execute(params![
+        row.plan.id,
+        stage(next),
+        written(next)?,
+        step,
+        end,
+        now
+    ])?;
     announce(tx, &row.plan.place, row.plan.id, now)
 }
 
@@ -377,6 +396,9 @@ fn due(db: &Connection, row: Row) -> Result<Option<DueCheck>> {
         check,
         copy: copy.ok_or_else(|| unreadable("a boat without a working copy"))?,
         start_tree: row.start_tree,
+        end_tree: row
+            .end_tree
+            .ok_or_else(|| unreadable("a check without files"))?,
         step_tree: row.step_tree,
         plan: row.plan,
     }))

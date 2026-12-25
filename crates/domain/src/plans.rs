@@ -266,8 +266,6 @@ pub enum Outcome {
     Reported(Report),
     /// Why there is no report, in words for the person.
     Failed(String),
-    /// The files were changed while the checker looked, so what it said is about something that is gone.
-    FilesChanged,
 }
 
 /// What a checker says.
@@ -508,10 +506,6 @@ pub fn look(plan: &Plan, check: u32, outcome: &Outcome) -> Option<Plan> {
     let done = match outcome {
         Outcome::Reported(report) => take_report(&mut after, report),
         Outcome::Failed(why) => Err(why.clone()),
-        Outcome::FilesChanged => {
-            after.stage = Stage::Working;
-            Ok(())
-        }
     };
     if let Err(why) = done {
         after = plan.clone();
@@ -778,10 +772,6 @@ pub fn notices(before: &Plan, after: &Plan, by: Mover, boat: &str, text: &str) -
     let skipper = match (by, &after.stage) {
         (Mover::Skipper, _) | (_, Stage::Held { .. } | Stage::Stopped { .. }) => None,
         (Mover::Checker, _) if ended => Some(format!("Step {number} passed its check. {next}")),
-        (Mover::Checker, _) if after.steps == before.steps => Some(format!(
-            "Files changed while step {number} was checked, so nothing came of it. End the step again, and change \
-             nothing until you hear the result."
-        )),
         (Mover::Checker, _) => Some(format!(
             "The check of step {number} found something. {next}"
         )),

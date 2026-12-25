@@ -110,7 +110,10 @@ fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
     assert_eq!(passed.plan.steps[0].items[0].state, ItemState::Resolved);
     let build = end(&store, "ignored");
     let due = store.due_check(build.id).expect("reads").expect("due");
-    assert_eq!(due.step_tree, "designed");
+    assert_eq!(
+        (due.step_tree.as_str(), due.end_tree.as_str()),
+        ("designed", "ignored")
+    );
     assert_eq!(due.start_tree, "base");
 
     // All of it is still there for the next server.

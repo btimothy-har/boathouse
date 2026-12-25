@@ -314,8 +314,16 @@ opened for. When the plan is held for something else meanwhile, the server refus
 
 The plan gave it one of its own. It is one question to the engine whose answer comes back to the server, so it needs
 none, and there is nothing that an agent could use to post a verdict. It works in the Boat's own copy, where the tests
-can run without another set-up. The Skipper is at rest meanwhile. The files are compared before and after, and a result
-about files that changed does not count, whoever changed them.
+can run without another set-up. The Skipper is at rest meanwhile.
+
+No guard holds a checker back. It may read outside the copy, since code only works in context, and it may change files
+in it to show that something does not hold. When it is done, however it ended, the server puts the files back as they
+were when the step was ended, and the verdict counts. A server that was killed in the middle does so before it checks
+again. If they cannot be put back, the plan is held. Before this, a verdict was thrown away when a file had changed.
+
+Git can do that for the files it would show, and for nothing else. Ignored files, commits and what is outside the copy
+stay as the checker left them, so its prompt asks it to leave those alone. What a Skipper changes during a check is
+undone too, because nobody can tell whose change it was, and its rules say so.
 
 ## 54. A plan's tickets are finished after the plan
 

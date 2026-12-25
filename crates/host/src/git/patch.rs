@@ -250,6 +250,44 @@ pub fn capture_tree(worktree: &Path, runner: &dyn CommandRunner) -> Result<Strin
     write_worktree_tree(worktree, &tmp.0, runner)
 }
 
+/// Makes `worktree`'s files what they were when [`capture_tree`] gave `tree`. Ignored files, `HEAD`
+/// and the real index stay as they are.
+pub fn put_back(worktree: &Path, tree: &str, runner: &dyn CommandRunner) -> Result<(), GitError> {
+    let tmp = TempDir::new()?;
+    let idx_env = [(
+        "GIT_INDEX_FILE",
+        tmp.0.join("index").to_string_lossy().into_owned(),
+    )];
+    // More than once, since files may come to light when the list of ignored ones is as it was.
+    for _ in 0..3 {
+        if write_worktree_tree(worktree, &tmp.0, runner)? == tree {
+            return Ok(());
+        }
+        git_ok(
+            runner,
+            worktree,
+            &[
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "core.splitIndex=false",
+                "-c",
+                "core.fsmonitor=false",
+                "read-tree",
+                "--reset",
+                "-u",
+                tree,
+            ],
+            Some(TREE_TIMEOUT),
+            &idx_env,
+            None,
+        )?;
+    }
+    Err(GitError::new(
+        "the files could not be put back as they were",
+    ))
+}
+
 /// The commit [`capture_patch`] measures from: the merge base of `HEAD` and `base_ref`.
 pub fn base_commit(
     worktree: &Path,

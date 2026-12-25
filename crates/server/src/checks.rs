@@ -111,14 +111,15 @@ impl Crew {
                 }
             };
             // A plan must never wait for a check that nobody runs any more, whatever went wrong with it.
-            let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due)));
-            let (outcome, files) = done
-                .unwrap_or_else(|_| Err("Boathouse itself failed during the check".to_owned()))
-                .unwrap_or_else(|why| (Outcome::Failed(why), due.step_tree.clone()));
+            let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due)))
+                .unwrap_or_else(|_| Err("Boathouse itself failed during the check".to_owned()));
+            // A checker may try things out in the files, and none of it is the skipper's work.
+            let back = crew.machine.put_back(&due.copy, &due.end_tree);
+            let outcome = back.and(done).unwrap_or_else(Outcome::Failed);
             let take = || {
                 let at = now();
                 crew.store
-                    .plan_checked(plan, due.check, &outcome, &files, at)
+                    .plan_checked(plan, due.check, &outcome, &due.end_tree, at)
             };
             while matches!(take(), Err(StoreError::Broken(_))) {
                 std::thread::sleep(PAUSE);
@@ -126,18 +127,20 @@ impl Crew {
         });
     }
 
-    /// What came of it, with the files that were checked. An error is why there is no result.
-    fn check(&self, due: &DueCheck) -> Result<(Outcome, String), String> {
-        let files = self.machine.tree(&due.copy)?;
+    /// An error is why there is no result.
+    fn check(&self, due: &DueCheck) -> Result<Outcome, String> {
+        let files = &due.end_tree;
+        // A server that was killed during this check left what its checker tried.
+        self.machine.put_back(&due.copy, files)?;
         let from = if due.plan.plan.is_last_build() {
-            due.start_tree.clone()
+            &due.start_tree
         } else {
-            due.step_tree.clone()
+            &due.step_tree
         };
-        let changed = self.machine.changed(&due.copy, &from, &files)?;
+        let changed = self.machine.changed(&due.copy, from, files)?;
         let path = Path::new(&due.copy.path);
         let once = Once {
-            prompt: prompt(&due.plan, (&from, &files), &changed),
+            prompt: prompt(&due.plan, (from, files), &changed),
             schema: schema(&due.plan),
             cwd: due
                 .copy
@@ -148,9 +151,6 @@ impl Crew {
         };
         let engine = self.machine.ready()?.engine;
         let answer = engine.run_once(&once).map_err(|e| e.to_string())?;
-        if self.machine.tree(&due.copy)? != files {
-            return Ok((Outcome::FilesChanged, files));
-        }
         let said: Said = serde_json::from_value(answer)
             .map_err(|_| "The checker's answer does not have the form that was asked for")?;
         let fixes = said.fixes.into_iter().filter_map(|fix| {
@@ -167,7 +167,7 @@ impl Crew {
             suggestions: said.suggestions,
             fixes: fixes.collect(),
         };
-        Ok((Outcome::Reported(report), files))
+        Ok(Outcome::Reported(report))
     }
 }
 

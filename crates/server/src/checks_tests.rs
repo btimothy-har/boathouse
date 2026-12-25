@@ -234,15 +234,40 @@ fn a_check_without_a_result_holds_the_plan_whatever_went_wrong() {
 }
 
 #[test]
-fn what_a_checker_says_of_files_that_changed_meanwhile_does_not_count() {
+fn what_a_checker_tried_is_undone_and_its_answer_counts() {
+    type Tries = fn(&mut Memory) -> Result<Value, EngineError>;
+    let tries: [(Tries, bool); 3] = [
+        (|_| Ok(nothing()), true),
+        (|_| Err(EngineError::TimedOut), false),
+        (|_| panic!("planted"), false),
+    ];
+    for (then, passes) in tries {
+        let work = Work::new(&[StepKind::Build]);
+        work.answer(move |memory| {
+            memory.files = "tried".into();
+            then(memory)
+        });
+        work.end("built");
+        let stage = work.after_check().plan.stage;
+        assert_eq!(stage == Stage::Finished, passes, "{stage:?}");
+        assert_eq!(work.world.memory().files, "built");
+    }
+}
+
+#[test]
+fn an_answer_does_not_count_when_the_files_cannot_be_put_back() {
     let work = Work::new(&[StepKind::Build]);
     work.answer(|memory| {
-        memory.files = "touched".into();
+        memory.files = "tried".into();
+        memory.no_put_back = Some("the disk is full".into());
         Ok(nothing())
     });
     work.end("built");
-    let plan = work.after_check().plan;
-    assert_eq!((plan.stage, plan.steps[0].looks), (Stage::Working, 0));
+    let (_, because) = work.held();
+    assert!(
+        matches!(&because, Reason::CheckFailed { why } if why == "the disk is full"),
+        "{because:?}"
+    );
 }
 
 #[test]
@@ -250,9 +275,10 @@ fn a_new_server_runs_the_checks_that_the_last_one_left() {
     let mut work = Work::new(&[StepKind::Build]);
     work.end("built");
     work.asked(0);
-    // The old server's checker still waits for an answer, and the new one asks again.
+    // The old server's checker still waits for an answer, and the new one asks again, about the same files.
+    work.world.memory().files = "tried".into();
     work.world.restart_server();
-    work.asked(1);
+    assert!(work.asked(1).prompt.contains("git diff the-base built"));
     for _ in 0..2 {
         work.answer(|_| Ok(nothing()));
     }

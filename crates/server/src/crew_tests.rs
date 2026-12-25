@@ -93,6 +93,7 @@ struct Memory {
     unreachable: bool,
     /// Why what holds the terminals does not start, and how often it was seen to.
     no_wake: Option<String>,
+    no_put_back: Option<String>,
     woken: usize,
     /// What the engine was asked outside a session, and what it does with the next questions.
     asked: Vec<Once>,
@@ -156,6 +157,15 @@ impl Machine for Shared {
 
     fn tree(&self, _: &CopyRecord) -> Result<String, String> {
         Ok(lock(&self.0.0).files.clone())
+    }
+
+    fn put_back(&self, _: &CopyRecord, tree: &str) -> Result<(), String> {
+        let mut memory = lock(&self.0.0);
+        if let Some(why) = memory.no_put_back.clone() {
+            return Err(why);
+        }
+        memory.files = tree.into();
+        Ok(())
     }
 
     fn base(&self, _: &CopyRecord) -> Result<String, String> {
