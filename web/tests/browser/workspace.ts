@@ -13,6 +13,7 @@ import type {
   EngineState,
   Entry,
   FileTicket,
+  JobLevel,
   LabelsResponse,
   Person,
   Place,
@@ -83,13 +84,15 @@ export class Workspace {
   readonly agents: StoredAgent[] = [];
   readonly plans: Plan[] = [];
   /** The first does what nobody set. */
-  engines: EngineState[] = [{ name: "one", version: "1.2", problem: null }];
+  engines: EngineState[] = [{ name: "one", version: "1.2", problem: null, offers: null }];
   settings: SettingsResponse = {
     file: "/home/me/.config/hopper/settings.json",
     version: "1",
     problem: null,
     engines: { foreman: null, operator: null, checker: null },
     place_engines: {},
+    models: {},
+    place_models: {},
     copies: {},
     check_minutes: 60,
     leftover_days: 30,
@@ -118,7 +121,7 @@ export class Workspace {
   }
 
   /** Opens the direct line that every agent has from its start. */
-  addAgent(place: string, agent: Person): number {
+  addAgent(place: string, agent: Person, level: JobLevel = "default"): number {
     const conversation_id = this.converse(place, { direct: agent }).id;
     const now = Date.now();
     const copy =
@@ -132,6 +135,7 @@ export class Workspace {
         conversation_id,
         since: now,
         copy,
+        level: agent.kind === "operator" ? level : null,
         state: "idle",
       },
       transcript: [],
@@ -215,7 +219,11 @@ export class Workspace {
         };
       case "POST floors":
       case "POST jobs": {
-        const { place, name } = body as { place: string; name?: string };
+        const { place, name, level } = body as {
+          place: string;
+          name?: string;
+          level?: JobLevel;
+        };
         const agent_id: AgentId = `ag_${this.agents.length + 1}`;
         this.addAgent(
           place,
@@ -227,6 +235,7 @@ export class Workspace {
                 job: { id: `jb_${this.agents.length + 1}`, name },
               }
             : { kind: "foreman", agent_id, floor_id: "fl_1" },
+          level,
         );
         this.setState(agent_id, { state: "starting" });
         return this.seen(this.agent(agent_id));

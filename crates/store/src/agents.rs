@@ -5,7 +5,9 @@ use crate::tickets::{refs, release_held, withdraw_all};
 use crate::{Result, Store, changes, fleet, news, places, sessions, stored, unreadable};
 use crate::{people, plans};
 use hopper_domain::deliveries::News;
-use hopper_domain::fleet::{FOREMAN, Post, Trouble, check_floor_may_close, check_runs, job_name};
+use hopper_domain::fleet::{
+    FOREMAN, JobLevel, Post, Trouble, check_floor_may_close, check_runs, job_name,
+};
 use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, Refusal, SessionId};
 use hopper_protocol::{ChangeBody, Person, TicketRef};
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
@@ -50,6 +52,8 @@ pub struct AgentRecord {
     pub run: Run,
     pub holds: Vec<TicketRef>,
     pub copy: Option<CopyRecord>,
+    /// Of an operator's job.
+    pub level: Option<JobLevel>,
 }
 
 const RECORD: &str = "
@@ -57,7 +61,7 @@ SELECT a.id, d.place, c.id,
     b.copy_path, b.copy_branch, b.copy_base, b.copy_subfolder,
     COALESCE(b.closed_at, d.ended_at), a.closed_note,
     s.id, s.started_at, s.opened_at IS NOT NULL,
-    a.ended_why, a.ended_at
+    a.ended_why, a.ended_at, b.level
 FROM agents a
 JOIN floors d ON d.id = a.floor_id
 JOIN conversations c ON c.agent_id = a.id
@@ -108,12 +112,14 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Agent
         let raw: String = r.get(0)?;
         let id = stored::agent_id(&raw)?;
         let place: String = r.get(1)?;
+        let level: Option<String> = r.get(14)?;
         found.push(AgentRecord {
             person: people::find(db, &id)?.ok_or_else(|| unreadable("an agent"))?,
             place: stored::place_key(&place)?,
             conversation_id: r.get(2)?,
             copy: copy(r)?,
             run: run(r)?,
+            level: level.as_deref().map(stored::job_level).transpose()?,
             holds: refs(db, "WHERE t.holder_agent = ?1", [id.as_str()])?,
             id,
         });
@@ -179,7 +185,7 @@ impl Store {
         &self,
         caller: &Caller,
         place: &PlaceKey,
-        name: &str,
+        (name, level): (&str, JobLevel),
         (job, operator): (&JobId, &AgentId),
         now: i64,
     ) -> Result<AgentRecord> {
@@ -202,7 +208,7 @@ impl Store {
                 )
                 .into());
             }
-            fleet::insert_job(tx, job, &floor, &name, operator, now)?;
+            fleet::insert_job(tx, job, &floor, (&name, level), operator, now)?;
             announce(tx, place, operator, now)?;
             one(tx, operator)
         })

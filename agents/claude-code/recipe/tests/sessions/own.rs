@@ -4,7 +4,7 @@ use crate::support;
 use crate::support::model::{Model, words};
 use hopper_claude_code::Recipe;
 use hopper_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
-use hopper_engine::{Engine, Entry, EntryKind, Once, Position, Role};
+use hopper_engine::{Engine, Entry, EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{Rig, Run};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{Script, Step};
@@ -132,6 +132,7 @@ fn the_persons_plugins_stay_out_and_the_repositorys_own_come_along() {
         schema: json!({"type": "object", "properties": {"passed": {"type": "boolean"}}}),
         cwd: rig.folder.join("work"),
         limit: rig.patience,
+        models: Models::default(),
     });
     answer.answer.expect("an answer");
     let asked = model.requests().len();
@@ -287,7 +288,17 @@ fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
 /// Starts an agent in a repository with one commit, and has it start a subagent that does these steps. The agent has
 /// changed to another folder by then. An operator's checkout has only one of the two folders, as a place may want it.
 fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, Mark)> {
-    let (mut rig, model) = support::set_up(&json!({}))?;
+    let (rig, model) = support::set_up(&json!({}))?;
+    delegate_in(rig, model, role, isolated, steps)
+}
+
+fn delegate_in(
+    mut rig: Rig,
+    model: Model,
+    role: Role,
+    isolated: bool,
+    steps: &[Step],
+) -> Option<(Run, Model, Mark)> {
     rig.role = role;
     let work = rig.folder.join("work");
     for (key, value) in [("user.name", "Them"), ("user.email", "them@example.com")] {
@@ -314,6 +325,8 @@ fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, M
         "description": "A test",
         "prompt": Script::then_say(steps, "Changed it.").words(),
         "subagent_type": "general-purpose",
+        // What the person set counts before it.
+        "model": "haiku",
     });
     if isolated {
         task["isolation"] = json!("worktree");
@@ -325,6 +338,73 @@ fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, M
     );
     let post = run.server.post(&script.words());
     Some((run, model, post))
+}
+
+/// The model and the effort of each request, without those that say the same as the one before.
+fn worked_with(model: &Model) -> Vec<[String; 2]> {
+    let word = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    // A newer model hears of its effort in the conversation.
+    let effort = |request: &Value| {
+        let messages = request["messages"].as_array().into_iter().flatten();
+        let mut said = messages.map(|message| &message["output_config"]["effort"]);
+        let said = said.rfind(|effort| effort.is_string());
+        word(said.unwrap_or(&request["output_config"]["effort"]))
+    };
+    let requests = model.requests();
+    let mut all: Vec<_> = requests
+        .iter()
+        .map(|request| [word(&request["model"]), effort(request)])
+        .collect();
+    all.dedup();
+    all
+}
+
+fn choice(model: &str, effort: &str) -> ModelChoice {
+    ModelChoice {
+        model: Some(model.into()),
+        effort: Some(effort.into()),
+    }
+}
+
+#[test]
+fn an_agent_and_its_subagents_work_with_what_is_set_for_them() {
+    let own = ["claude-sonnet-5-6", "high"];
+    let subagent = ["claude-opus-5-6", "low"];
+    // What the person has for themselves.
+    let settings = json!({"model": "claude-opus-5-6", "effortLevel": "medium"});
+    let Some((mut rig, model)) = support::set_up(&settings) else {
+        return;
+    };
+    rig.models = Models {
+        own: choice(own[0], own[1]),
+        subagents: choice(subagent[0], subagent[1]),
+    };
+    let answer = rig.engine.run_once(&Once {
+        prompt: Script::say(r#"{"passed": true}"#).words(),
+        schema: json!({"type": "object", "properties": {"passed": {"type": "boolean"}}}),
+        cwd: rig.folder.join("work"),
+        limit: rig.patience,
+        models: rig.models.clone(),
+    });
+    answer.answer.expect("an answer");
+    assert_eq!(answer.used[0].model, own[0]);
+    assert_eq!(worked_with(&model), [own]);
+    let steps = [shell("true")];
+    let done = delegate_in(rig, model, Role::Foreman, false, &steps);
+    let (mut run, model, post) = done.expect("a run");
+    run.end_of(&post);
+    assert_eq!(worked_with(&model), [own, subagent, own]);
+}
+
+#[test]
+fn an_agent_without_a_setting_works_with_what_the_person_has() {
+    let theirs = ["claude-opus-5-6", "medium"];
+    let settings = json!({"model": theirs[0], "effortLevel": theirs[1]});
+    let Some((rig, model)) = support::set_up(&settings) else {
+        return;
+    };
+    play(rig, &Script::say("Done."));
+    assert_eq!(worked_with(&model), [theirs]);
 }
 
 /// The branches that subagents left, with what changed on them.

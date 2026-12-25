@@ -78,3 +78,42 @@ fn each_engine_says_whether_it_can_work() {
         (None, Some(why))
     );
 }
+
+#[test]
+fn a_job_keeps_its_level_and_takes_what_the_settings_say_by_then() {
+    let mut world = World::new();
+    world.floor();
+    let settings = |text: &str| serde_json::from_str(text).expect("settings");
+    world.memory().settings = settings(
+        r#"{"models": {"first": {
+            "job_default": {"model": "m", "effort": "much"},
+            "job_low": {"model": "small"},
+            "subagents": {"model": "tiny"}}}}"#,
+    );
+    let wanted = OpenJob {
+        place: world.place(),
+        name: "one".into(),
+        level: Some(JobLevel::Low),
+    };
+    let job = world.crew.open_job(&Caller::Human, &wanted).expect("a job");
+    assert_eq!(job.level, Some(JobLevel::Low));
+    let job = id(&job);
+    world.opened(&job, "talk");
+    let last = |world: &World| {
+        let Models { own, subagents } = world.memory().models.last().cloned().expect("started");
+        [own.model, own.effort, subagents.model].map(Option::unwrap_or_default)
+    };
+    assert_eq!(last(&world), ["small", "much", "tiny"]);
+
+    world.memory().settings = settings(r#"{"models": {"first": {"job_low": {"model": "new"}}}}"#);
+    world.restart_server();
+    world.crew.restart(&Caller::Human, &job).expect("restarts");
+    world.session(&job);
+    assert_eq!(last(&world), ["new", "", ""]);
+
+    // The word came from the file, and only the engine knows which there are.
+    world.memory().settings = settings(r#"{"models": {"first": {"job_low": {"effort": "odd"}}}}"#);
+    world.crew.restart(&Caller::Human, &job).expect("restarts");
+    let why = world.ended(&job);
+    assert!(why.contains("Choose one of little, much"), "{why}");
+}

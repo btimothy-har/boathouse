@@ -1,9 +1,10 @@
 //! The engines that this Hopper has, and which of them does what.
 
 use crate::Settings;
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::{PlaceKey, printable_line};
 use hopper_engine::Engine;
-use hopper_protocol::EngineChoice;
+use hopper_protocol::{EngineChoice, ModelChoice, ModelsChoice};
 use std::sync::Arc;
 
 /// Makes an engine, given the environment that the person's login shell sets up.
@@ -79,7 +80,50 @@ fn chosen(choice: &EngineChoice, work: Work) -> Option<&str> {
     .as_deref()
 }
 
+/// Whose model is asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Runs {
+    Foreman,
+    Job(JobLevel),
+    Checker,
+    Subagents,
+}
+
+fn set_for(all: &ModelsChoice, runs: Runs) -> &ModelChoice {
+    match runs {
+        Runs::Foreman => &all.foreman,
+        Runs::Job(JobLevel::High) => &all.job_high,
+        Runs::Job(JobLevel::Default) => &all.job_default,
+        Runs::Job(JobLevel::Low) => &all.job_low,
+        Runs::Checker => &all.checker,
+        Runs::Subagents => &all.subagents,
+    }
+}
+
 impl Settings {
+    /// The model and the effort, each by itself: what is set for the place, then what is set for all, and for a job of
+    /// another level then the same for the default one.
+    pub fn model_for(&self, place: &PlaceKey, engine: &str, runs: Runs) -> ModelChoice {
+        let here = self.place_models.get(place).and_then(|all| all.get(engine));
+        let sets: Vec<&ModelsChoice> = here.into_iter().chain(self.models.get(engine)).collect();
+        let order = match runs {
+            Runs::Job(JobLevel::High | JobLevel::Low) => vec![runs, Runs::Job(JobLevel::Default)],
+            _ => vec![runs],
+        };
+        let choices = || {
+            let of = |runs: &Runs| {
+                sets.iter()
+                    .map(|all| set_for(all, *runs))
+                    .collect::<Vec<_>>()
+            };
+            order.iter().flat_map(of)
+        };
+        ModelChoice {
+            model: choices().find_map(|set| set.model.clone()),
+            effort: choices().find_map(|set| set.effort.clone()),
+        }
+    }
+
     /// What is set for the place counts before what is set for all of them.
     pub fn engine_for(&self, place: &PlaceKey, work: Work) -> Option<&str> {
         let here = self
@@ -131,5 +175,38 @@ mod tests {
         assert_eq!(none.engine_for(&key("/work/a"), Work::Checker), None);
         assert_eq!(none.engines_in_use("one"), ["one"]);
         assert!(serde_json::from_str::<Settings>(r#"{"engines": {"job": "two"}}"#).is_err());
+    }
+
+    #[test]
+    fn a_blank_model_falls_back_by_itself() {
+        let set = settings(
+            r#"{"models": {"one": {
+                    "job_default": {"model": "m", "effort": "much"},
+                    "job_high": {"model": "big"},
+                    "checker": {"effort": "little"}}},
+                "place_models": {"/work/a": {"one": {
+                    "job_default": {"model": "here"},
+                    "job_low": {"effort": "little"}}}}}"#,
+        );
+        let of = |place: &str, engine: &str, runs| {
+            let set = set.model_for(&key(place), engine, runs);
+            [set.model, set.effort].map(Option::unwrap_or_default)
+        };
+        let job = Runs::Job;
+        for (place, runs, expected) in [
+            ("/work/b", job(JobLevel::High), ["big", "much"]),
+            ("/work/b", job(JobLevel::Default), ["m", "much"]),
+            ("/work/b", job(JobLevel::Low), ["m", "much"]),
+            ("/work/b", Runs::Checker, ["", "little"]),
+            ("/work/b", Runs::Foreman, ["", ""]),
+            ("/work/b", Runs::Subagents, ["", ""]),
+            // What is set for a level counts before what a place says about the default one.
+            ("/work/a", job(JobLevel::High), ["big", "much"]),
+            ("/work/a", job(JobLevel::Default), ["here", "much"]),
+            ("/work/a", job(JobLevel::Low), ["here", "little"]),
+        ] {
+            assert_eq!(of(place, "one", runs), expected, "{place} {runs:?}");
+        }
+        assert_eq!(of("/work/a", "two", Runs::Job(JobLevel::High)), ["", ""]);
     }
 }

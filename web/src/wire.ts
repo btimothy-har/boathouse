@@ -62,6 +62,22 @@ export interface EngineChoice {
   checker: string | null;
 }
 
+/** A model and how hard it thinks, in an engine's own words. Whatever is null is decided elsewhere. */
+export interface ModelChoice {
+  model: string | null;
+  effort: string | null;
+}
+
+/** What one engine works with in each role. A job of a level without its own takes what `job_default` says. */
+export interface ModelsChoice {
+  foreman: ModelChoice;
+  job_high: ModelChoice;
+  job_default: ModelChoice;
+  job_low: ModelChoice;
+  checker: ModelChoice;
+  subagents: ModelChoice;
+}
+
 export interface CopiesChoice {
   /** The folder they are made in. Without it they are with Hopper's own files. */
   folder: string | null;
@@ -73,6 +89,9 @@ export interface CopiesChoice {
 export interface OpenSettings {
   engines: EngineChoice;
   place_engines: Record<PlaceKey, EngineChoice>;
+  /** By the name of the engine. */
+  models: Record<string, ModelsChoice>;
+  place_models: Record<PlaceKey, Record<string, ModelsChoice>>;
   copies: Record<PlaceKey, CopiesChoice>;
   check_minutes: number;
   leftover_days: number;
@@ -103,6 +122,16 @@ export interface EngineState {
   version: string | null;
   /** Why it cannot work now, in words for the person who has to fix it. */
   problem: string | null;
+  /** What can be set about its models. Null when nobody can say. */
+  offers: ModelsOffered | null;
+}
+
+export interface ModelsOffered {
+  /** Its words for how hard a model thinks, the least first. */
+  efforts: string[];
+  /** Whether subagents can have a model of their own. */
+  subagent_model: boolean;
+  subagent_effort: boolean;
 }
 
 export interface EnginesResponse {
@@ -396,6 +425,8 @@ export type Agent = AgentState & {
   holds: TicketRef[];
   /** An operator's own checkout, once there is one. */
   copy: { path: string; branch: string } | null;
+  /** How strong a model its job asked for. Only a job has one. */
+  level: JobLevel | null;
 };
 
 export interface AgentsResponse {
@@ -406,10 +437,14 @@ export interface OpenFloor {
   place: PlaceKey;
 }
 
+export type JobLevel = "high" | "default" | "low";
+
 export interface OpenJob {
   place: PlaceKey;
   /** No other open job in the place has it. */
   name: string;
+  /** Null is the default one. */
+  level: JobLevel | null;
 }
 
 /** An agent, and how a program on the server's own machine finds its terminal. */

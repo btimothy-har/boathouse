@@ -3,7 +3,7 @@
 pub mod model;
 
 use hopper_claude_code::Recipe;
-use hopper_engine::{Engine, Role};
+use hopper_engine::{Engine, Models, Role};
 use hopper_fake_engine::contract::Rig;
 use model::Model;
 use serde_json::{Value, json};
@@ -96,6 +96,7 @@ pub fn set_up(settings: &Value) -> Option<(Rig, Model)> {
     let rig = Rig {
         engine: Box::new(engine),
         role: Role::Foreman,
+        models: Models::default(),
         env: env
             .into_iter()
             .map(|(name, value)| (name.into(), value.into()))

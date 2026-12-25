@@ -4,6 +4,7 @@ mod common;
 
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::tickets::TicketState;
 use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, SessionId, TokenId};
 use hopper_protocol::*;
@@ -15,7 +16,7 @@ fn floor(store: &Store, n: u64) -> Result<(AgentRecord, bool), StoreError> {
 
 fn job(store: &Store, n: u64, name: &str) -> Result<AgentRecord, StoreError> {
     let ids = (&JobId::mint(n), &AgentId::mint(n));
-    store.open_job(&Human, &repo(), name, ids, 20)
+    store.open_job(&Human, &repo(), (name, JobLevel::Default), ids, 20)
 }
 
 /// A store with the place and nobody in it.
@@ -83,9 +84,11 @@ fn a_place_has_one_open_floor_and_its_jobs_have_names_of_their_own() {
     // A foreman runs the jobs of its own floor, and nobody's floor.
     let own = foreman(1);
     let ids = (&JobId::mint(3), &AgentId::mint(3));
-    let opened = store.open_job(&own, &repo(), "heron", ids, 20);
+    let opened = store.open_job(&own, &repo(), ("heron", JobLevel::Low), ids, 20);
     let heron = opened.expect("open").id;
-    store.run_again(&own, &heron, 21).expect("restart");
+    let restarted = store.run_again(&own, &heron, 21).expect("restart");
+    assert_eq!(restarted.level, Some(JobLevel::Low), "it keeps its level");
+    assert_eq!((one.level, first.level), (Some(JobLevel::Default), None));
     store.check_may_close(&own, &heron).expect("may close");
     store.close_agent(&own, &heron, None, 22).expect("close");
     let whole = store.run_again(&own, &floor_agent(1), 23);
@@ -97,7 +100,7 @@ fn a_place_has_one_open_floor_and_its_jobs_have_names_of_their_own() {
 
     for caller in [foreman(2), operator(1)] {
         let ids = (&JobId::mint(7), &AgentId::mint(7));
-        let opened = store.open_job(&caller, &repo(), "own", ids, 20);
+        let opened = store.open_job(&caller, &repo(), ("own", JobLevel::Default), ids, 20);
         assert_eq!(refused(opened), Forbidden);
         assert_eq!(
             refused(store.run_again(&caller, &AgentId::mint(1), 20)),

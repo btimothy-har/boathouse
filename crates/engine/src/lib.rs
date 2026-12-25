@@ -11,8 +11,10 @@ pub mod wire;
 
 /// What a model used for one question, which a check keeps.
 pub use hopper_domain::plans::Used;
+/// What the person set for a role, in the engine's own words.
+pub use hopper_protocol::ModelChoice;
 
 pub use contract::{
-    Answered, Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, Once, Page,
-    Position, Role,
+    Answered, Can, Command, Engine, EngineError, Entry, EntryKind, File, Launch, Models, Once,
+    Page, Position, Role,
 };

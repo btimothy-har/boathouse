@@ -8,7 +8,7 @@ use super::{
 };
 use crate::Role;
 use crate::wire::Tool;
-use hopper_domain::fleet::FOREMAN;
+use hopper_domain::fleet::{FOREMAN, JobLevel};
 use hopper_domain::plans::StepKind;
 use hopper_domain::tickets::{CloseReason, TicketState};
 use serde_json::{Value, json};
@@ -206,7 +206,10 @@ fn jobs() -> [Tool; 7] {
             "Opens a job: an operator with a working copy of its own, from the newest state of the default branch. It \
              starts by itself and waits for work, so assign it a ticket right away. Give it a short name that no open \
              job has.",
-            json!({"job": job}),
+            json!({"job": job, "level": {
+                "type": "string", "enum": JobLevel::ALL,
+                "description": "The model it gets: high for hard or risky work, low for small and clear work.",
+            }}),
             &["job"],
             false,
         ),

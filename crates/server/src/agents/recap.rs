@@ -3,7 +3,7 @@
 use super::Running;
 use crate::App;
 use crate::answer::ApiError;
-use hopper_domain::fleet::Status;
+use hopper_domain::fleet::{JobLevel, Status};
 use hopper_domain::plans::{ItemState, Reason, Stage};
 use hopper_domain::recap::{self, Section};
 use hopper_domain::tickets::TicketState;
@@ -277,7 +277,11 @@ fn job(agent: &Agent, status: Status, tickets: &[Ticket], plans: &[Plan]) -> Opt
     let plan = plan.map_or(String::new(), |plan| {
         format!("; its plan is {}", stands(&plan.plan.stage))
     });
-    Some(format!("{name}: {status}, {holds}{assigned}{plan}"))
+    let level = match agent.level {
+        None | Some(JobLevel::Default) => String::new(),
+        Some(level) => format!(", level {level}"),
+    };
+    Some(format!("{name}: {status}{level}, {holds}{assigned}{plan}"))
 }
 
 fn step(plan: &Plan) -> String {

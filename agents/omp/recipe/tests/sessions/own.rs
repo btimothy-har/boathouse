@@ -3,7 +3,7 @@
 use crate::support;
 use crate::support::model::{Model, words};
 use hopper_engine::wire::{Ending, Guard, TurnEnded};
-use hopper_engine::{Entry, EntryKind, Once, Position, Role};
+use hopper_engine::{Entry, EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{Rig, Run};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{Script, Step};
@@ -201,6 +201,7 @@ fn an_agent_works_in_the_home_folder_when_its_place_is_there() {
         schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
         cwd: work.clone(),
         limit: rig.patience,
+        models: Models::default(),
     });
     assert_eq!(asked.answer, Ok(json!({})));
     let (_run, ..) = play(rig, &Script::then_say([shell("touch told")], "Done."));
@@ -485,4 +486,70 @@ fn a_foremans_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() {
     assert_eq!(git(&work, &["rev-parse", "--abbrev-ref", "HEAD"]), "HEAD");
     assert_eq!(git(&work, &["status", "--porcelain"]), "");
     assert_eq!(git(&main, &["status", "--porcelain"]), "");
+}
+
+/// The model and the effort of each request, without those that say the same as the one before.
+/// Before omp first uses a model it doesn't know, it tries what efforts the model takes. Those
+/// requests are one message, without a system prompt, and are no agent's.
+fn worked_with(model: &Model) -> Vec<[String; 2]> {
+    let word = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let requests = model.requests();
+    let mut all: Vec<_> = requests
+        .iter()
+        .filter(|request| {
+            request["messages"]
+                .as_array()
+                .is_some_and(|all| all.len() > 1)
+        })
+        .map(|request| [&request["model"], &request["reasoning_effort"]].map(word))
+        .collect();
+    all.dedup();
+    all
+}
+
+#[test]
+fn an_agent_its_subagents_and_a_check_work_with_what_is_set_for_them() {
+    let choice = |model: Option<&str>, effort: &str| ModelChoice {
+        model: model.map(str::to_owned),
+        effort: Some(effort.into()),
+    };
+    // Its subagent asks for the most effort. What the person set counts before it.
+    let task = json!({
+        "agent": "task",
+        "task": Script::say("Done.").words(),
+        "solutionSpace": "none",
+        "effort": "hi",
+    });
+    let task = Step::Call {
+        tool: "task".to_owned(),
+        arguments: json!({"context": "A test.", "tasks": [task]}),
+    };
+    // Long enough for a subagent that runs in the background.
+    let steps = [task, Step::Wait(4000)];
+    for (subagents, expected) in [
+        (choice(Some("standin/small"), "low"), ["small", "low"]),
+        // Its agent's model has a colon in its name.
+        (choice(None, "low"), ["deep:free", "low"]),
+    ] {
+        let Some((mut rig, model)) = support::set_up("") else {
+            return;
+        };
+        rig.models = Models {
+            own: choice(Some("standin/deep:free"), "medium"),
+            subagents,
+        };
+        let own = ["deep:free", "medium"];
+        let asked = rig.engine.run_once(&Once {
+            prompt: Script::then_say(steps.clone(), "{}").words(),
+            schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+            cwd: rig.folder.join("work"),
+            limit: rig.patience,
+            models: rig.models.clone(),
+        });
+        assert_eq!(asked.answer, Ok(json!({})));
+        assert_eq!(worked_with(&model), [own, expected, own]);
+        let (_run, ..) = play(rig, &Script::then_say(steps.clone(), "Done."));
+        let all = worked_with(&model);
+        assert_eq!(all, [own, expected, own, expected, own]);
+    }
 }

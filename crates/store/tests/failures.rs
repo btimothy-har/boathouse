@@ -6,6 +6,7 @@ mod common;
 use common::*;
 use hopper_domain::Caller::Human;
 use hopper_domain::deliveries::Ending;
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::fleet::Trouble;
 use hopper_domain::plans::{Outcome, Stage, StepKind};
 use hopper_domain::tickets::CloseReason;
@@ -141,7 +142,8 @@ const WRITES: &[Work] = &[
     }),
     ("open a job", |s| {
         let ids = (&JobId::mint(9), &AgentId::mint(9));
-        s.open_job(&Human, &repo(), "new", ids, 50).map(drop)
+        s.open_job(&Human, &repo(), ("new", JobLevel::High), ids, 50)
+            .map(drop)
     }),
     ("an agent ends", |s| {
         s.agent_ended(&AgentId::mint(1), "it crashed", 50)

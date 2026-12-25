@@ -261,8 +261,8 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 screen => format!("Its terminal shows:\n\n{screen}"),
             })
         }
-        Call::OpenJob(name) => {
-            crew.open_job(caller, &OpenJob { place, name })?;
+        Call::OpenJob(offered::OpenJob { job: name, level }) => {
+            crew.open_job(caller, &OpenJob { place, name, level })?;
             Ok(
                 "It is being opened. Assign it a ticket now: it will find it when it starts."
                     .to_owned(),
@@ -424,6 +424,7 @@ fn job(agent: &Agent, status: Status, plans: &[Plan]) -> Option<serde_json::Valu
     }
     Some(json!({
         "job": job.name,
+        "level": agent.level,
         "operator": operator,
         "holds": agent.holds,
         "working_copy": agent.copy,

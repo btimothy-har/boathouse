@@ -71,6 +71,31 @@ fn a_folder_for_copies_is_named_in_full_and_the_ones_in_them_are_not() {
 }
 
 #[test]
+fn a_model_is_one_word_that_no_program_reads_as_an_option() {
+    for (word, fits) in [
+        ("some/model-5:free", true),
+        ("opus[1m]", true),
+        ("", false),
+        ("--yolo", false),
+        ("two words", false),
+        ("a\nb", false),
+    ] {
+        for field in ["model", "effort"] {
+            let one = json!({"one": {"subagents": {field: word}}});
+            for set in [
+                json!({"models": one}),
+                json!({"place_models": {"/work/a": one}}),
+            ] {
+                let folder = Folder::new();
+                folder.write(&set.to_string());
+                let read = Settings::read(&folder.file());
+                assert_eq!(read.is_ok(), fits, "{word:?}: {read:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_change_counts_at_once_and_leaves_the_rest_of_the_file() {
     let folder = Folder::new();
     folder.write(
@@ -88,12 +113,30 @@ fn a_change_counts_at_once_and_leaves_the_rest_of_the_file() {
         (place("/work/a"), operator("three")),
         (place("/work/b"), EngineChoice::default()),
     ]));
+    let model = |name: &str| ModelChoice {
+        model: Some(name.into()),
+        effort: None,
+    };
+    let models = |job_high| ModelsChoice {
+        job_high,
+        ..ModelsChoice::default()
+    };
+    let all = [
+        ("one", models(model("m"))),
+        ("two", ModelsChoice::default()),
+    ];
+    let all = all.map(|(engine, set)| (engine.to_owned(), set));
+    change.models = Some(BTreeMap::from(all));
+    let here = BTreeMap::from([("one".to_owned(), models(model("n")))]);
+    change.place_models = Some(BTreeMap::from([(place("/work/a"), here)]));
     let shown = settings.edit(change).expect("written");
     assert_eq!(shown, settings.show());
     assert_eq!(settings.now().check_minutes, 90);
     let wanted = json!({
         "port": 7000, "backups": 7, "setup": {"/work/a": "make"}, "check_minutes": 90,
         "engines": {"operator": "two"}, "place_engines": {"/work/a": {"operator": "three"}},
+        "models": {"one": {"job_high": {"model": "m"}}},
+        "place_models": {"/work/a": {"one": {"job_high": {"model": "n"}}}},
     });
     assert_eq!(folder.holds(), wanted);
 }

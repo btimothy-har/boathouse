@@ -771,6 +771,16 @@ a.button {
   list-style: none;
 }
 
+.models {
+  margin-bottom: 0.875rem;
+}
+
+.models > summary {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .facts {
   margin: 0 0 0.75rem;
 }

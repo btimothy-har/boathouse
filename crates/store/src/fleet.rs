@@ -1,6 +1,7 @@
 //! Floors, jobs and their agents: only the records that tickets and conversations need to say who somebody is.
 
 use crate::{Result, Store, conversations, people, places, stored, unreadable};
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, Refusal};
 use rusqlite::{OptionalExtension, Transaction, params};
 
@@ -29,7 +30,7 @@ impl Store {
         operator: &AgentId,
         now: i64,
     ) -> Result<()> {
-        self.write(|tx| insert_job(tx, job, floor, name, operator, now))
+        self.write(|tx| insert_job(tx, job, floor, (name, JobLevel::Default), operator, now))
     }
 
     /// The place an agent works in. The person works in none.
@@ -66,13 +67,13 @@ pub(crate) fn insert_job(
     tx: &Transaction<'_>,
     job: &JobId,
     floor: &FloorId,
-    name: &str,
+    (name, level): (&str, JobLevel),
     operator: &AgentId,
     now: i64,
 ) -> Result<()> {
     tx.execute(
-        "INSERT INTO jobs (id, floor_id, name, created_at) VALUES (?1, ?2, ?3, ?4)",
-        params![job.as_str(), floor.as_str(), name, now],
+        "INSERT INTO jobs (id, floor_id, name, level, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![job.as_str(), floor.as_str(), name, level.as_str(), now],
     )?;
     tx.execute(
         "INSERT INTO agents (id, kind, floor_id, job_id, created_at) VALUES (?1, 'operator', ?2, ?3, ?4)",

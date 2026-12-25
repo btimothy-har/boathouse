@@ -646,7 +646,7 @@ no script, and the server keeps its promise that nothing is lost, because it sti
 
 By the owner's decision it is an isolated adapter, with settings per role. Its session starts with no permission
 prompts, no plan mode and no questions, and without the person's MCP servers. What the person's settings deny stays
-denied, and what they want to be asked about is refused, since nobody is there to ask. Everybody runs on Sonnet 5.6.
+denied, and what they want to be asked about is refused, since nobody is there to ask. What each role's model is, decision 82 says.
 
 - **It runs on the person's plan.** The recipe empties `ANTHROPIC_API_KEY`, which would be billed for every request.
   Before each session it asks `claude auth status`, so somebody who is signed out is told that and not a failed turn.
@@ -740,6 +740,28 @@ their phone. All of that costs room in every request and is of no use to an agen
 - **Claude Code says it with its answer. omp says it only in its record of the conversation,** so a check's omp writes
   one into a folder of its own, which is removed when the check is over.
 - **Agents do not get it.** `read_plan` leaves it out, since it would take room in every answer and help with nothing.
+
+## 82. The person sets a model and an effort for each role, and a Job has a level
+
+The owner chose the roles: Foreman, Job high, Job default, Job low, Checker and Subagents, each with a model and an
+effort, for each engine by itself, with an override per place. Hopper has no default of its own.
+
+- **`models` and `place_models` in the settings hold them,** by the name of the engine, since each has its own names for
+  models and efforts. The server hands the words on and knows none of them.
+- **What is blank is looked up field by field:** the place, then what holds everywhere, and for a high or low Job then
+  the same two for Job default. If all are blank, the engine gets no word about it and uses what the person has there.
+- **The Foreman gives the level when it opens a Job,** and so can the person. It is written down once and stays. Without
+  one it is `default`. It says how hard the work is, and the settings say which model that means.
+- **The settings are read each time a session starts.** So a restarted Job keeps its level and may get another model, if
+  the person changed what that level means. A conversation that goes on after its setting was cleared may keep the model
+  it had, since that is what its engine does.
+- **An effort that the engine does not have stops the agent or the check, with the words to choose from.** The engines
+  themselves would pass over it or fail without a reason. A model's name is only checked by the engine.
+- **What the person set for subagents counts before what the agent asks for.** The agent would otherwise choose a dearer
+  one without anybody knowing. A fork in Claude Code keeps its agent's model, since it goes on with the same
+  conversation, and gets the effort alone.
+- **Both engines can give subagents a model and an effort of their own.** An engine says in `Can` when it cannot, and
+  the settings page then says so and has no field for it.
 
 ## Open
 

@@ -7,6 +7,7 @@ pub use offered::of;
 
 use crate::Role;
 use crate::wire::{Tool, ToolCall};
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::plans::{Change, ItemId, NewStep};
 use hopper_domain::tickets::{TicketNumber, TicketState};
 use hopper_protocol::{ActOnTicket, EditTicket};
@@ -27,7 +28,7 @@ pub enum Call {
     Ask(Ask),
     ListJobs,
     ReadScreen(String),
-    OpenJob(String),
+    OpenJob(OpenJob),
     RestartJob(String),
     CloseJob(String),
     AssignTicket(AssignTicket),
@@ -44,6 +45,13 @@ pub enum Call {
     ChangePlan(Change),
     AnswerHold(AnswerHold),
     StopPlan(StopPlan),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpenJob {
+    pub job: String,
+    pub level: Option<JobLevel>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -231,7 +239,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         }
         LIST_JOBS => fits::<Nothing>(arguments).map(|_| Call::ListJobs),
         READ_SCREEN => fits(arguments).map(|OneJob { job }| Call::ReadScreen(job)),
-        OPEN_JOB => fits(arguments).map(|OneJob { job }| Call::OpenJob(job)),
+        OPEN_JOB => fits(arguments).map(Call::OpenJob),
         RESTART_JOB => fits(arguments).map(|OneJob { job }| Call::RestartJob(job)),
         CLOSE_JOB => fits(arguments).map(|OneJob { job }| Call::CloseJob(job)),
         ASSIGN_TICKET => fits(arguments).map(Call::AssignTicket),
