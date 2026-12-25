@@ -9,7 +9,7 @@ use crate::answer::ApiError;
 use crate::engines::Work;
 use crate::machine::Machine;
 use crate::{now, random, secret};
-use boathouse_domain::fleet::{Looked, Standing, terminal_name, waits_for_person};
+use boathouse_domain::fleet::{Looked, Standing, Status, terminal_name, waits_for_person};
 use boathouse_domain::plans::Stage;
 use boathouse_domain::{
     AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
@@ -194,13 +194,16 @@ impl Crew {
         let (state, since) = match record.run {
             Run::Preparing => (AgentState::Starting, None),
             // A question at the first start would otherwise look like a slow one.
-            Run::Running { opened: false, .. }
-                if !matches!(
-                    doing,
-                    AgentState::Blocked { .. } | AgentState::Failed { .. }
-                ) =>
+            Run::Running {
+                opened: false,
+                started_at,
+                ..
+            } if !matches!(
+                doing,
+                AgentState::Blocked { .. } | AgentState::Failed { .. }
+            ) =>
             {
-                (AgentState::Starting, None)
+                (AgentState::Starting, Some(started_at))
             }
             Run::Running { .. } => (doing, since),
             Run::Ended { why, at } => (AgentState::Ended { why }, Some(at)),
@@ -223,6 +226,38 @@ impl Crew {
     pub fn agents(&self, place: Option<&PlaceKey>, closed: bool) -> Result<Vec<Agent>, ApiError> {
         let found = self.store.agents(place, closed)?;
         Ok(found.into_iter().map(|record| self.view(record)).collect())
+    }
+
+    /// The open boats of a place, and how each is.
+    pub fn boats(&self, place: &PlaceKey) -> Result<Vec<(Agent, Status)>, ApiError> {
+        let mut found = self.store.agents(Some(place), false)?;
+        found.retain(|record| matches!(record.person, Person::Skipper { .. }));
+        let boats = found.into_iter().map(|record| {
+            let status = self.status(&record);
+            (self.view(record), status)
+        });
+        Ok(boats.collect())
+    }
+
+    fn status(&self, record: &AgentRecord) -> Status {
+        let (session, opened) = match &record.run {
+            Run::Preparing => return Status::Starting,
+            Run::Ended { .. } | Run::Closed { .. } => return Status::Ended,
+            Run::Running {
+                session, opened, ..
+            } => (session, *opened),
+        };
+        match (&*lock(&self.sight), opened) {
+            (Sight::Lost(_), _) => Status::Unseen,
+            (Sight::Clear(live), opened) => match live.get(session).map(|seen| &seen.state) {
+                Some(State::Blocked { .. }) => Status::Blocked,
+                Some(State::Error { .. }) => Status::Error,
+                _ if !opened => Status::Starting,
+                Some(State::Working) => Status::Working,
+                Some(State::Idle | State::Done) => Status::Idle,
+                Some(State::Unknown | State::Gone(_)) | None => Status::Unseen,
+            },
+        }
     }
 
     /// What waits for the person, in every place.

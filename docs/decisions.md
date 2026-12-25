@@ -607,11 +607,26 @@ The owner chose a setting per role with an override per place. The Checker is se
 - **A name that this Boathouse does not have is a fault of the agent that needs it,** not of the whole server, which
   would otherwise not start over one place's setting. The message lists the names there are.
 
+## 75. How an agent is comes from Herdr, and a Boat is open until it is closed
+
+The owner said so. Before, a start whose engine had not called after 90 seconds was ended, although its program still
+ran. That was a guess from the time that had passed.
+
+- **No clock ends an agent or calls it failed.** One whose engine has not called yet is `starting`, and shows since
+  when, until it calls or its program ends.
+- **Only closing gives back what a Boat holds** (decision 40). One whose program ended is still open.
+- **The line that counts a Dockmaster's updates also counts its Boats:** "4 updates: 1 finished, 3 new messages. Boats: 2
+  working, 1 idle, 1 blocked, 1 ended". It has no names: `list_boats` says who, and `read_screen` shows one.
+- The words are Herdr's: working, idle, blocked and error. Its done counts as idle, since both mean that a turn is over.
+  Boathouse adds starting and ended. When Herdr cannot be reached, a Boat "cannot be seen". `list_boats` and what an
+  agent hears after a compaction use the same words.
+- A change of status alone sends no line. What decision 61 tells is told as before.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
   lock. A test named `any_boat_in_the_place_may_claim_a_ticket_assigned_to_another` pins it.
-- **A person releasing what an agent holds.** Refused for a single ticket, as in airport. Ending the agent's session
-  releases everything it holds.
+- **A person releasing what an agent holds.** Refused for a single ticket, as in airport. Closing the agent releases
+  everything it holds (decision 40).
 - **Which machine a place is on.** A place is named by its path alone, so two machines with the same path would look
   like one place. That is fine while everything runs on one machine.

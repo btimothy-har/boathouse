@@ -3,14 +3,13 @@
 use super::Running;
 use crate::App;
 use crate::answer::ApiError;
+use boathouse_domain::fleet::Status;
 use boathouse_domain::plans::{ItemState, Reason, Stage};
 use boathouse_domain::recap::{self, Section};
 use boathouse_domain::tickets::TicketState;
 use boathouse_domain::{AgentId, Caller, DockId, PlaceKey, deliveries};
 use boathouse_engine::{Role, tools as offered};
-use boathouse_protocol::{
-    Agent, AgentState, BoatRef, ConversationKind, OpenAsk, Person, Plan, Ticket,
-};
+use boathouse_protocol::{Agent, BoatRef, ConversationKind, OpenAsk, Person, Plan, Ticket};
 use boathouse_store::{EntrySearch, TicketFilter};
 
 const BEFORE: &str = "Your conversation was shortened, or goes on in a new session. This is how things stand now, by \
@@ -68,10 +67,10 @@ fn dockmaster(
         std::cmp::Reverse(TicketState::ALL.iter().position(|s| *s == ticket.state))
     });
     let plans = store.plans(Some(place), None, false)?;
-    let boats = app.crew.agents(Some(place), false)?;
+    let boats = app.crew.boats(place)?;
     let boats = boats
         .iter()
-        .filter_map(|agent| boat(agent, &tickets, &plans));
+        .filter_map(|(agent, status)| boat(agent, *status, &tickets, &plans));
 
     let mut asks = store.open_asks()?;
     asks.retain(|ask| ask.conversation.place == *place);
@@ -254,18 +253,9 @@ fn links(ticket: &Ticket) -> String {
     }
 }
 
-fn boat(agent: &Agent, tickets: &[Ticket], plans: &[Plan]) -> Option<String> {
+fn boat(agent: &Agent, status: Status, tickets: &[Ticket], plans: &[Plan]) -> Option<String> {
     let name = name(&agent.person)?;
-    let state = match &agent.state {
-        AgentState::Starting => "is starting",
-        AgentState::Idle | AgentState::Done => "is idle",
-        AgentState::Working => "is working",
-        AgentState::Blocked { .. } => "waits at a dialog in its terminal",
-        AgentState::Failed { .. } => "failed",
-        AgentState::Unknown => "cannot be seen right now",
-        AgentState::Ended { .. } => "has ended",
-        AgentState::Closed { .. } => return None,
-    };
+    let status = status.as_str();
     let of = |which: &dyn Fn(&Ticket) -> bool| {
         let numbers = tickets
             .iter()
@@ -287,7 +277,7 @@ fn boat(agent: &Agent, tickets: &[Ticket], plans: &[Plan]) -> Option<String> {
     let plan = plan.map_or(String::new(), |plan| {
         format!("; its plan is {}", stands(&plan.plan.stage))
     });
-    Some(format!("{name} {state}, {holds}{assigned}{plan}"))
+    Some(format!("{name}: {status}, {holds}{assigned}{plan}"))
 }
 
 fn step(plan: &Plan) -> String {

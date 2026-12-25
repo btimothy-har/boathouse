@@ -1,5 +1,6 @@
-//! Follows the sessions: hears how they are, gives up starts that take too long, says who stopped, and keeps the
-//! Dockmasters' checkouts current.
+//! Follows the sessions: hears how they are, says who stopped, and keeps the Dockmasters' checkouts current.
+//!
+//! How an agent is comes from what holds the terminals. No clock here ends an agent or says that it failed.
 
 use super::{Crew, Sight, lock, session_of, why_it_ended};
 use crate::machine::Watching;
@@ -16,10 +17,8 @@ use std::sync::{Arc, TryLockError};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
-/// An engine that has not called by then never will.
-pub(super) const LONGEST_START: i64 = 90_000;
-/// How often starts are checked for that.
-const CHECK_STARTS: Duration = Duration::from_secs(5);
+/// How often stopped skippers and old checkouts are looked for.
+const LOOK_AROUND: Duration = Duration::from_secs(5);
 /// How often what holds the terminals is started again while it does not run.
 const WAKE_AGAIN: Duration = Duration::from_secs(5);
 /// What holds the terminals calls them lost while it is still stopping, which takes about a second.
@@ -51,9 +50,8 @@ impl Crew {
                 woken = Some(Instant::now());
                 self.wake_soon();
             }
-            if checked.elapsed() >= CHECK_STARTS {
+            if checked.elapsed() >= LOOK_AROUND {
                 checked = Instant::now();
-                let _ = self.give_up_late_starts(now());
                 let _ = self.tell_of_stopped(now());
                 let _ = self.refresh_docks(now());
             }
@@ -321,37 +319,5 @@ impl Crew {
             let line: String = line.trim().chars().take(200).collect();
             format!(". The last line it showed: {line}")
         })
-    }
-
-    /// Ends starts whose engine never called. One that waits for the person at its terminal gets the time it needs.
-    pub(super) fn give_up_late_starts(&self, at: i64) -> Result<(), StoreError> {
-        for record in self.store.agents(None, false)? {
-            let Run::Running {
-                session,
-                started_at,
-                opened: false,
-            } = &record.run
-            else {
-                continue;
-            };
-            let waits = lock(&self.sight)
-                .of(session)
-                .is_some_and(|s| matches!(s.state, State::Blocked { .. }));
-            if waits || at - started_at < LONGEST_START {
-                continue;
-            }
-            let _ = self.alone(&record.id, || {
-                let current = self.store.agent(&record.id)?;
-                if current.run == record.run {
-                    let last = self.last_line(session);
-                    self.machine.end(session)?;
-                    let why = format!("Its engine started and never called{last}");
-                    self.store
-                        .agent_ended(&record.id, &printable_line(&why), at)?;
-                }
-                Ok(())
-            });
-        }
-        Ok(())
     }
 }
