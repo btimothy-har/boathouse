@@ -6,7 +6,8 @@ const call = (tool: string, args: object): Step => ({ call: { tool, arguments: a
 /** The words that make the fake engine do these steps, and then say something. */
 const play = (steps: Step[], say?: string) => `PLAY ${JSON.stringify({ steps, say })}`;
 /** The same for a Checker. It follows the script in the criteria of the step that it checks. */
-const finds = (report: { blocking?: string[]; fixes?: object[] }) =>
+const BUG = { wrong: "2 + 2 is not 5", how_to_see: "cat sum.txt", reproduced: true };
+const finds = (report: { blocking?: object[]; fixes?: object[] }) =>
   play([], JSON.stringify({ blocking: [], suggestions: [], fixes: [], ...report }));
 const HOUR = 60 * 60 * 1000;
 
@@ -83,11 +84,12 @@ test("a plan with a planted bug is held, and goes on when the person has it fixe
   page,
   boathouse,
 }) => {
-  await planned(page, boathouse, [finds({ blocking: ["2 + 2 is not 5"] })]);
+  await planned(page, boathouse, [finds({ blocking: [BUG] })]);
   await tell(page, "kestrel", play([endStep("It is 5.")]));
   await openPlan(page);
   // What it found is in the criterion too, since that is the Checker's script. Only the finding has a number.
   await expect(steps(page).first()).toContainText("B1 Must be fixed", { timeout: 30_000 });
+  await expect(steps(page).first()).toContainText("The Checker ran it and saw it");
   await tell(page, "kestrel", play([answerB1("declined", "I like 5."), endStep("It is 5.")]));
 
   await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });

@@ -1253,12 +1253,20 @@ export const waiting = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "open"
             },
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "fixed",
               "answer": "It breaks on an empty queue."
@@ -1266,12 +1274,14 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "resolved"
             },
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "declined",
               "answer": "It breaks on an empty queue."
@@ -1279,6 +1289,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "accepted"
             }
@@ -1383,12 +1394,20 @@ export const waiting = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "open"
             },
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "fixed",
               "answer": "It breaks on an empty queue."
@@ -1396,12 +1415,14 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "resolved"
             },
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "declined",
               "answer": "It breaks on an empty queue."
@@ -1409,6 +1430,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "accepted"
             }
@@ -1513,12 +1535,20 @@ export const waiting = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "open"
             },
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "fixed",
               "answer": "It breaks on an empty queue."
@@ -1526,12 +1556,14 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "resolved"
             },
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "declined",
               "answer": "It breaks on an empty queue."
@@ -1539,6 +1571,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "accepted"
             }
@@ -1644,12 +1677,20 @@ export const waiting = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "open"
             },
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "fixed",
               "answer": "It breaks on an empty queue."
@@ -1657,12 +1698,14 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "resolved"
             },
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "declined",
               "answer": "It breaks on an empty queue."
@@ -1670,6 +1713,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "accepted"
             }
@@ -1823,12 +1867,20 @@ export const plans = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "reproduced",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "open"
           },
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "read",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "fixed",
             "answer": "It breaks on an empty queue."
@@ -1836,12 +1888,14 @@ export const plans = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "resolved"
           },
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "declined",
             "answer": "It breaks on an empty queue."
@@ -1849,6 +1903,7 @@ export const plans = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "accepted"
           }
@@ -1953,12 +2008,20 @@ export const plans = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "reproduced",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "open"
           },
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "read",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "fixed",
             "answer": "It breaks on an empty queue."
@@ -1966,12 +2029,14 @@ export const plans = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "resolved"
           },
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "declined",
             "answer": "It breaks on an empty queue."
@@ -1979,6 +2044,7 @@ export const plans = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "accepted"
           }
@@ -2079,12 +2145,20 @@ export const plans = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "reproduced",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "open"
           },
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "read",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "fixed",
             "answer": "It breaks on an empty queue."
@@ -2092,12 +2166,14 @@ export const plans = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "resolved"
           },
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "declined",
             "answer": "It breaks on an empty queue."
@@ -2105,6 +2181,7 @@ export const plans = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "accepted"
           }
@@ -2206,12 +2283,20 @@ export const plans = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "reproduced",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "open"
           },
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "read",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "fixed",
             "answer": "It breaks on an empty queue."
@@ -2219,12 +2304,14 @@ export const plans = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "resolved"
           },
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "declined",
             "answer": "It breaks on an empty queue."
@@ -2232,6 +2319,7 @@ export const plans = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "accepted"
           }
@@ -2332,12 +2420,20 @@ export const plans = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "reproduced",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "open"
           },
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "evidence": {
+              "seen": "read",
+              "how": "`cargo test empty_queue`"
+            },
             "remark": "It still does",
             "state": "fixed",
             "answer": "It breaks on an empty queue."
@@ -2345,12 +2441,14 @@ export const plans = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "resolved"
           },
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "declined",
             "answer": "It breaks on an empty queue."
@@ -2358,6 +2456,7 @@ export const plans = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "evidence": null,
             "remark": "It still does",
             "state": "accepted"
           }
@@ -2471,12 +2570,20 @@ export const heldPlans = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "open"
             },
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "fixed",
               "answer": "It breaks on an empty queue."
@@ -2484,12 +2591,14 @@ export const heldPlans = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "resolved"
             },
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "declined",
               "answer": "It breaks on an empty queue."
@@ -2497,6 +2606,7 @@ export const heldPlans = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "accepted"
             }
@@ -2601,12 +2711,20 @@ export const heldPlans = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "open"
             },
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "fixed",
               "answer": "It breaks on an empty queue."
@@ -2614,12 +2732,14 @@ export const heldPlans = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "resolved"
             },
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "declined",
               "answer": "It breaks on an empty queue."
@@ -2627,6 +2747,7 @@ export const heldPlans = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "accepted"
             }
@@ -2731,12 +2852,20 @@ export const heldPlans = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "open"
             },
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "fixed",
               "answer": "It breaks on an empty queue."
@@ -2744,12 +2873,14 @@ export const heldPlans = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "resolved"
             },
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "declined",
               "answer": "It breaks on an empty queue."
@@ -2757,6 +2888,7 @@ export const heldPlans = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "accepted"
             }
@@ -2862,12 +2994,20 @@ export const heldPlans = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "open"
             },
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
               "remark": "It still does",
               "state": "fixed",
               "answer": "It breaks on an empty queue."
@@ -2875,12 +3015,14 @@ export const heldPlans = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "resolved"
             },
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "declined",
               "answer": "It breaks on an empty queue."
@@ -2888,6 +3030,7 @@ export const heldPlans = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "evidence": null,
               "remark": "It still does",
               "state": "accepted"
             }

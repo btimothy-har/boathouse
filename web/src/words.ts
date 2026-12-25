@@ -5,6 +5,7 @@ import type {
   Ask,
   CloseReason,
   Conversation,
+  Evidence,
   HoldReason,
   Judge,
   Person,
@@ -321,6 +322,12 @@ export function stepState(plan: Plan, index: number): string {
   if (plan.stage === "stopped") return "Not done";
   return stepStanding(plan, index) === "open" ? planStages[plan.stage] : "Later";
 }
+
+/** How a Checker knows of a fault. */
+export const evidenceWords: Record<Evidence["seen"], string> = {
+  reproduced: "The Checker ran it and saw it",
+  read: "The Checker only read it",
+};
 
 /** What became of something that a Checker found. */
 export const itemStates: Record<PlanItem["state"], string> = {

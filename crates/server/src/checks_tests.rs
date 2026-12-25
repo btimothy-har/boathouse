@@ -1,7 +1,9 @@
 //! The checks of Float plans, on a machine in memory.
 
 use super::*;
-use boathouse_domain::plans::{Ended, ItemAnswer, ItemId, NewStep, Reason, StepKind};
+use boathouse_domain::plans::{
+    Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind,
+};
 use boathouse_protocol::{ActOnPlan, Plan};
 use serde_json::{Value, json};
 
@@ -108,7 +110,10 @@ impl Work {
 #[test]
 fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     let work = Work::new(&[StepKind::Design, StepKind::Build]);
-    work.answer(|_| Ok(json!({"blocking": ["no example"], "suggestions": [], "fixes": []})));
+    work.answer(|_| {
+        let fault = json!({"wrong": "no example", "how_to_see": "read it", "reproduced": false});
+        Ok(json!({"blocking": [fault], "suggestions": [], "fixes": []}))
+    });
     assert!(matches!(
         work.end("drawn").plan.stage,
         Stage::Checking { .. }
@@ -128,7 +133,12 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
         assert!(first.prompt.contains(part), "{part}: {}", first.prompt);
     }
     assert!(!first.prompt.contains("last step that builds"));
-    assert_eq!(work.after_check().plan.steps[0].items.len(), 1);
+    let items = work.after_check().plan.steps.swap_remove(0).items;
+    let read = Evidence {
+        seen: Seen::Read,
+        how: "read it".into(),
+    };
+    assert_eq!((items.len(), &items[0].evidence), (1, &Some(read)));
 
     let fixed = [(
         ItemId::Blocking(1),
@@ -152,7 +162,7 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     let second = work.asked(1).prompt;
     assert!(second.contains("git diff start redrawn"), "{second}");
     assert!(
-        second.contains("- B1: no example\n  The worker says: added it"),
+        second.contains("- B1: no example\n  To see it: read it\n  The worker says: added it"),
         "{second}"
     );
     assert_eq!(work.after_check().plan.steps[0].ended, Some(Ended::Passed));
@@ -203,13 +213,22 @@ fn a_check_without_a_result_holds_the_plan_whatever_went_wrong() {
     work.answer(|_| Err(EngineError::TimedOut));
     let plan = work.end("built").id;
     type Bad = fn(&mut Memory) -> Result<Value, EngineError>;
-    let next: [Bad; 4] = [
+    let next: [Bad; 5] = [
         |_| Err(EngineError::Failed("it crashed".into())),
         |_| Ok(json!({"blocking": "none", "suggestions": [], "fixes": []})),
         |_| Ok(json!({"suggestions": [], "fixes": []})),
+        // It does not say how it knows.
+        |_| Ok(json!({"blocking": ["wrong"], "suggestions": [], "fixes": []})),
         |_| panic!("planted"),
     ];
-    let whys = ["in time", "it crashed", "form", "form", "itself failed"];
+    let whys = [
+        "in time",
+        "it crashed",
+        "form",
+        "form",
+        "form",
+        "itself failed",
+    ];
     for (n, why) in whys.into_iter().enumerate() {
         let (hold, because) = work.held();
         let Reason::CheckFailed { why: said } = because else {

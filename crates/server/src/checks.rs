@@ -5,7 +5,8 @@ use crate::answer::ApiError;
 use crate::crew::Crew;
 use crate::now;
 use boathouse_domain::plans::{
-    Change, Fix, Item, ItemAnswer, ItemId, ItemState, NewStep, Outcome, Report, Stage,
+    Change, Evidence, Finding, Fix, Item, ItemAnswer, ItemId, ItemState, NewStep, Outcome, Report,
+    Seen, Stage,
 };
 use boathouse_domain::tickets::TicketNumber;
 use boathouse_domain::{AgentId, Caller, Refusal};
@@ -163,7 +164,7 @@ impl Crew {
             })
         });
         let report = Report {
-            blocking: said.blocking,
+            blocking: said.blocking.into_iter().map(Finding::from).collect(),
             suggestions: said.suggestions,
             fixes: fixes.collect(),
         };
@@ -186,9 +187,33 @@ fn own(who: &Caller) -> Result<&AgentId, ApiError> {
 
 #[derive(Deserialize)]
 struct Said {
-    blocking: Vec<String>,
+    blocking: Vec<SaidOfFault>,
     suggestions: Vec<String>,
     fixes: Vec<SaidOfFix>,
+}
+
+#[derive(Deserialize)]
+struct SaidOfFault {
+    wrong: String,
+    how_to_see: String,
+    reproduced: bool,
+}
+
+impl From<SaidOfFault> for Finding {
+    fn from(said: SaidOfFault) -> Self {
+        let seen = if said.reproduced {
+            Seen::Reproduced
+        } else {
+            Seen::Read
+        };
+        Self {
+            wrong: said.wrong,
+            evidence: Evidence {
+                seen,
+                how: said.how_to_see,
+            },
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -199,7 +224,6 @@ struct SaidOfFix {
 }
 
 fn schema(plan: &Plan) -> Value {
-    let words = json!({"type": "array", "items": {"type": "string"}});
     let open = plan.plan.open_step().map(|at| &plan.plan.steps[at]);
     let items = open.map_or(&[][..], |step| &step.items);
     let fixed = items.iter().filter(|item| said_fixed(item).is_some());
@@ -212,8 +236,17 @@ fn schema(plan: &Plan) -> Value {
     json!({
         "type": "object",
         "properties": {
-            "blocking": words,
-            "suggestions": words,
+            "blocking": {"type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "wrong": {"type": "string"},
+                    "how_to_see": {"type": "string"},
+                    "reproduced": {"type": "boolean"},
+                },
+                "required": ["wrong", "how_to_see", "reproduced"],
+                "additionalProperties": false,
+            }},
+            "suggestions": {"type": "array", "items": {"type": "string"}},
             "fixes": {"type": "array", "items": {
                 "type": "object",
                 "properties": {
@@ -259,8 +292,11 @@ fn prompt(plan: &Plan, (from, to): (&str, &str), changed: &[String]) -> String {
         "Earlier findings that are said to be fixed",
         items(|item| {
             let answer = said_fixed(item)?;
+            let how = item.evidence.as_ref().map(|evidence| &evidence.how);
+            let how = how.filter(|how| !how.is_empty());
+            let how = how.map_or(String::new(), |how| format!("\n  To see it: {how}"));
             Some(format!(
-                "- {}: {}\n  The worker says: {answer}\n",
+                "- {}: {}{how}\n  The worker says: {answer}\n",
                 item.id, item.text
             ))
         }),

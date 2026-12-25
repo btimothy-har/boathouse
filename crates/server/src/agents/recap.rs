@@ -186,7 +186,11 @@ fn skipper(
         let open = filed.plan.open_step().map(|open| &filed.plan.steps[open]);
         let items = open.into_iter().flat_map(|open| &open.items);
         let items = items.filter(|item| matches!(item.state, ItemState::Open));
-        plan.extend(items.map(|item| format!("{} is not answered: {}", item.id, item.text)));
+        plan.extend(items.map(|item| {
+            let seen = item.evidence.as_ref().map(|evidence| evidence.seen);
+            let seen = seen.map_or(String::new(), |seen| format!(" ({seen})"));
+            format!("{}{seen} is not answered: {}", item.id, item.text)
+        }));
     }
 
     let mut asks = store.open_asks()?;

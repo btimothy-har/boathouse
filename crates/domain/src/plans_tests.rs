@@ -15,9 +15,19 @@ fn plan(kinds: &[StepKind]) -> Plan {
     file(&["show the queue".into()], &ticket, &steps, &ticket).expect("a plan")
 }
 
+fn found(wrong: &str, seen: Seen) -> Finding {
+    Finding {
+        wrong: wrong.into(),
+        evidence: Evidence {
+            seen,
+            how: "run it".into(),
+        },
+    }
+}
+
 fn report(blocking: usize, suggestions: usize) -> Outcome {
     Outcome::Reported(Report {
-        blocking: vec!["wrong".into(); blocking],
+        blocking: vec![found("wrong", Seen::Read); blocking],
         suggestions: vec!["nicer".into(); suggestions],
         fixes: Vec::new(),
     })
@@ -25,7 +35,7 @@ fn report(blocking: usize, suggestions: usize) -> Outcome {
 
 fn about(fixes: &[(u32, bool)], blocking: usize) -> Outcome {
     Outcome::Reported(Report {
-        blocking: vec!["wrong".into(); blocking],
+        blocking: vec![found("wrong", Seen::Read); blocking],
         suggestions: vec!["too late for this".into()],
         fixes: fixes
             .iter()
@@ -220,12 +230,32 @@ fn declining_what_must_be_fixed_holds_the_plan() {
 }
 
 #[test]
+fn a_finding_keeps_how_it_was_seen_and_blocks_either_way() {
+    let plan = end(&plan(&[StepKind::Build]));
+    for seen in Seen::ALL {
+        let outcome = Outcome::Reported(Report {
+            blocking: vec![found("wrong", *seen)],
+            suggestions: vec!["nicer".into()],
+            fixes: Vec::new(),
+        });
+        let after = checked(&plan, &outcome);
+        let [fault, suggestion] = &after.steps[0].items[..] else {
+            panic!("not two items: {after:?}");
+        };
+        let evidence = fault.evidence.as_ref().expect("evidence");
+        assert_eq!((evidence.seen, evidence.how.as_str()), (*seen, "run it"));
+        assert_eq!(suggestion.evidence, None);
+        assert!(end_step(&after, "did it", Files::Seen).is_err());
+    }
+}
+
+#[test]
 fn no_report_is_never_a_pass() {
     let plan = end(&plan(&[StepKind::Build]));
     for outcome in [
         Outcome::Failed("it took too long".into()),
         Outcome::Reported(Report {
-            blocking: vec!["  ".into()],
+            blocking: vec![found("  ", Seen::Reproduced)],
             ..Report::default()
         }),
         report(51, 0),

@@ -4,7 +4,8 @@
 //! `make wire` writes the file. Without it, this test fails when the file is out of date.
 
 use boathouse_domain::plans::{
-    self, Ended, Item, ItemId, ItemState, Judge, NewStep, Reason, Stage, Step, StepKind,
+    self, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage, Step,
+    StepKind,
 };
 use boathouse_domain::tickets::{
     CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
@@ -321,6 +322,12 @@ fn plan(stage: Stage) -> Plan {
         items: vec![],
         ended,
     };
+    let evidence = |seen| {
+        Some(Evidence {
+            seen,
+            how: "`cargo test empty_queue`".into(),
+        })
+    };
     let items = [
         (ItemId::Blocking(1), ItemState::Open),
         (ItemId::Blocking(2), ItemState::Fixed { answer: text() }),
@@ -354,6 +361,12 @@ fn plan(stage: Stage) -> Plan {
                         .map(|(id, state)| Item {
                             id,
                             text: text(),
+                            evidence: match id {
+                                ItemId::Blocking(1) => evidence(Seen::Reproduced),
+                                ItemId::Blocking(2) => evidence(Seen::Read),
+                                // As it was found before checkers said how they know.
+                                ItemId::Blocking(_) | ItemId::Suggestion(_) => None,
+                            },
                             remark: Some("It still does".into()),
                             state,
                         })
