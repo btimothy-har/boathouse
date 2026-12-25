@@ -74,6 +74,8 @@ impl Default for Limits {
 #[derive(Debug, Clone, Copy)]
 pub struct Start<'a> {
     pub session: &'a SessionId,
+    /// What a person reads in a list of terminals: up to 27 of `a-z`, `0-9` and `-`, starting with a letter.
+    pub name: &'a str,
     pub program: &'a [String],
     pub cwd: &'a Path,
     pub env: &'a BTreeMap<String, String>,
@@ -215,7 +217,8 @@ impl Terminals {
         }
     }
 
-    /// Starts a session. A session starts once: the core itself refuses a second one, also when two come together.
+    /// Starts a session. A session starts once, also when two of these come together: the core allows one live terminal
+    /// of a name, and only one that belongs to somebody else makes this one take a longer name.
     pub fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
         let mut line = self.connect()?;
         if self.find(&mut line, start.session)?.is_some() {
@@ -225,18 +228,26 @@ impl Terminals {
         let names: Vec<&str> = start.env.keys().map(String::as_str).collect();
         let mut env = start.env.clone();
         env.insert(KEEP.into(), names.join(","));
-        let asked = json!({
+        let mut asked = json!({
             "argv": argv,
             "cwd": start.cwd,
             "env": env,
             "labels": self.labels(start.session),
-            // The core allows one live terminal of a name.
-            "name": start.session.as_str(),
+            "name": start.name,
             "no_parent": true,
             "no_notify": true,
             "size": { "cols": 120, "rows": 40 },
         });
-        match line.ask("terminal.run", asked, self.limits.answer) {
+        let mut answer = line.ask("terminal.run", asked.clone(), self.limits.answer);
+        if matches!(&answer, Err(failure) if failure.is("name_taken")) {
+            if self.find(&mut line, start.session)?.is_some() {
+                return Err(TerminalError::AlreadyStarted);
+            }
+            let id = start.session.as_str();
+            asked["name"] = json!(format!("{}-{}", start.name, &id[id.len() - 4..]));
+            answer = line.ask("terminal.run", asked, self.limits.answer);
+        }
+        match answer {
             Ok(_) => Ok(()),
             Err(Failure::Refused { kind, .. }) if kind == "name_taken" => {
                 Err(TerminalError::AlreadyStarted)

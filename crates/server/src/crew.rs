@@ -6,7 +6,7 @@
 use crate::answer::ApiError;
 use crate::machine::{Machine, Watching};
 use crate::{now, random, secret};
-use boathouse_domain::fleet::{Standing, waits_for_person};
+use boathouse_domain::fleet::{Standing, terminal_name, waits_for_person};
 use boathouse_domain::plans::Stage;
 use boathouse_domain::{
     AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
@@ -365,7 +365,13 @@ impl Crew {
         self.store
             .start_session(&session, agent, &token, now())
             .map_err(store)?;
+        let boat = match &record.person {
+            Person::Skipper { boat, .. } => Some(boat.name.as_str()),
+            _ => None,
+        };
+        let name = terminal_name(&record.place, boat);
         let start = Start {
+            name: &name,
             session: &session,
             program: &program,
             cwd: &cwd,

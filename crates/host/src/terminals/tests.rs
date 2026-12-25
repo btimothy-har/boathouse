@@ -14,6 +14,7 @@ fn id(raw: &str) -> SessionId {
 fn start(terminals: &Terminals, session: &str) -> Result<(), TerminalError> {
     let env = BTreeMap::from([("PATH".into(), "/bin".into()), ("X".into(), "1".into())]);
     terminals.start(&Start {
+        name: "boat-swift",
         session: &id(session),
         program: &["engine".into(), "--fast".into()],
         cwd: Path::new("/work"),
@@ -45,7 +46,7 @@ fn a_start_goes_through_the_launcher_and_carries_the_session() {
     assert_eq!(asked["argv"], json!(["/hold", "engine", "--fast"]));
     assert_eq!(
         (&asked["cwd"], &asked["name"]),
-        (&json!("/work"), &json!(A))
+        (&json!("/work"), &json!("boat-swift"))
     );
     assert_eq!(asked["labels"], json!({ OWNER: "me", SESSION: A }));
     assert_eq!(
@@ -62,13 +63,37 @@ fn a_session_starts_once() {
     start(&terminals, A).unwrap();
     assert_eq!(start(&terminals, A), Err(TerminalError::AlreadyStarted));
     assert_eq!(core.asked("terminal.run").len(), 1);
-    // Two starts that come together both find nothing. The core then refuses the second for its name.
-    core.core
-        .lock()
-        .unwrap()
-        .refuse
-        .insert("terminal.run", "name_taken");
-    assert_eq!(start(&terminals, B), Err(TerminalError::AlreadyStarted));
+}
+
+#[test]
+fn a_name_that_somebody_else_has_gets_an_ending() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    let theirs = json!({ "labels": {}, "name": "boat-swift" });
+    core.has("t1", A, theirs);
+    start(&terminals, B).unwrap();
+    let names: Vec<_> = core
+        .asked("terminal.run")
+        .iter()
+        .map(|asked| asked["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "boat-swift".to_owned(),
+            format!("boat-swift-{}", &B[B.len() - 4..])
+        ]
+    );
+
+    // Two starts of one session that come together both find nothing, and the core refuses the second for its name. By
+    // then the first one is there.
+    let core = Standin::start();
+    core.core.lock().unwrap().race = Some(A.to_owned());
+    assert_eq!(
+        start(&core.terminals(), A),
+        Err(TerminalError::AlreadyStarted)
+    );
+    assert_eq!(core.asked("terminal.run").len(), 1);
 }
 
 #[test]

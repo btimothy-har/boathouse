@@ -53,9 +53,11 @@ and the agent went on after detaching.
 
 So this is to be built: **`boathouse dock [FOLDER]`** for the Dockmaster of a folder, by default the one you are in,
 **`boathouse boat NAME`** for a Skipper, and a short list of Boats. `dock` opens the Dock when there is none and starts
-the agent again when it has ended, since only the web app or the API can do either today. The commands are needed because
-the name is a session's id such as `run_72fbe1808aee7699`, and because a restart makes a new terminal and throws out
-whoever was attached. They should go along to the new one. There is no tab, layout or key.
+the agent again when it has ended, since only the web app or the API can do either today. A restart makes a new terminal
+and throws out whoever was attached, so the commands should go along to the new one. There is no tab, layout or key.
+
+**Terminals have readable names:** `dock-<folder>` and `boat-<name>`. A second one of the same name, for example for
+another folder called the same, has the end of its session's id behind it.
 
 ## What assumes that nobody is there
 
