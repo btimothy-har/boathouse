@@ -218,6 +218,40 @@ test("a ticket shows how far a post got with the agent that holds it", async ({ 
   await expect(page.getByText("Half way.")).toBeVisible();
 });
 
+test("a post in a channel stays open until the Dockmaster has answered it", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  await page.goto("/#/channels/1");
+  await expect.poll(() => server.feeds.size).toBe(1);
+  const write = async (text: string) => {
+    await page.getByRole("textbox", { name: "Write in #general" }).fill(text);
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByText(text)).toBeVisible();
+  };
+  await write("Is anybody there?");
+  const seen = page.locator(".receipts");
+  await expect(seen).toContainText("Open");
+  await expect(seen).toContainText("Waits for a Dockmaster");
+
+  workspace.addAgent(REPO, DOCKMASTER);
+  await write("What is left?");
+  await expect(seen.last()).toContainText("Open");
+  await expect(seen.last()).toContainText("Dockmaster has not seen it yet");
+  const post = workspace.conversations[0]?.posts.at(-1)?.id ?? 0;
+  workspace.take(1, post, DOCKMASTER);
+  await expect(seen.last()).toContainText("Dockmaster has seen it");
+  await expect(seen.last()).toContainText("Open");
+  workspace.take(1, post, DOCKMASTER, "One ticket.");
+  await expect(seen.last()).toContainText("Dockmaster answered");
+  await expect(seen.last()).not.toContainText("Open");
+  // The first one was written before there was a Dock, and nobody has taken it yet.
+  await page.goto("/#/channels");
+  await expect(page.getByRole("link", { name: /general/ })).toContainText("1 open");
+});
+
 test("a post tells the agents that were chosen, also after a reload", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
@@ -226,11 +260,10 @@ test("a post tells the agents that were chosen, also after a reload", async ({ p
   workspace.file(ticket("Talk"));
   const agents = page.getByRole("group", { name: "Agents to tell" }).getByRole("checkbox");
 
-  // A skipper does not read channels.
+  // The Dockmaster gets every post in a channel, so there is nobody to choose.
   await page.goto("/#/channels/1");
-  await page.getByText("Tell an agent").click();
-  await expect(agents).toHaveCount(1);
-  await expect(page.getByRole("checkbox", { name: "Dockmaster" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Write in #general" })).toBeVisible();
+  await expect(page.getByText("Tell an agent")).toHaveCount(0);
 
   await page.goto(at("tickets/1"));
   await page.getByText("Tell an agent").click();

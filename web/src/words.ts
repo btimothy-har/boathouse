@@ -93,24 +93,14 @@ export type AgentPerson = Extract<Person, { agent_id: unknown }>;
 export const agentId = (person: Person): AgentId | null =>
   "agent_id" in person ? person.agent_id : null;
 
-/**
- * The agents a post can name. Each has a direct line, so the list of conversations tells who there is. A skipper does
- * not read channels, and the server refuses to have one told of a post there.
- */
-export function agentsToMention(
+/** The agents a post in a ticket can name. Each has a direct line, so the list of conversations tells who there is. */
+export const agentsToMention = (
   conversations: readonly Conversation[],
   place: PlaceKey,
-  where: "channel" | "ticket",
-): AgentPerson[] {
-  return conversations.flatMap((one) =>
-    one.kind === "direct" &&
-    one.place === place &&
-    "agent_id" in one.agent &&
-    (where === "ticket" || one.agent.kind === "dockmaster")
-      ? [one.agent]
-      : [],
+): AgentPerson[] =>
+  conversations.flatMap((one) =>
+    one.kind === "direct" && one.place === place && "agent_id" in one.agent ? [one.agent] : [],
   );
-}
 
 export const STATES: readonly TicketState[] = [
   "new",

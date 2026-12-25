@@ -2,7 +2,7 @@ import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, cache, queries, useQuery } from "../data";
 import { Markdown } from "../markdown";
-import { type Line, lines, type Timeline, withNewest, withOlder } from "../timeline";
+import { type Line, lines, openPosts, type Timeline, withNewest, withOlder } from "../timeline";
 import { Time } from "../ui/bits";
 import { Composer } from "../ui/Composer";
 import { Failure, useSending } from "../ui/Dialog";
@@ -67,6 +67,8 @@ function PostList({ page }: { page: PostsResponse }) {
     });
   }, [atEnd, unread, newest, id]);
 
+  const open = openPosts(conversation, held.posts);
+
   const older = useSending(async () => {
     const before = held.posts[0]?.id;
     if (!before) return;
@@ -92,7 +94,12 @@ function PostList({ page }: { page: PostsResponse }) {
       {held.posts.length === 0 && <p class="quiet">Nobody has said anything here yet.</p>}
       <ol class="post-list" aria-label="Posts">
         {lines(held.posts, readThrough).map((line) => (
-          <PostLine key={line.post.id} line={line} place={conversation.place} />
+          <PostLine
+            key={line.post.id}
+            line={line}
+            open={open.has(line.post.id)}
+            place={conversation.place}
+          />
         ))}
       </ol>
       <div ref={end} class="posts-end" />
@@ -103,7 +110,7 @@ function PostList({ page }: { page: PostsResponse }) {
 /** Whether the person is the one who has to answer it. */
 const yours = ({ ask, author }: Post) => ask?.state === "open" && author.kind !== "skipper";
 
-function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
+function PostLine({ line, open, place }: { line: Line; open: boolean; place: PlaceKey }) {
   const { post, startsDay, startsNew, joins } = line;
   const name = personName(post.author);
   return (
@@ -125,26 +132,32 @@ function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
       {post.ask && (
         <p class={yours(post) ? "ask ask-open" : "ask"}>{askLine(post.ask, post.author)}</p>
       )}
-      {post.receipts.length > 0 && <Receipts receipts={post.receipts} />}
+      {(open || post.receipts.length > 0) && <Receipts open={open} receipts={post.receipts} />}
     </li>
   );
 }
 
-function Receipts({ receipts }: { receipts: Receipt[] }) {
+function Receipts({ open, receipts }: { open: boolean; receipts: Receipt[] }) {
   return (
-    <ul class="receipts" aria-label="Who has seen it">
-      {receipts.map((one) => (
-        <li key={"agent_id" in one.agent ? one.agent.agent_id : one.agent.kind}>
-          {personName(one.agent)} {progressWords[one.progress]}
-          {one.progress !== "posted" && (
-            <>
-              {" · "}
-              <Time at={one.at}>{clock(one.at)}</Time>
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
+    <div class="receipts">
+      {open && <strong>Open</strong>}
+      {receipts.length === 0 && <span>Waits for a Dockmaster</span>}
+      {receipts.length > 0 && (
+        <ul aria-label="Who has seen it">
+          {receipts.map((one) => (
+            <li key={"agent_id" in one.agent ? one.agent.agent_id : one.agent.kind}>
+              {personName(one.agent)} {progressWords[one.progress]}
+              {one.progress !== "posted" && (
+                <>
+                  {" · "}
+                  <Time at={one.at}>{clock(one.at)}</Time>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -157,15 +170,12 @@ export function PostComposer({
 }: {
   id: number;
   label: string;
-  /** Where to look for agents to tell. Left out for an answer to one agent alone. */
-  mentions?: { place: PlaceKey; where: "channel" | "ticket" };
+  /** The place whose agents a post can be for. Only in a ticket: the Dockmaster gets every post in a channel. */
+  mentions?: PlaceKey;
   onPosted?: () => void;
 }) {
   const { data } = useQuery(queries.conversations());
-  const agents =
-    data && mentions
-      ? agentsToMention(data.conversations, mentions.place, mentions.where)
-      : undefined;
+  const agents = data && mentions ? agentsToMention(data.conversations, mentions) : undefined;
   return (
     <Composer
       draft={`conversation:${id}`}

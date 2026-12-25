@@ -640,13 +640,28 @@ a.button {
   border-color: currentColor;
 }
 
-.receipts {
+.receipts,
+.receipts ul {
   display: flex;
   flex-wrap: wrap;
   gap: 0 1rem;
-  margin: 0.125rem 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.receipts {
+  margin-top: 0.125rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.receipts strong {
+  color: var(--text);
+}
+
+.open-count {
+  flex: none;
   color: var(--muted);
   font-size: 0.8125rem;
 }

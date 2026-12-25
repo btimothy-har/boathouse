@@ -165,6 +165,7 @@ function Rows({
               {one.kind === "channel" && one.archived_at !== null && (
                 <span class="quiet">archived</span>
               )}
+              {one.unanswered > 0 && <span class="open-count">{one.unanswered} open</span>}
               <Unread count={one.unread} />
             </a>
           </li>
@@ -269,11 +270,7 @@ function Channel({ conversation }: { conversation: ChannelConversation }) {
           ) : (
             <>
               <DockLine place={conversation.place} />
-              <PostComposer
-                id={id}
-                label={`Write in #${name}`}
-                mentions={{ place: conversation.place, where: "channel" }}
-              />
+              <PostComposer id={id} label={`Write in #${name}`} />
             </>
           )}
         </>
