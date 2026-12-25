@@ -290,6 +290,10 @@ and the plan is held. Whoever lets a step go on without a pass is written on it 
 approve what a Skipper declined and what three looks did not settle, as in airport. A step that no checker has seen may
 only pass by the person's word.
 
+The same goes for files. When a Skipper takes up a suggestion after a look and ends the step with other files than the
+checker saw, it is checked again. On a real model one rewrote a parser that way, and the step had passed unseen. Later
+looks make no suggestions, so this comes to an end.
+
 ## 51. A plan is changed as a whole list
 
 Airport had an action each for adding, moving and dropping a step. Here a Skipper sends all steps after the open one.

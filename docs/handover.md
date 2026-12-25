@@ -18,7 +18,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 | `crates/host/rig`: the built server in a real core with nobody attached, the tests of phases 2 and 3, an upgrade, a core that has to be started again, and what each role may write | 5, with the fake engine. omp runs the same ones |
 | `crates/protocol`: wire shapes for all of the above, places and sign-in | 6 |
 | `crates/store`: everything phase 1 keeps, plus the scratchpad, credentials, backup, restore, sessions, receipts, the life of an agent and Float plans | 57. One runs random work on the store and on the rules side by side, one makes every write fail at every table it touches |
-| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 22, thirteen of them on the crew with a machine in memory, and 39 that run the built binary. One kills it three times while eight clients write, nine are about agents and three about Float plans, on the fake engine or on what a session sends |
+| `crates/server` and `crates/boathouse`: the API, sign-in, live feed, host names, request log, daily backup, restore, running the agents, checking plans, and the web app inside | 23, fourteen of them on the crew with a machine in memory, and 43 that run the built binary. One kills it three times while eight clients write, nine are about agents and four about Float plans, on the fake engine or on what a session sends |
 | [api.md](api.md): the routes. `web/src/wire.ts`: the shapes in TypeScript | Checked against examples that Rust writes |
 | `web`: sign-in, Board, Ticket, Channels and the live feed shared across tabs, for desktop and phone | 91, and 31 in a real browser at both sizes, against a stand-in server |
 | Phase 1's test: `web/tests/real`, the built binary in a real browser at both sizes. The server is killed during five posts, and a backup is put back | 5 |
@@ -90,9 +90,14 @@ engine. Keeping them out of `crates/protocol` keeps lanes 1 and 3 apart.
     Dockmaster never heard what its Skipper answered (decision 32). The second ran with that mended.
 11. **Taken: the server side of phase 5,** the Float plans. Done: the rules (`crates/domain/src/plans.rs`), the store,
     the checks (`crates/server/src/checks.rs`), the tools, the routes and held plans in `GET /api/v1/waiting`. On
-    a real model the Checker gave suggestions twice and had both plans pass. Not seen there: a bug that it must find, a
-    held plan, compaction, and a repository with a remote. A Checker and a set-up command end with their server, also
-    when it is killed.
+    DeepSeek V4.1 Flash with real omp, a Checker found a planted bug and had it repaired, a plan was held for the
+    person and went on after the answer, a Skipper worked on through compactions (with a lowered threshold), and a
+    Boat was merged and pushed to a bare remote. That showed faults, now mended: files changed after a look passed
+    unseen (decision 50), a Dockmaster heard nothing after a compaction, a Skipper asked in a post what its held plan
+    asked already, and a Checker named a finding with its text, so that its verdict was lost. **Open, for lane 3:**
+    `run_once` runs a Checker without the adapter, so without write guards. One left its folder and read other
+    repositories and the server's state. Its prompt now forbids that, but nothing enforces it. A Checker and a set-up
+    command end with their server, also when it is killed.
 
 Items 5 and 6 are tested with the fake engine. Their routes and shapes are in [api.md](api.md) and `web/src/wire.ts`
 already, so that lane 2 can build the Agents and Session views against its stand-in.

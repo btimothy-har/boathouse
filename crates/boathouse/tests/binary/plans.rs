@@ -172,7 +172,7 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     assert!(news.contains("It is 4."), "{news}");
 
     // The second look is played from what the skipper says about its fix.
-    let fixes = r#"{"blocking": [], "suggestions": [], "fixes": [{"item": "B1", "holds": true, "remark": "4"}]}"#;
+    let fixes = r#"{"blocking": [], "suggestions": [], "fixes": [{"item": "B1", "fixed": true, "remark": "4"}]}"#;
     std::fs::write(boat.home.path("repo/sum.txt"), "2 + 2 = 4\n").expect("a file");
     let fixed = json!({"answers": [{"item": "B1", "answer": "fixed", "text": plays(fixes)}]});
     boat.good("skipper", "answer_items", fixed);
@@ -260,4 +260,27 @@ fn a_call_that_comes_again_moves_a_plan_once_and_nobody_else_reads_it() {
     boat.server
         .ask("GET", "/api/v1/plans/99", None)
         .refused(404, "not_found");
+}
+
+#[test]
+fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
+    let boat = Boat::new();
+    boat.file("it works");
+    let told = |who: &str| {
+        let key = format!("Authorization: Bearer {who}");
+        let path = "/agent/v1/compacted";
+        let answer = send(&boat.server.host, "POST", path, &[&key], Some(&json!({})));
+        let answer = answer.expect("an answer").json();
+        answer["text"].as_str().expect("words").to_owned()
+    };
+    let said = told("skipper");
+    assert!(
+        said.contains("ticket #1") && said.contains("read_plan"),
+        "{said}"
+    );
+    let said = told("dockmaster");
+    assert!(
+        said.contains("search_notes") && said.contains("list_tickets"),
+        "{said}"
+    );
 }

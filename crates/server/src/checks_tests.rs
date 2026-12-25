@@ -114,7 +114,10 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
         Stage::Checking { .. }
     ));
     let first = work.asked(0);
-    assert_eq!((first.limit, first.cwd), (LIMIT, std::env::temp_dir()));
+    assert_eq!(
+        (first.limit, first.cwd.clone()),
+        (LIMIT, std::env::temp_dir())
+    );
     for part in [
         "git diff start drawn",
         "- start-drawn.rs",
@@ -134,10 +137,18 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     )];
     let noted = work.world.crew.answer_items(&work.skipper, &fixed);
     noted.expect("answers");
-    let holds = json!({"item": "B1", "holds": true, "remark": "seen"});
-    let good = json!({"blocking": [], "suggestions": [], "fixes": [holds]});
+    let fixed = json!({"item": "B1", "fixed": true, "remark": "seen"});
+    let good = json!({"blocking": [], "suggestions": [], "fixes": [fixed]});
     work.answer(move |_| Ok(good));
     work.end("redrawn");
+    let ids =
+        |once: &Once| once.schema["properties"]["fixes"]["items"]["properties"]["item"].clone();
+    // It cannot name a finding in another way, such as with the text behind the id.
+    assert_eq!(ids(&first), json!({"type": "string"}));
+    assert_eq!(
+        ids(&work.asked(1)),
+        json!({"type": "string", "enum": ["B1"]})
+    );
     let second = work.asked(1).prompt;
     assert!(second.contains("git diff start redrawn"), "{second}");
     assert!(
@@ -152,6 +163,32 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     assert!(last.contains("git diff the-base built"), "{last}");
     assert!(last.contains("last step that builds"), "{last}");
     assert_eq!(work.after_check().plan.stage, Stage::Finished);
+}
+
+#[test]
+fn files_that_no_checker_has_seen_are_looked_at_again() {
+    let good = json!({"blocking": [], "suggestions": ["nicer"], "fixes": []});
+    let after_a_suggestion = || {
+        let work = Work::new(&[StepKind::Build]);
+        let said = good.clone();
+        work.answer(|_| Ok(said));
+        work.end("built");
+        assert_eq!(work.after_check().plan.steps[0].items.len(), 1);
+        let taken = [(ItemId::Suggestion(1), ItemAnswer::Fixed, "done".to_owned())];
+        let noted = work.world.crew.answer_items(&work.skipper, &taken);
+        noted.expect("answers");
+        work
+    };
+    let same = after_a_suggestion();
+    assert_eq!(same.end("built").plan.stage, Stage::Finished);
+
+    let other = after_a_suggestion();
+    other.answer(move |_| Ok(good));
+    let ended = other.end("rebuilt").plan.stage;
+    assert!(matches!(ended, Stage::Checking { .. }), "{ended:?}");
+    assert!(other.asked(1).prompt.contains("git diff the-base rebuilt"));
+    // A later look makes no suggestions, so this comes to an end.
+    assert_eq!(other.after_check().plan.stage, Stage::Finished);
 }
 
 #[test]

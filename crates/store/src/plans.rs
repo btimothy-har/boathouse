@@ -5,7 +5,7 @@ use crate::conversations::{self, Audience, NewPost};
 use crate::{CopyRecord, Result, Store, agents, changes, fleet, people, places, unreadable};
 use boathouse_domain::deliveries::Origin;
 use boathouse_domain::plans::{
-    self as rules, Change, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Verdict,
+    self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Verdict,
 };
 use boathouse_domain::tickets::TicketNumber;
 use boathouse_domain::{Actor, AgentId, BoatId, Caller, PlaceKey, Refusal};
@@ -17,6 +17,7 @@ pub(crate) struct Row {
     pub plan: Plan,
     skipper: AgentId,
     step_tree: String,
+    seen_tree: Option<String>,
 }
 
 /// A check that the server has to run.
@@ -32,7 +33,7 @@ pub struct DueCheck {
 
 fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>> {
     let mut query = db.prepare_cached(&format!(
-        "SELECT p.id, p.body, p.step_tree, p.created_at, p.updated_at, d.place, a.id
+        "SELECT p.id, p.body, p.step_tree, p.created_at, p.updated_at, d.place, a.id, p.seen_tree
          FROM plans p JOIN boats b ON b.id = p.boat_id JOIN docks d ON d.id = b.dock_id
          JOIN agents a ON a.boat_id = b.id {which}"
     ))?;
@@ -52,6 +53,7 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>>
             },
             skipper,
             step_tree: r.get(2)?,
+            seen_tree: r.get(7)?,
         });
     }
     Ok(found)
@@ -218,7 +220,12 @@ impl Store {
     ) -> Result<Plan> {
         self.write(|tx| {
             let row = own(tx, caller)?;
-            let next = rules::end_step(&row.plan.plan, result)?;
+            let files = if row.seen_tree.as_deref() == Some(tree) {
+                Files::Seen
+            } else {
+                Files::Unseen
+            };
+            let next = rules::end_step(&row.plan.plan, result, files)?;
             go_on(tx, &row, &next, (Mover::Skipper, ""), tree, now)
         })
     }
@@ -277,6 +284,10 @@ impl Store {
             let Some(next) = rules::look(&row.plan.plan, check, outcome) else {
                 return Ok(None);
             };
+            if matches!(outcome, Outcome::Reported(_)) {
+                tx.prepare_cached("UPDATE plans SET seen_tree = ?2 WHERE id = ?1")?
+                    .execute(params![id, tree])?;
+            }
             go_on(tx, &row, &next, (Mover::Checker, ""), tree, now).map(Some)
         })
     }
