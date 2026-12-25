@@ -18,7 +18,7 @@ const SUFFIX: &str = ".log";
 pub(crate) struct Log {
     folder: PathBuf,
     /// How many days to keep.
-    days: usize,
+    days: Box<dyn Fn() -> u32 + Send + Sync>,
     today: Mutex<Option<(String, File)>>,
 }
 
@@ -33,10 +33,10 @@ pub(crate) struct Line<'a> {
 }
 
 impl Log {
-    pub fn open(folder: PathBuf, days: usize) -> Self {
+    pub fn open(folder: PathBuf, days: impl Fn() -> u32 + Send + Sync + 'static) -> Self {
         Self {
             folder,
-            days: days.max(1),
+            days: Box::new(days),
             today: Mutex::new(None),
         }
     }
@@ -68,7 +68,8 @@ impl Log {
             })
             .collect();
         old.sort();
-        let extra = (old.len() + 1).saturating_sub(self.days);
+        let days = usize::try_from((self.days)()).unwrap_or(usize::MAX).max(1);
+        let extra = (old.len() + 1).saturating_sub(days);
         for name in old.iter().take(extra) {
             let _ = fs::remove_file(self.folder.join(name));
         }
@@ -165,7 +166,7 @@ mod tests {
         ] {
             fs::write(folder.join(name), "x").expect("write");
         }
-        let log = Log::open(folder.clone(), 2);
+        let log = Log::open(folder.clone(), || 2);
         log.failed("backup", "two\nlines \"quoted\"");
         let mut names: Vec<_> = fs::read_dir(&folder)
             .expect("list")

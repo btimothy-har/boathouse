@@ -14,6 +14,7 @@ use boathouse_store::CopyRecord;
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 use std::time::Instant;
 use tokio::sync::watch;
 
@@ -165,6 +166,14 @@ fn removed(line: String) -> Removed {
 impl Machine for Shared {
     fn first_engine(&self) -> String {
         "first".into()
+    }
+
+    fn engines(&self) -> Vec<String> {
+        vec!["first".into(), "second".into()]
+    }
+
+    fn check_limit(&self) -> Duration {
+        LIMIT
     }
 
     fn engine_for(&self, _: &PlaceKey, work: Work) -> String {
@@ -418,7 +427,7 @@ impl World {
 
     fn crew(store: &Arc<Store>, machine: &Arc<Pretend>) -> Arc<Crew> {
         let machine = Arc::new(Shared(Arc::clone(machine)));
-        Crew::new(Arc::clone(store), machine, "http://here".into(), LIMIT)
+        Crew::new(Arc::clone(store), machine, "http://here".into())
     }
 
     /// The server comes back over the same store and the same machine.

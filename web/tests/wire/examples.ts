@@ -14,7 +14,9 @@ import type {
   Conversation,
   ConversationsResponse,
   EditChannel,
+  EditSettings,
   EditTicket,
+  EnginesResponse,
   EntriesResponse,
   ErrorKind,
   ErrorResponse,
@@ -38,6 +40,7 @@ import type {
   PressKey,
   Screen,
   SeenHolder,
+  SettingsResponse,
   StepKind,
   TerminalKey,
   TicketDetail,
@@ -162,6 +165,89 @@ export const addPlace = {
   "key": "/work/repo",
   "label": "Main"
 } satisfies AddPlace;
+
+export const settings = {
+  "file": "/home/me/.config/boathouse/settings.json",
+  "version": "00",
+  "problem": null,
+  "engines": {
+    "dockmaster": null,
+    "skipper": "one",
+    "checker": null
+  },
+  "place_engines": {
+    "/work/repo": {
+      "dockmaster": null,
+      "skipper": "one",
+      "checker": null
+    }
+  },
+  "copies": {
+    "/work/repo": {
+      "folder": "/big/copies",
+      "only": [
+        "libs/shared"
+      ]
+    }
+  },
+  "check_minutes": 60,
+  "leftover_days": 30,
+  "backups": 7,
+  "log_days": 7,
+  "port": 7430,
+  "hosts": [
+    "boat.example.net"
+  ],
+  "setup": {
+    "/work/repo": "make"
+  },
+  "waits_for_restart": [
+    "port"
+  ]
+} satisfies SettingsResponse;
+
+export const editSettings = {
+  "version": "00",
+  "engines": {
+    "dockmaster": null,
+    "skipper": "one",
+    "checker": null
+  },
+  "place_engines": {
+    "/work/repo": {
+      "dockmaster": null,
+      "skipper": "one",
+      "checker": null
+    }
+  },
+  "copies": {
+    "/work/repo": {
+      "folder": "/big/copies",
+      "only": [
+        "libs/shared"
+      ]
+    }
+  },
+  "check_minutes": 90,
+  "leftover_days": 0,
+  "backups": 3,
+  "log_days": null
+} satisfies EditSettings;
+
+export const engines = {
+  "engines": [
+    {
+      "name": "one",
+      "version": "1.2",
+      "problem": null
+    },
+    {
+      "name": "two",
+      "version": null,
+      "problem": "two is not installed"
+    }
+  ]
+} satisfies EnginesResponse;
 
 export const tickets = {
   "tickets": [

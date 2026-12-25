@@ -22,7 +22,7 @@ fn an_agent_goes_on_with_the_engine_it_began_with() {
     world.opened(&boat, "talk");
     assert_eq!(world.worked(), ["first", "second"]);
 
-    // The setting changes, and the server starts again as it has to for that.
+    // The setting changes, and the server starts again.
     world.set(Work::Dockmaster, "second");
     world.restart_server();
     for (agent, engine) in [(&boat, "second"), (&dock, "first")] {
@@ -55,4 +55,26 @@ fn an_engine_that_cannot_be_used_stops_only_the_agents_that_need_it() {
     world.crew.restart(&Caller::Human, &boat).expect("restarts");
     world.session(&boat);
     assert_eq!(world.worked(), ["first", "third"]);
+}
+
+#[test]
+fn each_engine_says_whether_it_can_work() {
+    let world = World::new();
+    let why = "second was signed out: sign in";
+    world.memory().unusable = HashMap::from([("second".into(), why.into())]);
+    let engines = world.crew.engines();
+    let first = engines
+        .iter()
+        .find(|one| one.name == "first")
+        .expect("first");
+    assert_eq!(
+        (first.version.as_deref(), &first.problem),
+        (Some("1"), &None)
+    );
+    let second = engines.iter().find(|one| one.name == "second");
+    let second = second.expect("second");
+    assert_eq!(
+        (second.version.as_deref(), second.problem.as_deref()),
+        (None, Some(why))
+    );
 }

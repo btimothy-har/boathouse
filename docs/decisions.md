@@ -598,7 +598,7 @@ hour. `leftover_days` in `settings.json` changes the 30 days, and 0 keeps everyt
 The owner chose a setting per role with an override per place. The Checker is set the same way as the other two.
 
 - **`engines` and `place_engines` in the settings name them.** What nobody set is done by the first engine, so nothing
-  changes for a person who sets nothing. They are read when the server starts, like every other setting.
+  changes for a person who sets nothing. A change counts from the next agent or check on (decision 78).
 - **Each session records its engine.** An agent with a conversation goes on with the engine that has it, since no other
   can read it. A changed setting counts for agents that have not begun one. The transcript is read by that engine too.
 - **Sessions from before this get the first engine's name** when the new server starts, once, and keep it.
@@ -673,6 +673,23 @@ omp could work the same way. It would take `apply: false` for Skippers too, a li
 tool that names what to merge, and a branch in the agent's own repository, since omp's copies are repositories of their
 own. A Skipper would then choose what it takes, and two subagents could no longer collide when their changes are put
 back. It would also have to remember to, where omp now does it by itself.
+
+## 78. Settings can be changed in the browser, but for a command and the way in
+
+The owner asked for a page. `settings.json` stays the one place where settings are, so an editor and the page change the
+same thing.
+
+- **The file is read whenever a setting is needed.** So a change counts without a restart, also one made by hand. Only
+  `port` and `hosts` are read at the start, and the page says when the file and the running server differ in them. While
+  the file cannot be read, what it said last holds, the page says why, and nothing can be changed there.
+- **`setup` is shown and not changed.** It runs a command on the machine (decision 43). `port` and `hosts` are not
+  changed there either, since a wrong value would lock the person out of the page. The request has no field for them.
+- **`copies` can be changed.** It names folders, not commands. Boathouse makes its own checkouts in there and removes
+  only those, and nobody can name a folder outside the repository in `only`.
+- **A change says which file it was made from,** and is refused when the file is another one by now. What the server would
+  not start with is refused too, and a new file replaces the old one whole, so a crash leaves one or the other.
+- **What a change does not name stays in the file.** The names in it are sorted when the page writes it.
+- **Engines are set per place, not per Dock.** A Dock belongs to one place, and the setting outlives it.
 
 ## Open
 

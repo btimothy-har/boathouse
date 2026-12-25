@@ -16,10 +16,11 @@ use boathouse_domain::{AgentId, PlaceKey, Refusal};
 use boathouse_host::terminals::Key;
 use boathouse_protocol::{
     ActOnPlan, ActOnTicket, AddPlace, Agent, AgentTerminal, AgentsResponse, AssignResponse,
-    AssignTicket, Conversation, ConversationsResponse, EditChannel, EditTicket, EntriesResponse,
-    FileTicket, LabelsResponse, MarkRead, OpenBoat, OpenChannel, OpenDock, Person, Place,
-    PlacesResponse, Plan, PlansResponse, Post, PostsResponse, PressKey, Screen, TerminalKey,
-    Ticket, TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse, WritePost,
+    AssignTicket, Conversation, ConversationsResponse, EditChannel, EditSettings, EditTicket,
+    EnginesResponse, EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenBoat, OpenChannel,
+    OpenDock, Person, Place, PlacesResponse, Plan, PlansResponse, Post, PostsResponse, PressKey,
+    Screen, SettingsResponse, TerminalKey, Ticket, TicketDetail, TicketsResponse,
+    TranscriptResponse, WaitingResponse, WritePost,
 };
 use boathouse_store::TicketFilter;
 use serde::Deserialize;
@@ -52,6 +53,8 @@ pub(crate) fn router(app: App) -> Router {
         ("/agents", get(agents_in)),
         ("/agents/{id}", get(agent)),
         ("/waiting", get(waiting)),
+        ("/settings", get(settings).patch(edit_settings)),
+        ("/engines", get(engines)),
         ("/plans", get(plans)),
         ("/plans/{id}", get(plan)),
         ("/plans/{id}/act", post(act_on_plan)),
@@ -384,6 +387,33 @@ async fn agents_in(
     })
     .await?;
     Ok(Json(AgentsResponse { agents }))
+}
+
+async fn settings(State(app): State<App>, Human(_): Human) -> Answer<SettingsResponse> {
+    on_disk(move || Ok(app.settings.show())).await
+}
+
+async fn edit_settings(
+    State(app): State<App>,
+    Human(_): Human,
+    Body(edit): Body<EditSettings>,
+) -> Answer<SettingsResponse> {
+    on_disk(move || app.settings.edit(edit)).await
+}
+
+/// Reads or writes a file away from the threads that serve requests.
+async fn on_disk<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
+) -> Answer<T> {
+    let done = tokio::task::spawn_blocking(work).await;
+    done.map_err(|_| ApiError::internal("a request panicked"))?
+        .map(Json)
+}
+
+/// Starts each engine's program to ask for its version, so this may take a while.
+async fn engines(State(app): State<App>, Human(_): Human) -> Answer<EnginesResponse> {
+    let engines = crew(app, |crew| Ok(crew.engines())).await?;
+    Ok(Json(EnginesResponse { engines }))
 }
 
 async fn waiting(State(app): State<App>, Human(_): Human) -> Answer<WaitingResponse> {

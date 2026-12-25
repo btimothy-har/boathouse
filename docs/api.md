@@ -65,6 +65,21 @@ which scripts cannot read. With that cookie, a write must come from the same ori
 
 A place starts with one channel, `general`, which cannot be archived.
 
+## Settings
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `GET /api/v1/settings` | | `SettingsResponse`: what `settings.json` says now, with the usual value for the rest |
+| `PATCH /api/v1/settings` | `EditSettings` | `SettingsResponse` |
+| `GET /api/v1/engines` | | `EnginesResponse`: which engines there are and whether each can work. It asks their programs, so it may take a while |
+
+- `version` in a change is the one from the answer that the person looked at. When the file is another one by now, the
+  change is refused with `409`: read it again and show what is new.
+- A map in a change replaces the whole one. What a change leaves out stays.
+- `setup`, `port` and `hosts` are changed only in the file. A change that names one is refused.
+- `problem` says why the file cannot be read. What is shown is then what held before, and a change is refused.
+- A change counts at once, except for what `waits_for_restart` names. No event on the live feed tells of one.
+
 ## Tickets
 
 | Route | Takes | Answers with |

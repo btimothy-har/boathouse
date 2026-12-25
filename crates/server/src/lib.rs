@@ -52,6 +52,7 @@ struct App {
     log: Arc<log::Log>,
     hosts: Arc<hosts::Hosts>,
     crew: Arc<crew::Crew>,
+    settings: Arc<settings::SettingsFile>,
     calls: Arc<agents::Calls>,
     /// Goes up with every change in the store. A feed that sees it move reads the store again.
     changed: watch::Sender<u64>,
@@ -95,6 +96,10 @@ pub async fn serve(
     stop: impl Future<Output = ()>,
 ) -> Result<(), String> {
     let running = folders.lock()?;
+    let file = Arc::new(settings::SettingsFile::new(
+        folders.settings_file(),
+        settings.clone(),
+    ));
     let database = folders.database();
     let is_new = !database.exists();
     let key = folders.key()?;
@@ -119,7 +124,10 @@ pub async fn serve(
         .map_err(|e| format!("read the address: {e}"))?;
     running.announce(address)?;
 
-    let log = Arc::new(log::Log::open(folders.logs(), settings.log_days));
+    let log = Arc::new(log::Log::open(folders.logs(), {
+        let settings = Arc::clone(&file);
+        move || settings.now().log_days
+    }));
     let how = if is_new { "a new store" } else { "the store" };
     println!("boathouse: serving {how} in {}", folders.state().display());
     println!("boathouse: listening on http://{address}");
@@ -133,12 +141,11 @@ pub async fn serve(
         let changed = changed.clone();
         move || changed.send_modify(|n| *n += 1)
     });
-    let machine = machine::RealMachine::new(folders, settings, engines)?;
+    let machine = machine::RealMachine::new(folders, Arc::clone(&file), engines)?;
     let crew = crew::Crew::new(
         Arc::clone(&store),
         Arc::new(machine),
         format!("http://{address}"),
-        Duration::from_secs(settings.check_minutes.saturating_mul(60)),
     );
     let following = std::thread::spawn({
         let (crew, stopped) = (Arc::clone(&crew), stopped.clone());
@@ -147,6 +154,7 @@ pub async fn serve(
     let clearing = Arc::downgrade(&crew);
     let app = App {
         crew,
+        settings: Arc::clone(&file),
         calls: Arc::default(),
         store: Arc::clone(&store),
         log: Arc::clone(&log),
@@ -158,17 +166,12 @@ pub async fn serve(
     let upkeep = tokio::spawn(backups::keep_up(
         Arc::clone(&store),
         folders.backups(),
-        settings.backups,
+        Arc::clone(&file),
         Arc::clone(&log),
         stopped.clone(),
     ));
 
-    leftovers::keep_clearing(
-        clearing,
-        settings.leftover_days,
-        Arc::clone(&log),
-        stopped.clone(),
-    );
+    leftovers::keep_clearing(clearing, file, Arc::clone(&log), stopped.clone());
 
     let mut told = stopped;
     let serving = axum::serve(listener, routes::router(app)).with_graceful_shutdown(async move {

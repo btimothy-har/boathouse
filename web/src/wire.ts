@@ -53,6 +53,63 @@ export interface LinkResponse {
   path: string;
 }
 
+// Settings
+
+/** Which engine does what, by name. Whatever is null is decided elsewhere. */
+export interface EngineChoice {
+  dockmaster: string | null;
+  skipper: string | null;
+  checker: string | null;
+}
+
+export interface CopiesChoice {
+  /** The folder they are made in. Without it they are with Boathouse's own files. */
+  folder: string | null;
+  /** The only folders of the repository that a copy has, besides the place's own. */
+  only: string[] | null;
+}
+
+/** What a browser may change. */
+export interface OpenSettings {
+  engines: EngineChoice;
+  place_engines: Record<PlaceKey, EngineChoice>;
+  copies: Record<PlaceKey, CopiesChoice>;
+  check_minutes: number;
+  leftover_days: number;
+  backups: number;
+  log_days: number;
+}
+
+export interface SettingsResponse extends OpenSettings {
+  /** Where the file is on the machine that Boathouse runs on. */
+  file: string;
+  version: string;
+  /** Why the file cannot be read. The values are then the last ones that could be, and nothing can be changed. */
+  problem: string | null;
+  port: number;
+  hosts: string[];
+  setup: Record<PlaceKey, string>;
+  /** What the file says and the running server does not do yet. */
+  waits_for_restart: string[];
+}
+
+/** What is left out or null stays as it is. A map replaces the one that was there. */
+export type EditSettings = { version: string } & {
+  [Name in keyof OpenSettings]?: OpenSettings[Name] | null;
+};
+
+export interface EngineState {
+  name: string;
+  version: string | null;
+  /** Why it cannot work now, in words for the person who has to fix it. */
+  problem: string | null;
+}
+
+export interface EnginesResponse {
+  /** The first does what nobody set. */
+  engines: EngineState[];
+}
+
 // Places
 
 export interface Place {

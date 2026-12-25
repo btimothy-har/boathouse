@@ -5,6 +5,7 @@
 use crate::clock::now;
 use crate::crew::Crew;
 use crate::log::Log;
+use crate::settings::SettingsFile;
 use boathouse_domain::leftovers::{Change, Thing, Touch, is_left_over};
 use boathouse_domain::{BoatId, DockId, PlaceKey, SessionId};
 use boathouse_host::git::{Cleared, Removed};
@@ -24,7 +25,7 @@ const KEPT_DAYS: u32 = 30;
 /// nothing, or the store could not be closed.
 pub(crate) fn keep_clearing(
     crew: Weak<Crew>,
-    days: u32,
+    settings: Arc<SettingsFile>,
     log: Arc<Log>,
     stopping: watch::Receiver<bool>,
 ) {
@@ -33,7 +34,9 @@ pub(crate) fn keep_clearing(
         let mut known = HashSet::new();
         while !*stopping.borrow() {
             if left.is_zero() {
-                let wrong: HashSet<String> = clear(&crew, days, now()).into_iter().collect();
+                let wrong: HashSet<String> = clear(&crew, settings.now().leftover_days, now())
+                    .into_iter()
+                    .collect();
                 // What goes on being wrong is said once.
                 for why in wrong.difference(&known) {
                     log.failed("clearing leftovers", why);

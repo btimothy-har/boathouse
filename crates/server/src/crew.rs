@@ -18,7 +18,7 @@ use boathouse_engine::wire::{Key as SessionKey, Reference};
 use boathouse_engine::{EngineError, EntryKind, Launch, Position, Role};
 use boathouse_host::terminals::{End, Key, Session, Start, State, TerminalError, Wait};
 use boathouse_protocol::{
-    Agent, AgentState, AgentTerminal, Copy, OpenBoat, Person, Said, TranscriptEntry,
+    Agent, AgentState, AgentTerminal, Copy, EngineState, OpenBoat, Person, Said, TranscriptEntry,
     TranscriptResponse, WaitingResponse, WaitsFor,
 };
 use boathouse_store::{AgentRecord, NewToken, Run, Store, StoreError};
@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
-use std::time::Duration;
+use std::thread;
 
 /// How the sessions are, as the machine told it last.
 enum Sight {
@@ -49,8 +49,6 @@ pub(crate) struct Crew {
     pub(crate) machine: Arc<dyn Machine>,
     /// Where the sessions reach this server.
     address: String,
-    /// How long the check of a plan's step may take.
-    pub(crate) check_limit: Duration,
     sight: Mutex<Sight>,
     /// Held by whoever starts what holds the terminals, so that it is tried once at a time.
     waking: Mutex<()>,
@@ -131,17 +129,11 @@ fn why_it_ended(end: End) -> String {
 
 impl Crew {
     /// Starts that the last server did not finish are settled here, before anyone can ask for a new one. So are checks.
-    pub fn new(
-        store: Arc<Store>,
-        machine: Arc<dyn Machine>,
-        address: String,
-        check_limit: Duration,
-    ) -> Arc<Self> {
+    pub fn new(store: Arc<Store>, machine: Arc<dyn Machine>, address: String) -> Arc<Self> {
         let crew = Self {
             store,
             machine,
             address,
-            check_limit,
             sight: Mutex::new(Sight::Lost(None)),
             waking: Mutex::new(()),
             busy: Mutex::new(HashMap::new()),
@@ -155,6 +147,27 @@ impl Crew {
         let crew = Arc::new(crew);
         crew.resume_checks();
         crew
+    }
+
+    /// Whether each engine can work now, asked of all of them at once.
+    pub fn engines(&self) -> Vec<EngineState> {
+        let look = |name: String| {
+            let installed = self
+                .machine
+                .engine(&name)
+                .and_then(|ready| ready.engine.installed().map_err(|e| e.to_string()));
+            EngineState {
+                name,
+                version: installed.clone().ok(),
+                problem: installed.err(),
+            }
+        };
+        thread::scope(|scope| {
+            let asked = self.machine.engines().into_iter();
+            let asked: Vec<_> = asked.map(|name| scope.spawn(move || look(name))).collect();
+            let answers = asked.into_iter().map(|one| one.join().expect("no panic"));
+            answers.collect()
+        })
     }
 
     fn lock_of(&self, agent: &AgentId) -> Arc<Mutex<()>> {

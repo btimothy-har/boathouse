@@ -3,7 +3,7 @@
 use crate::Settings;
 use boathouse_domain::{PlaceKey, printable_line};
 use boathouse_engine::Engine;
-use serde::Deserialize;
+use boathouse_protocol::EngineChoice;
 use std::sync::Arc;
 
 /// Makes an engine, given the environment that the person's login shell sets up.
@@ -34,16 +34,24 @@ impl Engines {
         self.first.0
     }
 
+    fn all(&self) -> impl Iterator<Item = &(&'static str, MakeEngine)> {
+        std::iter::once(&self.first).chain(&self.more)
+    }
+
+    /// The first one comes first.
+    pub fn names(&self) -> impl Iterator<Item = &'static str> {
+        self.all().map(|(name, _)| *name)
+    }
+
     /// The error is for the person, who may have written the name.
     pub fn make(&self, name: &str, env: &[(String, String)]) -> Result<Arc<dyn Engine>, String> {
-        let all = || std::iter::once(&self.first).chain(&self.more);
-        if let Some((_, make)) = all().find(|(known, _)| *known == name) {
+        if let Some((_, make)) = self.all().find(|(known, _)| *known == name) {
             return Ok(make(env));
         }
-        let known: Vec<&str> = all().map(|(known, _)| *known).collect();
+        let known: Vec<&str> = self.names().collect();
         Err(format!(
-            "this Boathouse has no engine called \"{}\", only {}. Look at \"engines\" in settings.json, and restart \
-             Boathouse after a change",
+            "this Boathouse has no engine called \"{}\", only {}. Choose another one in \
+             the settings",
             printable_line(name),
             known.join(" and ")
         ))
@@ -62,40 +70,34 @@ impl Work {
     pub const ALL: [Self; 3] = [Self::Dockmaster, Self::Skipper, Self::Checker];
 }
 
-/// Which engine does what, by name. Whatever is left out is decided elsewhere.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct Choice {
-    pub dockmaster: Option<String>,
-    pub skipper: Option<String>,
-    pub checker: Option<String>,
-}
-
-impl Choice {
-    fn of(&self, work: Work) -> Option<&str> {
-        match work {
-            Work::Dockmaster => &self.dockmaster,
-            Work::Skipper => &self.skipper,
-            Work::Checker => &self.checker,
-        }
-        .as_deref()
+fn chosen(choice: &EngineChoice, work: Work) -> Option<&str> {
+    match work {
+        Work::Dockmaster => &choice.dockmaster,
+        Work::Skipper => &choice.skipper,
+        Work::Checker => &choice.checker,
     }
+    .as_deref()
 }
 
 impl Settings {
     /// What is set for the place counts before what is set for all of them.
     pub fn engine_for(&self, place: &PlaceKey, work: Work) -> Option<&str> {
-        let here = self.place_engines.get(place).and_then(|here| here.of(work));
-        here.or_else(|| self.engines.of(work))
+        let here = self
+            .place_engines
+            .get(place)
+            .and_then(|here| chosen(here, work));
+        here.or_else(|| chosen(&self.engines, work))
     }
 
     /// The engines that agents may need, each once.
     pub fn engines_in_use<'a>(&'a self, first: &'a str) -> Vec<&'a str> {
         let mut all: Vec<&str> = Vec::new();
-        let usual = |work| self.engines.of(work).unwrap_or(first);
+        let usual = |work| chosen(&self.engines, work).unwrap_or(first);
         all.extend(Work::ALL.map(usual));
         let here = self.place_engines.values();
-        all.extend(here.flat_map(|here| Work::ALL.into_iter().filter_map(|work| here.of(work))));
+        all.extend(
+            here.flat_map(|here| Work::ALL.into_iter().filter_map(|work| chosen(here, work))),
+        );
         all.sort_unstable();
         all.dedup();
         all

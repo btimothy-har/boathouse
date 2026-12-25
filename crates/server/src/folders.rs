@@ -180,6 +180,17 @@ pub(crate) fn make_folder(path: &Path) -> Result<(), String> {
 
 /// Writes a file that only its owner can read. It appears whole or not at all.
 fn write_private(path: &Path, text: &str) -> Result<(), String> {
+    write_whole(path, text, Permissions::from_mode(0o600))
+}
+
+/// Writes a file that may be the person's own work: one that is there keeps its permissions, and a link to it stays.
+pub(crate) fn replace_file(path: &Path, text: &str) -> Result<(), String> {
+    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let mode = fs::metadata(&real).map_or(Permissions::from_mode(0o600), |file| file.permissions());
+    write_whole(&real, text, mode)
+}
+
+fn write_whole(path: &Path, text: &str, permissions: Permissions) -> Result<(), String> {
     let staged = path.with_extension("part");
     let _ = fs::remove_file(&staged);
     OpenOptions::new()
@@ -189,6 +200,7 @@ fn write_private(path: &Path, text: &str) -> Result<(), String> {
         .open(&staged)
         .and_then(|mut file| {
             file.write_all(text.as_bytes())?;
+            file.set_permissions(permissions)?;
             file.sync_all()
         })
         .and_then(|()| fs::rename(&staged, path))
