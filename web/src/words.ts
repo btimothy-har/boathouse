@@ -247,6 +247,10 @@ export function agentLine(agent: Agent): string | null {
   }
 }
 
+/** Whether it is the Dockmaster of a Dock that is open. A place has one at a time. */
+export const leadsDock = ({ person, state }: Pick<Agent, "person" | "state">) =>
+  person.kind === "dockmaster" && state !== "closed";
+
 export type AgentOffer = "stop" | "restart" | "close";
 
 /** Which buttons there are for an agent. The server decides whether one goes through. */

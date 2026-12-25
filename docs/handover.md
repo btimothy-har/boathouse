@@ -62,8 +62,8 @@ Phase 6, acceptance: the checklist in [plan.md](plan.md), on local builds. It en
 is phase 7 and comes last: the workflow, the first release, and installing from it. Install and upgrade are built already.
 
 Lane 1: runs on a real model. Two tickets went through, see item 10 below.
-Lane 2: the web app in the style of Slack. The sidebar is done (decision 65). Next: open posts, Stop beside the
-conversation, and the other views. The first needs the queue rules above, which are lane 1's.
+Lane 2: the web app in the style of Slack. The sidebar and Stop in a channel are done (decision 65).
+Next: open posts, which need the queue rules above from lane 1, and the other views.
 Lane 3: faults in omp's adapter that those runs show.
 
 Open on the checklist: a planted bug on a real model (2), the night (3), the guesses (4), a real phone (5), the same Mac

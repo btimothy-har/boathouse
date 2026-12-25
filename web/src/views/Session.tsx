@@ -156,7 +156,7 @@ function About({ id, agent }: { id: AgentId; agent: Agent }) {
   );
 }
 
-function StopButton({ id }: { id: AgentId }) {
+export function StopButton({ id }: { id: AgentId }) {
   const stopping = useSending(() => api.stopAgent(id));
   return (
     <>

@@ -50,6 +50,32 @@ test("a session is read as it happens, with what a call gave folded into it", as
   await expect(page.getByText("README.md")).toBeVisible();
 });
 
+test("a channel shows what its Dockmaster does, and stops it", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addPlace(REPO);
+  await page.goto("/#/channels/1");
+  await page.getByRole("button", { name: "Open a dock" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const dock = page.getByRole("region", { name: "Dock", exact: true });
+  await expect(dock).toContainText("Starting");
+  await expect(page).toHaveURL(/channels\/1$/);
+  const stop = page.getByRole("button", { name: "Stop", exact: true });
+  await expect(stop).toHaveCount(0);
+
+  await expect.poll(() => server.feeds.size).toBe(1);
+  workspace.setState("ag_1", { state: "working" });
+  await expect(dock).toContainText("Working");
+  await page.getByRole("textbox", { name: "Write in #general" }).fill("Later is fine.");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("list", { name: "Posts" })).toContainText("Later is fine.");
+  expect(workspace.agent("ag_1").asked).toEqual([]);
+  await stop.click();
+  await expect(dock).toContainText("Turn ended");
+  await expect(stop).toHaveCount(0);
+  expect(workspace.agent("ag_1").asked).toEqual(["stop"]);
+});
+
 test("an agent is told something, stopped, restarted and closed", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO);
