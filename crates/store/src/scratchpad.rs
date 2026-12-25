@@ -8,8 +8,18 @@ use boathouse_domain::scratchpad::{
     strike_reason,
 };
 use boathouse_domain::{Caller, DockId, PlaceKey, Refusal};
-use boathouse_protocol::{ChangeBody, EntriesResponse, Entry, StrikeEntry, WriteEntry};
+use boathouse_protocol::{ChangeBody, EntriesResponse, Entry};
 use rusqlite::{Connection, OptionalExtension, Params, params};
+
+/// An entry as somebody wants to write it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteEntry {
+    pub text: String,
+    pub evidence: Option<String>,
+    pub standing_rule: bool,
+    /// Chosen by the sender. Writing again with the same key answers with the entry written the first time.
+    pub key: Option<String>,
+}
 
 /// Which entries to look for. The default is the newest ones that stand.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -206,11 +216,11 @@ impl Store {
         caller: &Caller,
         dock: &DockId,
         id: i64,
-        wanted: &StrikeEntry,
+        reason: &str,
         now: i64,
     ) -> Result<Entry> {
         may_use(caller, dock)?;
-        let reason = strike_reason(&wanted.reason)?;
+        let reason = strike_reason(reason)?;
         self.write(|tx| {
             let place = fleet::place_of(tx, dock)?;
             let struck: Option<bool> = tx

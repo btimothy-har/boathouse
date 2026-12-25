@@ -55,7 +55,6 @@ test("general comes first in its category, whatever the other channels are calle
     unread: 0,
     unanswered: 0,
     read_through: 0,
-    last_post_at: null,
   };
   const channel = (id: number, name: string): Conversation => ({
     ...held,
@@ -91,7 +90,6 @@ test("the end of a turn is not the end of the work, and an agent says what it wa
     since: null,
     holds,
     copy: null,
-    created_at: 0,
     ...state,
   });
   const held: Agent["holds"] = [{ number: 1, title: "x", state: "claimed", closed_as: null }];
@@ -124,7 +122,6 @@ test("a post in a ticket can name the agents of its own place", () => {
     unread: 0,
     unanswered: 0,
     read_through: 0,
-    last_post_at: null,
   });
   const dockmaster = people[2] as Person;
   const all = [line(1, "/a", dockmaster), line(2, "/a", SKIPPER), line(3, "/b", SKIPPER)];

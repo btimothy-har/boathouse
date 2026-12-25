@@ -4,28 +4,18 @@ use boathouse_domain::{Caller, PlaceKey, Refusal, printable_line};
 use boathouse_protocol::{AddPlace, ChangeBody, Place};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-const PLACE: &str = "
-SELECT p.key, p.label, p.added_at,
-    (SELECT COUNT(*) FROM tickets t WHERE t.place = p.key AND t.state <> 'closed'),
-    (SELECT COUNT(*) FROM conversations c JOIN posts s ON s.conversation_id = c.id
-     WHERE c.place = p.key AND c.archived_at IS NULL AND s.id > c.read_through AND s.author_kind <> 'human')
-FROM places p";
+const PLACE: &str = "SELECT p.key, p.label FROM places p";
 
 const MAX_LABEL: usize = 60;
 
-fn row(r: &Row<'_>) -> rusqlite::Result<(String, String, i64, u32, u32)> {
-    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+fn row(r: &Row<'_>) -> rusqlite::Result<(String, String)> {
+    Ok((r.get(0)?, r.get(1)?))
 }
 
-fn place(
-    (key, label, added_at, open_tickets, unread): (String, String, i64, u32, u32),
-) -> Result<Place> {
+fn place((key, label): (String, String)) -> Result<Place> {
     Ok(Place {
         key: PlaceKey::parse(&key).map_err(|_| unreadable("a place"))?,
         label,
-        added_at,
-        open_tickets,
-        unread,
     })
 }
 

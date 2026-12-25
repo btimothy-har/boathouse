@@ -87,10 +87,8 @@ impl Store {
     }
 
     /// Keeps a sign-in link and answers with when it stops working.
-    pub fn add_link(&self, link: &NewToken<'_>, now: i64) -> Result<i64> {
-        let expires_at = now + LINK_LIFE;
-        self.write(|tx| insert(tx, link, "link", None, now, Some(expires_at)))?;
-        Ok(expires_at)
+    pub fn add_link(&self, link: &NewToken<'_>, now: i64) -> Result<()> {
+        self.write(|tx| insert(tx, link, "link", None, now, Some(now + LINK_LIFE)))
     }
 
     /// Uses a link up and signs a browser in. Refused when the link is unknown, used or too old.

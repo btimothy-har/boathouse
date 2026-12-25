@@ -100,16 +100,15 @@ pub(crate) async fn make_link(
     }
     let secret = secret();
     let path = format!("/sign-in?t={secret}");
-    let expires_at = app
-        .store(move |store| {
-            let link = NewToken {
-                id: TokenId::mint(random()),
-                secret: &secret,
-            };
-            store.add_link(&link, now())
-        })
-        .await?;
-    Ok(Json(LinkResponse { path, expires_at }))
+    app.store(move |store| {
+        let link = NewToken {
+            id: TokenId::mint(random()),
+            secret: &secret,
+        };
+        store.add_link(&link, now())
+    })
+    .await?;
+    Ok(Json(LinkResponse { path }))
 }
 
 #[derive(Deserialize)]

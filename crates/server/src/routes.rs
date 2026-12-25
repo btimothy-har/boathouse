@@ -18,11 +18,10 @@ use boathouse_protocol::{
     ActOnPlan, ActOnTicket, AddPlace, Agent, AgentTerminal, AgentsResponse, AssignResponse,
     AssignTicket, Conversation, ConversationsResponse, EditChannel, EditTicket, EntriesResponse,
     FileTicket, LabelsResponse, MarkRead, OpenBoat, OpenChannel, OpenDock, Person, Place,
-    PlacesResponse, Plan, PlansResponse, Post, PostsResponse, PressKey, Screen, ServerInfo,
-    TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse,
-    WritePost,
+    PlacesResponse, Plan, PlansResponse, Post, PostsResponse, PressKey, Screen, TerminalKey,
+    Ticket, TicketDetail, TicketsResponse, TranscriptResponse, WaitingResponse, WritePost,
 };
-use boathouse_store::{SCHEMA, TicketFilter};
+use boathouse_store::TicketFilter;
 use serde::Deserialize;
 use std::sync::Arc;
 use std::time::Instant;
@@ -34,7 +33,6 @@ type Answer<T> = Result<Json<T>, ApiError>;
 pub(crate) fn router(app: App) -> Router {
     let api: &[(&str, MethodRouter<App>)] = &[
         ("/health", get(health)),
-        ("/server", get(server)),
         ("/me", get(sign_in::me)),
         ("/sign-in-links", post(sign_in::make_link)),
         ("/sign-out", post(sign_in::sign_out)),
@@ -138,13 +136,6 @@ async fn around(State(app): State<App>, mut request: Request, next: Next) -> Res
 async fn health(State(app): State<App>) -> Result<StatusCode, ApiError> {
     app.store(|store| store.changes_after(None)).await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-async fn server(Human(_): Human) -> Json<ServerInfo> {
-    Json(ServerInfo {
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-        schema: SCHEMA,
-    })
 }
 
 #[derive(Deserialize)]

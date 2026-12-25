@@ -10,7 +10,7 @@ use boathouse_domain::plans::{Outcome, Stage, StepKind};
 use boathouse_domain::tickets::CloseReason;
 use boathouse_domain::{AgentId, BoatId, DockId, SessionId};
 use boathouse_protocol::*;
-use boathouse_store::{Ended, NewToken, Store, StoreError};
+use boathouse_store::{Ended, NewToken, Store, StoreError, WriteEntry};
 use common::*;
 use rusqlite::Connection;
 use rusqlite::types::Value;

@@ -344,7 +344,7 @@ fn an_edit_changes_what_it_names_and_an_empty_one_nothing() {
 }
 
 #[test]
-fn a_label_keeps_its_colour_and_counts_open_tickets() {
+fn a_label_keeps_its_colour() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
@@ -360,10 +360,9 @@ fn a_label_keeps_its_colour_and_counts_open_tickets() {
         ..new
     };
     store.file_ticket(&Human, &elsewhere, 5, 1).expect("file");
-    let expected = LabelInUse {
+    let expected = TicketLabel {
         name: "web".into(),
         colour: ticket.labels[0].colour,
-        open: 1,
     };
     assert_eq!(store.labels(&Human, &repo()), Ok(vec![expected]));
 }
@@ -494,28 +493,6 @@ fn an_assignment_is_told_undone_and_withdrawn() {
     assert_eq!(now().assigned_to, None);
     assert_eq!(refused(assign(&Human, 5, None)), Invalid);
     assert_eq!(refused(assign(&Human, 77, None)), NotFound);
-}
-
-#[test]
-fn a_boat_that_finished_is_sent_back() {
-    let folder = Folder::new();
-    let store = folder.open();
-    crew(&store);
-    let number = ready(&store, "work");
-    moved(&store, &skipper(1), number, CLAIM);
-    moved(&store, &skipper(1), number, TicketAction::Finish);
-    for (boat, sent_back) in [(2, false), (1, true)] {
-        let to = AssignTicket {
-            boat_id: BoatId::mint(boat),
-            text: None,
-            seen_holder: None,
-            key: None,
-        };
-        let done = store
-            .assign_ticket(&dockmaster(1), &repo(), number, &to, 30)
-            .expect("assign");
-        assert_eq!(done.response.sent_back, sent_back, "boat {boat}");
-    }
 }
 
 #[test]

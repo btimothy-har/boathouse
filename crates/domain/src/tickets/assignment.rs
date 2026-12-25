@@ -36,8 +36,6 @@ impl Seen {
 pub struct AssignRequest<'a> {
     pub boat: &'a BoatFacts,
     pub seen_holder: Option<&'a Seen>,
-    /// The boat whose skipper wrote the ticket's newest `done`, if a skipper did.
-    pub last_finished_by: Option<&'a BoatId>,
     /// When an earlier assignment to this boat was withdrawn, if it was.
     pub withdrawn_at: Option<i64>,
 }
@@ -52,8 +50,6 @@ pub enum AssignOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assigned {
     pub assignment: Assignment,
-    /// The boat finished this ticket before and is being asked to do more on it.
-    pub sent_back: bool,
     pub undo: Undo,
 }
 
@@ -111,7 +107,6 @@ pub fn assign(
             boat: boat.id.clone(),
             serial,
         },
-        sent_back: ticket.standing == Standing::Done && request.last_finished_by == Some(&boat.id),
         undo: Undo {
             serial,
             previous: ticket.assignment.clone(),

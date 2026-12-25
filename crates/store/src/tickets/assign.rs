@@ -50,18 +50,15 @@ impl Store {
                 return Ok(Assigned {
                     response: AssignResponse {
                         assigned: true,
-                        sent_back: false,
                         ticket: read::one(tx, place, number)?,
                     },
                     undo: None,
                 });
             }
             let boat = boat(tx, &wanted.boat_id, place)?;
-            let finished_by = last_finished_by(tx, &row)?;
             let request = AssignRequest {
                 boat: &boat,
                 seen_holder: seen.as_ref(),
-                last_finished_by: finished_by.as_ref(),
                 withdrawn_at: withdrawn_at(tx, &row, &boat.id)?,
             };
             let assigned = match tickets::assign(&row.ticket, caller, request)? {
@@ -94,7 +91,6 @@ impl Store {
             Ok(Assigned {
                 response: AssignResponse {
                     assigned: assigned.is_some(),
-                    sent_back: assigned.as_ref().is_some_and(|a| a.sent_back),
                     ticket: read::one(tx, place, number)?,
                 },
                 undo: assigned.map(|a| a.undo),
@@ -204,20 +200,6 @@ fn boat(db: &Connection, id: &BoatId, place: &PlaceKey) -> Result<BoatFacts> {
         open,
         in_place,
     })
-}
-
-/// The boat behind the ticket's newest `done`, if a skipper wrote it.
-fn last_finished_by(db: &Connection, row: &Row) -> Result<Option<BoatId>> {
-    let boat: Option<Option<String>> = db
-        .prepare_cached(
-            "SELECT a.boat_id FROM posts s LEFT JOIN agents a ON a.id = s.author_agent
-             WHERE s.conversation_id = ?1 AND s.change = 'done' ORDER BY s.id DESC LIMIT 1",
-        )?
-        .query_row([row.conversation], |r| r.get(0))
-        .optional()?;
-    boat.flatten()
-        .map(|raw| BoatId::parse(&raw).map_err(|_| unreadable("a boat")))
-        .transpose()
 }
 
 fn withdrawn_at(db: &Connection, row: &Row, boat: &BoatId) -> Result<Option<i64>> {

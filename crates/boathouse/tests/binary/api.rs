@@ -25,10 +25,6 @@ fn one(number: u32, rest: &str) -> String {
 fn places_tickets_and_labels() {
     let home = Home::new();
     let server = home.serve();
-    let info = server.get("/api/v1/server");
-    assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
-    assert!(info["schema"].as_u64().expect("a number") >= 1);
-
     let added = server.post(
         "/api/v1/places",
         &json!({"key": "/work/repo", "label": "Repo"}),

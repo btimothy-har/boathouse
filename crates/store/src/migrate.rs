@@ -9,9 +9,6 @@ use std::time::Duration;
 /// entries here never change again.
 const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_start.sql")];
 
-/// The number of the newest change this version knows.
-pub const SCHEMA: u32 = MIGRATIONS.len() as u32;
-
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
     let broken = |what: &str, e: &dyn std::fmt::Display| {
         StoreError::Broken(format!("{what} {}: {e}", path.display()))

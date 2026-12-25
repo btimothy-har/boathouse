@@ -35,7 +35,6 @@ test("a post is open until somebody answered it", () => {
     unread: 0,
     unanswered: 2,
     read_through: 0,
-    last_post_at: NOON,
   };
   const posts = [
     post(1),

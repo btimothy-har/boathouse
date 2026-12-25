@@ -219,20 +219,10 @@ pub struct AssignTicket {
 pub struct AssignResponse {
     /// `false` when somebody other than `seen_holder` holds the ticket. Nothing was changed.
     pub assigned: bool,
-    /// The boat finished this ticket before.
-    pub sent_back: bool,
     pub ticket: Ticket,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LabelInUse {
-    pub name: String,
-    pub colour: LabelColour,
-    /// How many tickets with it are not closed.
-    pub open: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LabelsResponse {
-    pub labels: Vec<LabelInUse>,
+    pub labels: Vec<TicketLabel>,
 }

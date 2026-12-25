@@ -18,7 +18,6 @@ pub struct Agent {
     pub holds: Vec<TicketRef>,
     /// A skipper's own checkout, once there is one.
     pub copy: Option<Copy>,
-    pub created_at: i64,
 }
 
 /// `Done` is the end of a turn and not of the work, and no state says that a post was read.

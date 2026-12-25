@@ -74,7 +74,7 @@ const openPosts = (posts: Post[], channel: boolean) =>
 
 /** Places, tickets and conversations in memory, with just enough of the rules to try the app against. */
 export class Workspace {
-  readonly places: Omit<Place, "open_tickets" | "unread">[] = [];
+  readonly places: Place[] = [];
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
@@ -87,12 +87,13 @@ export class Workspace {
   constructor(private readonly tell: (change: ChangeBody & { place: string }) => void) {}
 
   addPlace(key: string, label = key.split("/").at(-1) ?? key): Place {
-    if (!this.places.some((place) => place.key === key)) {
-      this.places.push({ key, label, added_at: Date.now() });
-      this.converse(key, { channel: "general", archived_at: null });
-      this.tell({ type: "place_added", place: key });
-    }
-    return this.place(key);
+    const known = this.places.find((place) => place.key === key);
+    if (known) return known;
+    const place = { key, label };
+    this.places.push(place);
+    this.converse(key, { channel: "general", archived_at: null });
+    this.tell({ type: "place_added", place: key });
+    return place;
   }
 
   /** Opens the direct line that every agent has from its start. */
@@ -110,7 +111,6 @@ export class Workspace {
         conversation_id,
         since: now,
         copy,
-        created_at: now,
         state: "idle",
       },
       transcript: [],
@@ -180,7 +180,7 @@ export class Workspace {
       }
       this.tell({ type: "ticket_assigned", number, boat_id: boat.id, place });
     }
-    return { assigned: known, sent_back: false, ticket: this.view(ticket) };
+    return { assigned: known, ticket: this.view(ticket) };
   }
 
   private agentRoute(key: string, id: string, { query, body }: Call): unknown {
@@ -485,7 +485,7 @@ export class Workspace {
     }
     switch (key) {
       case "GET places":
-        return answer({ places: this.places.map((one) => this.place(one.key)) });
+        return answer({ places: this.places });
       case "POST places": {
         const { key, label } = body as { key: string; label?: string };
         if (!key.startsWith("/")) throw new Refused("invalid", "a place is a full path");
@@ -666,18 +666,6 @@ export class Workspace {
     return post;
   }
 
-  private place(key: string): Place {
-    const place = this.places.find((one) => one.key === key);
-    if (!place) throw new Refused("not_found", "there is no such place");
-    const own = this.conversations.filter((one) => one.place === key);
-    return {
-      ...place,
-      open_tickets: this.tickets.filter((one) => one.place === key && one.state !== "closed")
-        .length,
-      unread: own.reduce((sum, one) => sum + this.about(one).unread, 0),
-    };
-  }
-
   private ticket(place: string, number: number): StoredTicket {
     const found = this.tickets.find((one) => one.place === place && one.number === number);
     if (!found) throw new Refused("not_found", `there is no ticket #${number}`);
@@ -729,7 +717,6 @@ export class Workspace {
       read_through,
       unread: posts.filter((post) => post.id > read_through && post.author.kind !== "human").length,
       unanswered: openPosts(posts, "channel" in about),
-      last_post_at: posts.at(-1)?.at ?? null,
     };
     if ("channel" in about) {
       return { ...shared, kind: "channel", name: about.channel, archived_at: about.archived_at };

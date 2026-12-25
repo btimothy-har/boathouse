@@ -12,12 +12,4 @@ pub struct Me {
 pub struct LinkResponse {
     /// Starts with `/`, so the caller puts the address it reaches the server at in front.
     pub path: String,
-    pub expires_at: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ServerInfo {
-    pub version: String,
-    /// The number of the newest database change this server knows.
-    pub schema: u32,
 }

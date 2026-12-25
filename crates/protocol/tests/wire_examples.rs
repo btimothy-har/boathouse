@@ -204,7 +204,6 @@ fn conversations() -> Vec<Conversation> {
         unread: 2,
         unanswered: 1,
         read_through: 0,
-        last_post_at: Some(1_800_000_000_000),
     };
     vec![
         about(
@@ -270,7 +269,6 @@ fn agents() -> Vec<Agent> {
             path: "/work/copies/repo/kestrel".into(),
             branch: "boat/kestrel".into(),
         }),
-        created_at: 1_800_000_000_000,
     };
     let mut all: Vec<Agent> = states.map(agent).into();
     all.push(Agent {
@@ -495,15 +493,6 @@ fn examples() -> String {
         "LinkResponse",
         LinkResponse {
             path: "/sign-in?t=0123456789abcdef".into(),
-            expires_at: 1_800_000_600_000,
-        },
-    );
-    out.one(
-        "server",
-        "ServerInfo",
-        ServerInfo {
-            version: "0.1.0".into(),
-            schema: 1,
         },
     );
 
@@ -514,9 +503,6 @@ fn examples() -> String {
             places: vec![Place {
                 key: place(),
                 label: "repo".into(),
-                added_at: 1_800_000_000_000,
-                open_tickets: 3,
-                unread: 2,
             }],
         },
     );
@@ -654,7 +640,6 @@ fn examples() -> String {
         "AssignResponse",
         AssignResponse {
             assigned: true,
-            sent_back: false,
             ticket: claimed_ticket(),
         },
     );
@@ -662,10 +647,9 @@ fn examples() -> String {
         "labels",
         "LabelsResponse",
         LabelsResponse {
-            labels: vec![LabelInUse {
+            labels: vec![TicketLabel {
                 name: "web".into(),
                 colour: LabelColour::Cyan,
-                open: 1,
             }],
         },
     );
@@ -870,23 +854,6 @@ fn examples() -> String {
                 },
             ],
             more: 0,
-        },
-    );
-    out.one(
-        "writeEntry",
-        "WriteEntry",
-        WriteEntry {
-            text: "Merge only on a green check".into(),
-            evidence: None,
-            standing_rule: true,
-            key: Some("a-key-of-its-own".into()),
-        },
-    );
-    out.one(
-        "strikeEntry",
-        "StrikeEntry",
-        StrikeEntry {
-            reason: "CI does it now".into(),
         },
     );
     out.file()

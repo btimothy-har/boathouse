@@ -127,7 +127,6 @@ fn read_marks_only_move_forward_and_only_to_what_is_there() {
     let elsewhere = file(&store, "makes an id in another conversation");
     assert!(elsewhere.0 > 0);
     assert_eq!(general(&store).unread, 2);
-    assert_eq!(store.places().expect("places")[1].unread, 2);
 
     store.mark_read(&Human, id, posts[0], 7).expect("mark");
     assert_eq!(

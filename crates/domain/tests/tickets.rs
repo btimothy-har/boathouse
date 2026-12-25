@@ -130,7 +130,7 @@ fn a_done_ticket_goes_back_only_by_return_or_assignment() {
     let sent_back = board
         .assign(&dockmaster(1), ticket, 1, None)
         .expect("assign");
-    assert!(matches!(sent_back, AssignOutcome::Assigned(a) if a.sent_back));
+    assert!(matches!(sent_back, AssignOutcome::Assigned(_)));
     assert_eq!(
         board.refused(&skipper(2), ticket, Action::Claim, "").kind,
         Conflict
