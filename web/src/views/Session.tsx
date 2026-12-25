@@ -35,10 +35,6 @@ export function SessionPage({ id }: { id: AgentId }) {
       ? ["Session", "Terminal", "Notes"]
       : ["Session", "Terminal"];
 
-  useEffect(() => {
-    document.title = `${name} · Boathouse`;
-  }, [name]);
-
   return (
     <Page
       title={name}

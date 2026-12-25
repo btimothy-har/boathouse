@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { checkSignIn } from "./data";
+import { useTitle } from "./ui/title";
 
 /** Whether the page was opened by a sign-in link that did not work. Read once, then taken out of the address. */
 function takeFailedLink(): boolean {
@@ -14,9 +15,9 @@ export function SignInPage() {
   const [failed, setFailed] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
 
+  useTitle("Sign in");
   useLayoutEffect(() => setFailed(takeFailedLink()), []);
   useEffect(() => {
-    document.title = "Sign in · Boathouse";
     // The link may have been opened in another tab.
     const look = () => void checkSignIn().catch(() => {});
     window.addEventListener("focus", look);

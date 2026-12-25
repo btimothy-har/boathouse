@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { api, isUnreachable, planMoved, queries, useQuery } from "../data";
 import { useDraft } from "../drafts";
 import { Markdown } from "../markdown";
@@ -28,10 +28,6 @@ export function PlanPage({ id }: { id: number }) {
   const answer = useQuery(queries.plan(id));
   const plan = answer.data;
   const name = plan ? `Float plan of ${personName(plan.skipper)}` : "Float plan";
-
-  useEffect(() => {
-    document.title = `${name} · Boathouse`;
-  }, [name]);
 
   return (
     <Page

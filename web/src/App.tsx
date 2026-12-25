@@ -12,15 +12,6 @@ import { TicketPage } from "./views/Ticket";
 import { WaitingView } from "./views/Waiting";
 import { unreadIn } from "./words";
 
-const TITLES: Partial<Record<Route["view"], string>> = {
-  waiting: "Waiting on you",
-  channels: "Channels",
-  board: "Board",
-  file: "File a ticket",
-  agents: "Agents",
-  unknown: "Not found",
-};
-
 export function App() {
   const signIn = useSignIn();
   if (signIn === "unknown") return <Knock />;
@@ -55,12 +46,6 @@ function Workspace() {
   const route = useRoute();
   const conversations = useQuery(queries.conversations()).data?.conversations ?? [];
   const waiting = useQuery(queries.waiting()).data;
-
-  useEffect(() => {
-    // Conversations and tickets name themselves once they are read.
-    const title = TITLES[route.view];
-    if (title) document.title = `${title} · Boathouse`;
-  }, [route.view]);
 
   return (
     <Shell
