@@ -1,5 +1,4 @@
 import type {
-  ActOnPlan,
   ActOnTicket,
   Agent,
   AgentId,
@@ -17,8 +16,6 @@ import type {
   LabelsResponse,
   Person,
   Place,
-  Plan,
-  PlanStage,
   Post,
   PostsResponse,
   Receipt,
@@ -29,7 +26,6 @@ import type {
   TicketState,
   TranscriptEntry,
   UpdateKind,
-  WaitingResponse,
   WritePost,
 } from "../../src/wire";
 import { type Call, Refused } from "./stand-in";
@@ -82,7 +78,6 @@ export class Workspace {
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
-  readonly plans: Plan[] = [];
   /** The first does what nobody set. */
   engines: EngineState[] = [{ name: "one", version: "1.2", problem: null, offers: null }];
   settings: SettingsResponse = {
@@ -118,6 +113,10 @@ export class Workspace {
     this.converse(key, { channel: "general", archived_at: null });
     this.tell({ type: "place_added", place: key });
     return place;
+  }
+
+  addChannel(place: string, name: string): number {
+    return this.converse(place, { channel: name, archived_at: null }).id;
   }
 
   /** Opens the direct line that every agent has from its start. */
@@ -251,11 +250,6 @@ export class Workspace {
         this.setState(id as AgentId, { state: "starting" });
         return this.seen(this.agent(id));
       case "POST agents/id/close":
-        for (const post of this.conversations.flatMap((one) => one.posts)) {
-          if (post.ask?.state === "open" && idOf(post.author) === id) {
-            post.ask = { state: "withdrawn" };
-          }
-        }
         this.setState(id as AgentId, { state: "closed", note: "Everything was committed." });
         return this.seen(this.agent(id));
       case "GET agents/id/scratchpad":
@@ -273,105 +267,6 @@ export class Workspace {
       default:
         throw new Refused("not_found", "there is nothing at this address");
     }
-  }
-
-  /** A plan of one agent, with one build step unless `more` says otherwise. */
-  addPlan(place: string, operator: Person, more: Partial<Plan> = {}): Plan {
-    const now = Date.now();
-    const plan = {
-      id: this.plans.length + 1,
-      place,
-      operator,
-      goals: ["The board shows what comes next"],
-      tickets: [],
-      steps: [
-        {
-          kind: "build",
-          goal: "Show the queue in order",
-          criteria: ["The first ticket is on top"],
-          result: null,
-          looks: 0,
-          look_due: true,
-          items: [],
-          checks: [],
-          ended: null,
-        },
-      ],
-      count: 0,
-      created_at: now,
-      updated_at: now,
-      stage: "working",
-      ...more,
-    } as Plan;
-    this.plans.unshift(plan);
-    this.tell({ type: "plan_changed", plan_id: plan.id, place });
-    return plan;
-  }
-
-  plan(id: number): Plan {
-    const found = this.plans.find((one) => one.id === id);
-    if (!found) throw new Refused("not_found", "there is no such plan");
-    return found;
-  }
-
-  setPlan(id: number, stage: PlanStage): Plan {
-    const plan = this.plan(id);
-    Object.assign(plan, stage, { updated_at: Date.now() });
-    this.tell({ type: "plan_changed", plan_id: id, place: plan.place });
-    return plan;
-  }
-
-  private answerPlan(id: number, request: ActOnPlan): Plan {
-    const plan = this.plan(id);
-    const text = request.text?.trim() ?? "";
-    if (request.action === "stop") {
-      if (!text) throw new Refused("invalid", "say why the plan stops");
-      return this.setPlan(id, { stage: "stopped", why: text });
-    }
-    if (plan.stage !== "held" || plan.hold !== request.hold) {
-      throw new Refused("conflict", "the plan is not held for that any more: read it again");
-    }
-    const { kind } = plan.because;
-    const again = kind === "check_failed" && request.action === "continue";
-    if (!text && !again && request.action !== "approve") {
-      throw new Refused("invalid", "say what the operator should do");
-    }
-    if (again) return this.setPlan(id, { stage: "checking", check: plan.hold + 1 });
-    const step = plan.steps.find((one) => one.ended === null);
-    if (step && request.action === "approve" && kind !== "change_asked") {
-      step.ended = { how: "approved", by: "person", text };
-    }
-    const over = plan.steps.every((one) => one.ended);
-    return this.setPlan(id, { stage: over ? "finished" : "working" });
-  }
-
-  /** A Foreman asks the person something, or an Operator its Foreman. */
-  ask(conversation: number, text: string, agent: Person): Post {
-    const post = this.enter(this.conversation(conversation), agent, text, null);
-    post.ask = { state: "open" };
-    return post;
-  }
-
-  private waiting(): WaitingResponse {
-    const asks = this.conversations.flatMap((one) =>
-      one.posts
-        .filter((post) => post.ask?.state === "open" && post.author.kind === "foreman")
-        .map((post) => ({ conversation: this.about(one), post })),
-    );
-    const plans = this.plans.filter((one) => one.stage === "held");
-    const checking = this.plans.filter((one) => one.stage === "checking");
-    const waits = new Set([
-      ...asks.map(({ post }) => idOf(post.author)),
-      ...[...plans, ...checking].map((one) => idOf(one.operator)),
-    ]);
-    const agents = this.agents
-      .map((one) => this.seen(one))
-      .filter(({ state, holds, person }) => {
-        if (["blocked", "failed", "ended"].includes(state)) return true;
-        const rests = state === "idle" || state === "done";
-        return rests && holds.length > 0 && !waits.has(idOf(person));
-      });
-    return { asks: asks.sort((a, b) => a.post.id - b.post.id), plans: plans.reverse(), agents };
   }
 
   /** The agent takes a post, and answers it when there is a text to answer with. */
@@ -524,7 +419,6 @@ export class Workspace {
     const answer = (value: unknown) => ({ answer: value });
 
     const key = `${method} ${noun}${id && "/id"}${verb && `/${verb}`}`;
-    if (key === "GET waiting") return answer(this.waiting());
     if (["agents", "floors", "jobs"].includes(noun)) {
       return answer(this.agentRoute(key, id, call));
     }
@@ -573,19 +467,6 @@ export class Workspace {
         const key = wanted.text ? wanted.key : null;
         return answer(this.once(key, () => this.assign(place, number, wanted)));
       }
-      case "GET plans":
-        return answer({
-          plans: this.plans.filter(
-            (one) =>
-              (!place || one.place === place) &&
-              (!query.get("agent") || idOf(one.operator) === query.get("agent")) &&
-              (query.get("over") === "true" || !["finished", "stopped"].includes(one.stage)),
-          ),
-        });
-      case "GET plans/id":
-        return answer(this.plan(number));
-      case "POST plans/id/act":
-        return answer(this.answerPlan(number, body as ActOnPlan));
       case "GET labels":
         return answer(this.labels(place));
       case "GET conversations": {
@@ -655,7 +536,6 @@ export class Workspace {
   /** Who a post is for: the ticket's holder, a channel's Foreman, the agent of a direct line, and who is named. */
   private readers(conversation: StoredConversation, author: Person, mentions: AgentId[]): Person[] {
     const { place, about } = conversation;
-    const asked = author.kind === "human" ? this.answerAsks(conversation) : [];
     const agents = this.conversations.flatMap((one) =>
       one.place === place && "direct" in one.about ? [one.about.direct] : [],
     );
@@ -673,18 +553,9 @@ export class Workspace {
         : "ticket" in about
           ? this.ticket(place, about.ticket).holder
           : (agents.find((one) => author.kind === "human" && one.kind === "foreman") ?? null);
-    const ids = new Set([own, ...mentioned, ...asked].map(idOf));
+    const ids = new Set([own, ...mentioned].map(idOf));
     ids.delete(idOf(author));
-    return [own, ...mentioned, ...asked].filter(
-      (one): one is Person => ids.delete(idOf(one)) && !!idOf(one),
-    );
-  }
-
-  /** Answers with whoever asked. The person's post is about to be the next one. */
-  private answerAsks(conversation: StoredConversation): Person[] {
-    const open = conversation.posts.filter((post) => post.ask?.state === "open");
-    for (const post of open) post.ask = { state: "answered", by: this.lastPost + 1 };
-    return open.map((post) => post.author);
+    return [own, ...mentioned].filter((one): one is Person => ids.delete(idOf(one)) && !!idOf(one));
   }
 
   private enter(

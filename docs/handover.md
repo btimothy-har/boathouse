@@ -21,6 +21,9 @@ adapter to stop a turn, since its Stop holds back posts until a person types.
 
 Nobody has seen an agent merge a real pull request yet, with a build and a protected branch.
 
+The web app has the design that the owner settled on a prototype (decision 85): the person talks to Foremen in channels,
+and reads the rest. Files with a message are parked.
+
 ## Next step
 
 The acceptance checklist in [plan.md](plan.md), on local builds. Still open there: a planted bug on a real model (2),

@@ -1,25 +1,14 @@
 import type {
-  ActOnPlan,
   Agent,
   AgentId,
-  Ask,
   CloseReason,
   Conversation,
-  Evidence,
-  HoldReason,
-  Judge,
   Person,
-  PlaceKey,
-  Plan,
-  PlanItem,
-  Receipt,
   SeenHolder,
-  StepKind,
   Ticket,
   TicketAction,
   TicketState,
   UpdateKind,
-  Used,
   WaitsFor,
 } from "./wire";
 
@@ -57,52 +46,19 @@ export function conversationName(conversation: Conversation): string {
 /** The channel that every place has and keeps. */
 export const GENERAL = "general";
 
-/** Posts to read in what the app shows. Agents' direct lines carry news from Hopper, which nobody has to read. */
-export const unreadIn = (conversations: readonly Conversation[]) =>
-  conversations.reduce((sum, one) => sum + (one.kind === "direct" ? 0 : one.unread), 0);
+export type Channel = Extract<Conversation, { kind: "channel" }>;
 
-/** The parts of a place's category in the sidebar, each in the order it is shown. */
-export function inCategory(conversations: readonly Conversation[]) {
+/** The channels alone, in the order they are shown. The catch-all is always in the same spot. */
+export function channelsIn(conversations: readonly Conversation[]): Channel[] {
   const channels = conversations.filter((one) => one.kind === "channel");
-  return {
-    // The catch-all is always in the same spot, whatever the others are called.
-    channels: [
-      ...channels.filter((one) => one.name === GENERAL),
-      ...channels.filter((one) => one.name !== GENERAL),
-    ],
-    tickets: conversations.filter((one) => one.kind === "ticket"),
-  };
+  return [
+    ...channels.filter((one) => one.name === GENERAL),
+    ...channels.filter((one) => one.name !== GENERAL),
+  ];
 }
-
-/** What became of a question. An Operator asks its Foreman, and only a Foreman asks the person. */
-export function askLine({ state }: Ask, author: Person): string {
-  if (state === "withdrawn") return "Not needed any more: the agent was closed";
-  if (author.kind === "operator") {
-    return state === "open" ? "Waits for the Foreman" : "Answered";
-  }
-  return state === "open" ? "Waits for your answer" : "You answered";
-}
-
-/** How far a post got with one agent, after the agent's name. */
-export const progressWords: Record<Receipt["progress"], string> = {
-  posted: "has not seen it yet",
-  taken: "has seen it",
-  answered: "answered",
-};
-
-export type AgentPerson = Extract<Person, { agent_id: unknown }>;
 
 export const agentId = (person: Person): AgentId | null =>
   "agent_id" in person ? person.agent_id : null;
-
-/** The agents a post in a ticket can name. Each has a direct line, so the list of conversations tells who there is. */
-export const agentsToMention = (
-  conversations: readonly Conversation[],
-  place: PlaceKey,
-): AgentPerson[] =>
-  conversations.flatMap((one) =>
-    one.kind === "direct" && one.place === place && "agent_id" in one.agent ? [one.agent] : [],
-  );
 
 export const STATES: readonly TicketState[] = [
   "new",
@@ -154,7 +110,6 @@ interface Offer<Action> {
 }
 
 export type TicketOffer = Offer<ActionName>;
-export type PlanOffer = Offer<ActOnPlan["action"]>;
 
 const offer = <Action extends string>(
   action: Action,
@@ -192,37 +147,18 @@ export function offersFor(ticket: Pick<Ticket, "state" | "holder">): TicketOffer
   }
 }
 
-/** Whether a ticket is with an agent: it holds it, finished it, or it is assigned to the agent's Job. */
-export function isWith(
-  ticket: Pick<Ticket, "holder" | "done_by" | "assigned_to">,
-  id: AgentId,
-  person?: Person,
-): boolean {
-  const { holder, done_by, assigned_to } = ticket;
-  if ([holder, done_by].some((one) => one !== null && agentId(one) === id)) return true;
-  return person?.kind === "operator" && assigned_to?.id === person.job.id;
-}
-
-/** Whether it stopped although it still has something to do. The end of a turn is not the end of the work. */
-export const stoppedWithWork = (agent: Agent) =>
-  ["idle", "done", "ended"].includes(agent.state) && agent.holds.length > 0;
-
-const agentStates: Record<Agent["state"], string> = {
+/** The words are the ones that its terminal goes by, so both say the same. */
+export const agentStates: Record<Agent["state"], string> = {
   starting: "Starting",
   idle: "Idle",
   working: "Working",
-  done: "Turn ended",
-  blocked: "Waits for you",
+  done: "Done",
+  blocked: "Blocked",
   failed: "Failed",
   unknown: "Unknown",
   ended: "Not running",
   closed: "Closed",
 };
-
-export function agentState(agent: Agent): string {
-  if (!stoppedWithWork(agent)) return agentStates[agent.state];
-  return agent.state === "ended" ? "Ended with open work" : "Stopped with open work";
-}
 
 const waits: Record<WaitsFor, string> = {
   permission: "It asks for permission at its terminal.",
@@ -266,6 +202,10 @@ export function terminalCommand({ person, place }: Pick<Agent, "person" | "place
     : `cd ${quoted(place)} && hopper open`;
 }
 
+/** Whether an agent cannot go on by itself, so that somebody should look at it. */
+export const isStuck = ({ state }: Pick<Agent, "state">) =>
+  state === "blocked" || state === "failed";
+
 export type AgentOffer = "stop" | "restart" | "close";
 
 /** Which buttons there are for an agent. The server decides whether one goes through. */
@@ -283,98 +223,6 @@ export function agentOffers({ state }: Pick<Agent, "state">): AgentOffer[] {
       return ["restart", "close"];
   }
 }
-
-export const planStages: Record<Plan["stage"], string> = {
-  working: "Under way",
-  checking: "Being checked",
-  held: "Waits for an answer",
-  finished: "Finished",
-  stopped: "Stopped",
-};
-
-export const stepKinds: Record<StepKind, string> = {
-  research: "Research",
-  design: "Design",
-  spec: "Spec",
-  build: "Build",
-};
-
-const judges: Record<Judge, string> = { person: "you", foreman: "the Foreman" };
-
-/** How a step stands. One that somebody let pass never reads like one that passed its check. */
-export type StepStanding = "passed" | "unchecked" | "approved" | "open" | "later";
-
-export function stepStanding({ steps }: Plan, index: number): StepStanding {
-  const ended = steps[index]?.ended;
-  if (ended) return ended.how;
-  return steps.findIndex((step) => step.ended === null) === index ? "open" : "later";
-}
-
-export function stepState(plan: Plan, index: number): string {
-  const ended = plan.steps[index]?.ended;
-  switch (ended?.how) {
-    case "passed":
-      return "Passed its check";
-    case "unchecked":
-      return "Done, never checked";
-    case "approved":
-      return `Not passed, let through by ${judges[ended.by]}`;
-  }
-  if (plan.stage === "stopped") return "Not done";
-  return stepStanding(plan, index) === "open" ? planStages[plan.stage] : "Later";
-}
-
-/** How a Checker knows of a fault. */
-export const evidenceWords: Record<Evidence["seen"], string> = {
-  reproduced: "The Checker ran it and saw it",
-  read: "The Checker only read it",
-};
-
-const short = new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 });
-
-/** What one model used for a check. */
-export function usedWords({ model, input, output, cache_read, cache_write }: Used): string {
-  const read = short.format(input + cache_read + cache_write);
-  const again = cache_read > 0 ? ` (${short.format(cache_read)} from its cache)` : "";
-  return `${model} read ${read} tokens${again} and wrote ${short.format(output)}`;
-}
-
-/** What became of something that a Checker found. */
-export const itemStates: Record<PlanItem["state"], string> = {
-  open: "Not answered yet",
-  fixed: "Fixed, says the Operator",
-  declined: "Declined by the Operator",
-  resolved: "Fixed, the Checker agrees",
-  accepted: "Let through as it is",
-};
-
-/** Why a plan is held, for the person who has to answer. */
-export const holdWords: Record<HoldReason["kind"], string> = {
-  declined: "The Operator will not fix something that the Checker says must be fixed.",
-  not_settled: "The Checker has looked again and again, and still finds something wrong.",
-  check_failed: "The check did not run to its end, so nobody knows whether this step is right.",
-  change_asked: "The Operator wants to change what its work is measured by.",
-};
-
-/** What a held plan can be answered with. The server decides whether an answer goes through. */
-export function holdOffers(because: Pick<HoldReason, "kind">): PlanOffer[] {
-  switch (because.kind) {
-    case "declined":
-      return [offer("approve", "Let it be"), offer("refuse", "Have it fixed", true)];
-    case "not_settled":
-      return [
-        offer("continue", "Give a direction", true),
-        offer("approve", "Let the step through"),
-      ];
-    case "check_failed":
-      return [offer("continue", "Check again"), offer("approve", "Let it through unchecked")];
-    case "change_asked":
-      return [offer("approve", "Agree"), offer("refuse", "Refuse", true)];
-  }
-}
-
-export const isOver = ({ stage }: Pick<Plan, "stage">) =>
-  stage === "finished" || stage === "stopped";
 
 /** Who held a ticket when it was last read, as an assignment names them. */
 export function seenHolder(holder: Person | null): SeenHolder | null {

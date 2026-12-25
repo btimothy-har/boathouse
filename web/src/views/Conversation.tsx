@@ -2,21 +2,14 @@ import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, cache, queries, useQuery } from "../data";
 import { Markdown } from "../markdown";
-import { type Line, lines, openPosts, type Timeline, withNewest, withOlder } from "../timeline";
-import { Time } from "../ui/bits";
+import { type Line, lines, type Timeline, withNewest, withOlder } from "../timeline";
+import { Avatar, Time } from "../ui/bits";
 import { Composer } from "../ui/Composer";
 import { Failure, useSending } from "../ui/Dialog";
+import { TicksIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
-import type { PlaceKey, Post, PostsResponse, Receipt } from "../wire";
-import {
-  agentsToMention,
-  askLine,
-  changeWords,
-  clock,
-  dayName,
-  personName,
-  progressWords,
-} from "../words";
+import type { PlaceKey, PostsResponse, Receipt } from "../wire";
+import { changeWords, clock, dayName, personName } from "../words";
 
 /** Whether an element is on the screen of a page that is being looked at. */
 function useSeen(target: RefObject<Element | null>): boolean {
@@ -49,7 +42,10 @@ function PostList({ page }: { page: PostsResponse }) {
   const { conversation } = page;
   const [held, setHeld] = useState<Timeline>(() => withNewest(null, page));
   // Where the person had read to when this was opened. The line stays there while they read on.
-  const [readThrough] = useState(conversation.read_through);
+  // A ticket has none: what agents tell each other there is not news for the person.
+  const [readThrough] = useState(
+    conversation.kind === "channel" ? conversation.read_through : Number.POSITIVE_INFINITY,
+  );
   const end = useRef<HTMLDivElement>(null);
   const atEnd = useSeen(end);
   const marked = useRef(0);
@@ -66,8 +62,6 @@ function PostList({ page }: { page: PostsResponse }) {
       marked.current = 0;
     });
   }, [atEnd, unread, newest, id]);
-
-  const open = openPosts(conversation, held.posts);
 
   const older = useSending(async () => {
     const before = held.posts[0]?.id;
@@ -94,12 +88,7 @@ function PostList({ page }: { page: PostsResponse }) {
       {held.posts.length === 0 && <p class="quiet">Nobody has said anything here yet.</p>}
       <ol class="post-list" aria-label="Posts">
         {lines(held.posts, readThrough).map((line) => (
-          <PostLine
-            key={line.post.id}
-            line={line}
-            open={open.has(line.post.id)}
-            place={conversation.place}
-          />
+          <PostLine key={line.post.id} line={line} place={conversation.place} />
         ))}
       </ol>
       <div ref={end} class="posts-end" />
@@ -107,57 +96,53 @@ function PostList({ page }: { page: PostsResponse }) {
   );
 }
 
-/** Whether the person is the one who has to answer it. */
-const yours = ({ ask, author }: Post) => ask?.state === "open" && author.kind !== "operator";
-
-function PostLine({ line, open, place }: { line: Line; open: boolean; place: PlaceKey }) {
+function PostLine({ line, place }: { line: Line; place: PlaceKey }) {
   const { post, startsDay, startsNew, joins } = line;
   const name = personName(post.author);
+  const time = <Time at={post.at}>{clock(post.at)}</Time>;
+  const looks = ["post", joins && "joins", post.change && "changed"].filter(Boolean).join(" ");
   return (
-    <li class={joins ? "post joins" : "post"}>
-      {startsDay && <p class="divider">{dayName(post.at, Date.now())}</p>}
+    <li>
+      {startsDay && (
+        <p class="divider">
+          <span>{dayName(post.at, Date.now())}</span>
+        </p>
+      )}
       {startsNew && <p class="divider new">New</p>}
-      {post.change ? (
-        <p class="change">
-          <strong>{name}</strong> {changeWords[post.change]} ·{" "}
-          <Time at={post.at}>{clock(post.at)}</Time>
-        </p>
-      ) : (
-        <p class={joins ? "post-head hidden" : "post-head"}>
-          <strong class={`person person-${post.author.kind}`}>{name}</strong>{" "}
-          <Time at={post.at}>{clock(post.at)}</Time>
-        </p>
-      )}
-      {post.text && <Markdown text={post.text} place={place} />}
-      {post.ask && (
-        <p class={yours(post) ? "ask ask-open" : "ask"}>{askLine(post.ask, post.author)}</p>
-      )}
-      {(open || post.receipts.length > 0) && <Receipts open={open} receipts={post.receipts} />}
+      <div class={looks}>
+        <div class="post-side">
+          {joins ? time : <Avatar person={post.author} small={post.change !== null} />}
+        </div>
+        <div class="post-said">
+          {post.change ? (
+            <p class="change">
+              <strong>{name}</strong> {changeWords[post.change]} {time}
+            </p>
+          ) : (
+            <p class={joins ? "post-head hidden" : "post-head"}>
+              <strong>{name}</strong> {!joins && time}
+            </p>
+          )}
+          {post.text && <Markdown text={post.text} place={place} />}
+        </div>
+        {post.author.kind === "human" && !post.change && <Ticks receipts={post.receipts} />}
+      </div>
     </li>
   );
 }
 
-function Receipts({ open, receipts }: { open: boolean; receipts: Receipt[] }) {
+/** One tick once it is sent, and two once every agent it is for has seen it. */
+function Ticks({ receipts }: { receipts: Receipt[] }) {
+  const seen = receipts.filter((one) => one.progress !== "posted");
+  const all = seen.length > 0 && seen.length === receipts.length;
+  const words =
+    seen.length === 0
+      ? "Sent"
+      : `Seen by ${seen.map((one) => `${personName(one.agent)} at ${clock(one.at)}`).join(", ")}`;
   return (
-    <div class="receipts">
-      {open && <strong>Open</strong>}
-      {receipts.length === 0 && <span>Waits for a Foreman</span>}
-      {receipts.length > 0 && (
-        <ul aria-label="Who has seen it">
-          {receipts.map((one) => (
-            <li key={"agent_id" in one.agent ? one.agent.agent_id : one.agent.kind}>
-              {personName(one.agent)} {progressWords[one.progress]}
-              {one.progress !== "posted" && (
-                <>
-                  {" · "}
-                  <Time at={one.at}>{clock(one.at)}</Time>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <span class={all ? "ticks seen" : "ticks"} role="img" aria-label={words} title={words}>
+      <TicksIcon double={all} />
+    </span>
   );
 }
 
@@ -165,24 +150,18 @@ function Receipts({ open, receipts }: { open: boolean; receipts: Receipt[] }) {
 export function PostComposer({
   id,
   label,
-  mentions,
   onPosted,
 }: {
   id: number;
   label: string;
-  /** The place whose agents a post can be for. Only in a ticket: the Foreman gets every post in a channel. */
-  mentions?: PlaceKey;
   onPosted?: () => void;
 }) {
-  const { data } = useQuery(queries.conversations());
-  const agents = data && mentions ? agentsToMention(data.conversations, mentions) : undefined;
   return (
     <Composer
       draft={`conversation:${id}`}
       label={label}
-      agents={agents}
-      onSend={async (text, key, chosen) => {
-        await api.writePost(id, { text, key, ...(chosen.length > 0 && { mentions: chosen }) });
+      onSend={async (text, key) => {
+        await api.writePost(id, { text, key });
         // The feed says so too, but it may be down.
         cache.again(queries.posts(id).path);
         onPosted?.();

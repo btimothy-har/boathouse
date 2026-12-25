@@ -18,7 +18,7 @@ takes the parts of [airport](https://github.com/btimothy-har/airport) that held 
 | `crates/store` | SQLite, numbered migrations, the change feed, backup and restore |
 | `crates/server` | The HTTP API, sign-in, the live feed and running the agents, with the web app inside |
 | `crates/hopper` | The one binary: server, command line, install and upgrade |
-| `web` | Channels, tickets, the Board, agents and Plans in the browser |
+| `web` | Channels, tickets, the Board and agents in the browser |
 | `agents` | One folder per engine. omp is the first and Claude Code the second, see [agents](agents/README.md) |
 
 ## Working on it
@@ -46,7 +46,8 @@ target/release/hopper open     # there too: talks to this repository's Foreman
 ```
 
 `hopper help` lists the other commands. To work on the web app, run `pnpm dev` in `web`, which uses the server at
-port 7430, and sign in with the link from `hopper link http://localhost:5173`.
+port 7430, and sign in with the link from `hopper link http://localhost:5173`. `pnpm prototype` there shows it on
+made-up data.
 
 [docs/plan.md](docs/plan.md) has the phases and the design, and [docs/handover.md](docs/handover.md) says where the work
 stands. [AGENTS.md](AGENTS.md) holds the rules of the layout and the glossary, and

@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { CORE, expect, type Page, tell, test } from "./hopper";
+import type { TicketDetail } from "../../src/wire";
+import { addWorksite, ask, CORE, expect, type Page, tell, test, write } from "./hopper";
 
 type Step = { call: { tool: string; arguments: object } } | { write: string };
 const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
@@ -26,15 +27,10 @@ test("one ticket goes from filed to merged, and the person answers in the browse
 }) => {
   const repository = await hopper.repository();
   const ticket = `/#/tickets/1?place=${encodeURIComponent(repository)}`;
-  await page.goto(await hopper.run("link"));
-  await page.getByRole("button", { name: "Add a place" }).click();
-  await page.getByLabel(/^Folder/).fill(repository);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.goto("/#/agents");
-  await page.getByRole("button", { name: "Start a Foreman" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
-  await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
+  await addWorksite(page, hopper, repository);
+  await write(page, "Is anybody there?");
+  await openAgent(page, "Foreman");
+  await expect(about(page)).toContainText(/Idle|Done/, { timeout: 30_000 });
 
   const claims = play([call("act_on_ticket", { number: 1, action: "claim" })]);
   await tell(
@@ -55,33 +51,40 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   const copy = about(page).locator("dd code");
   const branch = await copy.nth(0).innerText();
   const folder = await copy.nth(1).innerText();
-  const asks = play([call("ask_person", { text: "#1 is done. Shall I merge it?" })]);
+  // The app has no composer on a ticket: there the agents talk to each other.
+  const { conversation_id } = await ask<TicketDetail>(
+    page,
+    `tickets/1?place=${encodeURIComponent(repository)}`,
+  );
+  await ask(page, `conversations/${conversation_id}/posts`, {
+    text: play([
+      { write: `${folder}/queue.txt` },
+      call("act_on_ticket", { number: 1, action: "finish", text: "It is done." }),
+    ]),
+  });
   await page.goto(ticket);
-  await page
-    .getByRole("textbox", { name: "Write in #1" })
-    .fill(
-      play([
-        { write: `${folder}/queue.txt` },
-        call("act_on_ticket", { number: 1, action: "finish", text: "It is done." }),
-      ]),
-    );
-  await page.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByRole("list", { name: "Posts" })).toContainText("kestrel answered", {
+  await expect(page.getByRole("list", { name: "Posts" })).toContainText("kestrel finished it", {
     timeout: 30_000,
   });
   await openAgent(page, "kestrel");
-  // Without the ticket in hand. Until then an ended turn reads "Stopped with open work".
-  await expect(about(page)).toContainText(/Idle|Turn ended/, { timeout: 30_000 });
+  await expect(about(page)).toContainText(/Idle|Done/, { timeout: 30_000 });
   // The Foreman is told only how many updates wait, and the fake engine follows nothing but a script.
-  await tell(page, "Foreman", asks);
-  await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });
-  const card = page.getByRole("region", { name: "Asked in #general" });
-  await expect(card).toContainText("Shall I merge it?");
+  const question = { channel: "general", text: "It is done. Shall I merge it?" };
+  await tell(page, "Foreman", play([call("post", question)]));
+  await page.goto("/#/channels");
+  const general = page.getByRole("link", { name: /general/ });
+  await expect(general).toContainText("1 unread", { timeout: 30_000 });
+  await general.click();
+  await expect(page.getByRole("list", { name: "Posts" })).toContainText("Shall I merge it?");
+  await write(page, "Yes, merge it.");
   const note = call("write_note", { text: "The person merges on a yes.", standing_rule: true });
-  await card.getByRole("textbox").fill("Merge it.");
-  await card.getByRole("button", { name: "Send" }).click();
-  await expect(page.getByText("Nothing waits for you")).toBeVisible();
-  await tell(page, "Foreman", play([note]));
+  await tell(page, "Foreman", play([call("read_posts", {}), note]));
+  await openAgent(page, "Foreman");
+  // What it read is folded into its call.
+  await expect(page.getByRole("list", { name: "Session", exact: true })).toContainText(
+    "Yes, merge it.",
+    { timeout: 30_000 },
+  );
 
   // The fake engine has no shell, so the test does here what an Operator does with git.
   await git(folder, "add", "queue.txt");
@@ -108,6 +111,4 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   await expect(facts).toContainText("ClosedMerged");
   await expect(page.getByRole("list", { name: "Posts" })).toContainText("kestrel claimed it");
   expect(await git(repository, "ls-files")).toContain("queue.txt");
-  await page.goto("/#/waiting");
-  await expect(page.getByText("Nothing waits for you")).toBeVisible();
 });

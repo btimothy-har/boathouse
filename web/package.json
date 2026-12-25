@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "prototype": "node tests/prototype/serve.mjs",
     "build": "vite build",
     "format": "biome check --write",
     "check": "pnpm run \"/^check:/\"",

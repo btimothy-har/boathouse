@@ -3,7 +3,7 @@ import { api, cache, mayBeLost, queries, ticketsMoved, useQuery } from "../data"
 import { useDraft, useDraftFields } from "../drafts";
 import { Field, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
-import type { ActOnTicket, CloseReason, JobId, TicketDetail } from "../wire";
+import type { ActOnTicket, CloseReason, JobId, Ticket, TicketDetail } from "../wire";
 import {
   type ActionName,
   readLabels,
@@ -28,7 +28,7 @@ export function ActionDialog({
   offer,
   onClose,
 }: {
-  ticket: TicketDetail;
+  ticket: Pick<Ticket, "place" | "number" | "conversation_id">;
   offer: TicketOffer;
   onClose: () => void;
 }) {

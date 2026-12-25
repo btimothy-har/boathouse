@@ -48,7 +48,7 @@ function Form({ places: { places }, from }: { places: PlacesResponse; from: Plac
         void filing.send();
       }}
     >
-      <Field label="Place">
+      <Field label="Worksite">
         <select value={place} onChange={(event) => change({ place: event.currentTarget.value })}>
           {places.map((one) => (
             <option key={one.key} value={one.key}>

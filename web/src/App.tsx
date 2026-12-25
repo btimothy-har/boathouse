@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { checkSignIn, queries, useFeed, useFeedStatus, useQuery, useSignIn } from "./data";
 import { BOARD, hrefTo, type Route, sectionOf, useRoute } from "./route";
 import { SignInPage } from "./SignIn";
@@ -7,11 +7,8 @@ import { AgentsView } from "./views/Agents";
 import { BoardView } from "./views/Board";
 import { ChannelsView } from "./views/Channels";
 import { FileTicketView } from "./views/FileTicket";
-import { PlanPage } from "./views/Plan";
 import { SettingsView } from "./views/Settings";
-import { TicketPage } from "./views/Ticket";
-import { WaitingView } from "./views/Waiting";
-import { unreadIn } from "./words";
+import { isStuck } from "./words";
 
 export function App() {
   const signIn = useSignIn();
@@ -46,13 +43,16 @@ function Workspace() {
   const feed = useFeedStatus();
   const route = useRoute();
   const conversations = useQuery(queries.conversations()).data?.conversations ?? [];
-  const waiting = useQuery(queries.waiting()).data;
+  const channels = conversations.filter((one) => one.kind === "channel");
+  const agents = useQuery(queries.agents({ place: null })).data?.agents ?? [];
 
   return (
     <Shell
       section={sectionOf(route)}
-      unread={unreadIn(conversations)}
-      waiting={waiting ? waiting.asks.length + waiting.plans.length + waiting.agents.length : 0}
+      counts={{
+        channels: channels.reduce((sum, { unread }) => sum + unread, 0),
+        agents: agents.filter(isStuck).length,
+      }}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
     >
       <View route={route} />
@@ -61,35 +61,23 @@ function Workspace() {
 }
 
 function View({ route }: { route: Route }) {
+  // A ticket opens beside the board that was there before, whatever that showed.
+  const board = useRef(BOARD);
+  if (route.view === "board") board.current = route;
+
   switch (route.view) {
     case "board":
-      return (
-        <BoardView
-          place={route.place}
-          label={route.label}
-          agent={route.agent}
-          closed={route.closed}
-        />
-      );
+      return <BoardView board={route} open={null} />;
     case "channels":
-      return <ChannelsView conversation={route.conversation} />;
+      return <ChannelsView conversation={route.conversation} ticket={route.ticket} />;
     case "file":
       return <FileTicketView place={route.place} />;
     case "ticket":
       return (
-        <TicketPage
-          key={`${route.place} ${route.number}`}
-          place={route.place}
-          number={route.number}
-          back={hrefTo({ ...BOARD, place: route.place })}
-        />
+        <BoardView board={board.current} open={{ place: route.place, number: route.number }} />
       );
     case "agents":
       return <AgentsView agent={route.agent} />;
-    case "plan":
-      return <PlanPage key={route.plan} id={route.plan} />;
-    case "waiting":
-      return <WaitingView />;
     case "settings":
       return <SettingsView />;
     case "unknown":

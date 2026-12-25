@@ -1,5 +1,6 @@
+import type { HoldReason } from "../../src/wire";
 import type { Hopper } from "./hopper";
-import { CORE, expect, type Page, tell, test } from "./hopper";
+import { addWorksite, CORE, expect, newestPlan, type Page, tell, test, write } from "./hopper";
 
 type Step = { call: { tool: string; arguments: object } } | { write: string } | { wait: number };
 const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
@@ -16,36 +17,39 @@ const answerB1 = (answer: "fixed" | "declined", text: string) =>
   call("answer_items", { answers: [{ item: "B1", answer, text }] });
 
 const about = (page: Page) => page.getByRole("region", { name: "About this agent" });
-const card = (page: Page) => page.getByRole("region", { name: "The plan of kestrel waits" });
-const steps = (page: Page) => page.getByRole("region", { name: "Steps" }).locator("details");
-
-/** What the person answers a held plan with, under Waiting on you. */
-async function answer(page: Page, name: string, text = "") {
-  await card(page).getByRole("button", { name }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox").fill(text);
-  await dialog.getByRole("button", { name }).click();
-  await expect(dialog).toHaveCount(0);
+/** Waits until the plan is held, and gives the number that an answer has to name. */
+async function held(page: Page, kind: HoldReason["kind"], after = 0): Promise<number> {
+  let hold = 0;
+  await expect
+    .poll(
+      async () => {
+        const plan = await newestPlan(page);
+        if (plan?.stage !== "held" || plan.hold <= after) return plan?.stage;
+        hold = plan.hold;
+        return plan.because.kind;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(kind);
+  return hold;
 }
 
-async function openPlan(page: Page) {
-  await page.goto("/#/agents");
-  await page.getByRole("link", { name: /^kestrel/ }).click();
-  await about(page).getByRole("link", { name: /^Plan/ }).click();
-}
+/** What the Foreman answers a held plan with. The app shows no plans, so nobody else is asked. */
+const answers = (page: Page, hold: number, answer: string, text = "") =>
+  tell(
+    page,
+    "Foreman",
+    play([call("answer_hold", { job: "kestrel", hold, answer, ...(text && { text }) })]),
+  );
 
 /** A floor with an Operator that has claimed a ticket and filed a plan with these criteria, one step for each. */
 async function planned(page: Page, hopper: Hopper, criteria: string[]) {
   const repository = await hopper.repository();
-  await page.goto(await hopper.run("link"));
-  await page.getByRole("button", { name: "Add a place" }).click();
-  await page.getByLabel(/^Folder/).fill(repository);
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await addWorksite(page, hopper, repository);
+  await write(page, "Is anybody there?");
   await page.goto("/#/agents");
-  await page.getByRole("button", { name: "Start a Foreman" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
-  await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
+  await page.getByRole("link", { name: /^Foreman/ }).click();
+  await expect(about(page)).toContainText(/Idle|Done/, { timeout: 30_000 });
   const files = play([
     call("act_on_ticket", { number: 1, action: "claim" }),
     call("file_plan", {
@@ -68,64 +72,55 @@ async function planned(page: Page, hopper: Hopper, criteria: string[]) {
       call("assign_ticket", { number: 1, job: "kestrel", text: files }),
     ]),
   );
-  await page.goto("/#/agents");
-  await page.getByRole("link", { name: /^kestrel #1/ }).click({ timeout: 30_000 });
-  await expect(about(page).getByRole("link", { name: /^Plan/ })).toContainText("Under way", {
-    timeout: 30_000,
-  });
+  await expect
+    .poll(async () => (await newestPlan(page))?.stage, { timeout: 30_000 })
+    .toBe("working");
 }
 
 test.use({ agents: "in a core" });
 test.skip(!CORE, "HOPPER_TEST_CORE does not name a program that keeps terminals");
 
-test("a plan with a planted bug is held, and goes on when the person has it fixed", async ({
+test("a plan with a planted bug is held, and goes on when the Foreman has it fixed", async ({
   page,
   hopper,
 }) => {
   await planned(page, hopper, [finds({ blocking: [BUG] })]);
   await tell(page, "kestrel", play([endStep("It is 5.")]));
-  await openPlan(page);
+  const first = async () => (await newestPlan(page))?.steps[0];
   // What it found is in the criterion too, since that is the Checker's script. Only the finding has a number.
-  await expect(steps(page).first()).toContainText("B1 Must be fixed", { timeout: 30_000 });
-  await expect(steps(page).first()).toContainText("The Checker ran it and saw it");
+  await expect.poll(async () => (await first())?.items[0]?.id, { timeout: 30_000 }).toBe("B1");
+  expect((await first())?.items[0]?.evidence?.seen).toBe("reproduced");
   await tell(page, "kestrel", play([answerB1("declined", "I like 5."), endStep("It is 5.")]));
+  const hold = await held(page, "declined");
+  // It is between the two agents: nothing in the app asks the person for it.
+  await expect(page.getByRole("link", { name: /^Channels/ })).toHaveText("Channels");
+  await expect(page.getByRole("link", { name: "Agents", exact: true })).toHaveText("Agents");
 
-  await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });
-  // The link counts the Operator that has stopped until the plan is held.
-  await expect(card(page)).toContainText("2 + 2 is not 5", { timeout: 30_000 });
-  await expect(card(page)).toContainText("I like 5.");
-  // What the person says is the script for the Operator's fix, and that one for the Checker's second look.
+  // What the Foreman says is the script for the Operator's fix, and that one for the Checker's second look.
   const holds = finds({ fixes: [{ item: "B1", fixed: true, remark: "It is 4 now" }] });
-  await answer(page, "Have it fixed", play([answerB1("fixed", holds), endStep("It is 4.")]));
-  await expect(card(page)).toHaveCount(0);
-
-  await openPlan(page);
-  await expect(steps(page).first()).toContainText("Passed its check", { timeout: 30_000 });
-  await steps(page).first().locator("summary").click();
-  await expect(steps(page).first()).toContainText("It is 4 now");
-  await expect(page.getByText("Finished", { exact: true })).toBeVisible();
+  await answers(page, hold, "refuse", play([answerB1("fixed", holds), endStep("It is 4.")]));
+  await expect
+    .poll(async () => (await newestPlan(page))?.stage, { timeout: 30_000 })
+    .toBe("finished");
+  expect((await first())?.ended?.how).toBe("passed");
+  expect(JSON.stringify(await first())).toContain("It is 4 now");
 });
 
 test("a Checker that crashes or runs too long never counts as a pass", async ({ page, hopper }) => {
   await planned(page, hopper, [play([], "I crashed"), play([{ wait: HOUR + 60_000 }])]);
+  const ended = async () => (await newestPlan(page))?.steps.map((step) => step.ended);
   await tell(page, "kestrel", play([endStep("One.")]));
-  await page.goto("/#/waiting");
-  await expect(card(page)).toContainText("Step 1 of 2", { timeout: 30_000 });
-  await expect(card(page)).toContainText("The check did not run to its end");
-  await answer(page, "Let it through unchecked", "I looked myself.");
-  await expect(card(page)).toHaveCount(0);
+  const crashed = await held(page, "check_failed");
+  await answers(page, crashed, "approve", "I looked myself.");
+  await expect
+    .poll(ended, { timeout: 30_000 })
+    .toEqual([{ how: "approved", by: "foreman", text: "I looked myself." }, null]);
 
   await tell(page, "kestrel", play([endStep("Two.")]));
-  await page.goto("/#/waiting");
-  await expect(card(page)).toContainText("Step 2 of 2", { timeout: 30_000 });
-  await expect(card(page)).toContainText("in time");
-  await answer(page, "Check again");
+  const late = await held(page, "check_failed", crashed);
+  expect(JSON.stringify(await newestPlan(page))).toContain("in time");
+  await answers(page, late, "continue");
   // The second check runs too long as well, so the plan is held again and not passed.
-  await openPlan(page);
-  await expect(page.getByRole("region", { name: "Waits for an answer" })).toBeVisible({
-    timeout: 30_000,
-  });
-  await expect(steps(page).nth(0)).toContainText("Not passed, let through by you");
-  await expect(steps(page).nth(1)).toContainText("Waits for an answer");
-  await expect(page.getByText("Passed its check")).toHaveCount(0);
+  await held(page, "check_failed", late);
+  expect((await ended())?.[1]).toBeNull();
 });

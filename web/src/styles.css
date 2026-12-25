@@ -441,7 +441,68 @@ a.button {
 }
 
 .place-group {
-  margin-bottom: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.worksite {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.worksite-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.375rem;
+  background: var(--avatar);
+  color: #fff;
+  font-size: 0.8125rem;
+}
+
+.worksite-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worksite.large {
+  flex: 0 1 auto;
+  font-size: 1.0625rem;
+}
+
+.worksite.large .worksite-tile {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  font-size: 1rem;
+}
+
+.worksite.small {
+  flex: 0 1 auto;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.worksite.small .worksite-tile {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.25rem;
+  font-size: 0.6875rem;
+}
+
+/* Which worksite a page is in, before what is open in it. */
+.page-head > .worksite {
+  padding-right: 0.75rem;
+  border-right: 1px solid var(--border);
+  margin-right: 0.25rem;
 }
 
 .place-group header {
@@ -471,8 +532,8 @@ a.button {
   align-items: center;
   gap: 0.25rem;
   width: 100%;
-  min-height: 1.75rem;
-  padding: 0 0.375rem;
+  min-height: 2.5rem;
+  padding: 0 0.375rem 0 0.125rem;
   border: 0;
   border-radius: 0.375rem;
   background: none;
@@ -480,12 +541,6 @@ a.button {
   font-weight: inherit;
   text-align: left;
   cursor: pointer;
-}
-
-.category span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .category .icon {
@@ -590,12 +645,33 @@ a.button {
 }
 
 .post {
-  position: relative;
-  padding: 0.5rem 1.25rem 0;
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  gap: 0 0.625rem;
+  padding: 0.375rem 1.25rem;
 }
 
 .post.joins {
-  padding-top: 0.125rem;
+  padding-block: 0.125rem;
+}
+
+.post:hover {
+  background: var(--raised);
+}
+
+.post-side {
+  display: flex;
+  justify-content: center;
+}
+
+.post.joins .post-side time {
+  padding-top: 0.1875rem;
+  font-size: 0.6875rem;
+  opacity: 0;
+}
+
+.post.joins:hover .post-side time {
+  opacity: 1;
 }
 
 .post-head,
@@ -603,33 +679,112 @@ a.button {
   margin: 0;
 }
 
+.post-head {
+  line-height: 1.25;
+}
+
 .post time {
+  margin-left: 0.25rem;
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+}
+
+.post.joins .post-side time {
+  margin: 0;
 }
 
 .change {
   color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .change strong {
   font-weight: 600;
 }
 
-.change + .markdown {
-  margin-top: 0.25rem;
-  padding-left: 0.75rem;
-  border-left: 3px solid var(--border);
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--avatar, #4a5c60);
+  color: #fff;
+  font-weight: 700;
+}
+
+.avatar.small {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: 0.6875rem;
+}
+
+.avatar-human {
+  --avatar: #0f6474;
+}
+
+.avatar-foreman {
+  --avatar: #8a4b12;
+}
+
+.hue-0 {
+  --avatar: #2f5fae;
+}
+
+.hue-1 {
+  --avatar: #8d3486;
+}
+
+.hue-2 {
+  --avatar: #2b733d;
+}
+
+.hue-3 {
+  --avatar: #a4304a;
+}
+
+.hue-4 {
+  --avatar: #5b4bb0;
+}
+
+.hue-5 {
+  --avatar: #75620a;
+}
+
+.ticks {
+  align-self: end;
+  height: 1.375rem;
+  color: var(--muted);
+}
+
+.ticks.seen {
+  color: var(--accent);
+}
+
+.ticks .icon {
+  width: 1.125rem;
+  height: 1.375rem;
 }
 
 .divider {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin: 0.5rem 0;
+  margin: 0.5rem 1.25rem;
   color: var(--muted);
   font-size: 0.8125rem;
   font-weight: 600;
+}
+
+.divider > span {
+  padding: 0.125rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+}
+
+.divider:not(.new) {
+  gap: 0;
 }
 
 .divider::before,
@@ -648,52 +803,8 @@ a.button {
   border-color: currentColor;
 }
 
-.receipts,
-.receipts ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.receipts {
-  margin-top: 0.125rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.receipts strong {
-  color: var(--text);
-}
-
-.open-count {
-  flex: none;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
 .posts-end {
   height: 0.5rem;
-}
-
-.ask {
-  margin: 0.125rem 0 0;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.ask-open {
-  color: var(--danger);
-  font-weight: 600;
-}
-
-/* Waiting on you */
-
-.waiting {
-  max-width: 48rem;
-  padding: 1rem 1.25rem 2rem;
 }
 
 .waiting-card {
@@ -801,82 +912,6 @@ a.button {
   margin-bottom: 0.875rem;
 }
 
-/* Plan */
-
-.button > .state {
-  margin-left: 0.375rem;
-}
-
-.plan {
-  max-width: 48rem;
-  padding: 1rem 1.25rem 2rem;
-  overflow-wrap: anywhere;
-}
-
-.plan h2,
-:is(.plan, .plan-card) h3 {
-  margin: 0 0 0.375rem;
-  font-size: 1rem;
-}
-
-:is(.plan, .plan-card) h3 {
-  margin-top: 0.75rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: 400;
-}
-
-:is(.plan, .plan-card) p {
-  margin: 0 0 0.375rem;
-}
-
-:is(.plan, .plan-card) ul {
-  margin: 0 0 0.75rem;
-  padding-left: 1.25rem;
-}
-
-.hold {
-  margin: 1rem 0;
-  padding: 0.75rem 1rem;
-  border: 2px solid var(--danger);
-  border-radius: 0.625rem;
-}
-
-:is(.hold, .plan-card) .buttons {
-  margin-top: 0.75rem;
-}
-
-.steps {
-  margin: 1rem 0;
-  padding: 0;
-  list-style: none;
-}
-
-.step {
-  margin-bottom: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-}
-
-.step summary {
-  padding: 0.625rem 1rem;
-  cursor: pointer;
-}
-
-.step-body {
-  padding: 0 1rem 0.75rem;
-}
-
-:is(.plan, .plan-card) .findings {
-  padding: 0;
-  list-style: none;
-}
-
-.findings > li {
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--border);
-}
-
 /* Board */
 
 .filters {
@@ -917,6 +952,223 @@ a.button {
   font-size: 0.875rem;
 }
 
+.board-split {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+}
+
+.board-split.open {
+  grid-template-columns: minmax(0, 1fr) clamp(24rem, 40%, 38rem);
+}
+
+.channels-split {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+}
+
+.channels-split.open {
+  grid-template-columns: minmax(0, 1fr) clamp(22rem, 34%, 36rem);
+}
+
+.channels-split > .split {
+  min-width: 0;
+}
+
+/* Too narrow for three columns: the ticket lies over the conversation instead of squeezing it. */
+@media (max-width: 68rem) {
+  .channels-split.open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .channels-split > .board-ticket {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(100%, 26rem);
+  }
+}
+
+.board-main {
+  min-width: 0;
+  min-height: 0;
+}
+
+.board-ticket {
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: -0.25rem 0 1rem rgb(0 0 0 / 6%);
+}
+
+.page-close {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+  color: var(--muted);
+  font-size: 1.375rem;
+  text-decoration: none;
+}
+
+.page-close:hover {
+  background: var(--hover);
+}
+
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.75rem 1.25rem 0;
+}
+
+.trail [aria-current] {
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.progress progress {
+  width: 4rem;
+  height: 0.375rem;
+  accent-color: var(--accent);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.chip {
+  min-height: 1.75rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--hover);
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+  font-weight: 600;
+}
+
+/* While a card is dragged */
+
+.board.dragging .column.refuses {
+  opacity: 0.45;
+}
+
+.column.takes {
+  outline: 1px dashed var(--accent);
+}
+
+.column.over {
+  background: var(--selected);
+}
+
+.card.dragged {
+  opacity: 0.4;
+}
+
+.card.gap {
+  box-shadow: 0 -0.3125rem 0 -0.125rem var(--accent);
+}
+
+.column .gap-last > .card:last-child {
+  box-shadow: 0 0.3125rem 0 -0.125rem var(--accent);
+}
+
+.column ul {
+  min-height: 3rem;
+}
+
+.card[draggable="true"] {
+  cursor: grab;
+}
+
+.card:hover {
+  border-color: var(--control);
+}
+
+.card.open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* The whole card opens its ticket. What else can be pressed lies above that. */
+.card {
+  position: relative;
+}
+
+.card-open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.card-under,
+.card-moves {
+  position: relative;
+  z-index: 1;
+}
+
+.card .card-under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: var(--raised);
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.card .card-under:hover {
+  background: var(--hover);
+  text-decoration: none;
+}
+
+/*
+ * With a mouse a card is dragged, and the buttons show once the keyboard is on the card. They are only out of sight
+ * until then: focus cannot move to something that is not displayed.
+ */
+@media (hover: hover) {
+  .card:not(:has(:focus-visible)) .card-moves {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    clip-path: inset(50%);
+  }
+}
+
 .card {
   margin-bottom: 0.5rem;
   padding: 0.625rem;
@@ -932,12 +1184,22 @@ a.button {
   text-decoration: none;
 }
 
-.card > a:hover {
-  text-decoration: underline;
-}
-
 .card > a .quiet {
   font-weight: 400;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.card-facts:empty {
+  display: none;
 }
 
 .card-facts {
@@ -990,26 +1252,16 @@ a.button {
 
 .state-blocked,
 .agent-blocked,
-.agent-failed,
-.plan-held {
+.agent-failed {
   --tint: light-dark(#fbd9dd, #62242e);
 }
 
 .state-done,
-.agent-working,
-.plan-finished,
-.step-passed {
+.agent-working {
   --tint: light-dark(#d3efd8, #1f4d2b);
 }
 
-.agent-stopped,
-.step-approved {
-  --tint: light-dark(#fbe9b5, #55420f);
-}
-
-.state-claimed,
-.plan-working,
-.plan-checking {
+.state-claimed {
   --tint: light-dark(#d6e4fb, #24406b);
 }
 
@@ -1043,16 +1295,16 @@ a.button {
 
 /* Ticket */
 
-.ticket {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 19rem;
-  min-height: 100%;
+.ticket-main {
+  min-width: 0;
 }
 
-.ticket-main {
-  grid-row: 1;
-  min-width: 0;
-  border-right: 1px solid var(--border);
+.children {
+  margin-top: 0.75rem;
+}
+
+.children ul {
+  margin: 0.375rem 0;
 }
 
 .ticket-main > .markdown {
@@ -1063,6 +1315,7 @@ a.button {
 .ticket-facts {
   min-width: 0;
   padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .ticket-state {
@@ -1241,17 +1494,53 @@ a.button {
 
 /* Composer */
 
-.floor-line {
-  display: flex;
-  flex-wrap: wrap;
+.presence {
+  display: inline-flex;
   align-items: center;
-  gap: 0.25rem 0.5rem;
-  min-height: 2rem;
-  font-size: 0.875rem;
+  gap: 0.375rem;
+  color: inherit;
+  text-decoration: none;
 }
 
-.floor-line p {
-  margin: 0;
+/* The list beside it says the same for all channels of a worksite. A phone does not show both. */
+.channel-tools .presence {
+  display: none;
+}
+
+.place-group .presence {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+a.presence:hover {
+  text-decoration: underline;
+}
+
+.presence-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1.5px solid var(--control);
+  border-radius: 50%;
+}
+
+.presence-dot.agent-idle,
+.presence-dot.agent-done,
+.presence-dot.agent-working,
+.presence-dot.agent-starting {
+  border-color: transparent;
+  background: light-dark(#2c8a45, #6cc985);
+}
+
+.presence-dot:is(.agent-blocked, .agent-failed) {
+  border-color: transparent;
+  background: var(--danger);
 }
 
 .composer-box {
@@ -1299,31 +1588,6 @@ a.button {
   background: none;
   color: var(--muted);
   cursor: default;
-}
-
-.mentions {
-  margin-bottom: 0.25rem;
-  font-size: 0.8125rem;
-}
-
-.mentions summary {
-  align-content: center;
-  overflow: hidden;
-  color: var(--muted);
-  cursor: pointer;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mentions fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  max-height: 30dvh;
-  margin: 0;
-  padding: 0.25rem 0;
-  border: 0;
-  overflow-y: auto;
 }
 
 .composer-failure {
@@ -1499,7 +1763,6 @@ a.button {
   .category,
   .row,
   .sidebar-foot > *,
-  .mentions summary,
   .entry summary,
   .note summary,
   .step summary,
@@ -1509,7 +1772,6 @@ a.button {
   }
 
   .sidebar-foot > label,
-  .mentions label,
   .filters > label {
     display: flex;
     align-items: center;
@@ -1531,17 +1793,47 @@ a.button {
     margin: 0;
   }
 
-  .ticket {
-    grid-template: auto 1fr / minmax(0, 1fr);
+  .board-split.open {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .ticket-main {
-    grid-row: auto;
+  .page-head > .worksite {
+    padding-right: 0;
     border-right: 0;
   }
 
-  .ticket-facts {
-    border-bottom: 1px solid var(--border);
+  .page-head .worksite-name {
+    display: none;
+  }
+
+  .channel-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .channel-tools .presence {
+    display: inline-flex;
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+
+  .channels-split > .board-ticket {
+    width: 100%;
+  }
+
+  .board-split.open .board-main,
+  .page-close {
+    display: none;
+  }
+
+  .board-ticket {
+    border-left: 0;
+    box-shadow: none;
+  }
+
+  .chip {
+    min-height: 2.5rem;
   }
 
   .button {

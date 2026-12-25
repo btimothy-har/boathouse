@@ -13,7 +13,7 @@ async function signIn(page: Page, hopper: Hopper) {
 }
 
 async function addPlace(page: Page) {
-  await page.getByRole("button", { name: "Add a place" }).click();
+  await page.getByRole("button", { name: "Add a worksite" }).click();
   await page.getByLabel(/^Folder/).fill(REPO);
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -38,13 +38,14 @@ async function act(page: Page, name: string, words = "") {
   await expect(dialog).toHaveCount(0);
 }
 
-test("a ticket and its posts outlive a server that is killed in the middle of a write", async ({
+test("a ticket and what is written in a channel outlive a server that is killed in the middle of a write", async ({
   page,
   hopper,
 }) => {
   await signIn(page, hopper);
   await addPlace(page);
   await file(page, "Survive");
+  await page.goto("/#/channels/1");
 
   const texts = [0, 1, 3, 8, 20].map((wait) => ({ wait, text: `killed after ${wait} ms` }));
   for (const { wait, text } of texts) {
@@ -62,11 +63,13 @@ test("a ticket and its posts outlive a server that is killed in the middle of a 
   }
 
   await page.reload();
-  await expect(heading(page)).toHaveText("#1 Survive");
-  await expect(posts(page)).toHaveCount(1 + texts.length);
+  await expect(posts(page)).toHaveCount(texts.length);
   for (const { text } of texts) {
     await expect(posts(page).filter({ hasText: text })).toHaveCount(1);
   }
+  await page.goto(ticketAt(1));
+  await expect(heading(page)).toHaveText("#1 Survive");
+  await expect(posts(page)).toHaveCount(1);
 });
 
 test("yesterday's backup brings back yesterday", async ({ page, hopper }) => {
@@ -89,8 +92,8 @@ test("yesterday's backup brings back yesterday", async ({ page, hopper }) => {
   await hopper.start();
   await expect(heading(page)).toHaveText("Sign in to Hopper", { timeout: 15_000 });
   await signIn(page, hopper);
-  await expect(page.getByRole("link", { name: "From yesterday" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "From today" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "#1 From yesterday" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "#2 From today" })).toHaveCount(0);
 });
 
 test("a ticket's whole life, seen in two tabs", async ({ page, context, hopper }) => {
@@ -101,15 +104,18 @@ test("a ticket's whole life, seen in two tabs", async ({ page, context, hopper }
   const board = await context.newPage();
   await board.goto(`/#/board?place=${encodeURIComponent(REPO)}`);
   const cards = (state: string) =>
-    board.getByRole("region", { name: state, exact: true }).getByRole("link");
+    board.getByRole("region", { name: state, exact: true }).locator(".card-open");
+  // The buttons on a card are for a phone and for the keyboard. With a mouse it is dragged.
+  const press = (name: string, number: number) =>
+    board.getByRole("button", { name: `${name}: #${number}` }).press("Enter");
   await expect(cards("New")).toHaveText(["#1 First", "#2 Second"]);
 
   await act(page, "Make ready");
   await expect(cards("Ready")).toHaveText(["#2 Second"]);
   await board.bringToFront();
-  await board.getByRole("button", { name: "Make ready: #1" }).click();
+  await press("Make ready", 1);
   await expect(cards("Ready")).toHaveText(["#1 First", "#2 Second"]);
-  await board.getByRole("button", { name: "Down: #1" }).click();
+  await press("Down", 1);
   await expect(cards("Ready")).toHaveText(["#2 Second", "#1 First"]);
 
   await act(page, "Claim");
@@ -129,7 +135,7 @@ test("a ticket's whole life, seen in two tabs", async ({ page, context, hopper }
   await board.getByLabel("Closed").check();
   await expect(cards("Closed")).toHaveText(["#2 Second"]);
 
-  await board.getByLabel("Label").selectOption("web");
+  await board.getByRole("button", { name: "web", exact: true }).click();
   await expect(cards("Closed")).toHaveCount(0);
   await expect(cards("Ready")).toHaveText(["#1 First"]);
 

@@ -5,7 +5,6 @@ test("every section opens and says which one it is", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Board");
   for (const [link, title] of [
-    ["Waiting", "Waiting on you"],
     ["Channels", "Channels"],
     ["Agents", "Agents"],
     ["Settings", "Settings"],

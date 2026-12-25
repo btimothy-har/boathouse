@@ -88,10 +88,10 @@ test("a place gets its own engine and its own folders, and gives them up", async
   await dialog.getByLabel("Checker").first().selectOption("two");
   await dialog.getByLabel("Folder for working copies").fill("/big/copies");
   await dialog.getByLabel("Working copies have only some folders").check();
-  await dialog.getByLabel("Folders besides the place's own").fill("libs/shared\n\n docs ");
+  await dialog.getByLabel("Folders besides the worksite's own").fill("libs/shared\n\n docs ");
   await save(dialog).click();
   await expect(dialog).toHaveCount(0);
-  await expect(card(page, "repo")).toContainText("the place's own folder, libs/shared, docs");
+  await expect(card(page, "repo")).toContainText("the worksite's own folder, libs/shared, docs");
   expect(workspace.settings.place_engines).toEqual({
     "/work/other": other,
     [REPO]: { foreman: null, operator: null, checker: "two" },
