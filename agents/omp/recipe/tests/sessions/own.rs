@@ -381,3 +381,83 @@ fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
     let here = format!("at=[{}]", work.display());
     assert!(results[0].0.contains(&here), "{results:?}");
 }
+
+/// Its folder is a worktree of the person's repository, and a copy of one could still share its branch and its index.
+#[test]
+fn a_dockmasters_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() {
+    let Some((mut rig, model)) = support::set_up("") else {
+        return;
+    };
+    let git = |folder: &std::path::Path, args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+            .args(args)
+            .current_dir(folder)
+            .output()
+            .expect("git");
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout)
+            .expect("text")
+            .trim()
+            .to_owned()
+    };
+    let work = rig.folder.join("work");
+    let main = rig.folder.join("main");
+    std::fs::rename(&work, &main).expect("a repository");
+    git(&main, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    git(&rig.folder, &["init", "-q", "--bare", "origin.git"]);
+    let origin = rig.folder.join("origin.git");
+    let address = origin.to_str().expect("text");
+    git(&main, &["remote", "add", "origin", address]);
+    git(&main, &["worktree", "add", "-q", "--detach", "../work"]);
+    let before = git(&work, &["rev-parse", "HEAD"]);
+
+    // Only for this repository, as with a second account.
+    for (key, value) in [("user.name", "Them"), ("user.email", "them@example.com")] {
+        git(&main, &["config", key, value]);
+    }
+
+    let publish = "git checkout -q -b small && git add -A && git commit -q -m Small && \
+        git push -q origin small";
+    let steps = [
+        Step::Write(main.join("theirs.txt")),
+        Step::Write("probe.txt".into()),
+        shell(publish),
+    ];
+    let worker = Script::then_say(steps, "Done.");
+    rig.role = Role::Dockmaster;
+    let server = StandIn::start();
+    server.guard(Guard::WritesOnlyIn {
+        folders: vec![],
+        reason: "File a ticket instead.".to_owned(),
+    });
+    let mut run = rig.run(server, None);
+    let task = json!({
+        "agent": "task",
+        "name": "Work",
+        "task": worker.words(),
+        "solutionSpace": "none",
+        "isolated": true,
+    });
+    let spawn = Step::Call {
+        tool: "task".to_owned(),
+        arguments: json!({"context": "A test.", "tasks": [task]}),
+    };
+    let post = run
+        .server
+        .post(&Script::then_say([spawn, Step::Wait(8000)], "Done.").words());
+    run.end_of(&post);
+
+    let read = json!(model.requests()).to_string();
+    assert!(!main.join("theirs.txt").exists(), "the guard holds there");
+    let branches = git(&origin, &["branch", "--list"]);
+    assert!(branches.contains("small"), "{branches} {read}");
+    let files = git(&origin, &["ls-tree", "--name-only", "small"]);
+    assert_eq!(files, "probe.txt");
+    let author = git(&origin, &["log", "-1", "--format=%an <%ae>", "small"]);
+    assert_eq!(author, "Them <them@example.com>");
+    assert_eq!(git(&work, &["rev-parse", "HEAD"]), before);
+    assert_eq!(git(&work, &["rev-parse", "--abbrev-ref", "HEAD"]), "HEAD");
+    assert_eq!(git(&work, &["status", "--porcelain"]), "");
+    assert_eq!(git(&main, &["status", "--porcelain"]), "");
+}

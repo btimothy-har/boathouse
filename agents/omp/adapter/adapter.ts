@@ -3,6 +3,7 @@
 // It only passes things along: posts into turns, answers and tool calls out. What it has to remember outlives it in the
 // conversation or in the server. docs/engines.md describes the requests, and crates/engine their shapes.
 
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, realpathSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
@@ -110,7 +111,22 @@ interface Omp {
 class Ended extends Error {}
 
 const ADDRESS = process.env.BOATHOUSE_SERVER;
-const KEY = process.env.BOATHOUSE_KEY;
+
+/** What the main session was told, for its subagents. */
+interface Known {
+  key: string | undefined;
+  brief?: Brief;
+  /** Where the main session works. */
+  folder?: string;
+}
+
+// A subagent binds this file in the same process. omp loads it afresh for one in a copy of its own, so that what the file
+// itself remembers is not there.
+const SHARED = Symbol.for("boathouse");
+const everywhere = globalThis as { [SHARED]?: Known };
+everywhere[SHARED] ??= { key: process.env.BOATHOUSE_KEY };
+const known: Known = everywhere[SHARED];
+const KEY = known.key;
 // The agent's own commands have no use for it, and `env` would print it into the conversation. omp's shell runs inside
 // omp and starts from the environment omp was started with, so only a value laid over it hides the key there. Deleting
 // the variable does not. It is put back when the session shuts down, since omp's own `/restart` passes this environment
@@ -212,11 +228,6 @@ const fromServer = (words: string) => ({
 
 const newTurn = (): Turn => ({ id: randomUUID(), posts: [] });
 
-// A subagent binds this module again, in the same process, and finds what the main session was told.
-let brief: Brief | undefined;
-/** Where the main session works. */
-let mainFolder: string | undefined;
-
 const textOf = (message: Message | undefined): string => {
   const content = message?.content;
   if (typeof content === "string") return content;
@@ -236,6 +247,31 @@ function realPath(path: string): string {
 const isInside = (path: string, folder: string): boolean =>
   path === folder || path.startsWith(folder.endsWith(sep) ? folder : folder + sep);
 
+/** Whether this is a subagent in a copy of its own. */
+const isIsolated = (ctx: Context): boolean => ctx.agent.kind === "sub" && ctx.cwd !== known.folder;
+
+const git = (folder: string, ...args: string[]): Promise<string> =>
+  new Promise((resolve, reject) => {
+    execFile("git", ["-C", folder, ...args], (error, said) =>
+      error ? reject(error) : resolve(said.trim()),
+    );
+  });
+
+/**
+ * omp makes a subagent's copy of a worktree a repository of its own, without the settings of the real one, so it has no
+ * remote to push to.
+ */
+async function lendSettings(copy: string): Promise<void> {
+  try {
+    if (known.folder === undefined || (await git(copy, "remote"))) return;
+    const own = await git(copy, "rev-parse", "--path-format=absolute", "--git-common-dir");
+    const real = await git(known.folder, "rev-parse", "--path-format=absolute", "--git-common-dir");
+    if (own !== real) await git(copy, "config", "include.path", join(real, "config"));
+  } catch {
+    // Outside git there is nothing to lend.
+  }
+}
+
 /** Says why a call may not run, or nothing. */
 function refusal(tool: string, input: Record<string, unknown>, ctx: Context): string | undefined {
   if (tool !== "write" && tool !== "edit") return undefined;
@@ -243,9 +279,8 @@ function refusal(tool: string, input: Record<string, unknown>, ctx: Context): st
     (path): path is string => typeof path === "string",
   );
   // A subagent may write in a copy of its own. Without one it works in the main session's folder, by the same rules.
-  const isolated = ctx.agent.kind === "sub" && ctx.cwd !== mainFolder;
-  const own = isolated ? [ctx.cwd] : [];
-  for (const guard of brief?.guards ?? []) {
+  const own = isIsolated(ctx) ? [ctx.cwd] : [];
+  for (const guard of known.brief?.guards ?? []) {
     const folders = [...guard.folders, ...own].map((folder) => realPath(resolve(folder)));
     for (const path of paths) {
       // omp's own addresses, such as `local://notes.md`, are no files of anybody's.
@@ -287,7 +322,7 @@ export default function boathouse(omp: Omp): void {
     });
 
   // Only a subagent finds a brief this early, and its tools are chosen before its session starts.
-  for (const tool of brief?.tools ?? []) if (tool.for_subagents) offer(tool);
+  for (const tool of known.brief?.tools ?? []) if (tool.for_subagents) offer(tool);
 
   /** Posts that omp has and that have not entered a turn. */
   const holding = new Map<string, string>();
@@ -350,14 +385,15 @@ export default function boathouse(omp: Omp): void {
 
   async function open(ctx: Context): Promise<void> {
     if (ctx.agent.kind !== "main") return;
-    mainFolder = ctx.cwd;
+    known.folder = ctx.cwd;
     const conversation = ctx.sessionManager.getSessionFile();
     if (conversation === undefined) return;
     try {
-      brief = await ask<Brief>("session", { conversation });
+      known.brief = await ask<Brief>("session", { conversation });
     } catch {
       return;
     }
+    const { brief } = known;
     for (const tool of brief.tools) offer(tool);
     // Before a post can start a turn that would miss it.
     if (brief.state) write(brief.state);
@@ -371,8 +407,8 @@ export default function boathouse(omp: Omp): void {
   omp.on("session_branch", (_event, ctx) => open(ctx));
 
   omp.on("before_agent_start", (event, ctx) => {
-    if (ctx.agent.kind !== "main" || !brief) return undefined;
-    return { systemPrompt: [...event.systemPrompt, brief.rules] };
+    if (ctx.agent.kind !== "main" || !known.brief) return undefined;
+    return { systemPrompt: [...event.systemPrompt, known.brief.rules] };
   });
 
   omp.on("agent_start", (_event, ctx) => {
@@ -452,7 +488,13 @@ export default function boathouse(omp: Omp): void {
     return { messages: [...messages.slice(0, at), said, ...messages.slice(at)] };
   });
 
-  omp.on("tool_call", (event, ctx) => {
+  let lent: Promise<void> | undefined;
+  omp.on("tool_call", async (event, ctx) => {
+    // Nothing else tells of a subagent's start.
+    if (isIsolated(ctx)) {
+      lent ??= lendSettings(ctx.cwd);
+      await lent;
+    }
     const reason = refusal(event.toolName, event.input, ctx);
     return reason === undefined ? undefined : { block: true, reason };
   });

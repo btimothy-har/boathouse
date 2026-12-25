@@ -504,6 +504,10 @@ changes none (decision 47).
 - omp gives a subagent a copy only when it is asked to. One without a copy works in the Dockmaster's folder, so there
   the guard refuses its writes as it does the Dockmaster's. Like every guard, it holds omp's own file tools and not the
   shell.
+- omp loads the adapter afresh for a subagent in a copy, so what the main session was told is shared through the process.
+  Otherwise the guard does not hold there, and Boathouse's tools are missing.
+- omp's copy of a worktree is a repository without a remote. The adapter includes the real repository's settings in it,
+  so that a subagent can push what is worth keeping.
 
 ## 69. A Dockmaster has a checkout of its own
 
