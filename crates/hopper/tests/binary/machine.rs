@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(10);
+/// For what comes by itself. A foreman hears of updates only every ten seconds, so ten are not enough.
+const COMES_WITHIN: Duration = Duration::from_secs(30);
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
 /// The path of one of this crate's examples. They are built here, once: cargo builds them only when all of a crate's tests
@@ -39,7 +41,7 @@ pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
         if let Some(found) = look() {
             return found;
         }
-        assert!(waiting.elapsed() < PATIENCE, "{what} never came");
+        assert!(waiting.elapsed() < COMES_WITHIN, "{what} never came");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
