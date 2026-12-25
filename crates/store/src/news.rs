@@ -1,7 +1,7 @@
 //! The posts that an agent is only told the number of, until it reads them.
 
 use crate::conversations::{self, Audience, NewPost};
-use crate::{Result, unreadable};
+use crate::{Result, Store, unreadable};
 use boathouse_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
 use boathouse_domain::{Actor, AgentId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
@@ -108,6 +108,13 @@ pub(crate) fn seen(tx: &Transaction<'_>, session: &SessionId, mark: &str, now: i
     )?
     .execute(params![session.as_str(), mark, now])?;
     Ok(())
+}
+
+impl Store {
+    /// What the posts are about that wait to be read by an agent.
+    pub fn unread(&self, agent: &AgentId) -> Result<Vec<News>> {
+        self.read(|db| Ok(waiting(db, agent)?.1))
+    }
 }
 
 /// The newest post that waits to be read, and what each of them is about.

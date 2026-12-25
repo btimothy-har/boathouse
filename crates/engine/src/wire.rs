@@ -73,6 +73,8 @@ pub struct Brief {
     pub rules: String,
     pub tools: Vec<Tool>,
     pub guards: Vec<Guard>,
+    /// Where the agent stands, when it goes on from an earlier session. It is put before the next turn and starts none.
+    pub state: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -206,8 +208,8 @@ pub enum Ending {
     Failed,
 }
 
-/// What to put back before the agent once its conversation was shortened. The rules need no reminder: they are in the
-/// system prompt, which is never shortened.
+/// Where the agent stands, to follow what is left of its conversation once that was shortened. The role's rules need no
+/// reminder: they are in the system prompt, which is never shortened.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reminder {
     pub text: Option<String>,

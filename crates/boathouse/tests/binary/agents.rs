@@ -479,7 +479,10 @@ fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
     );
     let reminder = crew.ask(&server, "/agent/v1/compacted", &json!({})).json();
     let text = reminder["text"].as_str().expect("a text");
-    assert!(text.contains("ticket #1 in /work/repo"), "{text}");
+    assert!(
+        text.contains("ticket #1") && text.contains("you hold it"),
+        "{text}"
+    );
 
     // The key and the waiting for posts stay out of the log.
     let log = crew.home.log();

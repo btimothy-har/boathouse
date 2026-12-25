@@ -46,6 +46,7 @@ macro_rules! contract_tests {
             a_resumed_session_takes_no_post_twice,
             a_killed_session_takes_the_post_it_never_saw,
             a_shortened_conversation_gets_its_reminder,
+            a_session_that_goes_on_is_told_where_it_stands,
             a_person_can_type_at_the_terminal,
             a_post_that_joins_a_typed_turn_is_read_in_it,
             what_was_stopped_goes_on_with_what_a_person_types,
@@ -571,6 +572,37 @@ pub fn a_shortened_conversation_gets_its_reminder(rig: Rig) {
         3,
         "a reminder starts no turn"
     );
+}
+
+pub fn a_session_that_goes_on_is_told_where_it_stands(rig: Rig) {
+    let mut run = rig.start();
+    let first = run.server.post(&Script::say("One.").words());
+    run.end_of(&first);
+    let mut told = 0;
+    for words in ["Two.", "Three."] {
+        let conversation = run.conversation();
+        run.terminal.kill();
+        run.server.stands("You hold ticket 7.");
+        let Run { server, rig, .. } = run;
+        run = rig.run(server, Some(conversation));
+        let post = run.server.post(&Script::say(words).words());
+        assert_eq!(run.end_of(&post).answer.as_deref(), Some(words));
+        // Once in each session, and before the first thing that the agent says there.
+        told += 1;
+        let entries = run.entries(|kind| matches!(kind, EntryKind::Said { text } if text == words));
+        let at: Vec<usize> = (0..entries.len())
+            .filter(|at| {
+                matches!(&entries[*at].kind, EntryKind::Told { text } if text.contains("You hold ticket 7."))
+            })
+            .collect();
+        assert_eq!(at.len(), told, "{entries:#?}");
+        let said = entries
+            .iter()
+            .position(|entry| matches!(&entry.kind, EntryKind::Said { text } if text == words));
+        assert!(said > at.last().copied(), "{entries:#?}");
+    }
+    let turns = ends(&run.server.heard()).len();
+    assert_eq!(turns, 3, "it starts no turn");
 }
 
 pub fn a_person_can_type_at_the_terminal(rig: Rig) {

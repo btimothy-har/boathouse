@@ -27,6 +27,7 @@ interface Brief {
   rules: string;
   tools: Tool[];
   guards: Guard[];
+  state: string | null;
 }
 
 type Next = { kind: "nothing" } | { kind: "post"; mark: string; text: string };
@@ -315,6 +316,14 @@ export default function boathouse(omp: Omp): void {
     }
   }
 
+  /** Puts words from the server before the model at its next step, without starting a turn. */
+  function putBefore(words: string, ctx: Context): void {
+    omp.sendMessage(
+      { customType: "boathouse", content: words, display: true, attribution: "agent" },
+      { deliverAs: ctx.isIdle() ? "nextTurn" : "aside" },
+    );
+  }
+
   async function open(ctx: Context): Promise<void> {
     if (ctx.agent.kind !== "main") return;
     const conversation = ctx.sessionManager.getSessionFile();
@@ -325,6 +334,8 @@ export default function boathouse(omp: Omp): void {
       return;
     }
     for (const tool of brief.tools) offer(tool);
+    // Before a post can start a turn that would miss it.
+    if (brief.state) putBefore(brief.state, ctx);
     if (fetching) return;
     fetching = true;
     fetchPosts(ctx).catch(() => {});
@@ -388,11 +399,7 @@ export default function boathouse(omp: Omp): void {
     if (ctx.agent.kind !== "main") return;
     // Not awaited: omp goes on, and a server that is away must not hold it up.
     tell<{ text: string | null }>("compacted", {}).then((reminder) => {
-      if (!reminder?.text) return;
-      omp.sendMessage(
-        { customType: "boathouse", content: reminder.text, display: true, attribution: "agent" },
-        { deliverAs: ctx.isIdle() ? "nextTurn" : "aside" },
-      );
+      if (reminder?.text) putBefore(reminder.text, ctx);
     });
   });
 
