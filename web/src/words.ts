@@ -143,24 +143,28 @@ export const changeWords: Record<UpdateKind, string> = {
 
 export type ActionName = TicketAction["action"];
 
-export interface Offer {
-  action: ActionName;
+/** Something the person can do, and the button for it. */
+interface Offer<Action> {
+  action: Action;
   name: string;
   /** Without one the server refuses. */
   needsText: boolean;
 }
 
-const offer = (action: ActionName, name: string, needsText = false): Offer => ({
-  action,
-  name,
-  needsText,
-});
+export type TicketOffer = Offer<ActionName>;
+export type PlanOffer = Offer<ActOnPlan["action"]>;
+
+const offer = <Action extends string>(
+  action: Action,
+  name: string,
+  needsText = false,
+): Offer<Action> => ({ action, name, needsText });
 
 /**
  * What the person can do with a ticket as it was last read. It only decides which buttons there are: the server
  * decides whether an action goes through.
  */
-export function offersFor(ticket: Pick<Ticket, "state" | "holder">): Offer[] {
+export function offersFor(ticket: Pick<Ticket, "state" | "holder">): TicketOffer[] {
   const own = ticket.holder?.kind === "human";
   const close = offer("close", "Close");
   switch (ticket.state) {
@@ -335,32 +339,20 @@ export const holdWords: Record<HoldReason["kind"], string> = {
   change_asked: "The Skipper wants to change what its work is measured by.",
 };
 
-export interface PlanOffer {
-  action: ActOnPlan["action"];
-  name: string;
-  /** Without one the server refuses. */
-  needsText: boolean;
-}
-
 /** What a held plan can be answered with. The server decides whether an answer goes through. */
 export function holdOffers(because: Pick<HoldReason, "kind">): PlanOffer[] {
-  const answer = (action: PlanOffer["action"], name: string, needsText = false) => ({
-    action,
-    name,
-    needsText,
-  });
   switch (because.kind) {
     case "declined":
-      return [answer("approve", "Let it be"), answer("refuse", "Have it fixed", true)];
+      return [offer("approve", "Let it be"), offer("refuse", "Have it fixed", true)];
     case "not_settled":
       return [
-        answer("continue", "Give a direction", true),
-        answer("approve", "Let the step through"),
+        offer("continue", "Give a direction", true),
+        offer("approve", "Let the step through"),
       ];
     case "check_failed":
-      return [answer("continue", "Check again"), answer("approve", "Let it through unchecked")];
+      return [offer("continue", "Check again"), offer("approve", "Let it through unchecked")];
     case "change_asked":
-      return [answer("approve", "Agree"), answer("refuse", "Refuse", true)];
+      return [offer("approve", "Agree"), offer("refuse", "Refuse", true)];
   }
 }
 

@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { api, isUnreachable, planMoved, queries, useQuery } from "../data";
+import { api, mayBeLost, planMoved, queries, useQuery } from "../data";
 import { useDraft } from "../drafts";
 import { Markdown } from "../markdown";
 import { hrefTo } from "../route";
@@ -298,12 +298,7 @@ function AnswerDialog({
     else if (action === "refuse") answer = { action, hold, text };
     else answer = { action, hold, ...(text && { text }) };
     try {
-      await api.actOnPlan(id, answer);
-    } catch (error) {
-      if (!isUnreachable(error)) throw error;
-      throw new Error(
-        "The answer got lost, so this may have happened or not. Look at the plan before you try again.",
-      );
+      await mayBeLost(api.actOnPlan(id, answer), "Look at the plan");
     } finally {
       planMoved(place, id);
     }

@@ -3,11 +3,11 @@ import { agentMoved, api, queries, useQuery } from "../data";
 import { go, hrefTo } from "../route";
 import { AgentBadge } from "../ui/bits";
 import { Field, FormDialog } from "../ui/Dialog";
-import { Loaded } from "../ui/Loaded";
 import { Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
 import type { Agent, AgentId, Place } from "../wire";
 import { agentId, leadsDock, personName } from "../words";
+import { ByPlace } from "./places";
 import { SessionPage } from "./Session";
 
 export function AgentsView({ agent }: { agent: AgentId | null }) {
@@ -21,33 +21,21 @@ export function AgentsView({ agent }: { agent: AgentId | null }) {
 
 function Fleet({ open }: { open: AgentId | null }) {
   const [closed, setClosed] = useState(false);
-  const places = useQuery(queries.places());
   const agents = useQuery(queries.agents({ place: null, closed }));
 
   return (
     <div class="sidebar">
       <h1 class="sidebar-title">Agents</h1>
-      <Loaded answer={places}>
-        {(held) => (
-          <Loaded answer={agents}>
-            {(all) => (
-              <>
-                {held.places.length === 0 && (
-                  <p class="quiet">Add a place under Channels first. Agents work in one.</p>
-                )}
-                {held.places.map((place) => (
-                  <PlaceAgents
-                    key={place.key}
-                    place={place}
-                    open={open}
-                    agents={all.agents.filter((one) => one.place === place.key)}
-                  />
-                ))}
-              </>
-            )}
-          </Loaded>
+      <ByPlace answer={agents} none="Add a place under Channels first. Agents work in one.">
+        {(place, all) => (
+          <PlaceAgents
+            key={place.key}
+            place={place}
+            open={open}
+            agents={all.agents.filter((one) => one.place === place.key)}
+          />
         )}
-      </Loaded>
+      </ByPlace>
       <div class="sidebar-foot">
         <label>
           <input

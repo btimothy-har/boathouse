@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { api, queries, ticketsMoved, useQuery } from "../data";
 import { go, hrefTo } from "../route";
 import { Labels } from "../ui/bits";
-import { Failure, useSending } from "../ui/Dialog";
+import { ActionButton } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
 import type { ActOnTicket, Agent, AgentId, Place, PlaceKey, Ticket, TicketState } from "../wire";
@@ -252,41 +252,21 @@ type Move = [name: string, action: ActOnTicket];
 
 /** Moves that need no words, right on the card. The rest are on the ticket's page. */
 function QuickMoves({ ticket, moves }: { ticket: Ticket; moves: Move[] }) {
+  const { place, number } = ticket;
   return (
     <div class="card-moves">
       {moves.map(([name, action]) => (
-        <QuickMove key={name} name={name} ticket={ticket} action={action} />
+        <ActionButton
+          key={name}
+          name={name}
+          label={`${name}: #${number}`}
+          look="button small"
+          action={async () => {
+            await api.act(place, number, action);
+            ticketsMoved(place);
+          }}
+        />
       ))}
     </div>
-  );
-}
-
-function QuickMove({
-  name,
-  ticket,
-  action,
-}: {
-  name: string;
-  ticket: Ticket;
-  action: ActOnTicket;
-}) {
-  const { place, number } = ticket;
-  const moving = useSending(async () => {
-    await api.act(place, number, action);
-    ticketsMoved(place);
-  });
-  return (
-    <>
-      <button
-        type="button"
-        class="button small"
-        aria-label={`${name}: #${number}`}
-        disabled={moving.sending}
-        onClick={() => void moving.send()}
-      >
-        {name}
-      </button>
-      <Failure message={moving.failure} />
-    </>
   );
 }

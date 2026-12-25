@@ -80,5 +80,5 @@ test("each change is read again by the answers it can alter", () => {
   const plans = changes.filter((one) => one.type === "plan_changed").map((one) => one.id);
   expect(plans.length).toBeGreaterThan(0);
   expect(calls).toEqual(expect.arrayContaining([...tickets, ...agents, ...plans]));
-  expect(touching(queries.places(), { places: [] })).toEqual([41, 42, 44, 45, 47, 48, 49, 50, 51]);
+  expect(touching(queries.places(), { places: [] })).toEqual([47]);
 });

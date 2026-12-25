@@ -70,6 +70,36 @@ export function useSending(action: () => Promise<void>, onDone?: () => void) {
   return { sending, failure, send };
 }
 
+/** A button that does its one thing at once, with the reason next to it when that did not work. */
+export function ActionButton({
+  name,
+  label,
+  look = "button",
+  action,
+}: {
+  name: string;
+  /** What a screen reader says, where the name alone does not tell which one it is. */
+  label?: string;
+  look?: "button" | "button small" | "link";
+  action: () => Promise<void>;
+}) {
+  const { sending, failure, send } = useSending(action);
+  return (
+    <>
+      <button
+        type="button"
+        class={look}
+        aria-label={label}
+        disabled={sending}
+        onClick={() => void send()}
+      >
+        {name}
+      </button>
+      <Failure message={failure} />
+    </>
+  );
+}
+
 export function Failure({ message }: { message: string | null }) {
   if (!message) return null;
   return (

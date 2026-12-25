@@ -1153,12 +1153,6 @@ a.button {
   font-size: 0.875rem;
 }
 
-.dock-line .button {
-  min-height: 1.75rem;
-  padding: 0 0.625rem;
-  font-size: 0.8125rem;
-}
-
 .dock-line p {
   margin: 0;
 }
@@ -1450,10 +1444,6 @@ a.button {
   }
 
   .button,
-  .dock-line .button {
-    min-height: 2.75rem;
-  }
-
   .composer-send {
     width: 2.75rem;
     height: 2.75rem;
