@@ -242,10 +242,8 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!(
-            "boathouse-run-{tag}-{}-{nanos}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("hopper-run-{tag}-{}-{nanos}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         fs::canonicalize(&dir).unwrap()
     }
@@ -449,7 +447,7 @@ mod tests {
 
     #[test]
     fn missing_executable_returns_127() {
-        let out = SystemRunner.run("no-such-program-boathouse", &[], RunOptions::default());
+        let out = SystemRunner.run("no-such-program-hopper", &[], RunOptions::default());
         assert_eq!(out.code, 127);
         assert!(!out.stderr.is_empty());
     }

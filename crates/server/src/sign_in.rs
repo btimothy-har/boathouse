@@ -7,13 +7,13 @@ use axum::extract::{FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use boathouse_domain::{Caller, TokenId};
-use boathouse_protocol::{LinkResponse, Me, Person};
-use boathouse_store::{BROWSER_LIFE, Credential, NewToken, StoreError, TokenKind};
+use hopper_domain::{Caller, TokenId};
+use hopper_protocol::{LinkResponse, Me, Person};
+use hopper_store::{BROWSER_LIFE, Credential, NewToken, StoreError, TokenKind};
 use serde::Deserialize;
 use std::sync::{Arc, OnceLock};
 
-const COOKIE: &str = "boathouse_session";
+const COOKIE: &str = "hopper_session";
 
 /// Filled in once the server knows who is asking, for the request log.
 #[derive(Clone, Default)]
@@ -46,7 +46,7 @@ impl FromRequestParts<App> for SignedIn {
                 .ok_or_else(|| ApiError::unauthorized("send the key as Authorization: Bearer …"))?,
             None => {
                 let secret = cookie(&parts.headers).ok_or_else(|| {
-                    ApiError::unauthorized("sign in first: run `boathouse web` on the machine")
+                    ApiError::unauthorized("sign in first: run `hopper web` on the machine")
                 })?;
                 if !matches!(parts.method, Method::GET | Method::HEAD) {
                     hosts::check_same_origin(&parts.headers)?;
@@ -59,15 +59,13 @@ impl FromRequestParts<App> for SignedIn {
             .await?
             .ok_or_else(|| {
                 ApiError::unauthorized(
-                    "you are not signed in any more: run `boathouse web` on the machine",
+                    "you are not signed in any more: run `hopper web` on the machine",
                 )
             })?;
         if let Some(who) = parts.extensions.get::<Who>() {
             let _ = who.0.set(match &credential.caller {
                 Caller::Human => "human".to_owned(),
-                Caller::Dockmaster { agent, .. } | Caller::Skipper { agent, .. } => {
-                    agent.to_string()
-                }
+                Caller::Foreman { agent, .. } | Caller::Operator { agent, .. } => agent.to_string(),
             });
         }
         Ok(Self(credential))
@@ -95,7 +93,7 @@ pub(crate) async fn make_link(
 ) -> Result<Json<LinkResponse>, ApiError> {
     if credential.kind != TokenKind::Key {
         return Err(ApiError::forbidden(
-            "only the person's key makes sign-in links: run `boathouse web` on the machine",
+            "only the person's key makes sign-in links: run `hopper web` on the machine",
         ));
     }
     let secret = secret();

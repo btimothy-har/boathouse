@@ -2,9 +2,9 @@
 
 use crate::conversations::{self, Audience, NewPost};
 use crate::{Result, Store, unreadable};
-use boathouse_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
-use boathouse_domain::fleet::LeftBehind;
-use boathouse_domain::{Actor, AgentId, SessionId};
+use hopper_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
+use hopper_domain::fleet::LeftBehind;
+use hopper_domain::{Actor, AgentId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// Puts a post before an agent.
@@ -18,7 +18,7 @@ pub(crate) fn deliver(tx: &Transaction<'_>, post: i64, agent: &AgentId, way: Way
     Ok(())
 }
 
-/// Tells an agent something in Boathouse's own words, in its direct line.
+/// Tells an agent something in Hopper's own words, in its direct line.
 pub(crate) fn tell(
     tx: &Transaction<'_>,
     agent: &AgentId,
@@ -112,7 +112,7 @@ pub(crate) fn seen(tx: &Transaction<'_>, session: &SessionId, mark: &str, now: i
 }
 
 impl Store {
-    /// Tells a dockmaster that its checkout stays behind.
+    /// Tells a foreman that its checkout stays behind.
     pub fn folder_left_behind(&self, agent: &AgentId, left: LeftBehind, now: i64) -> Result<()> {
         self.write(|tx| tell(tx, agent, News::Folder, &left.told(), now))
     }

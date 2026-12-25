@@ -50,13 +50,13 @@ pub fn key(raw: &str) -> Result<String, Refusal> {
     Ok(raw.to_owned())
 }
 
-/// Channels are for the person and the dockmasters. A skipper talks in its place's tickets, and every agent in its own
+/// Channels are for the person and the foremen. An operator talks in its place's tickets, and every agent in its own
 /// direct line.
 pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic<'_>) -> Result<(), Refusal> {
     if let Topic::Direct(agent) = topic {
         return match caller {
             Caller::Human => Ok(()),
-            Caller::Dockmaster { agent: own, .. } | Caller::Skipper { agent: own, .. }
+            Caller::Foreman { agent: own, .. } | Caller::Operator { agent: own, .. }
                 if own == agent =>
             {
                 Ok(())
@@ -73,7 +73,7 @@ pub fn may_take_part(caller: &Caller, place: &PlaceKey, topic: Topic<'_>) -> Res
     }
     if topic == Topic::Channel && !caller.runs_the_board() {
         return Err(Refusal::forbidden(
-            "a skipper talks in tickets, not in channels",
+            "an operator talks in tickets, not in channels",
         ));
     }
     Ok(())
@@ -89,15 +89,15 @@ pub fn may_change_channels(caller: &Caller) -> Result<(), Refusal> {
     }
 }
 
-/// A dockmaster asks the person, and a skipper asks its dockmaster, which reads tickets and nobody's direct line. The
+/// A foreman asks the person, and an operator asks its foreman, which reads tickets and nobody's direct line. The
 /// person has nobody to ask this way.
 pub fn may_ask(caller: &Caller, topic: Topic<'_>) -> Result<(), Refusal> {
     match (caller, topic) {
         (Caller::Human, _) => Err(Refusal::forbidden("only agents ask something this way")),
-        (Caller::Skipper { .. }, Topic::Channel | Topic::Direct(_)) => {
+        (Caller::Operator { .. }, Topic::Channel | Topic::Direct(_)) => {
             Err(Refusal::invalid("ask in the ticket that it is about"))
         }
-        (Caller::Dockmaster { .. } | Caller::Skipper { .. }, _) => Ok(()),
+        (Caller::Foreman { .. } | Caller::Operator { .. }, _) => Ok(()),
     }
 }
 
@@ -137,7 +137,7 @@ pub fn page(limit: Option<usize>) -> Result<usize, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AgentId, BoatId, DockId};
+    use crate::{AgentId, FloorId, JobId};
 
     #[test]
     fn channel_names_are_plain_words() {
@@ -149,33 +149,33 @@ mod tests {
     }
 
     #[test]
-    fn a_skipper_talks_only_in_its_own_places_tickets() {
+    fn an_operator_talks_only_in_its_own_places_tickets() {
         let place = PlaceKey::parse("/work/repo").expect("place");
         let other = PlaceKey::parse("/work/other").expect("place");
-        let (agent, dock) = (AgentId::mint(1), DockId::mint(1));
-        let skipper = Caller::Skipper {
+        let (agent, floor) = (AgentId::mint(1), FloorId::mint(1));
+        let operator = Caller::Operator {
             agent: agent.clone(),
-            boat: BoatId::mint(1),
-            dock: dock.clone(),
+            job: JobId::mint(1),
+            floor: floor.clone(),
             place: place.clone(),
         };
-        assert!(may_take_part(&skipper, &place, Topic::Ticket).is_ok());
-        assert!(may_take_part(&skipper, &place, Topic::Channel).is_err());
-        assert!(may_take_part(&skipper, &other, Topic::Ticket).is_err());
-        assert!(may_take_part(&skipper, &place, Topic::Direct(&agent)).is_ok());
+        assert!(may_take_part(&operator, &place, Topic::Ticket).is_ok());
+        assert!(may_take_part(&operator, &place, Topic::Channel).is_err());
+        assert!(may_take_part(&operator, &other, Topic::Ticket).is_err());
+        assert!(may_take_part(&operator, &place, Topic::Direct(&agent)).is_ok());
         let stranger = AgentId::mint(2);
-        assert!(may_take_part(&skipper, &place, Topic::Direct(&stranger)).is_err());
+        assert!(may_take_part(&operator, &place, Topic::Direct(&stranger)).is_err());
         assert!(may_take_part(&Caller::Human, &place, Topic::Direct(&stranger)).is_ok());
-        let dockmaster = Caller::Dockmaster { agent, dock };
-        assert!(may_ask(&dockmaster, Topic::Channel).is_ok());
-        assert!(may_take_part(&dockmaster, &place, Topic::Direct(&stranger)).is_err());
-        for caller in [Caller::Human, dockmaster] {
+        let foreman = Caller::Foreman { agent, floor };
+        assert!(may_ask(&foreman, Topic::Channel).is_ok());
+        assert!(may_take_part(&foreman, &place, Topic::Direct(&stranger)).is_err());
+        for caller in [Caller::Human, foreman] {
             assert!(may_take_part(&caller, &other, Topic::Channel).is_ok());
         }
         assert!(may_ask(&Caller::Human, Topic::Ticket).is_err());
-        assert!(may_ask(&skipper, Topic::Ticket).is_ok());
-        assert!(may_ask(&skipper, Topic::Direct(&stranger)).is_err());
-        assert!(may_mark_read(&Caller::Human).is_ok() && may_mark_read(&skipper).is_err());
+        assert!(may_ask(&operator, Topic::Ticket).is_ok());
+        assert!(may_ask(&operator, Topic::Direct(&stranger)).is_err());
+        assert!(may_mark_read(&Caller::Human).is_ok() && may_mark_read(&operator).is_err());
     }
 
     #[test]

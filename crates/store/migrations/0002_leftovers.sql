@@ -1,4 +1,4 @@
--- Branches and worktrees that Boathouse or an agent made in a person's repository, for as long as they are there. What
+-- Branches and worktrees that Hopper or an agent made in a person's repository, for as long as they are there. What
 -- is not in here is never cleared away.
 CREATE TABLE leftovers (
     -- The main checkout of the repository.
@@ -6,8 +6,8 @@ CREATE TABLE leftovers (
     -- 'kept' is the ref that keeps the last commit of a deleted branch.
     kind TEXT NOT NULL CHECK (kind IN ('branch', 'worktree', 'kept')),
     name TEXT NOT NULL,
-    -- Who made or used it last. What Boathouse did itself has no session.
-    boat_id TEXT REFERENCES boats (id),
+    -- Who made or used it last. What Hopper did itself has no session.
+    job_id TEXT REFERENCES jobs (id),
     session_id TEXT REFERENCES sessions (id),
     made_at INTEGER NOT NULL,
     touched_at INTEGER NOT NULL,

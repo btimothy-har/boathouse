@@ -158,7 +158,7 @@ impl Scratch {
             .unwrap()
             .as_nanos();
         let raw = std::env::temp_dir().join(format!(
-            "boathouse-copies-{tag}-{}-{nanos}",
+            "hopper-copies-{tag}-{}-{nanos}",
             std::process::id()
         ));
         fs::create_dir_all(&raw).unwrap();

@@ -1,5 +1,5 @@
 import { expect, test } from "./stand";
-import { SKIPPER } from "./workspace";
+import { OPERATOR } from "./workspace";
 
 test("every section opens and says which one it is", async ({ page }) => {
   await page.goto("/");
@@ -17,21 +17,21 @@ test("every section opens and says which one it is", async ({ page }) => {
       "aria-current",
       "page",
     );
-    await expect(page).toHaveTitle(`${title} · Boathouse`);
+    await expect(page).toHaveTitle(`${title} · Hopper`);
   }
 });
 
 test("the title follows what is open, also on the way back to a list", async ({ page, server }) => {
   server.workspace.addPlace("/work/repo");
-  server.workspace.addAgent("/work/repo", SKIPPER);
+  server.workspace.addAgent("/work/repo", OPERATOR);
   for (const [list, open, title] of [
     ["Channels", "channels/1", "#general"],
     ["Agents", "agents/ag_1", "kestrel"],
   ] as const) {
     await page.goto(`/#/${open}`);
-    await expect(page).toHaveTitle(`${title} · Boathouse`);
+    await expect(page).toHaveTitle(`${title} · Hopper`);
     await page.getByRole("link", { name: list, exact: true }).click();
-    await expect(page).toHaveTitle(`${list} · Boathouse`);
+    await expect(page).toHaveTitle(`${list} · Hopper`);
   }
 });
 

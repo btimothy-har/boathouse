@@ -96,139 +96,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "boathouse"
-version = "0.1.0"
-dependencies = [
- "boathouse-domain",
- "boathouse-engine",
- "boathouse-fake-engine",
- "boathouse-host",
- "boathouse-protocol",
- "boathouse-recipe",
- "boathouse-server",
- "boathouse-store",
- "libc",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "boathouse-claude-code"
-version = "0.1.0"
-dependencies = [
- "boathouse",
- "boathouse-domain",
- "boathouse-engine",
- "boathouse-fake-engine",
- "boathouse-host",
- "boathouse-rig",
- "boathouse-server",
- "serde_json",
-]
-
-[[package]]
-name = "boathouse-domain"
-version = "0.1.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "boathouse-engine"
-version = "0.1.0"
-dependencies = [
- "boathouse-domain",
- "boathouse-protocol",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "boathouse-fake-engine"
-version = "0.1.0"
-dependencies = [
- "boathouse-domain",
- "boathouse-engine",
- "libc",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "boathouse-host"
-version = "0.1.0"
-dependencies = [
- "boathouse-domain",
- "getrandom 0.2.17",
- "libc",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "boathouse-protocol"
-version = "0.1.0"
-dependencies = [
- "boathouse-domain",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "boathouse-recipe"
-version = "0.1.0"
-dependencies = [
- "boathouse-domain",
- "boathouse-engine",
- "boathouse-fake-engine",
- "boathouse-host",
- "boathouse-rig",
- "serde_json",
-]
-
-[[package]]
-name = "boathouse-rig"
-version = "0.1.0"
-dependencies = [
- "boathouse-engine",
- "boathouse-fake-engine",
- "serde_json",
-]
-
-[[package]]
-name = "boathouse-server"
-version = "0.1.0"
-dependencies = [
- "axum",
- "boathouse-domain",
- "boathouse-engine",
- "boathouse-host",
- "boathouse-protocol",
- "boathouse-store",
- "futures-util",
- "getrandom 0.2.17",
- "mime_guess",
- "rust-embed",
- "serde",
- "serde_json",
- "tokio",
-]
-
-[[package]]
-name = "boathouse-store"
-version = "0.1.0"
-dependencies = [
- "boathouse-domain",
- "boathouse-protocol",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "unicode-normalization",
-]
-
-[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -431,6 +298,139 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ba4ff7128dee98c7dc9794b6a411377e1404dba1c97deb8d1a55297bd25d8af"
 dependencies = [
  "hashbrown",
+]
+
+[[package]]
+name = "hopper"
+version = "0.1.0"
+dependencies = [
+ "hopper-domain",
+ "hopper-engine",
+ "hopper-fake-engine",
+ "hopper-host",
+ "hopper-protocol",
+ "hopper-recipe",
+ "hopper-server",
+ "hopper-store",
+ "libc",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "hopper-claude-code"
+version = "0.1.0"
+dependencies = [
+ "hopper",
+ "hopper-domain",
+ "hopper-engine",
+ "hopper-fake-engine",
+ "hopper-host",
+ "hopper-rig",
+ "hopper-server",
+ "serde_json",
+]
+
+[[package]]
+name = "hopper-domain"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "hopper-engine"
+version = "0.1.0"
+dependencies = [
+ "hopper-domain",
+ "hopper-protocol",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "hopper-fake-engine"
+version = "0.1.0"
+dependencies = [
+ "hopper-domain",
+ "hopper-engine",
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "hopper-host"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.2.17",
+ "hopper-domain",
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "hopper-protocol"
+version = "0.1.0"
+dependencies = [
+ "hopper-domain",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "hopper-recipe"
+version = "0.1.0"
+dependencies = [
+ "hopper-domain",
+ "hopper-engine",
+ "hopper-fake-engine",
+ "hopper-host",
+ "hopper-rig",
+ "serde_json",
+]
+
+[[package]]
+name = "hopper-rig"
+version = "0.1.0"
+dependencies = [
+ "hopper-engine",
+ "hopper-fake-engine",
+ "serde_json",
+]
+
+[[package]]
+name = "hopper-server"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "futures-util",
+ "getrandom 0.2.17",
+ "hopper-domain",
+ "hopper-engine",
+ "hopper-host",
+ "hopper-protocol",
+ "hopper-store",
+ "mime_guess",
+ "rust-embed",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "hopper-store"
+version = "0.1.0"
+dependencies = [
+ "hopper-domain",
+ "hopper-protocol",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "unicode-normalization",
 ]
 
 [[package]]

@@ -28,7 +28,7 @@ the night (3), the guesses (4), a real phone (5), the same Mac as airport (7) an
 with trial versions.
 
 The release comes last. Left for it: a clean Mac, x86-64 Linux, and a workflow that builds the files. Until there is
-one, `boathouse upgrade` finds nothing to download.
+one, `hopper upgrade` finds nothing to download.
 
 ## What the owner settled
 
@@ -36,7 +36,7 @@ What a decision records is in [decisions.md](decisions.md). These hold beside it
 
 - **Publishing or releasing anything needs a separate yes.**
 - **Runs on a real model use DeepSeek through OpenRouter,** and no dearer model without asking.
-- **MCP servers and omp extensions are not loaded** for Boathouse's agents, for now. They are meant to be allowed
+- **MCP servers and omp extensions are not loaded** for Hopper's agents, for now. They are meant to be allowed
   later, and how is still open: both can open a dialog that waits for ever, and no setting limits it. Skills, rules,
   sign-ins and models stay the person's.
 
@@ -46,7 +46,7 @@ Three sessions can work at once, each in its own worktree and branch. A lane cha
 
 | Lane | Owns |
 | --- | --- |
-| 1. Storage and server | `crates/domain`, `crates/protocol`, `crates/store`, `crates/server`, `crates/boathouse` |
+| 1. Storage and server | `crates/domain`, `crates/protocol`, `crates/store`, `crates/server`, `crates/hopper` |
 | 2. Web app | `web` |
 | 3. Headless agents | `crates/host`, `crates/engine`, `agents` |
 
@@ -69,26 +69,26 @@ by hand. These settings turn a skip into a failure:
 
 | Needs | Run |
 | --- | --- |
-| Herdr's core | `BOATHOUSE_REQUIRE_CORE=1 make test` |
-| omp | `BOATHOUSE_REQUIRE_OMP=1 make test`, with the one above for omp in the built server |
-| Claude Code | `BOATHOUSE_REQUIRE_CLAUDE_CODE=1 cargo test -p boathouse-claude-code` |
-| launchd, or systemd that runs for the user | `BOATHOUSE_REQUIRE_SERVICE=1 make test`. On Linux it needs `XDG_RUNTIME_DIR` |
-| Herdr's core, in a browser | `BOATHOUSE_TEST_CORE=$(which herdr-core) pnpm check:real` in `web` |
+| Herdr's core | `HOPPER_REQUIRE_CORE=1 make test` |
+| omp | `HOPPER_REQUIRE_OMP=1 make test`, with the one above for omp in the built server |
+| Claude Code | `HOPPER_REQUIRE_CLAUDE_CODE=1 cargo test -p hopper-claude-code` |
+| launchd, or systemd that runs for the user | `HOPPER_REQUIRE_SERVICE=1 make test`. On Linux it needs `XDG_RUNTIME_DIR` |
+| Herdr's core, in a browser | `HOPPER_TEST_CORE=$(which herdr-core) pnpm check:real` in `web` |
 
 They start a core of their own, use homes of their own and never call a real model. A core, agents and settings that are
 there already are left alone.
 
-- **Another binary:** `BOATHOUSE_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` in `web`.
-- **An upgrade between two releases on a clean machine:** put the test program of `boathouse-recipe` there, and set
-  `BOATHOUSE_TEST_BINARY` and `BOATHOUSE_TEST_UPGRADE` to the two programs.
+- **Another binary:** `HOPPER_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` in `web`.
+- **An upgrade between two releases on a clean machine:** put the test program of `hopper-recipe` there, and set
+  `HOPPER_TEST_BINARY` and `HOPPER_TEST_UPGRADE` to the two programs.
 - **An omp session takes about 0.7 GB.** On a machine that runs out, omp stands still and looks like a deadlock. With
-  8 GB, run the tests of `boathouse-recipe` with `-- --test-threads=2`.
+  8 GB, run the tests of `hopper-recipe` with `-- --test-threads=2`.
 - **An omp installed with Nix can stand still at its start,** `omp --version` too. bun lists every folder above the
   program, and `/nix/store` may have more than 100,000 entries. Many omps at once then wait for minutes, and most of the
   tests fail with an empty terminal or `no terminal yet`. Put a copy of omp and bun outside `/nix` first on the `PATH`,
   or clear the store.
 - **One host test skips part of itself as root,** because root ignores folder permissions. Run it as a normal user too.
-- **Don't run `make web` and `make test` at the same time.** Both build `target/debug/boathouse`, and a test that starts
+- **Don't run `make web` and `make test` at the same time.** Both build `target/debug/hopper`, and a test that starts
   it meanwhile finds no file.
 
 ## Traps

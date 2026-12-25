@@ -1,5 +1,5 @@
 use crate::wire::{Key, Reference};
-use boathouse_domain::SessionId;
+use hopper_domain::SessionId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
@@ -44,8 +44,8 @@ pub struct Can {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Role {
-    Dockmaster,
-    Skipper,
+    Foreman,
+    Operator,
 }
 
 /// One of an engine's own files, by its path inside the folder that the server unpacks to.

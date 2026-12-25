@@ -1,4 +1,4 @@
-// Boathouse's side of an omp session. omp loads this file as it is, so it imports nothing but Node's own modules.
+// Hopper's side of an omp session. omp loads this file as it is, so it imports nothing but Node's own modules.
 //
 // It only passes things along: posts into turns, answers and tool calls out. What it has to remember outlives it in the
 // conversation or in the server. docs/engines.md describes the requests, and crates/engine their shapes.
@@ -110,7 +110,7 @@ interface Omp {
 /** The server said that this session was ended. */
 class Ended extends Error {}
 
-const ADDRESS = process.env.BOATHOUSE_SERVER;
+const ADDRESS = process.env.HOPPER_SERVER;
 
 /** What the main session was told, for its subagents. */
 interface Known {
@@ -122,20 +122,20 @@ interface Known {
 
 // A subagent binds this file in the same process. omp loads it afresh for one in a copy of its own, so that what the file
 // itself remembers is not there.
-const SHARED = Symbol.for("boathouse");
+const SHARED = Symbol.for("hopper");
 const everywhere = globalThis as { [SHARED]?: Known };
-everywhere[SHARED] ??= { key: process.env.BOATHOUSE_KEY };
+everywhere[SHARED] ??= { key: process.env.HOPPER_KEY };
 const known: Known = everywhere[SHARED];
 const KEY = known.key;
 // The agent's own commands have no use for it, and `env` would print it into the conversation. omp's shell runs inside
 // omp and starts from the environment omp was started with, so only a value laid over it hides the key there. Deleting
 // the variable does not. It is put back when the session shuts down, since omp's own `/restart` passes this environment
 // on.
-process.env.BOATHOUSE_KEY = "";
+process.env.HOPPER_KEY = "";
 
 /** Longer than the server keeps a request open. */
 const PATIENCE = 30_000;
-/** A tool may work for a while, such as one that closes a boat. */
+/** A tool may work for a while, such as one that closes a job. */
 const TOOL_PATIENCE = 240_000;
 
 let ended = false;
@@ -220,7 +220,7 @@ async function inTime(standing: Standing): Promise<void> {
 }
 
 const fromServer = (words: string) => ({
-  customType: "boathouse",
+  customType: "hopper",
   content: words,
   display: true,
   attribution: "agent" as const,
@@ -293,7 +293,7 @@ function refusal(tool: string, input: Record<string, unknown>, ctx: Context): st
   return undefined;
 }
 
-export default function boathouse(omp: Omp): void {
+export default function hopper(omp: Omp): void {
   if (!ADDRESS || !KEY) return;
 
   const offer = (tool: Tool): void =>
@@ -507,7 +507,7 @@ export default function boathouse(omp: Omp): void {
   // omp waits two seconds for this at most.
   omp.on("session_shutdown", (_event, ctx) => {
     if (ctx.agent.kind !== "main") return undefined;
-    process.env.BOATHOUSE_KEY = KEY;
+    process.env.HOPPER_KEY = KEY;
     return telling;
   });
 }

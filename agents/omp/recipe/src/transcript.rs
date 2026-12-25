@@ -1,6 +1,6 @@
 //! Reads a conversation from the file that omp keeps it in: one JSON object a line, only ever added to.
 
-use boathouse_engine::{EngineError, Entry, EntryKind, Page, Position};
+use hopper_engine::{EngineError, Entry, EntryKind, Page, Position};
 use serde_json::Value;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -197,8 +197,7 @@ mod tests {
 
     #[test]
     fn a_line_that_is_still_being_written_waits_for_the_next_page() {
-        let path =
-            std::env::temp_dir().join(format!("boathouse-half-{}.jsonl", std::process::id()));
+        let path = std::env::temp_dir().join(format!("hopper-half-{}.jsonl", std::process::id()));
         let line = |text: &str| {
             json!({"type": "message", "message": {"role": "user", "content": text}}).to_string()
         };

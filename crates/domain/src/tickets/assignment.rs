@@ -1,15 +1,15 @@
-use super::{Assignment, Standing, Ticket, TicketNumber, moves::check_same_dock};
-use crate::{AgentId, BoatId, Caller, DockId, Holder, Refusal, text as length};
+use super::{Assignment, Standing, Ticket, TicketNumber, moves::check_same_floor};
+use crate::{AgentId, Caller, FloorId, Holder, JobId, Refusal, text as length};
 
 pub const MAX_ASSIGNMENT_TEXT: usize = 2000;
 
-/// The boat a ticket is being assigned to.
+/// The job a ticket is being assigned to.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BoatFacts {
-    pub id: BoatId,
-    pub dock: DockId,
+pub struct JobFacts {
+    pub id: JobId,
+    pub floor: FloorId,
     pub open: bool,
-    /// Whether its dock works in the ticket's place. A skipper cannot reach a ticket anywhere else.
+    /// Whether its floor works in the ticket's place. An operator cannot reach a ticket anywhere else.
     pub in_place: bool,
 }
 
@@ -17,16 +17,16 @@ pub struct BoatFacts {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Seen {
     Human,
-    Dockmaster(AgentId),
-    Skipper(BoatId),
+    Foreman(AgentId),
+    Operator(JobId),
 }
 
 impl Seen {
     fn is(&self, holder: &Holder) -> bool {
         match (self, holder) {
             (Self::Human, Holder::Human) => true,
-            (Self::Dockmaster(seen), Holder::Dockmaster { agent, .. }) => seen == agent,
-            (Self::Skipper(seen), Holder::Skipper { boat, .. }) => seen == boat,
+            (Self::Foreman(seen), Holder::Foreman { agent, .. }) => seen == agent,
+            (Self::Operator(seen), Holder::Operator { job, .. }) => seen == job,
             _ => false,
         }
     }
@@ -34,9 +34,9 @@ impl Seen {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AssignRequest<'a> {
-    pub boat: &'a BoatFacts,
+    pub job: &'a JobFacts,
     pub seen_holder: Option<&'a Seen>,
-    /// When an earlier assignment to this boat was withdrawn, if it was.
+    /// When an earlier assignment to this job was withdrawn, if it was.
     pub withdrawn_at: Option<i64>,
 }
 
@@ -53,7 +53,7 @@ pub struct Assigned {
     pub undo: Undo,
 }
 
-/// What it takes to undo one assignment whose boat could not be told about it.
+/// What it takes to undo one assignment whose job could not be told about it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Undo {
     pub serial: u32,
@@ -61,7 +61,7 @@ pub struct Undo {
     pub withdrawn_at: Option<i64>,
 }
 
-/// Decides an assignment. It does not move the ticket: the boat still has to claim it.
+/// Decides an assignment. It does not move the ticket: the job still has to claim it.
 pub fn assign(
     ticket: &Ticket,
     caller: &Caller,
@@ -72,22 +72,22 @@ pub fn assign(
     if let Standing::Closed(_) = ticket.standing {
         return Err(Refusal::conflict(format!("ticket {number} is closed")));
     }
-    let boat = request.boat;
-    if !boat.open {
-        return Err(Refusal::conflict(format!("boat {} is closed", boat.id)));
+    let job = request.job;
+    if !job.open {
+        return Err(Refusal::conflict(format!("job {} is closed", job.id)));
     }
-    if !boat.in_place {
+    if !job.in_place {
         return Err(Refusal::invalid(format!(
-            "boat {} works in another place than ticket {number}",
-            boat.id
+            "job {} works in another place than ticket {number}",
+            job.id
         )));
     }
-    if caller.dock().is_some_and(|dock| *dock != boat.dock) {
+    if caller.floor().is_some_and(|floor| *floor != job.floor) {
         return Err(Refusal::forbidden(
-            "a dockmaster may assign tickets only to its own boats",
+            "a foreman may assign tickets only to its own jobs",
         ));
     }
-    check_same_dock(ticket, caller)?;
+    check_same_floor(ticket, caller)?;
     if ticket.standing == Standing::New {
         return Err(Refusal::conflict(format!(
             "ticket {number} is new: promote it to ready first"
@@ -97,14 +97,14 @@ pub fn assign(
         let known = request
             .seen_holder
             .is_some_and(|seen| seen.is(&hold.holder));
-        if !known && hold.holder.boat() != Some(&boat.id) {
+        if !known && hold.holder.job() != Some(&job.id) {
             return Ok(AssignOutcome::HolderChanged);
         }
     }
     let serial = ticket.assignments_made + 1;
     Ok(AssignOutcome::Assigned(Assigned {
         assignment: Assignment {
-            boat: boat.id.clone(),
+            job: job.id.clone(),
             serial,
         },
         undo: Undo {
@@ -115,18 +115,18 @@ pub fn assign(
     }))
 }
 
-/// The ticket's assignment and the boat's withdrawal after an undo.
+/// The ticket's assignment and the job's withdrawal after an undo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Undone {
     pub assignment: Option<Assignment>,
-    /// The withdrawal to put back for the boat that was assigned.
+    /// The withdrawal to put back for the job that was assigned.
     pub withdrawn_at: Option<i64>,
 }
 
 /// Puts back what an assignment replaced, unless the ticket has been claimed or assigned again since.
 ///
 /// Airport compared the ticket's last change time instead. Promoting any other ticket changed that time, so the undo
-/// was skipped and the ticket stayed assigned to a boat that never heard of it.
+/// was skipped and the ticket stayed assigned to a job that never heard of it.
 pub fn undo_assignment(ticket: &Ticket, undo: &Undo) -> Option<Undone> {
     let current = ticket.assignment.as_ref()?;
     (current.serial == undo.serial).then(|| Undone {
@@ -135,24 +135,24 @@ pub fn undo_assignment(ticket: &Ticket, undo: &Undo) -> Option<Undone> {
     })
 }
 
-/// The boat whose assignment ends. Until it is assigned again it may not claim the ticket.
+/// The job whose assignment ends. Until it is assigned again it may not claim the ticket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Withdrawn {
     pub ticket: TicketNumber,
-    pub boat: BoatId,
+    pub job: JobId,
 }
 
 /// `None` when the ticket is not assigned.
 pub fn withdraw_assignment(ticket: &Ticket, caller: &Caller) -> Result<Option<Withdrawn>, Refusal> {
     check_may_assign(caller)?;
-    check_same_dock(ticket, caller)?;
+    check_same_floor(ticket, caller)?;
     Ok(ticket.assignment.as_ref().map(|assignment| Withdrawn {
         ticket: ticket.number,
-        boat: assignment.boat.clone(),
+        job: assignment.job.clone(),
     }))
 }
 
-/// What to tell the boat, trimmed. Blank counts as nothing to say.
+/// What to tell the job, trimmed. Blank counts as nothing to say.
 pub fn assignment_text(raw: Option<&str>) -> Result<Option<String>, Refusal> {
     let text = length::at_most(raw.unwrap_or_default(), MAX_ASSIGNMENT_TEXT, || {
         format!("an assignment has a text of at most {MAX_ASSIGNMENT_TEXT} characters")
@@ -164,6 +164,6 @@ fn check_may_assign(caller: &Caller) -> Result<(), Refusal> {
     if caller.runs_the_board() {
         Ok(())
     } else {
-        Err(Refusal::forbidden("a skipper may not assign tickets"))
+        Err(Refusal::forbidden("an operator may not assign tickets"))
     }
 }

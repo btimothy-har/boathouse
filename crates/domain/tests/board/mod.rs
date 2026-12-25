@@ -2,45 +2,45 @@
 
 #![allow(dead_code)]
 
-use boathouse_domain::tickets::{
-    Action, AssignOutcome, AssignRequest, Assignment, BoatFacts, Change, Decision, Facts,
-    QueueMove, Seen, Standing, Ticket, TicketNumber, TicketState, Undo, UpdateKind, arrange,
-    assign, decide, release_at_session_end, text, undo_assignment, withdraw_assignment,
+use hopper_domain::tickets::{
+    Action, AssignOutcome, AssignRequest, Assignment, Change, Decision, Facts, JobFacts, QueueMove,
+    Seen, Standing, Ticket, TicketNumber, TicketState, Undo, UpdateKind, arrange, assign, decide,
+    release_at_session_end, text, undo_assignment, withdraw_assignment,
 };
-use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, Refusal};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-pub fn boat(n: u64) -> BoatId {
-    BoatId::mint(n)
+pub fn job(n: u64) -> JobId {
+    JobId::mint(n)
 }
 
-pub fn dockmaster_agent(dock: u64) -> AgentId {
-    AgentId::mint(0xd0 + dock)
+pub fn foreman_agent(floor: u64) -> AgentId {
+    AgentId::mint(0xd0 + floor)
 }
 
 pub fn human() -> Caller {
     Caller::Human
 }
 
-pub fn dockmaster(dock: u64) -> Caller {
-    Caller::Dockmaster {
-        agent: dockmaster_agent(dock),
-        dock: DockId::mint(dock),
+pub fn foreman(floor: u64) -> Caller {
+    Caller::Foreman {
+        agent: foreman_agent(floor),
+        floor: FloorId::mint(floor),
     }
 }
 
-/// Boats 1 and 2 belong to dock 1, and boats 3 and 4 to dock 2.
-pub fn skipper(n: u64) -> Caller {
-    Caller::Skipper {
+/// Jobs 1 and 2 belong to floor 1, and jobs 3 and 4 to floor 2.
+pub fn operator(n: u64) -> Caller {
+    Caller::Operator {
         agent: AgentId::mint(n),
-        boat: boat(n),
-        dock: dock_of(n),
+        job: job(n),
+        floor: floor_of(n),
         place: PlaceKey::parse("/work/repo").expect("a valid place"),
     }
 }
 
-fn dock_of(boat: u64) -> DockId {
-    DockId::mint(boat.div_ceil(2))
+fn floor_of(job: u64) -> FloorId {
+    FloorId::mint(job.div_ceil(2))
 }
 
 struct Row {
@@ -55,8 +55,8 @@ struct Row {
 pub struct Board {
     rows: BTreeMap<TicketNumber, Row>,
     queue: Vec<TicketNumber>,
-    withdrawals: HashMap<(TicketNumber, BoatId), i64>,
-    closed_boats: BTreeSet<BoatId>,
+    withdrawals: HashMap<(TicketNumber, JobId), i64>,
+    closed_jobs: BTreeSet<JobId>,
     clock: i64,
 }
 
@@ -106,9 +106,9 @@ impl Board {
         number
     }
 
-    pub fn held_by_boat_one(&mut self, title: &str) -> TicketNumber {
+    pub fn held_by_job_one(&mut self, title: &str) -> TicketNumber {
         let number = self.ready(title);
-        self.act(&skipper(1), number, Action::Claim, "")
+        self.act(&operator(1), number, Action::Claim, "")
             .expect("claim");
         number
     }
@@ -130,8 +130,8 @@ impl Board {
                 .map(|row| row.ticket.number)
                 .collect(),
             withdrawn_from_caller: caller
-                .boat()
-                .is_some_and(|boat| self.withdrawals.contains_key(&(number, boat.clone()))),
+                .job()
+                .is_some_and(|job| self.withdrawals.contains_key(&(number, job.clone()))),
             // The board knows no plans. The store's tests do.
             planned: false,
         };
@@ -178,16 +178,16 @@ impl Board {
         n: u64,
         seen: Option<&Seen>,
     ) -> Result<AssignOutcome, Refusal> {
-        let target = BoatFacts {
-            id: boat(n),
-            dock: dock_of(n),
-            open: !self.closed_boats.contains(&boat(n)),
+        let target = JobFacts {
+            id: job(n),
+            floor: floor_of(n),
+            open: !self.closed_jobs.contains(&job(n)),
             in_place: true,
         };
-        let key = (number, boat(n));
+        let key = (number, job(n));
         let row = self.rows.get_mut(&number).expect("exists");
         let request = AssignRequest {
-            boat: &target,
+            job: &target,
             seen_holder: seen,
             withdrawn_at: self.withdrawals.get(&key).copied(),
         };
@@ -205,10 +205,10 @@ impl Board {
         let Some(undone) = undo_assignment(&row.ticket, undo) else {
             return false;
         };
-        let assigned = row.ticket.assignment.take().map(|a: Assignment| a.boat);
+        let assigned = row.ticket.assignment.take().map(|a: Assignment| a.job);
         row.ticket.assignment = undone.assignment;
-        if let (Some(boat), Some(at)) = (assigned, undone.withdrawn_at) {
-            self.withdrawals.insert((number, boat), at);
+        if let (Some(job), Some(at)) = (assigned, undone.withdrawn_at) {
+            self.withdrawals.insert((number, job), at);
         }
         true
     }
@@ -218,17 +218,16 @@ impl Board {
         let row = self.rows.get_mut(&number).expect("exists");
         if let Some(withdrawn) = withdraw_assignment(&row.ticket, caller)? {
             row.ticket.assignment = None;
-            self.withdrawals
-                .insert((number, withdrawn.boat), self.clock);
+            self.withdrawals.insert((number, withdrawn.job), self.clock);
         }
         Ok(())
     }
 
-    pub fn end_session(&mut self, boat: &BoatId) -> Vec<TicketNumber> {
+    pub fn end_session(&mut self, job: &JobId) -> Vec<TicketNumber> {
         let held: Vec<TicketNumber> = self
             .rows
             .values()
-            .filter(|row| row.ticket.standing.hold().and_then(|h| h.holder.boat()) == Some(boat))
+            .filter(|row| row.ticket.standing.hold().and_then(|h| h.holder.job()) == Some(job))
             .map(|row| row.ticket.number)
             .collect();
         for number in &held {
@@ -238,8 +237,8 @@ impl Board {
         held
     }
 
-    pub fn close_boat(&mut self, n: u64) {
-        self.closed_boats.insert(boat(n));
+    pub fn close_job(&mut self, n: u64) {
+        self.closed_jobs.insert(job(n));
     }
 
     pub fn standing(&self, number: TicketNumber) -> &Standing {
@@ -254,9 +253,9 @@ impl Board {
         self.standing(number).hold().map(|hold| hold.since)
     }
 
-    pub fn assigned_boat(&self, number: TicketNumber) -> Option<BoatId> {
+    pub fn assigned_job(&self, number: TicketNumber) -> Option<JobId> {
         let assignment = self.rows[&number].ticket.assignment.as_ref();
-        assignment.map(|a| a.boat.clone())
+        assignment.map(|a| a.job.clone())
     }
 
     pub fn kinds(&self, number: TicketNumber) -> &[UpdateKind] {

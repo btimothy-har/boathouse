@@ -1,10 +1,7 @@
-import { expect, test } from "./boathouse";
+import { expect, test } from "./hopper";
 
-test("settings are written to the file, and count without a restart", async ({
-  page,
-  boathouse,
-}) => {
-  await page.goto(await boathouse.run("link"));
+test("settings are written to the file, and count without a restart", async ({ page, hopper }) => {
+  await page.goto(await hopper.run("link"));
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   const minutes = page.getByLabel("Minutes a check may take");
   await expect(minutes).toHaveValue("60");
@@ -14,13 +11,13 @@ test("settings are written to the file, and count without a restart", async ({
   await minutes.fill("90");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
-  const { port } = new URL(boathouse.url);
-  expect(await boathouse.settings()).toEqual({ port: Number(port), check_minutes: 90 });
+  const { port } = new URL(hopper.url);
+  expect(await hopper.settings()).toEqual({ port: Number(port), check_minutes: 90 });
 
-  await boathouse.writeSettings({ port: Number(port), check_minutes: 45 });
+  await hopper.writeSettings({ port: Number(port), check_minutes: 45 });
   await page.reload();
   await expect(minutes).toHaveValue("45");
-  await boathouse.writeSettings({ port: Number(port), hosts: ["boat.example.net"] });
+  await hopper.writeSettings({ port: Number(port), hosts: ["job.example.net"] });
   await page.reload();
-  await expect(page.getByText("Restart Boathouse for the new hosts to count.")).toBeVisible();
+  await expect(page.getByText("Restart Hopper for the new hosts to count.")).toBeVisible();
 });

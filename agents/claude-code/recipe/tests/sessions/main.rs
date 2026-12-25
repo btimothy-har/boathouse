@@ -1,6 +1,6 @@
 //! Real Claude Code in a terminal. Its model is a stand-in, so it costs nothing.
 //!
-//! Skipped where Claude Code is not installed. `BOATHOUSE_REQUIRE_CLAUDE_CODE=1` makes that a failure instead.
+//! Skipped where Claude Code is not installed. `HOPPER_REQUIRE_CLAUDE_CODE=1` makes that a failure instead.
 
 mod own;
 mod server;
@@ -9,7 +9,7 @@ mod support;
 /// The contract that every engine is held to, but for two tests of what a post does after Escape. Claude Code takes none
 /// then until somebody has typed. `own.rs` has what happens instead.
 mod contract {
-    boathouse_fake_engine::contract_tests!(crate::support::claude_code:
+    hopper_fake_engine::contract_tests!(crate::support::claude_code:
         a_session_says_which_conversation_it_is,
         an_idle_agent_takes_a_post_and_answers,
         a_post_joins_the_turn_that_runs,

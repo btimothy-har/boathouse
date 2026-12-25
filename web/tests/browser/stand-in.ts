@@ -121,7 +121,7 @@ export class StandIn {
 
     const method = request.method ?? "GET";
     this.calls.push(`${method} ${url.pathname}`);
-    const session = /boathouse_session=([^;]+)/.exec(request.headers.cookie ?? "")?.[1];
+    const session = /hopper_session=([^;]+)/.exec(request.headers.cookie ?? "")?.[1];
     if (!session || !this.sessions.has(session)) {
       throw new Refused("unauthorized", "sign in first");
     }
@@ -155,7 +155,7 @@ export class StandIn {
       .writeHead(303, {
         Location: good ? "/" : "/?sign-in=failed",
         ...(good && {
-          "Set-Cookie": `boathouse_session=${this.newSession()}; HttpOnly; SameSite=Lax; Path=/`,
+          "Set-Cookie": `hopper_session=${this.newSession()}; HttpOnly; SameSite=Lax; Path=/`,
         }),
       })
       .end();

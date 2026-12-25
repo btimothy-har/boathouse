@@ -1,6 +1,6 @@
-use boathouse_engine::Role;
-use boathouse_fake_engine::Fake;
-use boathouse_fake_engine::contract::Rig;
+use hopper_engine::Role;
+use hopper_fake_engine::Fake;
+use hopper_fake_engine::contract::Rig;
 use std::fs;
 use std::time::Duration;
 
@@ -13,13 +13,13 @@ impl Drop for Folder {
 }
 
 fn fake(test: &str) -> Option<Rig> {
-    let folder = std::env::temp_dir().join(format!("boathouse-fake-{}-{test}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("hopper-fake-{}-{test}", std::process::id()));
     fs::create_dir_all(folder.join("work")).expect("a folder");
     let folder = folder.canonicalize().expect("a real path");
-    let program = env!("CARGO_BIN_EXE_boathouse-fake-engine");
+    let program = env!("CARGO_BIN_EXE_hopper-fake-engine");
     Some(Rig {
         engine: Box::new(Fake::new(program, &folder)),
-        role: Role::Dockmaster,
+        role: Role::Foreman,
         env: Vec::new(),
         patience: Duration::from_secs(10),
         keep: Box::new(Folder(folder.clone())),
@@ -27,4 +27,4 @@ fn fake(test: &str) -> Option<Rig> {
     })
 }
 
-boathouse_fake_engine::contract_tests!(fake);
+hopper_fake_engine::contract_tests!(fake);

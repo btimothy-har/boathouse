@@ -1,7 +1,7 @@
 use crate::{Agent, Rig, kill, programs_in, until, until_or};
-use boathouse_engine::Command;
-use boathouse_fake_engine::Script;
-use boathouse_fake_engine::terminal::Terminal;
+use hopper_engine::Command;
+use hopper_fake_engine::Script;
+use hopper_fake_engine::terminal::Terminal;
 use serde_json::{Value, json};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -58,7 +58,7 @@ fn has_it_say(terminal: &mut Terminal, agent: &Agent<'_>, words: &str) {
     });
 }
 
-/// A person works from a terminal, and never needs the browser: the Dockmaster of the repository they are in, a Skipper,
+/// A person works from a terminal, and never needs the browser: the Foreman of the repository they are in, an Operator,
 /// a restart in between, an agent that ended, and a folder outside git.
 pub fn by_hand(rig: &Rig) {
     let server = rig.serve();
@@ -71,40 +71,40 @@ pub fn by_hand(rig: &Rig) {
 
     // Nothing is open yet, and this is somewhere inside the repository.
     let mut terminal = types(rig, &inside, &["open"]);
-    let id = until("the dock", || {
+    let id = until("the floor", || {
         Some(agents().first()?["person"]["agent_id"].as_str()?.to_owned())
     });
-    let dock = server.agent(&id);
-    assert_eq!(dock.now()["place"], rig.repository.display().to_string());
-    has_it_say(&mut terminal, &dock, "typed one");
+    let floor = server.agent(&id);
+    assert_eq!(floor.now()["place"], rig.repository.display().to_string());
+    has_it_say(&mut terminal, &floor, "typed one");
 
     // A restart brings the person along.
-    dock.act("/restart");
-    has_it_say(&mut terminal, &dock, "typed two");
+    floor.act("/restart");
+    has_it_say(&mut terminal, &floor, "typed two");
 
     // Leaving leaves the agent as it is, and coming back is the same command.
-    let own = rig.dock_folder().expect("a checkout");
+    let own = rig.floor_folder().expect("a checkout");
     let working = programs_in(&own);
     terminal.press("\x1c");
     let said = ends(&mut terminal);
     assert!(
-        said.contains("goes on. `boathouse open` brings you back"),
+        said.contains("goes on. `hopper open` brings you back"),
         "{said}"
     );
     assert_eq!(programs_in(&own), working);
     let mut terminal = types(rig, &rig.repository, &["open"]);
-    has_it_say(&mut terminal, &dock, "typed three");
+    has_it_say(&mut terminal, &floor, "typed three");
 
     // It ends by itself, which is said. The same command then starts it again, in the same conversation.
     kill(&working);
     let said = ends(&mut terminal);
-    assert!(said.contains("`boathouse open` starts it again"), "{said}");
+    assert!(said.contains("`hopper open` starts it again"), "{said}");
     let mut terminal = types(rig, &rig.repository, &["open"]);
     until("it starts again", || {
-        (dock.now()["state"] != "ended").then_some(())
+        (floor.now()["state"] != "ended").then_some(())
     });
-    has_it_say(&mut terminal, &dock, "typed four");
-    let all = dock.transcript();
+    has_it_say(&mut terminal, &floor, "typed four");
+    let all = floor.transcript();
     assert!(
         all.iter().any(|entry| entry["text"] == "typed one"),
         "{all:#?}"
@@ -112,25 +112,25 @@ pub fn by_hand(rig: &Rig) {
     terminal.press("\x1c");
     ends(&mut terminal);
 
-    let boat = server.open_boat(&rig.repository, "fix it");
+    let job = server.open_job(&rig.repository, "fix it");
     let mut terminal = types(rig, &rig.folder, &["open", "fix it"]);
-    has_it_say(&mut terminal, &boat, "typed to a skipper");
+    has_it_say(&mut terminal, &job, "typed to an operator");
     terminal.press("\x1c");
     let said = ends(&mut terminal);
     assert!(
-        said.contains("`boathouse open 'fix it'` brings you back"),
+        said.contains("`hopper open 'fix it'` brings you back"),
         "{said}"
     );
     let said = ends(&mut types(rig, &rig.folder, &["open", "gone"]));
-    assert!(said.contains("`boathouse boats` lists them"), "{said}");
-    let said = ends(&mut types(rig, &rig.folder, &["boats"]));
+    assert!(said.contains("`hopper jobs` lists them"), "{said}");
+    let said = ends(&mut types(rig, &rig.folder, &["jobs"]));
     let line = said.lines().find(|line| line.starts_with("fix it"));
     assert!(line.is_some_and(|line| line.contains("at rest")), "{said}");
 
     // The names are to be read, also in a list of the core's own.
     let listed = rig.command("herdr-core").args(["ls", "--json"]).output();
     let listed = String::from_utf8(listed.expect("run the core").stdout).expect("text");
-    for name in ["dock-repository", "boat-fix-it"] {
+    for name in ["floor-repository", "job-fix-it"] {
         assert!(listed.contains(&format!("\"{name}\"")), "{listed}");
     }
 
@@ -138,7 +138,7 @@ pub fn by_hand(rig: &Rig) {
     let plain = rig.folder.join("notes");
     std::fs::create_dir_all(&plain).expect("a folder");
     let mut terminal = types(rig, &plain, &["open"]);
-    let id = until("the other dock", || {
+    let id = until("the other floor", || {
         let all = agents();
         let other = all
             .iter()
@@ -155,8 +155,8 @@ here=$(dirname "$0")
 if [ "$1" = ls ]; then cat "$here/shown.json"; else echo "$2 $3" >>"$here/told"; echo '{"ok":true}'; fi
 "#;
 
-/// In a workspace of Herdr's app, the Dockmaster gets a tab with its Skippers listed below it. The list follows the
-/// Boats, and closing the tab ends no agent.
+/// In a workspace of Herdr's app, the Foreman gets a tab with its Operators listed below it. The list follows the
+/// Jobs, and closing the tab ends no agent.
 pub fn in_a_workspace(rig: &Rig) {
     let server = rig.serve();
     let bin = rig.folder.join("app");
@@ -183,7 +183,7 @@ pub fn in_a_workspace(rig: &Rig) {
         let all: Value = serde_json::from_str(&core(&["ls", "--json"])).expect("JSON");
         all["terminals"].as_array().expect("a list").clone()
     };
-    // The one view of a Dockmaster, and the names below it.
+    // The one view of a Foreman, and the names below it.
     let views = || {
         let all = live();
         let mut tops = all.iter().filter(|t| {
@@ -238,21 +238,21 @@ pub fn in_a_workspace(rig: &Rig) {
     );
     let all = server.get("/api/v1/agents");
     let id = all["agents"][0]["person"]["agent_id"].as_str();
-    let dock = server.agent(id.expect("a dockmaster"));
-    dock.reaches(READY);
-    let swift = server.open_boat(&rig.repository, "swift");
-    let tern = server.open_boat(&rig.repository, "Red tern");
+    let floor = server.agent(id.expect("a foreman"));
+    floor.reaches(READY);
+    let swift = server.open_job(&rig.repository, "swift");
+    let tern = server.open_job(&rig.repository, "Red tern");
     lists(&["red-tern", "swift"]);
     // The same tab again, and no second one.
     opens();
     assert_eq!(lists(&["red-tern", "swift"]), first);
 
-    // The Dockmaster's new terminal, and the end of a Skipper, leave the list as it is.
-    dock.act("/restart");
-    dock.reaches(READY);
+    // The Foreman's new terminal, and the end of an Operator, leave the list as it is.
+    floor.act("/restart");
+    floor.reaches(READY);
     swift.reaches(READY);
     kill(&programs_in(&swift.folder()));
-    until("the skipper has ended", || {
+    until("the operator has ended", || {
         (swift.now()["state"] == "ended").then_some(())
     });
     std::thread::sleep(Duration::from_secs(3));
@@ -260,7 +260,7 @@ pub fn in_a_workspace(rig: &Rig) {
     assert_eq!(
         swift.now()["state"],
         "ended",
-        "a view starts no skipper by itself"
+        "a view starts no operator by itself"
     );
     let looks = |name: &str| {
         let all = live();
@@ -270,7 +270,7 @@ pub fn in_a_workspace(rig: &Rig) {
     assert_eq!(looks("swift"), "error");
     // Enter in its view does.
     core(&["keys", "swift", "enter"]);
-    until("the skipper is back", || {
+    until("the operator is back", || {
         (swift.now()["state"] != "ended").then_some(())
     });
     until("its view shows that", || {
@@ -283,7 +283,7 @@ pub fn in_a_workspace(rig: &Rig) {
     // The core says that it is gone, which is as it should be.
     let _ = rig.command("herdr-core").args(["kill", &first]).output();
     until("the views are gone", || views().is_none().then_some(()));
-    dock.reaches(READY);
+    floor.reaches(READY);
     swift.reaches(READY);
     opens();
     assert_ne!(lists(&["swift"]), first);

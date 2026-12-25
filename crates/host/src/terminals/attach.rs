@@ -1,7 +1,7 @@
 //! Puts a person's own terminal on a session. That works in any terminal, and needs the core's program and no app.
 
 use super::{CORE_PROGRAM, TerminalError, Terminals};
-use boathouse_domain::SessionId;
+use hopper_domain::SessionId;
 use std::io::ErrorKind;
 use std::process::Command;
 

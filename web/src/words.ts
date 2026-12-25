@@ -27,11 +27,11 @@ export function personName(person: Person): string {
     case "human":
       return "You";
     case "program":
-      return "Boathouse";
-    case "dockmaster":
-      return "Dockmaster";
-    case "skipper":
-      return person.boat.name;
+      return "Hopper";
+    case "foreman":
+      return "Foreman";
+    case "operator":
+      return person.job.name;
   }
 }
 
@@ -56,7 +56,7 @@ export function conversationName(conversation: Conversation): string {
 /** The channel that every place has and keeps. */
 export const GENERAL = "general";
 
-/** Posts to read in what the app shows. Agents' direct lines carry news from Boathouse, which nobody has to read. */
+/** Posts to read in what the app shows. Agents' direct lines carry news from Hopper, which nobody has to read. */
 export const unreadIn = (conversations: readonly Conversation[]) =>
   conversations.reduce((sum, one) => sum + (one.kind === "direct" ? 0 : one.unread), 0);
 
@@ -73,11 +73,11 @@ export function inCategory(conversations: readonly Conversation[]) {
   };
 }
 
-/** What became of a question. A Skipper asks its Dockmaster, and only a Dockmaster asks the person. */
+/** What became of a question. An Operator asks its Foreman, and only a Foreman asks the person. */
 export function askLine({ state }: Ask, author: Person): string {
   if (state === "withdrawn") return "Not needed any more: the agent was closed";
-  if (author.kind === "skipper") {
-    return state === "open" ? "Waits for the Dockmaster" : "Answered";
+  if (author.kind === "operator") {
+    return state === "open" ? "Waits for the Foreman" : "Answered";
   }
   return state === "open" ? "Waits for your answer" : "You answered";
 }
@@ -191,7 +191,7 @@ export function offersFor(ticket: Pick<Ticket, "state" | "holder">): TicketOffer
   }
 }
 
-/** Whether a ticket is with an agent: it holds it, finished it, or it is assigned to the agent's Boat. */
+/** Whether a ticket is with an agent: it holds it, finished it, or it is assigned to the agent's Job. */
 export function isWith(
   ticket: Pick<Ticket, "holder" | "done_by" | "assigned_to">,
   id: AgentId,
@@ -199,7 +199,7 @@ export function isWith(
 ): boolean {
   const { holder, done_by, assigned_to } = ticket;
   if ([holder, done_by].some((one) => one !== null && agentId(one) === id)) return true;
-  return person?.kind === "skipper" && assigned_to?.id === person.boat.id;
+  return person?.kind === "operator" && assigned_to?.id === person.job.id;
 }
 
 /** Whether it stopped although it still has something to do. The end of a turn is not the end of the work. */
@@ -248,9 +248,9 @@ export function agentLine(agent: Agent): string | null {
   }
 }
 
-/** Whether it is the Dockmaster of a Dock that is open. A place has one at a time. */
-export const leadsDock = ({ person, state }: Pick<Agent, "person" | "state">) =>
-  person.kind === "dockmaster" && state !== "closed";
+/** Whether it is the Foreman of a Floor that is open. A place has one at a time. */
+export const leadsFloor = ({ person, state }: Pick<Agent, "person" | "state">) =>
+  person.kind === "foreman" && state !== "closed";
 
 /** A word as a shell reads it, quoted when it needs to be. */
 const quoted = (word: string) =>
@@ -258,11 +258,11 @@ const quoted = (word: string) =>
     ? word
     : `'${word.replaceAll("'", "'\\''")}'`;
 
-/** What opens an agent in a terminal, on the machine that Boathouse runs on. */
+/** What opens an agent in a terminal, on the machine that Hopper runs on. */
 export function terminalCommand({ person, place }: Pick<Agent, "person" | "place">): string {
-  return person.kind === "skipper"
-    ? `boathouse open ${quoted(person.boat.name)}`
-    : `cd ${quoted(place)} && boathouse open`;
+  return person.kind === "operator"
+    ? `hopper open ${quoted(person.job.name)}`
+    : `cd ${quoted(place)} && hopper open`;
 }
 
 export type AgentOffer = "stop" | "restart" | "close";
@@ -298,7 +298,7 @@ export const stepKinds: Record<StepKind, string> = {
   build: "Build",
 };
 
-const judges: Record<Judge, string> = { person: "you", dockmaster: "the Dockmaster" };
+const judges: Record<Judge, string> = { person: "you", foreman: "the Foreman" };
 
 /** How a step stands. One that somebody let pass never reads like one that passed its check. */
 export type StepStanding = "passed" | "unchecked" | "approved" | "open" | "later";
@@ -332,18 +332,18 @@ export const evidenceWords: Record<Evidence["seen"], string> = {
 /** What became of something that a Checker found. */
 export const itemStates: Record<PlanItem["state"], string> = {
   open: "Not answered yet",
-  fixed: "Fixed, says the Skipper",
-  declined: "Declined by the Skipper",
+  fixed: "Fixed, says the Operator",
+  declined: "Declined by the Operator",
   resolved: "Fixed, the Checker agrees",
   accepted: "Let through as it is",
 };
 
 /** Why a plan is held, for the person who has to answer. */
 export const holdWords: Record<HoldReason["kind"], string> = {
-  declined: "The Skipper will not fix something that the Checker says must be fixed.",
+  declined: "The Operator will not fix something that the Checker says must be fixed.",
   not_settled: "The Checker has looked again and again, and still finds something wrong.",
   check_failed: "The check did not run to its end, so nobody knows whether this step is right.",
-  change_asked: "The Skipper wants to change what its work is measured by.",
+  change_asked: "The Operator wants to change what its work is measured by.",
 };
 
 /** What a held plan can be answered with. The server decides whether an answer goes through. */
@@ -371,10 +371,10 @@ export function seenHolder(holder: Person | null): SeenHolder | null {
   switch (holder?.kind) {
     case "human":
       return { kind: "human" };
-    case "dockmaster":
-      return { kind: "dockmaster", agent_id: holder.agent_id };
-    case "skipper":
-      return { kind: "skipper", boat_id: holder.boat.id };
+    case "foreman":
+      return { kind: "foreman", agent_id: holder.agent_id };
+    case "operator":
+      return { kind: "operator", job_id: holder.job.id };
     default:
       return null;
   }

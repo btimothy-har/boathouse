@@ -1,7 +1,7 @@
 //! What the core sends and takes: one JSON-RPC message to a line, over a Unix socket.
 
 use super::{End, OWNER, SESSION, Session, State, TerminalError, Wait};
-use boathouse_domain::SessionId;
+use hopper_domain::SessionId;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

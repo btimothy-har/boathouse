@@ -1,27 +1,27 @@
-//! Who may open and close docks and boats, and what a boat may be called.
+//! Who may open and close floors and jobs, and what a job may be called.
 
 use crate::text::one_line;
-use crate::{Caller, DockId, PlaceKey, Refusal};
+use crate::{Caller, FloorId, PlaceKey, Refusal};
 
 const MAX_NAME: usize = 40;
-/// What agents call the dockmaster where they name a boat otherwise.
-pub const DOCKMASTER: &str = "dockmaster";
+/// What agents call the foreman where they name a job otherwise.
+pub const FOREMAN: &str = "foreman";
 
 /// An agent that somebody wants to open, restart or close.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Post<'a> {
-    Dockmaster,
-    /// The skipper of a boat of this dock.
-    Skipper(&'a DockId),
+    Foreman,
+    /// The operator of a job of this floor.
+    Operator(&'a FloorId),
 }
 
-/// The person runs every agent, and a dockmaster the boats of its own dock.
+/// The person runs every agent, and a foreman the jobs of its own floor.
 pub fn check_runs(caller: &Caller, agent: Post<'_>) -> Result<(), Refusal> {
     match (caller, agent) {
         (Caller::Human, _) => Ok(()),
-        (Caller::Dockmaster { dock, .. }, Post::Skipper(of)) if dock == of => Ok(()),
+        (Caller::Foreman { floor, .. }, Post::Operator(of)) if floor == of => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only the person, and for a boat its dockmaster, may open, restart or close an agent",
+            "only the person, and for a job its foreman, may open, restart or close an agent",
         )),
     }
 }
@@ -37,7 +37,7 @@ pub enum Standing {
     Stuck,
 }
 
-/// Whether an agent waits for the person, or a skipper for its dockmaster. One that is at rest does while it holds
+/// Whether an agent waits for the person, or an operator for its foreman. One that is at rest does while it holds
 /// tickets, since a turn's end is not the work's. It does not when it waits for something that is shown by itself or
 /// comes by itself: an answer to what it asked, or to a held plan, or the result of a check.
 pub fn waits_for_person(standing: Standing, holds_tickets: bool, waits_elsewhere: bool) -> bool {
@@ -48,7 +48,7 @@ pub fn waits_for_person(standing: Standing, holds_tickets: bool, waits_elsewhere
     }
 }
 
-/// How a boat is, in the words of whatever holds the terminals. Boathouse concludes nothing from the time that passes.
+/// How a job is, in the words of whatever holds the terminals. Hopper concludes nothing from the time that passes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Status {
     Working,
@@ -60,7 +60,7 @@ pub enum Status {
     Error,
     /// Its working copy is being made, or its engine has not called yet.
     Starting,
-    /// Its program does not run any more, and the boat is still open.
+    /// Its program does not run any more, and the job is still open.
     Ended,
     /// Nobody can tell right now.
     Unseen,
@@ -80,17 +80,17 @@ impl Status {
     }
 }
 
-/// How many boats are how: "Boats: 2 working, 1 idle, 1 ended". `None` without a boat.
-pub fn boats_line(mut boats: Vec<Status>) -> Option<String> {
-    boats.sort_unstable();
-    let counts: Vec<String> = boats
+/// How many jobs are how: "Jobs: 2 working, 1 idle, 1 ended". `None` without a job.
+pub fn jobs_line(mut jobs: Vec<Status>) -> Option<String> {
+    jobs.sort_unstable();
+    let counts: Vec<String> = jobs
         .chunk_by(|a, b| a == b)
         .map(|same| format!("{} {}", same.len(), same[0].as_str()))
         .collect();
-    (!counts.is_empty()).then(|| format!("Boats: {}", counts.join(", ")))
+    (!counts.is_empty()).then(|| format!("Jobs: {}", counts.join(", ")))
 }
 
-/// What keeps a skipper from going on, so that its dockmaster has to hear of it.
+/// What keeps an operator from going on, so that its foreman has to hear of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Trouble {
     /// Its program does not run any more.
@@ -108,10 +108,10 @@ impl Trouble {
 
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Ended => "boat_ended",
-            Self::Failed => "boat_failed",
-            Self::Waits => "boat_waits",
-            Self::Idle => "boat_idle",
+            Self::Ended => "job_ended",
+            Self::Failed => "job_failed",
+            Self::Waits => "job_waits",
+            Self::Idle => "job_idle",
         }
     }
 
@@ -119,34 +119,34 @@ impl Trouble {
         Self::ALL.into_iter().find(|one| one.as_str() == raw)
     }
 
-    /// What a dockmaster is told. `line` is why it ended, or what its terminal says.
-    pub fn told(self, boat: &str, line: &str) -> String {
+    /// What a foreman is told. `line` is why it ended, or what its terminal says.
+    pub fn told(self, job: &str, line: &str) -> String {
         let shown = match line {
             "" => String::new(),
             line => format!(": \"{line}\""),
         };
         match self {
             Self::Ended => format!(
-                "The skipper of {boat} does not run any more. {line}. Ask the person before you start it again with \
-                 restart_boat."
+                "The operator of {job} does not run any more. {line}. Ask the person before you start it again with \
+                 restart_job."
             ),
             Self::Failed => format!(
-                "The last turn of the skipper of {boat} failed{shown}. See read_screen. It goes on when you write to \
+                "The last turn of the operator of {job} failed{shown}. See read_screen. It goes on when you write to \
                  it in its ticket."
             ),
             Self::Waits => format!(
-                "Something at the terminal of the skipper of {boat} waits for an answer{shown}. It takes no posts \
+                "Something at the terminal of the operator of {job} waits for an answer{shown}. It takes no posts \
                  until somebody answers there, so tell the person. See read_screen."
             ),
             Self::Idle => format!(
-                "The skipper of {boat} has ended its turn, and its ticket is neither finished nor blocked. Read the \
+                "The operator of {job} has ended its turn, and its ticket is neither finished nor blocked. Read the \
                  ticket, and tell it there what to do next."
             ),
         }
     }
 }
 
-/// How long something has to last before a dockmaster hears of it. Most of it passes by itself: the next post starts a
+/// How long something has to last before a foreman hears of it. Most of it passes by itself: the next post starts a
 /// turn, and whoever sits at the terminal answers there.
 pub const TROUBLE_LASTS_MS: i64 = 30_000;
 
@@ -155,14 +155,14 @@ pub fn has_lasted(since: Option<i64>, now: i64) -> bool {
     since.is_none_or(|since| now - since >= TROUBLE_LASTS_MS)
 }
 
-/// How often the checkout of a dockmaster at rest is brought up to date.
+/// How often the checkout of a foreman at rest is brought up to date.
 pub const LOOK_EVERY_MS: i64 = 300_000;
 
 /// The last time that somebody looked whether a checkout is up to date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Looked {
     pub at: i64,
-    /// Since when its dockmaster had been at rest.
+    /// Since when its foreman had been at rest.
     pub rests_since: Option<i64>,
 }
 
@@ -178,7 +178,7 @@ pub enum Unsaved {
     Commits,
 }
 
-/// Why a dockmaster's checkout does not follow the default branch.
+/// Why a foreman's checkout does not follow the default branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LeftBehind {
     /// How many commits it lacks.
@@ -187,7 +187,7 @@ pub struct LeftBehind {
 }
 
 impl LeftBehind {
-    /// What its dockmaster is told.
+    /// What its foreman is told.
     pub fn told(self) -> String {
         let s = if self.by == 1 { "" } else { "s" };
         let has = match self.because {
@@ -202,49 +202,49 @@ impl LeftBehind {
     }
 }
 
-/// A boat's name, as people and agents will see it.
-pub fn boat_name(raw: &str) -> Result<String, Refusal> {
+/// A job's name, as people and agents will see it.
+pub fn job_name(raw: &str) -> Result<String, Refusal> {
     let name = one_line(raw, MAX_NAME, || {
-        format!("a boat's name is one line of 1 to {MAX_NAME} characters")
+        format!("a job's name is one line of 1 to {MAX_NAME} characters")
     })?;
-    if name.eq_ignore_ascii_case(DOCKMASTER) {
+    if name.eq_ignore_ascii_case(FOREMAN) {
         return Err(Refusal::invalid(format!(
-            "no boat is called {DOCKMASTER}: agents know the dockmaster by that word"
+            "no job is called {FOREMAN}: agents know the foreman by that word"
         )));
     }
     Ok(name)
 }
 
-/// A dock closes after its boats, so that no skipper is left without one.
-pub fn check_dock_may_close(open_boats: u32) -> Result<(), Refusal> {
-    if open_boats == 0 {
+/// A floor closes after its jobs, so that no operator is left without one.
+pub fn check_floor_may_close(open_jobs: u32) -> Result<(), Refusal> {
+    if open_jobs == 0 {
         return Ok(());
     }
     Err(Refusal::conflict(format!(
-        "this dock still has {open_boats} open boat(s): close them first"
+        "this floor still has {open_jobs} open job(s): close them first"
     )))
 }
 
 /// How long the name of a terminal gets. What holds them allows 32, and this leaves room to tell two apart.
 const LONGEST_NAME: usize = 27;
 
-/// What an agent's terminal is called wherever terminals are listed: `boat-swift`, or `dock-` and the place's folder. It
+/// What an agent's terminal is called wherever terminals are listed: `job-swift`, or `floor-` and the place's folder. It
 /// is for reading. Two agents may come out with the same one, and nothing finds a terminal by it.
-pub fn terminal_name(place: &PlaceKey, boat: Option<&str>) -> String {
-    let (kind, what) = match boat {
-        Some(name) => ("boat", name),
-        None => ("dock", place.folder_name()),
+pub fn terminal_name(place: &PlaceKey, job: Option<&str>) -> String {
+    let (kind, what) = match job {
+        Some(name) => ("job", name),
+        None => ("floor", place.folder_name()),
     };
     short(&format!("{kind}-{}", plain_words(what)))
 }
 
-/// What a person's view of a boat is called, where it is listed below its dockmaster: the boat's name.
-pub fn view_name(boat: &str) -> String {
-    let name = plain_words(boat);
+/// What a person's view of a job is called, where it is listed below its foreman: the job's name.
+pub fn view_name(job: &str) -> String {
+    let name = plain_words(job);
     // A `t` and a number is an address of a terminal, and no name may look like one.
     let after = name.strip_prefix('t').and_then(|rest| rest.chars().next());
     if name.is_empty() || after.is_some_and(|c| c.is_ascii_digit()) {
-        return short(&format!("boat-{name}"));
+        return short(&format!("job-{name}"));
     }
     short(&name)
 }
@@ -266,68 +266,68 @@ fn short(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AgentId, BoatId, RefusalKind};
+    use crate::{AgentId, JobId, RefusalKind};
 
     #[test]
-    fn boats_are_counted_by_how_they_are() {
+    fn jobs_are_counted_by_how_they_are() {
         use Status::{Blocked, Ended, Idle, Unseen, Working};
-        assert_eq!(boats_line(vec![]), None);
+        assert_eq!(jobs_line(vec![]), None);
         assert_eq!(
-            boats_line(vec![Ended, Working, Idle, Blocked, Working]).as_deref(),
-            Some("Boats: 2 working, 1 idle, 1 blocked, 1 ended")
+            jobs_line(vec![Ended, Working, Idle, Blocked, Working]).as_deref(),
+            Some("Jobs: 2 working, 1 idle, 1 blocked, 1 ended")
         );
         assert_eq!(
-            boats_line(vec![Unseen, Unseen]).as_deref(),
-            Some("Boats: 2 cannot be seen")
+            jobs_line(vec![Unseen, Unseen]).as_deref(),
+            Some("Jobs: 2 cannot be seen")
         );
     }
 
     #[test]
     fn a_terminal_has_a_name_to_read() {
         let place = PlaceKey::parse("/work/My.Repo_2").expect("a place");
-        assert_eq!(terminal_name(&place, None), "dock-my-repo-2");
-        for (boat, name) in [
-            ("swift", "boat-swift"),
-            (" Fix the  log-in! ", "boat-fix-the-log-in"),
-            ("überall", "boat-berall"),
-            ("船", "boat"),
+        assert_eq!(terminal_name(&place, None), "floor-my-repo-2");
+        for (job, name) in [
+            ("swift", "job-swift"),
+            (" Fix the  log-in! ", "job-fix-the-log-in"),
+            ("überall", "job-berall"),
+            ("船", "job"),
             (
-                "a very long name for one boat",
-                "boat-a-very-long-name-for-o",
+                "a very long name for one job",
+                "job-a-very-long-name-for-on",
             ),
-            ("twenty-one-letters-xx yes", "boat-twenty-one-letters-xx"),
+            ("twenty-two-letters-xxx yes", "job-twenty-two-letters-xxx"),
         ] {
-            assert_eq!(terminal_name(&place, Some(boat)), name);
+            assert_eq!(terminal_name(&place, Some(job)), name);
             assert!(name.len() <= LONGEST_NAME);
         }
     }
 
     #[test]
-    fn a_view_is_called_after_its_boat() {
-        for (boat, name) in [
+    fn a_view_is_called_after_its_job() {
+        for (job, name) in [
             ("swift", "swift"),
             ("Fix the log-in", "fix-the-log-in"),
-            ("t7", "boat-t7"),
+            ("t7", "job-t7"),
             ("tern", "tern"),
-            ("船", "boat"),
+            ("船", "job"),
         ] {
-            assert_eq!(view_name(boat), name);
+            assert_eq!(view_name(job), name);
         }
     }
 
     #[test]
     fn a_name_is_one_short_line() {
-        assert_eq!(boat_name("  kestrel "), Ok("kestrel".into()));
-        assert_eq!(boat_name(&"é".repeat(40)), Ok("é".repeat(40)));
+        assert_eq!(job_name("  kestrel "), Ok("kestrel".into()));
+        assert_eq!(job_name(&"é".repeat(40)), Ok("é".repeat(40)));
         for bad in [
             "",
             "  ",
-            "Dockmaster",
+            "Foreman",
             "two\nlines",
             "a\u{1b}[2J",
             &"x".repeat(41),
         ] {
-            assert_eq!(boat_name(bad).unwrap_err().kind, RefusalKind::Invalid);
+            assert_eq!(job_name(bad).unwrap_err().kind, RefusalKind::Invalid);
         }
     }
 
@@ -374,29 +374,29 @@ mod tests {
     }
 
     #[test]
-    fn a_dockmaster_runs_the_boats_of_its_own_dock_only() {
-        let (own, other) = (DockId::mint(1), DockId::mint(2));
-        let dockmaster = Caller::Dockmaster {
+    fn a_foreman_runs_the_jobs_of_its_own_floor_only() {
+        let (own, other) = (FloorId::mint(1), FloorId::mint(2));
+        let foreman = Caller::Foreman {
             agent: AgentId::mint(1),
-            dock: own.clone(),
+            floor: own.clone(),
         };
-        let skipper = Caller::Skipper {
+        let operator = Caller::Operator {
             agent: AgentId::mint(2),
-            boat: BoatId::mint(1),
-            dock: own.clone(),
+            job: JobId::mint(1),
+            floor: own.clone(),
             place: PlaceKey::parse("/work/repo").unwrap(),
         };
-        let all = [Post::Dockmaster, Post::Skipper(&own), Post::Skipper(&other)];
+        let all = [Post::Foreman, Post::Operator(&own), Post::Operator(&other)];
         let may = |caller| all.map(|agent| check_runs(caller, agent).is_ok());
         assert_eq!(may(&Caller::Human), [true, true, true]);
-        assert_eq!(may(&dockmaster), [false, true, false]);
-        assert_eq!(may(&skipper), [false, false, false]);
+        assert_eq!(may(&foreman), [false, true, false]);
+        assert_eq!(may(&operator), [false, false, false]);
     }
 
     #[test]
-    fn a_dock_closes_after_its_boats() {
-        assert_eq!(check_dock_may_close(0), Ok(()));
-        let refused = check_dock_may_close(2).unwrap_err();
+    fn a_floor_closes_after_its_jobs() {
+        assert_eq!(check_floor_may_close(0), Ok(()));
+        let refused = check_floor_may_close(2).unwrap_err();
         assert_eq!(refused.kind, RefusalKind::Conflict);
     }
 }

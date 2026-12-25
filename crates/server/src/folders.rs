@@ -1,4 +1,4 @@
-//! Where Boathouse keeps its files, and the lock that lets one server at a time have them.
+//! Where Hopper keeps its files, and the lock that lets one server at a time have them.
 
 use crate::secret;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions, TryLockError};
@@ -16,7 +16,7 @@ pub struct Folders {
 }
 
 impl Folders {
-    /// `BOATHOUSE_HOME` puts everything into one folder, for a throwaway store. Otherwise the usual places of the
+    /// `HOPPER_HOME` puts everything into one folder, for a throwaway store. Otherwise the usual places of the
     /// person's account hold them.
     pub fn from_env() -> Result<Self, String> {
         Self::find(|name| std::env::var_os(name).map(PathBuf::from))
@@ -24,7 +24,7 @@ impl Folders {
 
     fn find(var: impl Fn(&str) -> Option<PathBuf>) -> Result<Self, String> {
         let var = |name: &str| var(name).filter(|path| !path.as_os_str().is_empty());
-        let folders = if let Some(home) = var("BOATHOUSE_HOME") {
+        let folders = if let Some(home) = var("HOPPER_HOME") {
             Self {
                 config: home.join("config"),
                 state: home.join("state"),
@@ -33,8 +33,8 @@ impl Folders {
             let under = |name: &str, usual: &str| {
                 var(name)
                     .or_else(|| var("HOME").map(|home| home.join(usual)))
-                    .map(|folder| folder.join("boathouse"))
-                    .ok_or_else(|| "set HOME or BOATHOUSE_HOME".to_owned())
+                    .map(|folder| folder.join("hopper"))
+                    .ok_or_else(|| "set HOME or HOPPER_HOME".to_owned())
             };
             Self {
                 config: under("XDG_CONFIG_HOME", ".config")?,
@@ -42,7 +42,7 @@ impl Folders {
             }
         };
         if !folders.config.is_absolute() || !folders.state.is_absolute() {
-            return Err("the folders for Boathouse have to be absolute paths".to_owned());
+            return Err("the folders for Hopper have to be absolute paths".to_owned());
         }
         Ok(folders)
     }
@@ -60,7 +60,7 @@ impl Folders {
     }
 
     pub fn database(&self) -> PathBuf {
-        self.state.join("boathouse.db")
+        self.state.join("hopper.db")
     }
 
     pub fn backups(&self) -> PathBuf {
@@ -90,7 +90,7 @@ impl Folders {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => {
                 return Err(format!(
-                    "Boathouse is already running on {}: stop it first",
+                    "Hopper is already running on {}: stop it first",
                     self.state.display()
                 ));
             }
@@ -142,7 +142,7 @@ impl Folders {
         match fs::read_to_string(self.address_file()) {
             Ok(address) => Ok(address.trim().to_owned()),
             Err(e) if e.kind() == ErrorKind::NotFound => {
-                Err("Boathouse is not running: start it with `boathouse serve`".to_owned())
+                Err("Hopper is not running: start it with `hopper serve`".to_owned())
             }
             Err(e) => Err(format!("read {}: {e}", self.address_file().display())),
         }
@@ -223,20 +223,17 @@ mod tests {
         let usual = find(&[("HOME", "/home/me")]).expect("folders");
         assert_eq!(
             usual.database(),
-            Path::new("/home/me/.local/state/boathouse/boathouse.db")
+            Path::new("/home/me/.local/state/hopper/hopper.db")
         );
-        assert_eq!(
-            usual.key_file(),
-            Path::new("/home/me/.config/boathouse/key")
-        );
+        assert_eq!(usual.key_file(), Path::new("/home/me/.config/hopper/key"));
         let xdg = find(&[("HOME", "/home/me"), ("XDG_STATE_HOME", "/var/me")]).expect("folders");
-        assert_eq!(xdg.state(), Path::new("/var/me/boathouse"));
-        let one = find(&[("HOME", "/home/me"), ("BOATHOUSE_HOME", "/tmp/x")]).expect("folders");
+        assert_eq!(xdg.state(), Path::new("/var/me/hopper"));
+        let one = find(&[("HOME", "/home/me"), ("HOPPER_HOME", "/tmp/x")]).expect("folders");
         assert_eq!(
             one.settings_file(),
             Path::new("/tmp/x/config/settings.json")
         );
         assert!(find(&[]).is_err());
-        assert!(find(&[("BOATHOUSE_HOME", "here")]).is_err());
+        assert!(find(&[("HOPPER_HOME", "here")]).is_err());
     }
 }

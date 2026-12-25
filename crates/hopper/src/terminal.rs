@@ -2,14 +2,14 @@
 
 use crate::client;
 use crate::install::Place as Installed;
-use boathouse_domain::fleet::view_name;
-use boathouse_domain::{AgentId, DockId, PlaceKey, SessionId};
-use boathouse_host::SystemRandom;
-use boathouse_host::git::{self, Checkout, Context};
-use boathouse_host::run::SystemRunner;
-use boathouse_host::terminals::{After, TerminalError, View, has_pressed_enter, mark_trouble};
-use boathouse_protocol::{
-    AddPlace, Agent, AgentState, AgentTerminal, AgentsResponse, OpenDock, Person, PlacesResponse,
+use hopper_domain::fleet::view_name;
+use hopper_domain::{AgentId, FloorId, PlaceKey, SessionId};
+use hopper_host::SystemRandom;
+use hopper_host::git::{self, Checkout, Context};
+use hopper_host::run::SystemRunner;
+use hopper_host::terminals::{After, TerminalError, View, has_pressed_enter, mark_trouble};
+use hopper_protocol::{
+    AddPlace, Agent, AgentState, AgentTerminal, AgentsResponse, OpenFloor, Person, PlacesResponse,
 };
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
@@ -24,31 +24,31 @@ const LOOK_AGAIN: Duration = Duration::from_millis(200);
 
 /// The command that a view runs. It is for this program alone, so the help leaves it out.
 pub const VIEW: &str = "view";
-/// How often the views below a Dockmaster's are compared with the open Boats.
+/// How often the views below a Foreman's are compared with the open Jobs.
 const IN_STEP: Duration = Duration::from_secs(1);
 
-/// The one way in. It opens the Dock of the current folder. In a workspace of the app the Dockmaster gets a tab there,
-/// with its Skippers listed below it. Any other terminal is put on the Dockmaster, or on the Skipper of `boat`.
-pub fn open(boat: Option<&str>) -> Result<(), String> {
+/// The one way in. It opens the Floor of the current folder. In a workspace of the app the Foreman gets a tab there,
+/// with its Operators listed below it. Any other terminal is put on the Foreman, or on the Operator of `job`.
+pub fn open(job: Option<&str>) -> Result<(), String> {
     let here = Path::new(".").canonicalize();
     let here = here.map_err(|e| format!("this folder cannot be read: {e}"))?;
-    let boathouse = Boathouse::reach()?;
-    if let Some(name) = boat.map(str::trim) {
+    let hopper = Hopper::reach()?;
+    if let Some(name) = job.map(str::trim) {
         needs_a_terminal()?;
-        let skipper = boathouse.skipper(name, &here)?;
-        let again = format!("boathouse open {}", quoted(name));
-        return boathouse.sit_with(&skipper, &again);
+        let operator = hopper.operator(name, &here)?;
+        let again = format!("hopper open {}", quoted(name));
+        return hopper.sit_with(&operator, &again);
     }
-    let key = boathouse.place_around(&here)?;
+    let key = hopper.place_around(&here)?;
     // Both answer with what is there when there is one.
     let place = AddPlace {
         key: key.clone(),
         label: None,
     };
-    boathouse.post::<serde_json::Value>("/api/v1/places", &place)?;
-    let agent: Agent = boathouse.post("/api/v1/docks", &OpenDock { place: key.clone() })?;
+    hopper.post::<serde_json::Value>("/api/v1/places", &place)?;
+    let agent: Agent = hopper.post("/api/v1/floors", &OpenFloor { place: key.clone() })?;
     let id = agent_id(&agent)?;
-    if let Some(window) = boathouse.installed.window() {
+    if let Some(window) = hopper.installed.window() {
         let look = Look::new()?;
         let program = look.program(id);
         let view = View {
@@ -58,35 +58,35 @@ pub fn open(boat: Option<&str>) -> Result<(), String> {
             cwd: Path::new(key.as_str()),
             env: &look.env,
         };
-        let shown = window.show(&SystemRunner, &view, "dock");
+        let shown = window.show(&SystemRunner, &view, "floor");
         if shown.map_err(|why| why.to_string())? {
             return Ok(());
         }
     }
     needs_a_terminal()?;
-    boathouse.sit_with(&agent, "boathouse open")
+    hopper.sit_with(&agent, "hopper open")
 }
 
 /// What runs in a view: this terminal shows one agent for as long as that is open, also while it has ended. The view of
-/// a Dockmaster keeps those of its Skippers below it.
+/// a Foreman keeps those of its Operators below it.
 pub fn view(id: &str) -> Result<(), String> {
     needs_a_terminal()?;
     let id = AgentId::parse(id).map_err(|refusal| refusal.message)?;
     let mut keeps_in_step = false;
-    // Opening the Dockmaster starts it. A Skipper that ended is started when somebody asks for that.
+    // Opening the Foreman starts it. An Operator that ended is started when somebody asks for that.
     let mut may_start = None;
     loop {
-        let parted = Boathouse::reach().and_then(|boathouse| {
-            let now: AgentTerminal = boathouse.get(&format!("/api/v1/agents/{id}/terminal"))?;
-            if let Person::Dockmaster { dock_id, .. } = &now.agent.person
+        let parted = Hopper::reach().and_then(|hopper| {
+            let now: AgentTerminal = hopper.get(&format!("/api/v1/agents/{id}/terminal"))?;
+            if let Person::Foreman { floor_id, .. } = &now.agent.person
                 && !keeps_in_step
             {
                 keeps_in_step = true;
-                let dock = dock_id.clone();
-                std::thread::spawn(move || keep_in_step(&dock));
+                let floor = floor_id.clone();
+                std::thread::spawn(move || keep_in_step(&floor));
             }
-            let is_dockmaster = matches!(now.agent.person, Person::Dockmaster { .. });
-            boathouse.talk_to(&now.agent, may_start.unwrap_or(is_dockmaster))
+            let is_foreman = matches!(now.agent.person, Person::Foreman { .. });
+            hopper.talk_to(&now.agent, may_start.unwrap_or(is_foreman))
         });
         match parted {
             Ok(Parted::Left | Parted::Closed) => return Ok(()),
@@ -110,30 +110,29 @@ pub fn view(id: &str) -> Result<(), String> {
 
 /// Whether an agent that had ended was started or closed by somebody else.
 fn has_started(id: &AgentId) -> bool {
-    let now = Boathouse::find().and_then(|boathouse| {
-        boathouse.get::<AgentTerminal>(&format!("/api/v1/agents/{id}/terminal"))
-    });
+    let now = Hopper::find()
+        .and_then(|hopper| hopper.get::<AgentTerminal>(&format!("/api/v1/agents/{id}/terminal")));
     now.is_ok_and(|now| !matches!(now.agent.state, AgentState::Ended { .. }))
 }
 
-/// Lists every open Boat of a Dock below this terminal, for as long as this program runs. The view of a Boat that is
+/// Lists every open Job of a Floor below this terminal, for as long as this program runs. The view of a Job that is
 /// closed ends by itself. While the server is away nothing changes.
-fn keep_in_step(dock: &DockId) {
+fn keep_in_step(floor: &FloorId) {
     let Ok(look) = Look::new() else { return };
     loop {
-        if let Ok(boathouse) = Boathouse::find()
-            && let Some(window) = boathouse.installed.window()
-            && let Ok(mut boats) = boathouse.open_boats()
+        if let Ok(hopper) = Hopper::find()
+            && let Some(window) = hopper.installed.window()
+            && let Ok(mut jobs) = hopper.open_jobs()
         {
-            boats.retain(
-                |boat| matches!(&boat.person, Person::Skipper { dock_id, .. } if dock_id == dock),
+            jobs.retain(
+                |job| matches!(&job.person, Person::Operator { floor_id, .. } if floor_id == floor),
             );
-            let found: Vec<_> = boats
+            let found: Vec<_> = jobs
                 .iter()
-                .filter_map(|boat| {
-                    let id = agent_id(boat).ok()?;
-                    let name = view_name(boat_name(boat)?);
-                    Some((id, name, look.program(id), boat.place.as_str()))
+                .filter_map(|job| {
+                    let id = agent_id(job).ok()?;
+                    let name = view_name(job_name(job)?);
+                    Some((id, name, look.program(id), job.place.as_str()))
                 })
                 .collect();
             let views: Vec<View<'_>> = found
@@ -163,7 +162,7 @@ impl Look {
     fn new() -> Result<Self, String> {
         let program = std::env::current_exe().map_err(|e| format!("find this program: {e}"))?;
         let is_wanted = |name: &str| {
-            matches!(name, "PATH" | "HOME" | "BOATHOUSE_HOME") || name.starts_with("XDG_")
+            matches!(name, "PATH" | "HOME" | "HOPPER_HOME") || name.starts_with("XDG_")
         };
         Ok(Self {
             program: program.display().to_string(),
@@ -178,15 +177,15 @@ impl Look {
     }
 }
 
-/// Lists the open Boats of every place.
-pub fn boats() -> Result<(), String> {
-    let boats = Boathouse::reach()?.open_boats()?;
-    if boats.is_empty() {
-        println!("No Boat is open. The Dockmaster opens them: `boathouse open`");
+/// Lists the open Jobs of every place.
+pub fn jobs() -> Result<(), String> {
+    let jobs = Hopper::reach()?.open_jobs()?;
+    if jobs.is_empty() {
+        println!("No Job is open. The Foreman opens them: `hopper open`");
         return Ok(());
     }
-    let rows: Vec<[String; 4]> = boats.iter().map(row).collect();
-    let titles = ["BOAT", "TICKETS", "PLACE", "STATE"].map(str::to_owned);
+    let rows: Vec<[String; 4]> = jobs.iter().map(row).collect();
+    let titles = ["JOB", "TICKETS", "PLACE", "STATE"].map(str::to_owned);
     let width = |column: usize| {
         let cells = rows.iter().chain([&titles]);
         cells.map(|row| row[column].chars().count()).max()
@@ -199,13 +198,9 @@ pub fn boats() -> Result<(), String> {
     Ok(())
 }
 
-fn row(boat: &Agent) -> [String; 4] {
-    let tickets: Vec<String> = boat
-        .holds
-        .iter()
-        .map(|t| format!("#{}", t.number))
-        .collect();
-    let state = match &boat.state {
+fn row(job: &Agent) -> [String; 4] {
+    let tickets: Vec<String> = job.holds.iter().map(|t| format!("#{}", t.number)).collect();
+    let state = match &job.state {
         AgentState::Starting => "starting".to_owned(),
         AgentState::Idle | AgentState::Done => "at rest".to_owned(),
         AgentState::Working => "working".to_owned(),
@@ -216,16 +211,16 @@ fn row(boat: &Agent) -> [String; 4] {
         AgentState::Closed { .. } => "closed".to_owned(),
     };
     [
-        boat_name(boat).unwrap_or_default().to_owned(),
+        job_name(job).unwrap_or_default().to_owned(),
         tickets.join(" "),
-        boat.place.folder_name().to_owned(),
+        job.place.folder_name().to_owned(),
         state,
     ]
 }
 
-fn boat_name(agent: &Agent) -> Option<&str> {
+fn job_name(agent: &Agent) -> Option<&str> {
     match &agent.person {
-        Person::Skipper { boat, .. } => Some(&boat.name),
+        Person::Operator { job, .. } => Some(&job.name),
         _ => None,
     }
 }
@@ -257,22 +252,22 @@ enum Parted {
 
 fn agent_id(agent: &Agent) -> Result<&AgentId, String> {
     match &agent.person {
-        Person::Dockmaster { agent_id, .. } | Person::Skipper { agent_id, .. } => Ok(agent_id),
+        Person::Foreman { agent_id, .. } | Person::Operator { agent_id, .. } => Ok(agent_id),
         Person::Human | Person::Program => Err("that is no agent".to_owned()),
     }
 }
 
 /// What an agent is called in a sentence.
 fn who(agent: &Agent) -> String {
-    match boat_name(agent) {
-        Some(name) => format!("The Skipper of {name}"),
-        None => format!("The Dockmaster of {}", agent.place.folder_name()),
+    match job_name(agent) {
+        Some(name) => format!("The Operator of {name}"),
+        None => format!("The Foreman of {}", agent.place.folder_name()),
     }
 }
 
 fn place_key(folder: &Path) -> Result<PlaceKey, String> {
     if folder.parent().is_none() {
-        let why = "a Dockmaster needs a folder, and not the whole disk: go to one first";
+        let why = "a Foreman needs a folder, and not the whole disk: go to one first";
         return Err(why.to_owned());
     }
     let text = folder.to_str().ok_or("that folder's name is not text")?;
@@ -290,13 +285,13 @@ fn quoted(word: &str) -> String {
 }
 
 /// The server on this machine, which answers.
-struct Boathouse {
+struct Hopper {
     installed: Installed,
     address: String,
     key: String,
 }
 
-impl Boathouse {
+impl Hopper {
     /// The server that runs, if one does.
     fn find() -> Result<Self, String> {
         let installed = Installed::find()?;
@@ -313,12 +308,11 @@ impl Boathouse {
         let address = match installed.address() {
             Ok(address) => address,
             Err(_) if installed.is_installed() => {
-                eprintln!("Starting Boathouse's server.");
+                eprintln!("Starting Hopper's server.");
                 installed.start()?
             }
             Err(_) => {
-                let why =
-                    "Boathouse's server does not run and is not installed: run `boathouse install`";
+                let why = "Hopper's server does not run and is not installed: run `hopper install`";
                 return Err(why.to_owned());
             }
         };
@@ -333,7 +327,7 @@ impl Boathouse {
     fn ask<T: DeserializeOwned>(&self, method: &str, path: &str, body: &str) -> Result<T, String> {
         let answer = client::request(&self.address, method, path, Some(&self.key), body)?;
         serde_json::from_slice(&answer)
-            .map_err(|e| format!("the server is of another version ({e}): run `boathouse install`"))
+            .map_err(|e| format!("the server is of another version ({e}): run `hopper install`"))
     }
 
     fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, String> {
@@ -349,9 +343,9 @@ impl Boathouse {
         self.ask("POST", path, &body)
     }
 
-    fn open_boats(&self) -> Result<Vec<Agent>, String> {
+    fn open_jobs(&self) -> Result<Vec<Agent>, String> {
         let mut all: AgentsResponse = self.get("/api/v1/agents")?;
-        all.agents.retain(|agent| boat_name(agent).is_some());
+        all.agents.retain(|agent| job_name(agent).is_some());
         Ok(all.agents)
     }
 
@@ -381,20 +375,20 @@ impl Boathouse {
         }
     }
 
-    /// The Skipper of an open Boat. When several have the name, it is the one whose folder this is.
-    fn skipper(&self, name: &str, here: &Path) -> Result<Agent, String> {
-        let mut found = self.open_boats()?;
-        found.retain(|agent| boat_name(agent) == Some(name));
+    /// The Operator of an open Job. When several have the name, it is the one whose folder this is.
+    fn operator(&self, name: &str, here: &Path) -> Result<Agent, String> {
+        let mut found = self.open_jobs()?;
+        found.retain(|agent| job_name(agent) == Some(name));
         if found.len() > 1 && found.iter().any(|agent| is_at(agent, here)) {
             found.retain(|agent| is_at(agent, here));
         }
         match found.as_slice() {
-            [] => Err("no open Boat has that name: `boathouse boats` lists them".to_owned()),
+            [] => Err("no open Job has that name: `hopper jobs` lists them".to_owned()),
             [_] => Ok(found.remove(0)),
             several => {
                 let folders: Vec<&str> = several.iter().map(|a| a.place.as_str()).collect();
                 Err(format!(
-                    "several Boats have that name: run this again in the folder of one of them ({})",
+                    "several Jobs have that name: run this again in the folder of one of them ({})",
                     folders.join(", ")
                 ))
             }

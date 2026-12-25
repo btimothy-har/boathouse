@@ -2,11 +2,11 @@
 
 use crate::support;
 use crate::support::model::{Model, words};
-use boathouse_engine::wire::{Ending, Guard, TurnEnded};
-use boathouse_engine::{Entry, EntryKind, Once, Position, Role};
-use boathouse_fake_engine::contract::{Rig, Run};
-use boathouse_fake_engine::stand_in::{Heard, RULES, StandIn};
-use boathouse_fake_engine::{Script, Step};
+use hopper_engine::wire::{Ending, Guard, TurnEnded};
+use hopper_engine::{Entry, EntryKind, Once, Position, Role};
+use hopper_fake_engine::contract::{Rig, Run};
+use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
+use hopper_fake_engine::{Script, Step};
 use serde_json::{Value, json};
 
 /// Plays one script to its end and answers with the end and the conversation.
@@ -122,7 +122,7 @@ fn a_shell_command_cannot_see_the_key() {
     let Some((rig, _model)) = support::set_up("") else {
         return;
     };
-    let script = Script::then_say([shell("echo \"key=[$BOATHOUSE_KEY]\"")], "Done.");
+    let script = Script::then_say([shell("echo \"key=[$HOPPER_KEY]\"")], "Done.");
     let (_run, _, entries) = play(rig, &script);
     let results = returned(&entries);
     assert!(results[0].0.contains("key=[]"), "{results:?}");
@@ -194,7 +194,7 @@ fn an_agent_works_in_the_home_folder_when_its_place_is_there() {
         .iter()
         .map(|(name, value)| (text(name), text(value)));
     let program = support::program().expect("omp").display().to_string();
-    rig.engine = Box::new(boathouse_recipe::Recipe::new(program, env.collect()));
+    rig.engine = Box::new(hopper_recipe::Recipe::new(program, env.collect()));
 
     let asked = rig.engine.run_once(&Once {
         prompt: Script::then_say([shell("touch asked")], "{}").words(),
@@ -227,7 +227,7 @@ fn an_agent_that_the_person_restarts_goes_on_taking_posts() {
         let opened = heard.iter().filter(|h| matches!(h, Heard::Opened(_)));
         (opened.count() == 2).then_some(())
     });
-    let script = Script::then_say([shell("echo \"key=[$BOATHOUSE_KEY]\"")], "Two.");
+    let script = Script::then_say([shell("echo \"key=[$HOPPER_KEY]\"")], "Two.");
     let post = run.server.post(&script.words());
     assert_eq!(run.end_of(&post).answer.as_deref(), Some("Two."));
     let results = returned(&run.entries(|kind| matches!(kind, EntryKind::Returned { .. })));
@@ -263,7 +263,7 @@ fn open_to_dos_start_no_turn() {
     };
     let to_do = Step::Call {
         tool: "todo".to_owned(),
-        arguments: json!({"op": "init", "items": ["Wait for the skipper"]}),
+        arguments: json!({"op": "init", "items": ["Wait for the operator"]}),
     };
     let (_run, _, entries) = play(rig, &Script::then_say([to_do], "Done."));
     let results = returned(&entries);
@@ -280,8 +280,8 @@ fn a_subagent_writes(
     only_some_folders: bool,
 ) -> Option<(bool, String)> {
     let settings = match role {
-        Role::Dockmaster => "task: {isolation: {enabled: false, apply: true}}",
-        Role::Skipper => "task: {isolation: {enabled: false, apply: false}}",
+        Role::Foreman => "task: {isolation: {enabled: false, apply: true}}",
+        Role::Operator => "task: {isolation: {enabled: false, apply: false}}",
     };
     let settings = format!("{settings}\nbash: {{enabled: false}}");
     let (mut rig, model) = support::set_up(&settings)?;
@@ -323,8 +323,8 @@ fn a_subagent_writes(
     let server = StandIn::start();
     server.guard(Guard::WritesOnlyIn {
         folders: match role {
-            Role::Dockmaster => vec![],
-            Role::Skipper => vec![work.clone()],
+            Role::Foreman => vec![],
+            Role::Operator => vec![work.clone()],
         },
         reason: "File a ticket instead.".to_owned(),
     });
@@ -351,8 +351,8 @@ fn a_subagent_writes(
 }
 
 #[test]
-fn what_a_dockmasters_subagent_changes_stays_in_its_own_copy() {
-    let Some((came_back, read)) = a_subagent_writes(Role::Dockmaster, true, false) else {
+fn what_a_foremans_subagent_changes_stays_in_its_own_copy() {
+    let Some((came_back, read)) = a_subagent_writes(Role::Foreman, true, false) else {
         return;
     };
     assert!(read.contains("file=[written]"), "{read}");
@@ -360,8 +360,8 @@ fn what_a_dockmasters_subagent_changes_stays_in_its_own_copy() {
 }
 
 #[test]
-fn a_dockmasters_subagent_without_a_copy_changes_nothing() {
-    let Some((written, read)) = a_subagent_writes(Role::Dockmaster, false, false) else {
+fn a_foremans_subagent_without_a_copy_changes_nothing() {
+    let Some((written, read)) = a_subagent_writes(Role::Foreman, false, false) else {
         return;
     };
     assert!(read.contains("File a ticket instead."), "{read}");
@@ -369,9 +369,9 @@ fn a_dockmasters_subagent_without_a_copy_changes_nothing() {
 }
 
 #[test]
-fn what_a_skippers_subagent_changes_comes_back() {
+fn what_an_operators_subagent_changes_comes_back() {
     for only_some_folders in [false, true] {
-        let done = a_subagent_writes(Role::Skipper, true, only_some_folders);
+        let done = a_subagent_writes(Role::Operator, true, only_some_folders);
         let Some((came_back, read)) = done else {
             return;
         };
@@ -380,7 +380,7 @@ fn what_a_skippers_subagent_changes_comes_back() {
     }
 }
 
-/// As when a dockmaster gets a checkout of its own, and goes on with what it said in the person's folder.
+/// As when a foreman gets a checkout of its own, and goes on with what it said in the person's folder.
 #[test]
 fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
     let Some((rig, _model)) = support::set_up("") else {
@@ -409,7 +409,7 @@ fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
 
 /// Its folder is a worktree of the person's repository, and a copy of one could still share its branch and its index.
 #[test]
-fn a_dockmasters_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() {
+fn a_foremans_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() {
     let Some((mut rig, model)) = support::set_up("") else {
         return;
     };
@@ -450,7 +450,7 @@ fn a_dockmasters_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() 
         shell(publish),
     ];
     let worker = Script::then_say(steps, "Done.");
-    rig.role = Role::Dockmaster;
+    rig.role = Role::Foreman;
     let server = StandIn::start();
     server.guard(Guard::WritesOnlyIn {
         folders: vec![],

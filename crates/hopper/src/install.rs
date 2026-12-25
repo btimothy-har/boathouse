@@ -1,16 +1,16 @@
-//! Putting Boathouse on a machine, bringing it up to date, and taking it off again.
+//! Putting Hopper on a machine, bringing it up to date, and taking it off again.
 //!
 //! The program that is being installed does the work, also when an older one is there: only the new one knows what the
 //! new store looks like. Until its server answers, everything it replaced can be put back.
 
 use crate::client;
-use boathouse_host::run::SystemRunner;
-use boathouse_host::service::{Program, Service};
-use boathouse_host::shell;
-use boathouse_host::terminals::{
+use hopper_host::run::SystemRunner;
+use hopper_host::service::{Program, Service};
+use hopper_host::shell;
+use hopper_host::terminals::{
     Session, State, TerminalError, Terminals, Window, can_start_core, core_socket,
 };
-use boathouse_server::{Engines, Folders, HOLD, Running, Settings};
+use hopper_server::{Engines, Folders, HOLD, Running, Settings};
 use std::fs::{self, DirBuilder};
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -19,7 +19,7 @@ use std::process::Command;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-const NAME: &str = "boathouse";
+const NAME: &str = "hopper";
 /// How long the server may take to stop.
 const STOPPING: Duration = Duration::from_secs(30);
 /// How long it may take to answer once it was started. Its store is up to date by then.
@@ -27,7 +27,7 @@ const STARTING: Duration = Duration::from_secs(15);
 /// What a server that the system starts would not know otherwise, and needs to find the same files, the same terminals
 /// and git.
 const PASSED_ON: [&str; 9] = [
-    "BOATHOUSE_HOME",
+    "HOPPER_HOME",
     "HOME",
     "PATH",
     "SHELL",
@@ -42,7 +42,7 @@ const PASSED_ON: [&str; 9] = [
 pub type UpgradeStore = fn(&Path) -> Result<(), String>;
 
 pub fn upgrade_store(path: &Path) -> Result<(), String> {
-    boathouse_store::Store::open(path)
+    hopper_store::Store::open(path)
         .map(drop)
         .map_err(|e| e.to_string())
 }
@@ -61,12 +61,12 @@ pub fn upgrade() -> Result<(), String> {
     }
 }
 
-/// Where everything of one Boathouse is.
+/// Where everything of one Hopper is.
 pub(crate) struct Place {
     pub(crate) folders: Folders,
     program: PathBuf,
     service: Service,
-    /// Everything is in `BOATHOUSE_HOME`.
+    /// Everything is in `HOPPER_HOME`.
     is_apart: bool,
 }
 
@@ -74,7 +74,7 @@ impl Place {
     pub(crate) fn find() -> Result<Self, String> {
         let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
         let folders = Folders::from_env()?;
-        if let Some(home) = var("BOATHOUSE_HOME").map(PathBuf::from) {
+        if let Some(home) = var("HOPPER_HOME").map(PathBuf::from) {
             // Its own name, so that it lives beside the usual one.
             let name = format!(
                 "{NAME}-{:016x}",
@@ -164,7 +164,7 @@ impl Place {
         Window::around(&owner, |name| std::env::var_os(name))
     }
 
-    /// The terminals of this Boathouse in the core that listens there.
+    /// The terminals of this Hopper in the core that listens there.
     pub(crate) fn terminals_at(&self, socket: PathBuf) -> Terminals {
         let launcher = vec![self.program.display().to_string(), HOLD.to_owned()];
         Terminals::new(
@@ -201,7 +201,7 @@ pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), Str
     // Everything that can be wrong beforehand, while the old server still runs.
     let settings = Settings::read(&place.folders.settings_file())?;
     place.service.check(&SystemRunner)?;
-    let staged = place.beside_program(".boathouse.new");
+    let staged = place.beside_program(".hopper.new");
     stage(&staged)?;
     let done = replace(&place, &staged, upgrade_store);
     let _ = fs::remove_file(&staged);
@@ -213,16 +213,16 @@ pub fn install(engines: &Engines, upgrade_store: UpgradeStore) -> Result<(), Str
     } else {
         "is installed"
     };
-    println!("Boathouse {version} {what} and runs at {address}");
-    println!("Sign a browser in with `boathouse web`.");
-    println!("Talk to a Dockmaster with `boathouse open`, in the folder it is to work on.");
+    println!("Hopper {version} {what} and runs at {address}");
+    println!("Sign a browser in with `hopper web`.");
+    println!("Talk to a Foreman with `hopper open`, in the folder it is to work on.");
     let folder = place.program.parent().unwrap_or(Path::new("/"));
     let path = std::env::var_os("PATH").unwrap_or_default();
     if !std::env::split_paths(&path).any(|known| known == folder) {
         println!("It is in {}, which is not on your PATH.", folder.display());
     }
     if place.is_apart && cfg!(target_os = "macos") {
-        println!("BOATHOUSE_HOME is set, so it runs now but does not start at login.");
+        println!("HOPPER_HOME is set, so it runs now but does not start at login.");
     }
     if let Err(why) = ready_for_agents(&place, &settings, engines) {
         println!("Agents cannot start yet: {why}");
@@ -262,7 +262,7 @@ fn stage(staged: &Path) -> Result<(), String> {
         .map_err(wrong)
 }
 
-/// Answers with the server's address, and whether there was a Boathouse before.
+/// Answers with the server's address, and whether there was a Hopper before.
 fn replace(
     place: &Place,
     staged: &Path,
@@ -332,7 +332,7 @@ fn keep(place: &Place) -> Result<Before, String> {
         before.store = Some(folder);
     }
     if place.program.exists() {
-        let old = place.beside_program(".boathouse.old");
+        let old = place.beside_program(".hopper.old");
         remove_file(&old)?;
         // A second name for the same file, so that there is never a moment without a program.
         fs::hard_link(&place.program, &old).map_err(|e| format!("keep the old program: {e}"))?;
@@ -386,7 +386,7 @@ fn put_back(place: &Place, before: &Before) -> Result<(), String> {
     place.start().map(drop)
 }
 
-/// Takes Boathouse off this machine, apart from what the person and the agents made.
+/// Takes Hopper off this machine, apart from what the person and the agents made.
 pub fn uninstall(stop_agents: bool) -> Result<(), String> {
     let place = Place::find()?;
     let agents = place.agents()?.len();
@@ -398,7 +398,7 @@ pub fn uninstall(stop_agents: bool) -> Result<(), String> {
         };
         return Err(format!(
             "{agents} {are} running. Stop {them} in the browser first, or let \
-             `boathouse uninstall --stop-agents` do it. What was not committed stays in the working copies"
+             `hopper uninstall --stop-agents` do it. What was not committed stays in the working copies"
         ));
     }
     let running = place.stop()?;
@@ -424,7 +424,7 @@ pub fn uninstall(stop_agents: bool) -> Result<(), String> {
     remove_file(&state.join("server.lock"))?;
     remove_file(&place.program)?;
     let settings = place.folders.settings_file();
-    println!("Boathouse is gone from this machine. What stays is yours:");
+    println!("Hopper is gone from this machine. What stays is yours:");
     println!(
         "  {}  tickets, conversations, backups and working copies",
         state.display()
@@ -440,7 +440,7 @@ pub fn uninstall(stop_agents: bool) -> Result<(), String> {
 pub fn on() -> Result<(), String> {
     let place = Place::find()?;
     if !place.service.is_installed() {
-        return Err("Boathouse is not installed: run `boathouse install`".to_owned());
+        return Err("Hopper is not installed: run `hopper install`".to_owned());
     }
     println!("running at {}", place.start()?);
     Ok(())
@@ -450,10 +450,10 @@ pub fn on() -> Result<(), String> {
 pub fn off() -> Result<(), String> {
     let place = Place::find()?;
     if !place.service.is_installed() {
-        return Err("Boathouse is not installed, so stop it where it was started".to_owned());
+        return Err("Hopper is not installed, so stop it where it was started".to_owned());
     }
     place.stop().map(drop)?;
-    println!("stopped. Agents go on, and `boathouse on` starts the server again");
+    println!("stopped. Agents go on, and `hopper on` starts the server again");
     Ok(())
 }
 

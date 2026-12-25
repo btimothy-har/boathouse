@@ -1,4 +1,4 @@
-use crate::{BoatId, Holder};
+use crate::{Holder, JobId};
 use std::fmt;
 
 /// A ticket's number within its place, as people say it: `#12`. Numbers count per place and not per server, so a place
@@ -61,7 +61,7 @@ words!(
         Claimed = "claimed",
         /// Held, and waiting for something the holder named.
         Blocked = "blocked",
-        /// Reported finished, waiting for a dockmaster or the person to look.
+        /// Reported finished, waiting for a foreman or the person to look.
         Done = "done",
         Closed = "closed",
     }
@@ -83,13 +83,13 @@ words!(
         Rerank = "rerank",
         /// Claimed, or picked up again by its holder after being blocked.
         Claim = "claim",
-        /// Claimed from another holder, by the boat it was assigned to.
+        /// Claimed from another holder, by the job it was assigned to.
         Takeover = "takeover",
         Block = "block",
         Done = "done",
         /// Let go by its holder.
         Release = "release",
-        /// Let go by Boathouse because the holder's session ended.
+        /// Let go by Hopper because the holder's session ended.
         ReleaseSessionEnd = "release_session_end",
         /// Done back to ready.
         Return = "return",
@@ -141,11 +141,11 @@ impl Standing {
     }
 }
 
-/// A boat this ticket is meant for. `serial` counts the ticket's assignments and names this one, so that undoing it
+/// A job this ticket is meant for. `serial` counts the ticket's assignments and names this one, so that undoing it
 /// can never undo a later one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assignment {
-    pub boat: BoatId,
+    pub job: JobId,
     pub serial: u32,
 }
 

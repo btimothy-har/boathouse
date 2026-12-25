@@ -1,12 +1,10 @@
-//! How Boathouse starts omp, reads what it wrote, and asks it one question.
+//! How Hopper starts omp, reads what it wrote, and asks it one question.
 
 mod transcript;
 
-use boathouse_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
-use boathouse_engine::{
-    Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role,
-};
-use boathouse_host::run::{CommandRunner, RunOptions, SystemRunner};
+use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
+use hopper_engine::{Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role};
+use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
 use serde_json::Value;
 use std::fs::OpenOptions;
 use std::io::{self, BufRead, BufReader, Write};
@@ -16,9 +14,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const ADAPTER: &str = "omp/adapter.ts";
 const SESSION: &str = "omp/session.yml";
-const DOCKMASTER: &str = "omp/dockmaster.yml";
+const FOREMAN: &str = "omp/foreman.yml";
 const SESSION_SETTINGS: &str = include_str!("../session.yml");
-const DOCKMASTER_SETTINGS: &str = include_str!("../dockmaster.yml");
+const FOREMAN_SETTINGS: &str = include_str!("../foreman.yml");
 const ONCE_SETTINGS: &str = include_str!("../once.yml");
 
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
@@ -59,7 +57,7 @@ impl Recipe {
         }
     }
 
-    fn run(&self, args: &[&str], options: RunOptions<'_>) -> boathouse_host::run::CommandOutput {
+    fn run(&self, args: &[&str], options: RunOptions<'_>) -> hopper_host::run::CommandOutput {
         let mut env: Vec<(&str, String)> = self
             .env
             .iter()
@@ -106,7 +104,7 @@ impl Private {
     fn write(what: &str, text: &str) -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("boathouse-{}-{number}-{what}", std::process::id());
+        let name = format!("hopper-{}-{number}-{what}", std::process::id());
         let path = std::env::temp_dir().join(name);
         let mut file = OpenOptions::new()
             .write(true)
@@ -155,7 +153,7 @@ impl Engine for Recipe {
         let dotted = |v: [u32; 3]| format!("{}.{}.{}", v[0], v[1], v[2]);
         if found < OLDEST {
             return Err(EngineError::NotInstalled(format!(
-                "omp {} is too old. Boathouse needs {} or newer: run `omp update`.",
+                "omp {} is too old. Hopper needs {} or newer: run `omp update`.",
                 dotted(found),
                 dotted(OLDEST)
             )));
@@ -174,8 +172,8 @@ impl Engine for Recipe {
                 contents: SESSION_SETTINGS.as_bytes(),
             },
             File {
-                path: DOCKMASTER,
-                contents: DOCKMASTER_SETTINGS.as_bytes(),
+                path: FOREMAN,
+                contents: FOREMAN_SETTINGS.as_bytes(),
             },
         ]
     }
@@ -196,8 +194,8 @@ impl Engine for Recipe {
         ];
         // The last one wins.
         match launch.role {
-            Role::Dockmaster => args.extend(["--config".to_owned(), file(DOCKMASTER)]),
-            Role::Skipper => {}
+            Role::Foreman => args.extend(["--config".to_owned(), file(FOREMAN)]),
+            Role::Operator => {}
         }
         if let Some(conversation) = &launch.resume {
             // By the file and never by its id: omp asks a question when the id's folder is gone.
@@ -288,7 +286,7 @@ mod tests {
     /// A server that starts at login has a `PATH` of its own, which has next to nothing on it.
     #[test]
     fn the_program_is_found_on_the_path_of_the_persons_shell() {
-        let folder = std::env::temp_dir().join(format!("boathouse-path-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("hopper-path-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let program = folder.join("omp");
         // Written by another process: Linux runs no file that is open for writing, and a program that another test starts

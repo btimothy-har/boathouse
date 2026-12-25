@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 
 fn hold(script: &str) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_boathouse-hold"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_hopper-hold"));
     command.args(["/bin/sh", "-c", script]);
     command
 }
@@ -15,7 +15,7 @@ fn the_exit_code_comes_through() {
     assert_eq!(code("exit 0"), Some(0));
     assert_eq!(code("exit 42"), Some(42));
     assert_eq!(code("kill -9 $$"), Some(137));
-    let missing = Command::new(env!("CARGO_BIN_EXE_boathouse-hold"))
+    let missing = Command::new(env!("CARGO_BIN_EXE_hopper-hold"))
         .arg("/no/such/program")
         .output()
         .unwrap();
@@ -23,11 +23,11 @@ fn the_exit_code_comes_through() {
 }
 
 #[test]
-fn the_engine_gets_boathouses_environment_and_no_other() {
+fn the_engine_gets_hoppers_environment_and_no_other() {
     let out = hold("env")
         .env_clear()
         .envs([
-            ("BOATHOUSE_ENV", "PATH,MINE"),
+            ("HOPPER_ENV", "PATH,MINE"),
             ("PATH", "/usr/bin:/bin"),
             ("MINE", "1"),
             ("THEIRS", "2"),
@@ -42,7 +42,7 @@ fn the_engine_gets_boathouses_environment_and_no_other() {
     for name in ["PATH=", "MINE=1", "TERM=xterm", "HC_TERMINAL_ID=t1"] {
         assert!(has(name), "{name} is missing:\n{out}");
     }
-    for name in ["THEIRS=", "TMUX=", "BOATHOUSE_ENV="] {
+    for name in ["THEIRS=", "TMUX=", "HOPPER_ENV="] {
         assert!(!has(name), "{name} came through:\n{out}");
     }
 }

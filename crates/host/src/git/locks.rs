@@ -4,7 +4,7 @@
 //! repository's worktrees change one at a time. Fetches take turns too, or they collide on the refs they write.
 //!
 //! Take the fetch lock before the worktree lock, never the other way round. Hold neither while the person's own
-//! commands run. The locks live in this process, so only one Boathouse host may work in a repository.
+//! commands run. The locks live in this process, so only one Hopper host may work in a repository.
 
 use super::real;
 use std::collections::HashMap;

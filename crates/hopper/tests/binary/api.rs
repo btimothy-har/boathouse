@@ -1,8 +1,8 @@
 //! Every route, and the shape of its refusals. What the rules allow is tested in the domain and the store.
 
 use crate::machine::{Home, Server, send};
-use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey};
-use boathouse_store::Store;
+use hopper_domain::{AgentId, FloorId, JobId, PlaceKey};
+use hopper_store::Store;
 use serde_json::{Value, json};
 
 const TICKETS: &str = "/api/v1/tickets";
@@ -79,10 +79,10 @@ fn settings_are_changed_in_a_browser_but_for_what_runs_a_command_or_locks_out() 
         (&json!(7), &Value::Null)
     );
     let version = &first["version"];
-    let change = json!({"version": version, "backups": 2, "engines": {"skipper": "other"}});
+    let change = json!({"version": version, "backups": 2, "engines": {"operator": "other"}});
     let changed = server.good("PATCH", path, Some(&change));
     assert_eq!(changed["backups"], 2);
-    assert_eq!(changed["engines"]["skipper"], "other");
+    assert_eq!(changed["engines"]["operator"], "other");
     assert_eq!(server.get(path), changed);
     assert_eq!(server.ask("PATCH", path, Some(&change)).status, 409);
 
@@ -159,7 +159,7 @@ fn conversations_and_posts() {
 }
 
 #[test]
-fn a_ticket_is_handed_to_a_boat_and_taken_back() {
+fn a_ticket_is_handed_to_a_job_and_taken_back() {
     let home = Home::new();
     let server = home.serve();
     add_place(&server);
@@ -167,21 +167,21 @@ fn a_ticket_is_handed_to_a_boat_and_taken_back() {
     server.post(&one(1, "/act"), &json!({"action": "promote"}));
     assert!(server.stop());
 
-    // Nothing starts boats yet, so one is written down by hand.
-    let boat = BoatId::mint(3);
-    let store = Store::open(&home.path("state/boathouse.db")).expect("open");
+    // Nothing starts jobs yet, so one is written down by hand.
+    let job = JobId::mint(3);
+    let store = Store::open(&home.path("state/hopper.db")).expect("open");
     let place = PlaceKey::parse("/work/repo").expect("a place");
-    let dock = DockId::mint(1);
+    let floor = FloorId::mint(1);
     store
-        .record_dock(&dock, &place, &AgentId::mint(2), 1)
-        .expect("a dock");
+        .record_floor(&floor, &place, &AgentId::mint(2), 1)
+        .expect("a floor");
     store
-        .record_boat(&boat, &dock, "swift", &AgentId::mint(4), 1)
-        .expect("a boat");
+        .record_job(&job, &floor, "swift", &AgentId::mint(4), 1)
+        .expect("a job");
     drop(store);
 
     let server = home.serve();
-    let wanted = json!({"boat_id": boat.as_str()});
+    let wanted = json!({"job_id": job.as_str()});
     let done = server.post(&one(1, "/assign"), &wanted);
     assert_eq!(done["assigned"], true);
     assert_eq!(done["ticket"]["assigned_to"]["name"], "swift");

@@ -1,4 +1,4 @@
-use boathouse_domain::PlaceKey;
+use hopper_domain::PlaceKey;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -6,16 +6,16 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EngineChoice {
-    pub dockmaster: Option<String>,
-    pub skipper: Option<String>,
+    pub foreman: Option<String>,
+    pub operator: Option<String>,
     pub checker: Option<String>,
 }
 
-/// What is set about the working copies of one place, for its boats and its dockmasters.
+/// What is set about the working copies of one place, for its jobs and its foremen.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CopiesChoice {
-    /// The folder they are made in. Without it they are with Boathouse's own files.
+    /// The folder they are made in. Without it they are with Hopper's own files.
     pub folder: Option<String>,
     /// The only folders of the repository that a copy has, besides the place's own. Without it a copy has everything.
     pub only: Option<Vec<String>>,
@@ -24,7 +24,7 @@ pub struct CopiesChoice {
 /// What the person's file of settings says, with the usual value for what it leaves out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SettingsResponse {
-    /// Where the file is on the machine that Boathouse runs on.
+    /// Where the file is on the machine that Hopper runs on.
     pub file: String,
     /// Names what the file held. A change says which one it was made from.
     pub version: String,
@@ -69,7 +69,7 @@ pub struct EditSettings {
     pub log_days: Option<u32>,
 }
 
-/// An engine that this Boathouse has.
+/// An engine that this Hopper has.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineState {
     pub name: String,

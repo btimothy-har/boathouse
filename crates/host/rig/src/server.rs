@@ -1,5 +1,5 @@
 use crate::until_or;
-use boathouse_fake_engine::Script;
+use hopper_fake_engine::Script;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -104,14 +104,14 @@ impl Server {
         self.good("POST", path, Some(body))
     }
 
-    pub fn open_dock(&self, place: &Path) -> Agent<'_> {
+    pub fn open_floor(&self, place: &Path) -> Agent<'_> {
         self.post("/api/v1/places", &json!({"key": place}));
-        Agent::new(self, &self.post("/api/v1/docks", &json!({"place": place})))
+        Agent::new(self, &self.post("/api/v1/floors", &json!({"place": place})))
     }
 
-    pub fn open_boat(&self, place: &Path, name: &str) -> Agent<'_> {
+    pub fn open_job(&self, place: &Path, name: &str) -> Agent<'_> {
         let wanted = json!({"place": place, "name": name});
-        Agent::new(self, &self.post("/api/v1/boats", &wanted))
+        Agent::new(self, &self.post("/api/v1/jobs", &wanted))
     }
 
     pub fn agent(&self, id: &str) -> Agent<'_> {

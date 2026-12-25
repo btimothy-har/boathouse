@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 /// For anything that is meant to happen. Generous, since a busy machine is slow and a failure is rare.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
-/// What to ask cargo for: `--bin boathouse`, the example with the fake engine, or one of an engine's own crate.
+/// What to ask cargo for: `--bin hopper`, the example with the fake engine, or one of an engine's own crate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Binary {
     WithItsEngine,
@@ -54,23 +54,17 @@ impl Binary {
     }
 
     /// Builds it, since cargo builds no binary of another crate for a test, and answers with its path.
-    /// `BOATHOUSE_TEST_BINARY` is one that is there already, such as a release.
+    /// `HOPPER_TEST_BINARY` is one that is there already, such as a release.
     fn build(self) -> PathBuf {
-        if let (Self::WithItsEngine, Some(ready)) =
-            (self, std::env::var_os("BOATHOUSE_TEST_BINARY"))
-        {
+        if let (Self::WithItsEngine, Some(ready)) = (self, std::env::var_os("HOPPER_TEST_BINARY")) {
             return ready.into();
         }
         let own = std::env::current_exe().expect("this test's path");
         // target/<profile>/deps/<test>
         let profile = own.ancestors().nth(2).expect("the profile's folder");
         let (package, what, path): (_, &[&str], _) = match self {
-            Self::WithItsEngine => ("boathouse", &["--bin", "boathouse"], "boathouse".into()),
-            Self::WithTheFake => (
-                "boathouse",
-                &["--examples"],
-                "examples/fake-boathouse".into(),
-            ),
+            Self::WithItsEngine => ("hopper", &["--bin", "hopper"], "hopper".into()),
+            Self::WithTheFake => ("hopper", &["--examples"], "examples/fake-hopper".into()),
             Self::Example { package, name } => {
                 (package, &["--example", name], format!("examples/{name}"))
             }
@@ -93,7 +87,7 @@ impl Binary {
 pub struct Rig {
     /// Short and temporary, for the core and for whatever a test needs.
     pub folder: PathBuf,
-    /// Where Boathouse keeps its files.
+    /// Where Hopper keeps its files.
     home: PathBuf,
     /// The place that the agents work in.
     pub repository: PathBuf,
@@ -102,7 +96,7 @@ pub struct Rig {
 }
 
 impl Rig {
-    /// `None` where the core is not installed. `BOATHOUSE_REQUIRE_CORE=1` makes that a failure instead.
+    /// `None` where the core is not installed. `HOPPER_REQUIRE_CORE=1` makes that a failure instead.
     ///
     /// `env` is laid over a home of the rig's own, for an engine that needs one with its settings in it.
     pub fn new(binary: Binary, env: &[(String, String)]) -> Option<Self> {
@@ -110,8 +104,8 @@ impl Rig {
         let found = Command::new("herdr-core").arg("--version").output();
         if !found.is_ok_and(|out| out.status.success()) {
             assert!(
-                std::env::var_os("BOATHOUSE_REQUIRE_CORE").is_none(),
-                "BOATHOUSE_REQUIRE_CORE is set and there is no herdr-core"
+                std::env::var_os("HOPPER_REQUIRE_CORE").is_none(),
+                "HOPPER_REQUIRE_CORE is set and there is no herdr-core"
             );
             eprintln!("skipped: herdr-core is not installed");
             return None;
@@ -119,7 +113,7 @@ impl Rig {
         let program = binary.path();
         // Short, because a socket's path may have 103 bytes on macOS.
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let folder = std::env::temp_dir().join(format!("br{}-{n}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("hr{}-{n}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
         let folder = folder.canonicalize().expect("a real path");
         let sub = |name: &str| {
@@ -170,7 +164,7 @@ impl Rig {
         });
         std::fs::create_dir_all(home.join("config")).expect("a folder");
         std::fs::write(home.join("config/settings.json"), settings).expect("settings");
-        all.insert("BOATHOUSE_HOME".to_owned(), home.display().to_string());
+        all.insert("HOPPER_HOME".to_owned(), home.display().to_string());
         // The files of a login shell may set `PATH` afresh, and the server starts the core with what that shell knows.
         let login = Path::new(&all["HOME"]);
         std::fs::create_dir_all(login).expect("a folder");
@@ -200,19 +194,19 @@ impl Rig {
         std::fs::write(file, all.to_string()).expect("settings");
     }
 
-    /// The dockmaster's own checkout, while there is one dock.
-    fn dock_folder(&self) -> Option<PathBuf> {
+    /// The foreman's own checkout, while there is one floor.
+    fn floor_folder(&self) -> Option<PathBuf> {
         let name = self.repository.file_name().expect("a name");
         let copies = std::fs::read_dir(self.home.join("state/copies").join(name)).ok()?;
         let paths = copies.map(|entry| entry.expect("one").path());
-        let is_a_docks = |path: &PathBuf| {
+        let is_a_floors = |path: &PathBuf| {
             let name = path.file_name().expect("a name").to_string_lossy();
-            name.starts_with("dock-") && path.is_dir()
+            name.starts_with("floor-") && path.is_dir()
         };
-        let found: Vec<_> = paths.filter(is_a_docks).collect();
+        let found: Vec<_> = paths.filter(is_a_floors).collect();
         assert!(
             found.len() < 2,
-            "one dock and more than one checkout: {found:?}"
+            "one floor and more than one checkout: {found:?}"
         );
         found.into_iter().next()
     }

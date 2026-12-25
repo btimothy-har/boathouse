@@ -1,12 +1,12 @@
-use boathouse_domain::DockId;
+use hopper_domain::FloorId;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     /// Shown as `S12`. Numbers are never used again.
     pub id: i64,
-    /// The dock that wrote it. Later docks at the same place read it too.
-    pub dock_id: DockId,
+    /// The floor that wrote it. Later floors at the same place read it too.
+    pub floor_id: FloorId,
     pub text: String,
     /// Left out of a search's answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]

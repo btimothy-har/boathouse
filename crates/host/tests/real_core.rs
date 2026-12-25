@@ -1,10 +1,10 @@
 //! The terminals module against a real `herdr-core`, one of its own and never the one that is running.
 //!
-//! Skipped where the core is not installed. `BOATHOUSE_REQUIRE_CORE=1` makes that a failure instead.
+//! Skipped where the core is not installed. `HOPPER_REQUIRE_CORE=1` makes that a failure instead.
 
-use boathouse_domain::SessionId;
-use boathouse_host::run::{CommandOutput, CommandRunner, RunOptions};
-use boathouse_host::terminals::{
+use hopper_domain::SessionId;
+use hopper_host::run::{CommandOutput, CommandRunner, RunOptions};
+use hopper_host::terminals::{
     End, Key, News, Session, Start, State, TerminalError, Terminals, Wait, Watch, core_socket,
 };
 use std::collections::BTreeMap;
@@ -21,10 +21,10 @@ impl Core {
     fn start(name: &str) -> Option<Self> {
         let found = Command::new("herdr-core").arg("--version").output();
         if !found.is_ok_and(|out| out.status.success()) {
-            let required = std::env::var_os("BOATHOUSE_REQUIRE_CORE").is_some();
+            let required = std::env::var_os("HOPPER_REQUIRE_CORE").is_some();
             assert!(
                 !required,
-                "BOATHOUSE_REQUIRE_CORE is set and there is no herdr-core"
+                "HOPPER_REQUIRE_CORE is set and there is no herdr-core"
             );
             eprintln!("skipped: herdr-core is not installed");
             return None;
@@ -68,7 +68,7 @@ impl Core {
 
     fn terminals(&self, owner: &str) -> Terminals {
         let socket = core_socket(|name| self.env.get(name).map(Into::into)).unwrap();
-        let hold = env!("CARGO_BIN_EXE_boathouse-hold").to_owned();
+        let hold = env!("CARGO_BIN_EXE_hopper-hold").to_owned();
         Terminals::new(socket, owner, vec![hold])
     }
 
@@ -76,7 +76,7 @@ impl Core {
         let env = BTreeMap::from([("PATH".into(), "/usr/bin:/bin".into())]);
         let program = ["/bin/sh".into(), "-c".into(), script.into()];
         let start = Start {
-            name: "boat-swift",
+            name: "job-swift",
             session: id,
             program: &program,
             cwd: &self.folder,

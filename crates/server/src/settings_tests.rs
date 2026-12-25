@@ -15,7 +15,7 @@ impl Folder {
     fn new() -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("boathouse-settings-{}-{n}", std::process::id());
+        let name = format!("hopper-settings-{}-{n}", std::process::id());
         let path = std::env::temp_dir().join(name);
         fs::create_dir(&path).expect("a folder");
         Self(path)
@@ -46,9 +46,9 @@ fn edit(settings: &SettingsFile) -> EditSettings {
     }
 }
 
-fn skipper(name: &str) -> EngineChoice {
+fn operator(name: &str) -> EngineChoice {
     EngineChoice {
-        skipper: Some(name.into()),
+        operator: Some(name.into()),
         ..EngineChoice::default()
     }
 }
@@ -75,17 +75,17 @@ fn a_change_counts_at_once_and_leaves_the_rest_of_the_file() {
     let folder = Folder::new();
     folder.write(
         r#"{"port": 7000, "backups": 7, "setup": {"/work/a": "make"},
-            "place_engines": {"/work/a": {"checker": "one"}, "/work/b": {"skipper": "one"}}}"#,
+            "place_engines": {"/work/a": {"checker": "one"}, "/work/b": {"operator": "one"}}}"#,
     );
     let settings = folder.open();
     let place = |raw: &str| PlaceKey::parse(raw).expect("a place");
     let mut change = edit(&settings);
-    change.engines = Some(skipper("two"));
+    change.engines = Some(operator("two"));
     change.check_minutes = Some(90);
     // What is said again is not written again, and one with nothing set goes.
     change.log_days = Some(7);
     change.place_engines = Some(BTreeMap::from([
-        (place("/work/a"), skipper("three")),
+        (place("/work/a"), operator("three")),
         (place("/work/b"), EngineChoice::default()),
     ]));
     let shown = settings.edit(change).expect("written");
@@ -93,7 +93,7 @@ fn a_change_counts_at_once_and_leaves_the_rest_of_the_file() {
     assert_eq!(settings.now().check_minutes, 90);
     let wanted = json!({
         "port": 7000, "backups": 7, "setup": {"/work/a": "make"}, "check_minutes": 90,
-        "engines": {"skipper": "two"}, "place_engines": {"/work/a": {"skipper": "three"}},
+        "engines": {"operator": "two"}, "place_engines": {"/work/a": {"operator": "three"}},
     });
     assert_eq!(folder.holds(), wanted);
 }
@@ -187,6 +187,6 @@ fn what_waits_for_a_restart_is_named() {
     let folder = Folder::new();
     let settings = folder.open();
     assert!(settings.show().waits_for_restart.is_empty());
-    folder.write(r#"{"port": 7000, "hosts": ["boat.example.net"], "backups": 1}"#);
+    folder.write(r#"{"port": 7000, "hosts": ["job.example.net"], "backups": 1}"#);
     assert_eq!(settings.show().waits_for_restart, ["port", "hosts"]);
 }

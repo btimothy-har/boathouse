@@ -3,7 +3,7 @@
 use super::{GitError, TREE_TIMEOUT, first_line, git_exec, io_error_code, private_dir};
 use crate::run::CommandRunner;
 use crate::{Random, SystemRandom};
-use boathouse_domain::printable_line;
+use hopper_domain::printable_line;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -13,7 +13,7 @@ struct TempDir(PathBuf);
 impl TempDir {
     fn new() -> Result<Self, GitError> {
         let name = format!(
-            "boathouse-tree-{}-{:016x}",
+            "hopper-tree-{}-{:016x}",
             std::process::id(),
             SystemRandom.bits()
         );

@@ -1,6 +1,6 @@
 //! Stands in for a model: speaks as OpenAI's chat completions do, and plays the script in the newest post.
 
-use boathouse_fake_engine::{Script, Step, http};
+use hopper_fake_engine::{Script, Step, http};
 use serde_json::{Value, json};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, PoisonError};

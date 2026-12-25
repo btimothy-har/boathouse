@@ -34,7 +34,7 @@ function Knock() {
   if (!trouble) return null;
   return (
     <main class="gate">
-      <h1>Boathouse is not there</h1>
+      <h1>Hopper is not there</h1>
       <p role="alert">{trouble}</p>
       <p>This page looks for it again by itself.</p>
     </main>

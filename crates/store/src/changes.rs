@@ -1,6 +1,6 @@
 use crate::{Result, Store, stored, unreadable};
-use boathouse_domain::PlaceKey;
-use boathouse_protocol::{Change, ChangeBody};
+use hopper_domain::PlaceKey;
+use hopper_protocol::{Change, ChangeBody};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// How many changes one read answers with.

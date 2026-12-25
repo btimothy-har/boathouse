@@ -6,7 +6,7 @@ import { Loaded } from "../ui/Loaded";
 import type { AgentId, PlaceKey } from "../wire";
 import { fullTime } from "../words";
 
-/** What the Dockmasters of a place wrote down, newest first. The person reads it and changes nothing. */
+/** What the Foremen of a place wrote down, newest first. The person reads it and changes nothing. */
 export function Scratchpad({ id, place }: { id: AgentId; place: PlaceKey }) {
   const answer = useQuery(queries.scratchpad(id, place));
   const [struck, setStruck] = useState(false);

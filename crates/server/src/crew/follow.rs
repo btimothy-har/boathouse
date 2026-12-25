@@ -1,23 +1,23 @@
-//! Follows the sessions: hears how they are, says who stopped, and keeps the Dockmasters' checkouts current.
+//! Follows the sessions: hears how they are, says who stopped, and keeps the Foremen's checkouts current.
 //!
 //! How an agent is comes from what holds the terminals. No clock here ends an agent or says that it failed.
 
 use super::{Crew, Sight, lock, session_of, why_it_ended};
 use crate::machine::Watching;
 use crate::now;
-use boathouse_domain::fleet::{Looked, Standing, Trouble, has_lasted, look_due, waits_for_person};
-use boathouse_domain::plans::Stage;
-use boathouse_domain::tickets::TicketState;
-use boathouse_domain::{AgentId, Caller, SessionId, printable_line};
-use boathouse_host::terminals::{End, News, Session, State};
-use boathouse_protocol::Person;
-use boathouse_store::{AgentRecord, Run, StoreError};
+use hopper_domain::fleet::{Looked, Standing, Trouble, has_lasted, look_due, waits_for_person};
+use hopper_domain::plans::Stage;
+use hopper_domain::tickets::TicketState;
+use hopper_domain::{AgentId, Caller, SessionId, printable_line};
+use hopper_host::terminals::{End, News, Session, State};
+use hopper_protocol::Person;
+use hopper_store::{AgentRecord, Run, StoreError};
 use std::collections::HashMap;
 use std::sync::{Arc, TryLockError};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
-/// How often stopped skippers and old checkouts are looked for.
+/// How often stopped operators and old checkouts are looked for.
 const LOOK_AROUND: Duration = Duration::from_secs(5);
 /// How often what holds the terminals is started again while it does not run.
 const WAKE_AGAIN: Duration = Duration::from_secs(5);
@@ -53,7 +53,7 @@ impl Crew {
             if checked.elapsed() >= LOOK_AROUND {
                 checked = Instant::now();
                 let _ = self.tell_of_stopped(now());
-                let _ = self.refresh_docks(now());
+                let _ = self.refresh_floors(now());
             }
         }
     }
@@ -216,12 +216,12 @@ impl Crew {
         }
     }
 
-    /// Tells each dockmaster of its skippers that do not go on. One that ended was told of when it did.
+    /// Tells each foreman of its operators that do not go on. One that ended was told of when it did.
     pub(super) fn tell_of_stopped(&self, at: i64) -> Result<(), StoreError> {
         for record in self.store.agents(None, false)? {
             let seen =
                 session_of(&record).and_then(|session| lock(&self.sight).of(session).cloned());
-            let (Person::Skipper { .. }, Some(seen)) = (&record.person, seen) else {
+            let (Person::Operator { .. }, Some(seen)) = (&record.person, seen) else {
                 continue;
             };
             let since = seen.since_ms.and_then(|ms| i64::try_from(ms).ok());
@@ -244,7 +244,7 @@ impl Crew {
                 }
             };
             self.store
-                .skipper_stopped(&record.id, trouble, &printable_line(&line), at)?;
+                .operator_stopped(&record.id, trouble, &printable_line(&line), at)?;
         }
         Ok(())
     }
@@ -257,10 +257,10 @@ impl Crew {
         matches!(seen.state, State::Idle | State::Done).then_some(since)
     }
 
-    /// Brings the checkouts of dockmasters up to date between their turns.
-    pub(super) fn refresh_docks(self: &Arc<Self>, at: i64) -> Result<(), StoreError> {
+    /// Brings the checkouts of foremen up to date between their turns.
+    pub(super) fn refresh_floors(self: &Arc<Self>, at: i64) -> Result<(), StoreError> {
         for record in self.store.agents(None, false)? {
-            let (Person::Dockmaster { dock_id, .. }, Some(session)) =
+            let (Person::Foreman { floor_id, .. }, Some(session)) =
                 (&record.person, session_of(&record))
             else {
                 continue;
@@ -277,13 +277,13 @@ impl Crew {
                 let told = last.is_some_and(|(_, told)| told);
                 looked.insert(record.id.clone(), (Looked { at, rests_since }, told));
             }
-            let (crew, session, dock) = (Arc::clone(self), session.clone(), dock_id.clone());
+            let (crew, session, floor) = (Arc::clone(self), session.clone(), floor_id.clone());
             // On a thread of its own, since the remote may take its time.
             std::thread::spawn(move || {
                 let still_rests = || crew.rests(&session) == Some(rests_since);
                 let done = crew
                     .machine
-                    .refresh_dock_folder(&record.place, &dock, &still_rests);
+                    .refresh_floor_folder(&record.place, &floor, &still_rests);
                 // A remote that cannot be reached now is asked again the next time.
                 let Ok(left) = done else { return };
                 let told = lock(&crew.looked)
@@ -297,7 +297,7 @@ impl Crew {
         Ok(())
     }
 
-    /// Whether a skipper at rest still has a ticket to work on, and waits for nothing that comes by itself.
+    /// Whether an operator at rest still has a ticket to work on, and waits for nothing that comes by itself.
     fn sits_idle(&self, record: &AgentRecord) -> Result<bool, StoreError> {
         let mut holds = record.holds.iter();
         let works = holds.any(|ticket| ticket.state == TicketState::Claimed);

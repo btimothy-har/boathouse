@@ -1,7 +1,7 @@
 use crate::answer::ApiError;
 use crate::folders::replace_file;
-use boathouse_domain::{PlaceKey, Refusal};
-use boathouse_protocol::{CopiesChoice, EditSettings, EngineChoice, SettingsResponse};
+use hopper_domain::{PlaceKey, Refusal};
+use hopper_protocol::{CopiesChoice, EditSettings, EngineChoice, SettingsResponse};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -27,10 +27,10 @@ pub struct Settings {
     /// Where a place's working copies go and what is in them, such as
     /// `{"/work/shop": {"folder": "/big/copies", "only": ["libs/shared"]}}`.
     pub copies: BTreeMap<PlaceKey, CopiesChoice>,
-    /// How long the check of a Float plan's step may take, in minutes.
+    /// How long the check of a Plan's step may take, in minutes.
     pub check_minutes: u64,
-    /// Which engine works as a dockmaster, as a skipper and as a checker, such as `{"skipper": "NAME"}`. The first
-    /// engine that Boathouse has does the rest. An agent that has begun stays with its engine.
+    /// Which engine works as a foreman, as an operator and as a checker, such as `{"operator": "NAME"}`. The first
+    /// engine that Hopper has does the rest. An agent that has begun stays with its engine.
     pub engines: EngineChoice,
     /// The same for single places, which goes before what is set for all.
     pub place_engines: BTreeMap<PlaceKey, EngineChoice>,

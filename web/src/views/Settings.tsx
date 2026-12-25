@@ -14,11 +14,11 @@ import type {
 } from "../wire";
 
 const ROLES: [keyof EngineChoice, string][] = [
-  ["dockmaster", "Dockmaster"],
-  ["skipper", "Skipper"],
+  ["foreman", "Foreman"],
+  ["operator", "Operator"],
   ["checker", "Checker"],
 ];
-const NOBODY: EngineChoice = { dockmaster: null, skipper: null, checker: null };
+const NOBODY: EngineChoice = { foreman: null, operator: null, checker: null };
 const NO_COPIES = { folder: null, only: null };
 
 type NumberName = "check_minutes" | "leftover_days" | "backups" | "log_days";
@@ -28,7 +28,7 @@ const NUMBERS: { name: NumberName; label: string; least: number; hint: string }[
     name: "check_minutes",
     label: "Minutes a check may take",
     least: 1,
-    hint: "A check of a Float plan's step that takes longer is given up, and the plan waits for an answer.",
+    hint: "A check of a Plan's step that takes longer is given up, and the plan waits for an answer.",
   },
   {
     name: "leftover_days",
@@ -103,7 +103,7 @@ function Notices({ settings }: { settings: SettingsResponse }) {
       )}
       {waits.length > 0 && (
         <p class="settings-note" role="status">
-          Restart Boathouse for the new <code>{waits.join(" and ")}</code> to count.
+          Restart Hopper for the new <code>{waits.join(" and ")}</code> to count.
         </p>
       )}
     </>
@@ -237,7 +237,7 @@ function EngineField({
       <select value={value ?? ""} onChange={(event) => onChange(event.currentTarget.value || null)}>
         <option value="">{unset}</option>
         {value && !isKnown && (
-          <option value={value}>{engines ? `${value} (not in this Boathouse)` : value}</option>
+          <option value={value}>{engines ? `${value} (not in this Hopper)` : value}</option>
         )}
         {known.map(({ name, problem }) => (
           <option key={name} value={name}>
@@ -249,7 +249,7 @@ function EngineField({
   );
 }
 
-/** What this Boathouse can work with. Asking the engines takes a moment, so the rest of the page does not wait. */
+/** What this Hopper can work with. Asking the engines takes a moment, so the rest of the page does not wait. */
 function EngineList({ engines }: { engines: Answer<EnginesResponse> }) {
   return (
     <section class="settings-group" aria-label="Engines here">
@@ -290,7 +290,7 @@ function Places({
       <Loaded answer={places}>
         {({ places }) => {
           const named = new Map(places.map(({ key, label }) => [key, label]));
-          // The file may name a place that Boathouse does not have, or not yet.
+          // The file may name a place that Hopper does not have, or not yet.
           for (const map of [settings.place_engines, settings.copies, settings.setup]) {
             for (const key of Object.keys(map)) if (!named.has(key)) named.set(key, key);
           }
@@ -406,7 +406,7 @@ function PlaceDialog({
       ))}
       <Field
         label="Folder for working copies"
-        hint="A full path on the machine that Boathouse runs on. Empty keeps them with Boathouse's own files."
+        hint="A full path on the machine that Hopper runs on. Empty keeps them with Hopper's own files."
       >
         <input
           value={folder}
@@ -448,7 +448,7 @@ function OnlyInTheFile({ settings }: { settings: SettingsResponse }) {
     <section class="settings-group" aria-labelledby="settings-file">
       <h2 id="settings-file">Only in the file</h2>
       <p>
-        These are changed in <code>{settings.file}</code> on the machine that Boathouse runs on. A
+        These are changed in <code>{settings.file}</code> on the machine that Hopper runs on. A
         wrong port or name would lock you out of this page, and a set-up command runs on that
         machine.
       </p>

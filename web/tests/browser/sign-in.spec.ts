@@ -7,7 +7,7 @@ test.describe("a browser that is not signed in", () => {
 
   test("is told how to sign in, and a good link opens the app", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", heading)).toHaveText("Sign in to Boathouse");
+    await expect(page.getByRole("heading", heading)).toHaveText("Sign in to Hopper");
     await expect(page.getByRole("alert")).toHaveCount(0);
     await page.goto("/sign-in?t=good");
     await expect(page.getByRole("heading", heading)).toHaveText("Board");
@@ -43,7 +43,7 @@ test("when the sign-in ends, every tab asks for a new one", async ({ page, conte
   await expect.poll(() => server.feeds.size).toBe(1);
   server.endSessions();
   for (const tab of [page, other]) {
-    await expect(tab.getByRole("heading", heading)).toHaveText("Sign in to Boathouse");
+    await expect(tab.getByRole("heading", heading)).toHaveText("Sign in to Hopper");
   }
 });
 

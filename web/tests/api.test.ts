@@ -30,7 +30,7 @@ test("an ended sign-in is told apart from every other refusal", async () => {
 test.each([
   ["<html>bad gateway</html>", 502],
   ['{"tickets": [', 200],
-])("an answer that is not Boathouse's counts as no answer: %s", async (body, status) => {
+])("an answer that is not Hopper's counts as no answer: %s", async (body, status) => {
   await expect(answering(body, { status }).request("GET", "/x")).rejects.toMatchObject({
     kind: "unreachable",
   });

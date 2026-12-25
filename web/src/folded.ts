@@ -1,7 +1,7 @@
 import { useCallback, useState } from "preact/hooks";
 import type { PlaceKey } from "./wire";
 
-const storageKey = (place: PlaceKey) => `boathouse:folded:${place}`;
+const storageKey = (place: PlaceKey) => `hopper:folded:${place}`;
 
 /** Whether a category of the sidebar is folded. This browser remembers it, unless it refuses storage. */
 export function useFolded(place: PlaceKey): [boolean, (folded: boolean) => void] {

@@ -1,6 +1,6 @@
 use crate::server::Agent;
 use crate::{Rig, Server, kill, programs_in, until};
-use boathouse_fake_engine::{Script, Step};
+use hopper_fake_engine::{Script, Step};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::thread;
@@ -13,24 +13,24 @@ const READY: &[&str] = &["idle", "done"];
 /// the rest back, and closes one with unsaved work.
 pub fn phase_2(rig: &Rig) {
     let server = rig.serve();
-    let dock = server.open_dock(&rig.repository);
-    dock.reaches(READY);
-    let boats: Vec<Agent<'_>> = thread::scope(|scope| {
+    let floor = server.open_floor(&rig.repository);
+    floor.reaches(READY);
+    let jobs: Vec<Agent<'_>> = thread::scope(|scope| {
         let server = &server;
-        let open = |name| scope.spawn(move || server.open_boat(&rig.repository, name));
+        let open = |name| scope.spawn(move || server.open_job(&rig.repository, name));
         let opening = NAMES.map(open);
-        opening.map(|boat| boat.join().expect("a boat")).into()
+        opening.map(|job| job.join().expect("a job")).into()
     });
-    let ids: Vec<String> = boats.iter().map(|boat| boat.id.clone()).collect();
-    for boat in &boats {
-        boat.reaches(READY);
+    let ids: Vec<String> = jobs.iter().map(|job| job.id.clone()).collect();
+    for job in &jobs {
+        job.reaches(READY);
     }
-    let folders: Vec<PathBuf> = boats.iter().map(Agent::folder).collect();
+    let folders: Vec<PathBuf> = jobs.iter().map(Agent::folder).collect();
     assert_eq!(folders.iter().collect::<BTreeSet<_>>().len(), 5);
     let hello = |n: usize| format!("hello from {}", NAMES[n]);
     thread::scope(|scope| {
-        for (n, boat) in boats.iter().enumerate() {
-            scope.spawn(move || boat.answers(&hello(n)));
+        for (n, job) in jobs.iter().enumerate() {
+            scope.spawn(move || job.answers(&hello(n)));
         }
     });
     let running: Vec<Vec<u32>> = folders.iter().map(|f| programs_in(f)).collect();
@@ -38,16 +38,16 @@ pub fn phase_2(rig: &Rig) {
 
     // The first has work that nobody saved, the second dies, and the third is busy when the server dies.
     let unsaved = Step::Write(folders[0].join("unsaved.txt"));
-    let post = boats[0].tell(&Script::then_say([unsaved], "written"));
-    boats[0].progress(post, "answered");
+    let post = jobs[0].tell(&Script::then_say([unsaved], "written"));
+    jobs[0].progress(post, "answered");
     kill(&running[1]);
     let ended = until("the end", || {
-        let now = boats[1].now();
+        let now = jobs[1].now();
         now["why"].as_str().map(str::to_owned)
     });
     assert!(!ended.is_empty());
-    let busy = boats[2].tell(&Script::then_say([Step::Wait(3000)], "worked through"));
-    boats[2].progress(busy, "taken");
+    let busy = jobs[2].tell(&Script::then_say([Step::Wait(3000)], "worked through"));
+    jobs[2].progress(busy, "taken");
     server.kill();
     // The fourth dies while nobody looks.
     kill(&running[3]);
@@ -55,65 +55,65 @@ pub fn phase_2(rig: &Rig) {
     thread::sleep(Duration::from_secs(4));
 
     let server = rig.serve();
-    let boats: Vec<Agent<'_>> = ids.iter().map(|id| server.agent(id)).collect();
-    boats[2].progress(busy, "answered");
-    boats[2].said_once("worked through");
+    let jobs: Vec<Agent<'_>> = ids.iter().map(|id| server.agent(id)).collect();
+    jobs[2].progress(busy, "answered");
+    jobs[2].said_once("worked through");
     until("the end of the fourth", || {
-        (boats[3].now()["state"] == "ended").then_some(())
+        (jobs[3].now()["state"] == "ended").then_some(())
     });
     for n in [0, 2, 4] {
-        boats[n].reaches(READY);
+        jobs[n].reaches(READY);
         assert_eq!(programs_in(&folders[n]), running[n], "it was left alone");
-        boats[n].answers(&format!("still here, {}", NAMES[n]));
+        jobs[n].answers(&format!("still here, {}", NAMES[n]));
     }
-    server.agent(&dock_id(&server)).answers("the dock too");
+    server.agent(&floor_id(&server)).answers("the floor too");
 
     // Both that died go on where they were.
     for n in [1, 3] {
-        boats[n].act("/restart");
-        boats[n].reaches(READY);
-        assert_eq!(boats[n].folder(), folders[n]);
-        boats[n].answers(&format!("back again, {}", NAMES[n]));
-        let whole = serde_json::to_string(&boats[n].transcript()).expect("JSON");
+        jobs[n].act("/restart");
+        jobs[n].reaches(READY);
+        assert_eq!(jobs[n].folder(), folders[n]);
+        jobs[n].answers(&format!("back again, {}", NAMES[n]));
+        let whole = serde_json::to_string(&jobs[n].transcript()).expect("JSON");
         assert!(whole.contains(&hello(n)), "{whole}");
     }
 
-    close_with_unsaved_work(rig, &boats[0], &folders[0]);
-    boats[4].answers("nobody else noticed");
-    for boat in &boats[1..] {
-        assert_eq!(boat.act("/close")["state"], "closed");
+    close_with_unsaved_work(rig, &jobs[0], &folders[0]);
+    jobs[4].answers("nobody else noticed");
+    for job in &jobs[1..] {
+        assert_eq!(job.act("/close")["state"], "closed");
     }
-    let of_the_dock = rig.dock_folder().expect("the dock's checkout");
-    assert!(!programs_in(&of_the_dock).is_empty(), "it works there");
-    let dock = server.agent(&dock_id(&server));
-    dock.act("/restart");
-    dock.reaches(READY);
-    assert_eq!(rig.dock_folder().as_ref(), Some(&of_the_dock));
-    dock.answers("in the same folder");
+    let of_the_floor = rig.floor_folder().expect("the floor's checkout");
+    assert!(!programs_in(&of_the_floor).is_empty(), "it works there");
+    let floor = server.agent(&floor_id(&server));
+    floor.act("/restart");
+    floor.reaches(READY);
+    assert_eq!(rig.floor_folder().as_ref(), Some(&of_the_floor));
+    floor.answers("in the same folder");
     std::fs::write(rig.repository.join("merged.txt"), "new").expect("a file");
     rig.git(&rig.repository, &["add", "merged.txt"]);
     rig.git(&rig.repository, &["commit", "-q", "-m", "merged"]);
-    dock.answers("its checkout follows");
+    floor.answers("its checkout follows");
     until("the new commit", || {
-        of_the_dock.join("merged.txt").exists().then_some(())
+        of_the_floor.join("merged.txt").exists().then_some(())
     });
-    dock.act("/close");
-    assert_eq!(rig.dock_folder(), None);
-    for folder in folders.iter().chain([&rig.repository, &of_the_dock]) {
+    floor.act("/close");
+    assert_eq!(rig.floor_folder(), None);
+    for folder in folders.iter().chain([&rig.repository, &of_the_floor]) {
         assert_eq!(programs_in(folder), Vec::<u32>::new());
     }
 }
 
-fn dock_id(server: &Server) -> String {
+fn floor_id(server: &Server) -> String {
     let all = server.get("/api/v1/agents");
-    let dock = &all["agents"][0]["person"];
-    assert_eq!(dock["kind"], "dockmaster");
-    dock["agent_id"].as_str().expect("an id").to_owned()
+    let floor = &all["agents"][0]["person"];
+    assert_eq!(floor["kind"], "foreman");
+    floor["agent_id"].as_str().expect("an id").to_owned()
 }
 
-fn close_with_unsaved_work(rig: &Rig, boat: &Agent<'_>, folder: &std::path::Path) {
-    let branch = boat.now()["copy"]["branch"].clone();
-    let closed = boat.act("/close");
+fn close_with_unsaved_work(rig: &Rig, job: &Agent<'_>, folder: &std::path::Path) {
+    let branch = job.now()["copy"]["branch"].clone();
+    let closed = job.act("/close");
     assert_eq!(closed["state"], "closed", "{closed}");
     let note = closed["note"].as_str().expect("a note");
     let patch = folder.with_extension("patch");

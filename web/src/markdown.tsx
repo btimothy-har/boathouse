@@ -16,7 +16,7 @@ export function safeHref(raw: string): string | null {
     const url = new URL(raw);
     return SAFE_PROTOCOLS.has(url.protocol) ? url.href : null;
   } catch {
-    // A path would open inside Boathouse, where it means nothing.
+    // A path would open inside Hopper, where it means nothing.
     return null;
   }
 }

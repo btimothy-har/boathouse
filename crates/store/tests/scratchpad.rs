@@ -1,12 +1,12 @@
-//! The dockmaster's notes.
+//! The foreman's notes.
 
 mod common;
 
-use boathouse_domain::Caller::Human;
-use boathouse_domain::DockId;
-use boathouse_domain::RefusalKind::{Conflict, Forbidden, NotFound};
-use boathouse_store::{EntrySearch, Store, WriteEntry};
 use common::*;
+use hopper_domain::Caller::Human;
+use hopper_domain::FloorId;
+use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
+use hopper_store::{EntrySearch, Store, WriteEntry};
 
 fn note(text: &str, standing_rule: bool) -> WriteEntry {
     WriteEntry {
@@ -17,11 +17,11 @@ fn note(text: &str, standing_rule: bool) -> WriteEntry {
     }
 }
 
-fn write(store: &Store, dock: u64, text: &str) -> i64 {
+fn write(store: &Store, floor: u64, text: &str) -> i64 {
     store
         .write_entry(
-            &dockmaster(dock),
-            &DockId::mint(dock),
+            &foreman(floor),
+            &FloorId::mint(floor),
             &note(text, false),
             5,
         )
@@ -29,9 +29,9 @@ fn write(store: &Store, dock: u64, text: &str) -> i64 {
         .id
 }
 
-fn found(store: &Store, dock: u64, search: &EntrySearch) -> Vec<i64> {
+fn found(store: &Store, floor: u64, search: &EntrySearch) -> Vec<i64> {
     let entries = store
-        .search_entries(&dockmaster(dock), &DockId::mint(dock), search)
+        .search_entries(&foreman(floor), &FloorId::mint(floor), search)
         .expect("search")
         .entries;
     assert!(entries.iter().all(|e| e.evidence.is_none()));
@@ -39,7 +39,7 @@ fn found(store: &Store, dock: u64, search: &EntrySearch) -> Vec<i64> {
 }
 
 #[test]
-fn docks_in_one_place_share_their_notes() {
+fn floors_in_one_place_share_their_notes() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
@@ -56,20 +56,20 @@ fn docks_in_one_place_share_their_notes() {
     assert_eq!(found(&store, 1, &rough), [retry]);
 
     let read = store
-        .read_entries(&dockmaster(1), &DockId::mint(1), &[retry, there, order])
+        .read_entries(&foreman(1), &FloorId::mint(1), &[retry, there, order])
         .expect("read");
     assert_eq!(
         read.entries.iter().map(|e| e.id).collect::<Vec<_>>(),
         [retry, order]
     );
     assert_eq!(read.entries[0].evidence.as_deref(), Some("said so"));
-    let all = store.all_entries(&Human, &DockId::mint(1)).expect("read");
+    let all = store.all_entries(&Human, &FloorId::mint(1)).expect("read");
     assert_eq!(
         all.entries.iter().map(|e| e.id).collect::<Vec<_>>(),
         [order, retry]
     );
     assert_eq!(
-        refused(store.search_entries(&Human, &DockId::mint(1), &everything)),
+        refused(store.search_entries(&Human, &FloorId::mint(1), &everything)),
         Forbidden
     );
 }
@@ -79,13 +79,13 @@ fn a_struck_entry_stays_and_makes_room() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
-    let dock = DockId::mint(1);
+    let floor = FloorId::mint(1);
     let ids: Vec<i64> = (0..50)
         .map(|n| write(&store, 1, &format!("note {n}")))
         .collect();
-    let more = store.write_entry(&dockmaster(2), &DockId::mint(2), &note("x", false), 6);
+    let more = store.write_entry(&foreman(2), &FloorId::mint(2), &note("x", false), 6);
     assert_eq!(refused(more), Conflict);
-    let strike = |id| store.strike_entry(&dockmaster(1), &dock, id, " merged\nin #3 ", 7);
+    let strike = |id| store.strike_entry(&foreman(1), &floor, id, " merged\nin #3 ", 7);
     let struck = strike(ids[0]).expect("strike");
     assert_eq!(
         (struck.struck_at, struck.struck_reason.as_deref()),
@@ -94,11 +94,11 @@ fn a_struck_entry_stays_and_makes_room() {
     assert_eq!(refused(strike(ids[0])), Conflict);
     assert_eq!(refused(strike(9999)), NotFound);
     store
-        .write_entry(&dockmaster(1), &dock, &note("a rule", true), 8)
+        .write_entry(&foreman(1), &floor, &note("a rule", true), 8)
         .expect("room again");
 
     let page = store
-        .search_entries(&dockmaster(1), &dock, &EntrySearch::default())
+        .search_entries(&foreman(1), &floor, &EntrySearch::default())
         .expect("search");
     assert_eq!((page.entries.len(), page.more), (10, 40));
     let rules = EntrySearch {
@@ -112,7 +112,7 @@ fn a_struck_entry_stays_and_makes_room() {
         ..EntrySearch::default()
     };
     let page = store
-        .search_entries(&dockmaster(1), &dock, &with_struck)
+        .search_entries(&foreman(1), &floor, &with_struck)
         .expect("search");
     assert_eq!((page.entries.len(), page.more), (50, 1));
 }
@@ -126,7 +126,7 @@ fn a_note_that_is_sent_twice_is_written_once() {
         key: Some("k".into()),
         ..note("once", false)
     };
-    let write = |dock| store.write_entry(&dockmaster(dock), &DockId::mint(dock), &keyed, 5);
+    let write = |floor| store.write_entry(&foreman(floor), &FloorId::mint(floor), &keyed, 5);
     let first = write(1).expect("write");
     assert_eq!(write(1), Ok(first));
     assert_eq!(refused(write(2)), Conflict);

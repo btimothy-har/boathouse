@@ -4,15 +4,13 @@
 use crate::tickets::{refs, release_held, withdraw_all};
 use crate::{Result, Store, changes, fleet, news, places, sessions, stored, unreadable};
 use crate::{people, plans};
-use boathouse_domain::deliveries::News;
-use boathouse_domain::fleet::{
-    DOCKMASTER, Post, Trouble, boat_name, check_dock_may_close, check_runs,
-};
-use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId};
-use boathouse_protocol::{ChangeBody, Person, TicketRef};
+use hopper_domain::deliveries::News;
+use hopper_domain::fleet::{FOREMAN, Post, Trouble, check_floor_may_close, check_runs, job_name};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, Refusal, SessionId};
+use hopper_protocol::{ChangeBody, Person, TicketRef};
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
 
-/// A boat's own checkout. Everything that is needed to remove it again.
+/// A job's own checkout. Everything that is needed to remove it again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CopyRecord {
     pub path: String,
@@ -61,9 +59,9 @@ SELECT a.id, d.place, c.id,
     s.id, s.started_at, s.opened_at IS NOT NULL,
     a.ended_why, a.ended_at
 FROM agents a
-JOIN docks d ON d.id = a.dock_id
+JOIN floors d ON d.id = a.floor_id
 JOIN conversations c ON c.agent_id = a.id
-LEFT JOIN boats b ON b.id = a.boat_id
+LEFT JOIN jobs b ON b.id = a.job_id
 LEFT JOIN sessions s ON s.agent_id = a.id AND s.ended_at IS NULL
 ";
 
@@ -141,76 +139,76 @@ pub(crate) fn changed(tx: &Transaction<'_>, agent: &AgentId, now: i64) -> Result
     announce(tx, &record.place, agent, now)
 }
 
-fn open_dock_of(db: &Connection, place: &PlaceKey) -> Result<Option<(DockId, AgentId)>> {
+fn open_floor_of(db: &Connection, place: &PlaceKey) -> Result<Option<(FloorId, AgentId)>> {
     let found: Option<(String, String)> = db
         .prepare_cached(
-            "SELECT d.id, a.id FROM docks d JOIN agents a ON a.dock_id = d.id AND a.kind = 'dockmaster'
+            "SELECT d.id, a.id FROM floors d JOIN agents a ON a.floor_id = d.id AND a.kind = 'foreman'
              WHERE d.place = ?1 AND d.ended_at IS NULL ORDER BY d.created_at LIMIT 1",
         )?
         .query_row([place.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
     found
-        .map(|(dock, agent)| Ok((stored::dock_id(&dock)?, stored::agent_id(&agent)?)))
+        .map(|(floor, agent)| Ok((stored::floor_id(&floor)?, stored::agent_id(&agent)?)))
         .transpose()
 }
 
 impl Store {
-    /// Opens a dock over a place, with its dockmaster still to be started. The place's open dock answers as it is.
+    /// Opens a floor over a place, with its foreman still to be started. The place's open floor answers as it is.
     /// The second part of the answer says whether it is new.
-    pub fn open_dock(
+    pub fn open_floor(
         &self,
         caller: &Caller,
         place: &PlaceKey,
-        (dock, dockmaster): (&DockId, &AgentId),
+        (floor, foreman): (&FloorId, &AgentId),
         now: i64,
     ) -> Result<(AgentRecord, bool)> {
-        check_runs(caller, Post::Dockmaster)?;
+        check_runs(caller, Post::Foreman)?;
         self.write(|tx| {
             places::check_exists(tx, place)?;
-            if let Some((_, agent)) = open_dock_of(tx, place)? {
+            if let Some((_, agent)) = open_floor_of(tx, place)? {
                 return Ok((one(tx, &agent)?, false));
             }
-            fleet::insert_dock(tx, dock, place, dockmaster, now)?;
-            announce(tx, place, dockmaster, now)?;
-            Ok((one(tx, dockmaster)?, true))
+            fleet::insert_floor(tx, floor, place, foreman, now)?;
+            announce(tx, place, foreman, now)?;
+            Ok((one(tx, foreman)?, true))
         })
     }
 
-    /// Opens a boat in a place's dock, with its skipper still to be started.
-    pub fn open_boat(
+    /// Opens a job in a place's floor, with its operator still to be started.
+    pub fn open_job(
         &self,
         caller: &Caller,
         place: &PlaceKey,
         name: &str,
-        (boat, skipper): (&BoatId, &AgentId),
+        (job, operator): (&JobId, &AgentId),
         now: i64,
     ) -> Result<AgentRecord> {
-        let name = boat_name(name)?;
+        let name = job_name(name)?;
         self.write(|tx| {
             places::check_exists(tx, place)?;
-            let Some((dock, _)) = open_dock_of(tx, place)? else {
-                return Err(Refusal::conflict("this place has no open dock: open one first").into());
+            let Some((floor, _)) = open_floor_of(tx, place)? else {
+                return Err(Refusal::conflict("this place has no open floor: open one first").into());
             };
-            check_runs(caller, Post::Skipper(&dock))?;
+            check_runs(caller, Post::Operator(&floor))?;
             let taken: bool = tx
                 .prepare_cached(
-                    "SELECT EXISTS (SELECT 1 FROM boats
-                                    WHERE dock_id = ?1 AND closed_at IS NULL AND name = ?2 COLLATE NOCASE)",
+                    "SELECT EXISTS (SELECT 1 FROM jobs
+                                    WHERE floor_id = ?1 AND closed_at IS NULL AND name = ?2 COLLATE NOCASE)",
                 )?
-                .query_row(params![dock.as_str(), name], |r| r.get(0))?;
+                .query_row(params![floor.as_str(), name], |r| r.get(0))?;
             if taken {
                 return Err(Refusal::conflict(
-                    "an open boat in this place has that name already: choose another",
+                    "an open job in this place has that name already: choose another",
                 )
                 .into());
             }
-            fleet::insert_boat(tx, boat, &dock, &name, skipper, now)?;
-            announce(tx, place, skipper, now)?;
-            one(tx, skipper)
+            fleet::insert_job(tx, job, &floor, &name, operator, now)?;
+            announce(tx, place, operator, now)?;
+            one(tx, operator)
         })
     }
 
-    /// The agents by place, each dockmaster before its skippers. Closed ones only when asked for.
+    /// The agents by place, each foreman before its operators. Closed ones only when asked for.
     pub fn agents(&self, place: Option<&PlaceKey>, closed: bool) -> Result<Vec<AgentRecord>> {
         self.read(|db| {
             select(
@@ -224,17 +222,17 @@ impl Store {
         })
     }
 
-    /// An open boat's skipper or, by the word that agents use, the dockmaster of a place.
+    /// An open job's operator or, by the word that agents use, the foreman of a place.
     pub fn agent_named(&self, place: &PlaceKey, name: &str) -> Result<AgentRecord> {
         let found = self.agents(Some(place), false)?.into_iter().find(|agent| {
             let known = match &agent.person {
-                Person::Skipper { boat, .. } => &boat.name,
-                _ => DOCKMASTER,
+                Person::Operator { job, .. } => &job.name,
+                _ => FOREMAN,
             };
             known.eq_ignore_ascii_case(name.trim())
         });
         found.ok_or_else(|| {
-            Refusal::not_found("no open boat here has that name: list_boats shows them").into()
+            Refusal::not_found("no open job here has that name: list_jobs shows them").into()
         })
     }
 
@@ -242,14 +240,14 @@ impl Store {
         self.read(|db| one(db, agent))
     }
 
-    /// Keeps where a skipper's working copy is.
-    pub fn keep_copy(&self, boat: &BoatId, copy: &CopyRecord, now: i64) -> Result<()> {
+    /// Keeps where an operator's working copy is.
+    pub fn keep_copy(&self, job: &JobId, copy: &CopyRecord, now: i64) -> Result<()> {
         self.write(|tx| {
             tx.execute(
-                "UPDATE boats SET copy_path = ?2, copy_branch = ?3, copy_base = ?4, copy_subfolder = ?5 WHERE id = ?1",
-                params![boat.as_str(), copy.path, copy.branch, copy.base, copy.subfolder],
+                "UPDATE jobs SET copy_path = ?2, copy_branch = ?3, copy_base = ?4, copy_subfolder = ?5 WHERE id = ?1",
+                params![job.as_str(), copy.path, copy.branch, copy.base, copy.subfolder],
             )?;
-            changed(tx, &fleet::skipper_of(tx, boat)?, now)
+            changed(tx, &fleet::operator_of(tx, job)?, now)
         })
     }
 
@@ -298,7 +296,7 @@ impl Store {
         })
     }
 
-    /// Closes a boat, or a dock whose boats are closed. Its tickets go back to the queue, and nothing stays assigned to
+    /// Closes a job, or a floor whose jobs are closed. Its tickets go back to the queue, and nothing stays assigned to
     /// it. Closing it again changes nothing.
     pub fn close_agent(
         &self,
@@ -317,18 +315,18 @@ impl Store {
             release_held(tx, agent, now)?;
             sessions::end_of(tx, agent, now)?;
             match &record.person {
-                Person::Skipper { boat, .. } => {
-                    withdraw_all(tx, &boat.id, now)?;
-                    plans::stop_with_boat(tx, &boat.id, now)?;
+                Person::Operator { job, .. } => {
+                    withdraw_all(tx, &job.id, now)?;
+                    plans::stop_with_job(tx, &job.id, now)?;
                     tx.execute(
-                        "UPDATE boats SET closed_at = ?2 WHERE id = ?1",
-                        params![boat.id.as_str(), now],
+                        "UPDATE jobs SET closed_at = ?2 WHERE id = ?1",
+                        params![job.id.as_str(), now],
                     )?;
                 }
-                Person::Dockmaster { dock_id, .. } => {
+                Person::Foreman { floor_id, .. } => {
                     tx.execute(
-                        "UPDATE docks SET ended_at = ?2 WHERE id = ?1",
-                        params![dock_id.as_str(), now],
+                        "UPDATE floors SET ended_at = ?2 WHERE id = ?1",
+                        params![floor_id.as_str(), now],
                     )?;
                 }
                 Person::Human | Person::Program => return Err(unreadable("an agent")),
@@ -347,9 +345,9 @@ impl Store {
         self.write(|tx| changed(tx, agent, now))
     }
 
-    /// Tells a skipper's dockmaster what keeps it from going on, unless that was the last thing it was told about it.
+    /// Tells an operator's foreman what keeps it from going on, unless that was the last thing it was told about it.
     /// `line` is what its terminal says.
-    pub fn skipper_stopped(
+    pub fn operator_stopped(
         &self,
         agent: &AgentId,
         trouble: Trouble,
@@ -359,7 +357,7 @@ impl Store {
         self.write(|tx| tell_trouble(tx, &one(tx, agent)?, trouble, line, now))
     }
 
-    /// Notes that an agent works, so that its dockmaster hears of the next trouble whatever it is.
+    /// Notes that an agent works, so that its foreman hears of the next trouble whatever it is.
     pub fn agent_works(&self, agent: &AgentId) -> Result<()> {
         self.write(|tx| {
             tx.prepare_cached(
@@ -371,7 +369,7 @@ impl Store {
     }
 }
 
-/// Nobody is told about a dockmaster or a boat that was closed.
+/// Nobody is told about a foreman or a job that was closed.
 fn tell_trouble(
     tx: &Transaction<'_>,
     record: &AgentRecord,
@@ -379,7 +377,7 @@ fn tell_trouble(
     line: &str,
     now: i64,
 ) -> Result<()> {
-    let Person::Skipper { boat, .. } = &record.person else {
+    let Person::Operator { job, .. } = &record.person else {
         return Ok(());
     };
     if matches!(record.run, Run::Closed { .. }) {
@@ -390,28 +388,28 @@ fn tell_trouble(
         params![record.id.as_str(), trouble.as_str()],
     )?;
     if is_new > 0
-        && let Some(over) = fleet::dockmaster_over(tx, &record.id)?
+        && let Some(over) = fleet::foreman_over(tx, &record.id)?
     {
-        let text = trouble.told(&boat.name, line);
-        news::tell(tx, &over, News::Boat(trouble), &text, now)?;
+        let text = trouble.told(&job.name, line);
+        news::tell(tx, &over, News::Job(trouble), &text, now)?;
     }
     Ok(())
 }
 
 fn post(record: &AgentRecord) -> Result<Post<'_>> {
     match &record.person {
-        Person::Dockmaster { .. } => Ok(Post::Dockmaster),
-        Person::Skipper { dock_id, .. } => Ok(Post::Skipper(dock_id)),
+        Person::Foreman { .. } => Ok(Post::Foreman),
+        Person::Operator { floor_id, .. } => Ok(Post::Operator(floor_id)),
         Person::Human | Person::Program => Err(unreadable("an agent")),
     }
 }
 
 fn may_close(db: &Connection, record: &AgentRecord) -> Result<()> {
-    let Person::Dockmaster { dock_id, .. } = &record.person else {
+    let Person::Foreman { floor_id, .. } = &record.person else {
         return Ok(());
     };
     let open: u32 = db
-        .prepare_cached("SELECT COUNT(*) FROM boats WHERE dock_id = ?1 AND closed_at IS NULL")?
-        .query_row([dock_id.as_str()], |r| r.get(0))?;
-    Ok(check_dock_may_close(open)?)
+        .prepare_cached("SELECT COUNT(*) FROM jobs WHERE floor_id = ?1 AND closed_at IS NULL")?
+        .query_row([floor_id.as_str()], |r| r.get(0))?;
+    Ok(check_floor_may_close(open)?)
 }

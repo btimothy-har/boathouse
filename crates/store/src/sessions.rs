@@ -2,8 +2,8 @@
 
 use crate::tokens::{self, NewToken};
 use crate::{Result, Store, agents, conversations, fleet, stored, unreadable};
-use boathouse_domain::tickets::TicketNumber;
-use boathouse_domain::{AgentId, PlaceKey, Refusal, SessionId};
+use hopper_domain::tickets::TicketNumber;
+use hopper_domain::{AgentId, PlaceKey, Refusal, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// Ends the run an agent has, if any, and its credential.
@@ -83,16 +83,16 @@ impl Store {
     }
 
     /// Notes which of the engine's conversations a session is in, and says whether it goes on from an earlier one. A
-    /// dockmaster goes on from the last dock in its place.
+    /// foreman goes on from the last floor in its place.
     pub fn open_session(&self, session: &SessionId, reference: &str, now: i64) -> Result<bool> {
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
             let goes_on = tx
                 .prepare_cached(
                     "SELECT EXISTS (SELECT 1 FROM sessions WHERE agent_id = a.id AND opened_at IS NOT NULL)
-                         OR (a.kind = 'dockmaster' AND EXISTS (
-                             SELECT 1 FROM docks own JOIN docks d ON d.place = own.place AND d.id != own.id
-                             WHERE own.id = a.dock_id))
+                         OR (a.kind = 'foreman' AND EXISTS (
+                             SELECT 1 FROM floors own JOIN floors d ON d.place = own.place AND d.id != own.id
+                             WHERE own.id = a.floor_id))
                      FROM agents a WHERE a.id = ?1",
                 )?
                 .query_row([agent.as_str()], |r| r.get(0))?;

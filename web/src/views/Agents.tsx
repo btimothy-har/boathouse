@@ -6,7 +6,7 @@ import { Field, FormDialog } from "../ui/Dialog";
 import { Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
 import type { Agent, AgentId, Place } from "../wire";
-import { agentId, leadsDock, personName } from "../words";
+import { agentId, leadsFloor, personName } from "../words";
 import { ByPlace } from "./places";
 import { SessionPage } from "./Session";
 
@@ -59,9 +59,9 @@ function PlaceAgents({
   agents: Agent[];
   open: AgentId | null;
 }) {
-  const [opening, setOpening] = useState<"dock" | "boat" | null>(null);
-  // A boat needs a dock, and a place has one at a time.
-  const docked = agents.some((one) => leadsDock(one));
+  const [opening, setOpening] = useState<"floor" | "job" | null>(null);
+  // A job needs a floor, and a place has one at a time.
+  const hasFloor = agents.some((one) => leadsFloor(one));
 
   return (
     <section class="place-group" aria-label={place.label}>
@@ -94,13 +94,13 @@ function PlaceAgents({
           );
         })}
       </ul>
-      <button type="button" class="link" onClick={() => setOpening(docked ? "boat" : "dock")}>
-        {docked ? "Open a boat" : "Open a dock"}
+      <button type="button" class="link" onClick={() => setOpening(hasFloor ? "job" : "floor")}>
+        {hasFloor ? "Open a job" : "Open a floor"}
       </button>
-      {opening === "dock" && (
-        <OpenDockDialog place={place} onOpened={show} onClose={() => setOpening(null)} />
+      {opening === "floor" && (
+        <OpenFloorDialog place={place} onOpened={show} onClose={() => setOpening(null)} />
       )}
-      {opening === "boat" && <OpenBoatDialog place={place} onClose={() => setOpening(null)} />}
+      {opening === "job" && <OpenJobDialog place={place} onClose={() => setOpening(null)} />}
     </section>
   );
 }
@@ -112,35 +112,35 @@ function show(agent: Agent) {
   go({ view: "agents", agent: id });
 }
 
-export const OpenDockDialog = ({
+export const OpenFloorDialog = ({
   place,
   onOpened,
   onClose,
 }: {
   place: Pick<Place, "key" | "label">;
-  onOpened: (dockmaster: Agent) => void;
+  onOpened: (foreman: Agent) => void;
   onClose: () => void;
 }) => (
   <FormDialog
-    title={`Open a dock in ${place.label}`}
+    title={`Open a floor in ${place.label}`}
     submit="Open"
     onClose={onClose}
-    onSubmit={async () => onOpened(await api.openDock({ place: place.key }))}
+    onSubmit={async () => onOpened(await api.openFloor({ place: place.key }))}
   >
-    <p>This starts a Dockmaster, the agent that files, orders and hands out tickets here.</p>
+    <p>This starts a Foreman, the agent that files, orders and hands out tickets here.</p>
   </FormDialog>
 );
 
-function OpenBoatDialog({ place, onClose }: { place: Place; onClose: () => void }) {
+function OpenJobDialog({ place, onClose }: { place: Place; onClose: () => void }) {
   const [name, setName] = useState("");
   return (
     <FormDialog
-      title={`Open a boat in ${place.label}`}
+      title={`Open a job in ${place.label}`}
       submit="Open"
       onClose={onClose}
-      onSubmit={async () => show(await api.openBoat({ place: place.key, name }))}
+      onSubmit={async () => show(await api.openJob({ place: place.key, name }))}
     >
-      <p>This makes a copy of the repository and starts a Skipper in it.</p>
+      <p>This makes a copy of the repository and starts an Operator in it.</p>
       <Field label="Name">
         <input
           required

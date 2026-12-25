@@ -7,13 +7,13 @@ pub(crate) use read::{asked_in, by_id, holder, update_kind};
 pub(crate) use say::{Audience, NewPost, find_key, key_taken, say};
 
 use crate::{Result, Store, changes, deliveries, fleet, news, places};
-use boathouse_domain::conversations::{
+use hopper_domain::conversations::{
     self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_ask,
     may_change_channels, may_mark_read, may_take_part, page,
 };
-use boathouse_domain::deliveries::{News, Origin, Way};
-use boathouse_domain::{AgentId, Caller, PlaceKey, Refusal};
-use boathouse_protocol::{
+use hopper_domain::deliveries::{News, Origin, Way};
+use hopper_domain::{AgentId, Caller, PlaceKey, Refusal};
+use hopper_protocol::{
     ChangeBody, Conversation, ConversationKind, OpenAsk, OpenChannel, Post, PostsResponse,
     WritePost,
 };
@@ -59,18 +59,18 @@ pub(crate) fn open_direct_line(
     Ok(())
 }
 
-/// Puts before a dockmaster what the person wrote in its place's channels and no dockmaster there has read. What one of
+/// Puts before a foreman what the person wrote in its place's channels and no foreman there has read. What one of
 /// them was typed at its terminal, it has read: that answers an ask, and was for nobody else.
 pub(crate) fn catch_up(
     tx: &Transaction<'_>,
     place: &PlaceKey,
-    dockmaster: &AgentId,
+    foreman: &AgentId,
     now: i64,
 ) -> Result<()> {
     let theirs = "FROM posts s JOIN conversations c ON c.id = s.conversation_id
          WHERE c.place = ?1 AND c.channel IS NOT NULL AND c.archived_at IS NULL AND s.author_kind = 'human'";
-    let of_the_place = "SELECT a.id FROM agents a JOIN docks d ON d.id = a.dock_id
-         WHERE d.place = ?1 AND a.kind = 'dockmaster'";
+    let of_the_place = "SELECT a.id FROM agents a JOIN floors d ON d.id = a.floor_id
+         WHERE d.place = ?1 AND a.kind = 'foreman'";
     let left: Vec<i64> = tx
         .prepare_cached(&format!(
             "UPDATE deliveries SET agent_id = ?2
@@ -78,7 +78,7 @@ pub(crate) fn catch_up(
                AND post_id IN (SELECT s.id {theirs})
              RETURNING post_id"
         ))?
-        .query_map(params![place.as_str(), dockmaster.as_str()], |r| r.get(0))?
+        .query_map(params![place.as_str(), foreman.as_str()], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let unheard: Vec<i64> = tx
         .prepare_cached(&format!(
@@ -90,7 +90,7 @@ pub(crate) fn catch_up(
         .query_map([place.as_str()], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     for post in &unheard {
-        news::deliver(tx, *post, dockmaster, Way::Counted(News::Person))?;
+        news::deliver(tx, *post, foreman, Way::Counted(News::Person))?;
     }
     left.iter()
         .chain(&unheard)
@@ -123,7 +123,7 @@ impl Store {
                 "WHERE (?1 IS NULL OR c.place = ?1) AND (?2 OR c.archived_at IS NULL)
                    AND (t.state IS NULL OR t.state <> 'closed' OR unread > 0)
                    AND (c.agent_id IS NULL OR unread > 0 OR EXISTS (
-                       SELECT 1 FROM agents a JOIN docks d ON d.id = a.dock_id LEFT JOIN boats b ON b.id = a.boat_id
+                       SELECT 1 FROM agents a JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
                        WHERE a.id = c.agent_id AND d.ended_at IS NULL AND b.closed_at IS NULL))
                  ORDER BY c.channel IS NULL, c.channel, c.agent_id IS NULL, newest DESC, c.place, c.id",
                 params![place.map(PlaceKey::as_str), archived],
@@ -185,7 +185,7 @@ impl Store {
         })
     }
 
-    /// Archives a channel or brings it back, and with it what no dockmaster has read there.
+    /// Archives a channel or brings it back, and with it what no foreman has read there.
     pub fn archive_channel(
         &self,
         caller: &Caller,
@@ -209,8 +209,8 @@ impl Store {
                 "UPDATE conversations SET archived_at = ?2 WHERE id = ?1",
                 params![id, archived.then_some(now)],
             )?;
-            if !archived && let Some(dockmaster) = fleet::dockmaster_of(tx, found.place.as_str())? {
-                catch_up(tx, &found.place, &dockmaster, now)?;
+            if !archived && let Some(foreman) = fleet::foreman_of(tx, found.place.as_str())? {
+                catch_up(tx, &found.place, &foreman, now)?;
             }
             let body = ChangeBody::ChannelChanged {
                 conversation_id: id,
@@ -255,7 +255,7 @@ impl Store {
         self.write_as(caller, id, wanted, Origin::Written, now)
     }
 
-    /// Asks something: a dockmaster the person, and a skipper its dockmaster. It waits until they say something in that
+    /// Asks something: a foreman the person, and an operator its foreman. It waits until they say something in that
     /// conversation.
     pub fn ask(&self, caller: &Caller, id: i64, wanted: &WritePost, now: i64) -> Result<Post> {
         let about = self.read(|db| by_id(db, id))?;
@@ -263,7 +263,7 @@ impl Store {
         self.write_as(caller, id, wanted, Origin::Asked, now)
     }
 
-    /// The questions that nobody answered in every place, oldest first. A dockmaster's are for the person.
+    /// The questions that nobody answered in every place, oldest first. A foreman's are for the person.
     pub fn open_asks(&self) -> Result<Vec<OpenAsk>> {
         self.read(|db| {
             let found: Vec<(i64, i64)> = db

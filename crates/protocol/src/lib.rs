@@ -13,7 +13,7 @@ mod sign_in;
 mod tickets;
 
 pub use agents::{
-    Agent, AgentState, AgentTerminal, AgentsResponse, Copy, OpenAsk, OpenBoat, OpenDock, PressKey,
+    Agent, AgentState, AgentTerminal, AgentsResponse, Copy, OpenAsk, OpenFloor, OpenJob, PressKey,
     Said, Screen, TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
 };
 pub use changes::{Change, ChangeBody, FeedPosition};
@@ -21,7 +21,7 @@ pub use conversations::{
     Ask, Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
     Post, PostsResponse, Progress, Receipt, WritePost,
 };
-pub use people::{BoatRef, Person};
+pub use people::{JobRef, Person};
 pub use places::{AddPlace, Place, PlacesResponse};
 pub use plans::{ActOnPlan, Plan, PlansResponse};
 pub use scratchpad::{EntriesResponse, Entry};
@@ -50,10 +50,10 @@ pub enum ErrorKind {
     NotFound,
     /// It does not fit the current state. Reading again may show why.
     Conflict,
-    /// Something that Boathouse needs on this machine does not answer, such as what runs the agents. The message says
+    /// Something that Hopper needs on this machine does not answer, such as what runs the agents. The message says
     /// what to do.
     Unavailable,
-    /// Boathouse failed. The reason is in its log.
+    /// Hopper failed. The reason is in its log.
     Internal,
 }
 

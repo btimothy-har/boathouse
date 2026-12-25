@@ -3,15 +3,15 @@
 //!
 //! `make wire` writes the file. Without it, this test fails when the file is out of date.
 
-use boathouse_domain::plans::{
+use hopper_domain::plans::{
     self, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage, Step,
     StepKind,
 };
-use boathouse_domain::tickets::{
+use hopper_domain::tickets::{
     CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
-use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey, SessionId};
-use boathouse_protocol::*;
+use hopper_domain::{AgentId, FloorId, JobId, PlaceKey, SessionId};
+use hopper_protocol::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -117,25 +117,25 @@ fn place() -> PlaceKey {
     PlaceKey::parse("/work/repo").expect("a place")
 }
 
-fn boat() -> BoatRef {
-    BoatRef {
-        id: BoatId::mint(1),
+fn job() -> JobRef {
+    JobRef {
+        id: JobId::mint(1),
         name: "kestrel".into(),
     }
 }
 
-fn dockmaster() -> Person {
-    Person::Dockmaster {
+fn foreman() -> Person {
+    Person::Foreman {
         agent_id: AgentId::mint(1),
-        dock_id: DockId::mint(1),
+        floor_id: FloorId::mint(1),
     }
 }
 
-fn skipper() -> Person {
-    Person::Skipper {
+fn operator() -> Person {
+    Person::Operator {
         agent_id: AgentId::mint(2),
-        dock_id: DockId::mint(1),
-        boat: boat(),
+        floor_id: FloorId::mint(1),
+        job: job(),
     }
 }
 
@@ -171,10 +171,10 @@ fn claimed_ticket() -> Ticket {
         number: TicketNumber(7),
         conversation_id: 12,
         state: TicketState::Claimed,
-        holder: Some(skipper()),
+        holder: Some(operator()),
         held_since: Some(1_800_000_050_000),
-        assigned_to: Some(boat()),
-        filed_by: dockmaster(),
+        assigned_to: Some(job()),
+        filed_by: foreman(),
         parent: Some(TicketNumber(4)),
         children: ChildCount { all: 2, closed: 1 },
         open_waits: vec![TicketNumber(5)],
@@ -182,7 +182,7 @@ fn claimed_ticket() -> Ticket {
             name: "web".into(),
             colour: LabelColour::Cyan,
         }],
-        branch: Some("boat/show-the-queue".into()),
+        branch: Some("job/show-the-queue".into()),
         pull: Some("https://example.com/pull/7".into()),
         ..new_ticket()
     }
@@ -222,14 +222,14 @@ fn conversations() -> Vec<Conversation> {
                 state: TicketState::New,
             },
         ),
-        about(12, ConversationKind::Direct { agent: skipper() }),
+        about(12, ConversationKind::Direct { agent: operator() }),
     ]
 }
 
 fn ask(ask: Ask) -> Post {
     Post {
         id: 23,
-        author: skipper(),
+        author: operator(),
         at: 1_800_000_010_000,
         text: "Which order?".into(),
         change: None,
@@ -260,7 +260,7 @@ fn agents() -> Vec<Agent> {
         AgentState::Closed { note: None },
     ];
     let agent = |state| Agent {
-        person: skipper(),
+        person: operator(),
         place: place(),
         conversation_id: 12,
         state,
@@ -268,12 +268,12 @@ fn agents() -> Vec<Agent> {
         holds: vec![other_ticket()],
         copy: Some(Copy {
             path: "/work/copies/repo/kestrel".into(),
-            branch: "boat/kestrel".into(),
+            branch: "job/kestrel".into(),
         }),
     };
     let mut all: Vec<Agent> = states.map(agent).into();
     all.push(Agent {
-        person: dockmaster(),
+        person: foreman(),
         since: None,
         holds: vec![],
         copy: None,
@@ -345,7 +345,7 @@ fn plan(stage: Stage) -> Plan {
     Plan {
         id: 6,
         place: place(),
-        skipper: skipper(),
+        operator: operator(),
         plan: plans::Plan {
             goals: vec!["The board shows what comes next".into()],
             tickets: vec![TicketNumber(4)],
@@ -417,11 +417,11 @@ fn changes() -> Vec<Change> {
         ChangeBody::TicketEdited { number },
         ChangeBody::TicketAssigned {
             number,
-            boat_id: Some(BoatId::mint(1)),
+            job_id: Some(JobId::mint(1)),
         },
         ChangeBody::TicketAssigned {
             number,
-            boat_id: None,
+            job_id: None,
         },
         ChangeBody::ScratchpadChanged { entry: 3 },
         ChangeBody::PlaceAdded,
@@ -492,7 +492,7 @@ fn examples() -> String {
         "people",
         "Person",
         "kind",
-        &[Person::Human, Person::Program, dockmaster(), skipper()],
+        &[Person::Human, Person::Program, foreman(), operator()],
     );
     out.one(
         "me",
@@ -529,7 +529,7 @@ fn examples() -> String {
     );
 
     let engines = EngineChoice {
-        skipper: Some("one".into()),
+        operator: Some("one".into()),
         ..EngineChoice::default()
     };
     let copies = CopiesChoice {
@@ -540,7 +540,7 @@ fn examples() -> String {
         "settings",
         "SettingsResponse",
         SettingsResponse {
-            file: "/home/me/.config/boathouse/settings.json".into(),
+            file: "/home/me/.config/hopper/settings.json".into(),
             version: "00".into(),
             problem: None,
             engines: engines.clone(),
@@ -551,7 +551,7 @@ fn examples() -> String {
             backups: 7,
             log_days: 7,
             port: 7430,
-            hosts: vec!["boat.example.net".into()],
+            hosts: vec!["job.example.net".into()],
             setup: BTreeMap::from([(place(), "make".into())]),
             waits_for_restart: vec!["port".into()],
         },
@@ -603,7 +603,7 @@ fn examples() -> String {
                 claimed_ticket(),
                 Ticket {
                     state: TicketState::Done,
-                    done_by: Some(skipper()),
+                    done_by: Some(operator()),
                     ..new_ticket()
                 },
                 Ticket {
@@ -630,8 +630,8 @@ fn examples() -> String {
             waits_for: vec![other_ticket()],
             links: vec![Link {
                 kind: LinkKind::Branch,
-                value: "boat/show-the-queue".into(),
-                author: skipper(),
+                value: "job/show-the-queue".into(),
+                author: operator(),
                 at: 1_800_000_060_000,
             }],
         },
@@ -691,11 +691,11 @@ fn examples() -> String {
         "kind",
         &[
             SeenHolder::Human,
-            SeenHolder::Dockmaster {
+            SeenHolder::Foreman {
                 agent_id: AgentId::mint(1),
             },
-            SeenHolder::Skipper {
-                boat_id: BoatId::mint(1),
+            SeenHolder::Operator {
+                job_id: JobId::mint(1),
             },
         ],
     );
@@ -703,7 +703,7 @@ fn examples() -> String {
         "assignTicket",
         "AssignTicket",
         AssignTicket {
-            boat_id: BoatId::mint(1),
+            job_id: JobId::mint(1),
             text: None,
             seen_holder: Some(SeenHolder::Human),
             key: Some("a-key-of-its-own".into()),
@@ -753,7 +753,7 @@ fn examples() -> String {
                 },
                 Post {
                     id: 21,
-                    author: skipper(),
+                    author: operator(),
                     at: 1_800_000_010_000,
                     text: "Which order?".into(),
                     change: None,
@@ -768,7 +768,7 @@ fn examples() -> String {
                         },
                     ]
                     .map(|progress| Receipt {
-                        agent: dockmaster(),
+                        agent: foreman(),
                         progress,
                     })
                     .into(),
@@ -863,11 +863,11 @@ fn examples() -> String {
         "AgentsResponse",
         AgentsResponse { agents: agents() },
     );
-    out.one("openDock", "OpenDock", OpenDock { place: place() });
+    out.one("openFloor", "OpenFloor", OpenFloor { place: place() });
     out.one(
-        "openBoat",
-        "OpenBoat",
-        OpenBoat {
+        "openJob",
+        "OpenJob",
+        OpenJob {
             place: place(),
             name: "kestrel".into(),
         },
@@ -906,7 +906,7 @@ fn examples() -> String {
 
     let entry = Entry {
         id: 12,
-        dock_id: DockId::mint(1),
+        floor_id: FloorId::mint(1),
         text: "Merge only on a green check".into(),
         evidence: None,
         standing_rule: true,
@@ -937,7 +937,7 @@ fn examples() -> String {
 fn the_examples_for_the_web_app_are_up_to_date() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(FILE);
     let wanted = examples();
-    if std::env::var_os("BOATHOUSE_WRITE_WIRE").is_some() {
+    if std::env::var_os("HOPPER_WRITE_WIRE").is_some() {
         std::fs::write(&path, &wanted).expect("write the examples");
     }
     let found = std::fs::read_to_string(&path).unwrap_or_default();

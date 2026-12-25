@@ -1,12 +1,12 @@
-//! A store in a folder of its own, with two docks in one place and a third in another.
+//! A store in a folder of its own, with two floors in one place and a third in another.
 
 #![allow(dead_code)]
 
-use boathouse_domain::plans::{NewStep, StepKind};
-use boathouse_domain::tickets::TicketNumber;
-use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, RefusalKind};
-use boathouse_protocol::{ActOnTicket, AddPlace, FileTicket, Plan, Ticket, TicketAction};
-use boathouse_store::{Store, StoreError};
+use hopper_domain::plans::{NewStep, StepKind};
+use hopper_domain::tickets::TicketNumber;
+use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, RefusalKind};
+use hopper_protocol::{ActOnTicket, AddPlace, FileTicket, Plan, Ticket, TicketAction};
+use hopper_store::{Store, StoreError};
 use std::fmt::Debug;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -18,13 +18,13 @@ pub struct Folder(pub PathBuf);
 impl Folder {
     pub fn new() -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("boathouse-store-{}-{n}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("hopper-store-{}-{n}", std::process::id()));
         std::fs::create_dir(&path).expect("make a folder");
         Self(path)
     }
 
     pub fn db(&self) -> PathBuf {
-        self.0.join("boathouse.db")
+        self.0.join("hopper.db")
     }
 
     pub fn open(&self) -> Store {
@@ -55,28 +55,28 @@ pub fn other() -> PlaceKey {
     key("/work/other")
 }
 
-pub fn dock_agent(dock: u64) -> AgentId {
-    AgentId::mint(0xd0 + dock)
+pub fn floor_agent(floor: u64) -> AgentId {
+    AgentId::mint(0xd0 + floor)
 }
 
-pub fn dockmaster(dock: u64) -> Caller {
-    Caller::Dockmaster {
-        agent: dock_agent(dock),
-        dock: DockId::mint(dock),
+pub fn foreman(floor: u64) -> Caller {
+    Caller::Foreman {
+        agent: floor_agent(floor),
+        floor: FloorId::mint(floor),
     }
 }
 
-fn dock_of(boat: u64) -> u64 {
-    boat.div_ceil(2)
+fn floor_of(job: u64) -> u64 {
+    job.div_ceil(2)
 }
 
-/// Boats 1 and 2 belong to dock 1, 3 and 4 to dock 2, and 5 and 6 to dock 3, which works in the other place.
-pub fn skipper(n: u64) -> Caller {
-    Caller::Skipper {
+/// Jobs 1 and 2 belong to floor 1, 3 and 4 to floor 2, and 5 and 6 to floor 3, which works in the other place.
+pub fn operator(n: u64) -> Caller {
+    Caller::Operator {
         agent: AgentId::mint(n),
-        boat: BoatId::mint(n),
-        dock: DockId::mint(dock_of(n)),
-        place: if dock_of(n) == 3 { other() } else { repo() },
+        job: JobId::mint(n),
+        floor: FloorId::mint(floor_of(n)),
+        place: if floor_of(n) == 3 { other() } else { repo() },
     }
 }
 
@@ -88,22 +88,22 @@ pub fn crew(store: &Store) {
         };
         store.add_place(&Caller::Human, &wanted, 1).expect("place");
     }
-    for dock in 1..=3 {
-        let place = if dock == 3 { other() } else { repo() };
+    for floor in 1..=3 {
+        let place = if floor == 3 { other() } else { repo() };
         store
-            .record_dock(&DockId::mint(dock), &place, &dock_agent(dock), 1)
-            .expect("dock");
+            .record_floor(&FloorId::mint(floor), &place, &floor_agent(floor), 1)
+            .expect("floor");
     }
-    for boat in 1..=6 {
+    for job in 1..=6 {
         store
-            .record_boat(
-                &BoatId::mint(boat),
-                &DockId::mint(dock_of(boat)),
-                &format!("boat-{boat}"),
-                &AgentId::mint(boat),
+            .record_job(
+                &JobId::mint(job),
+                &FloorId::mint(floor_of(job)),
+                &format!("job-{job}"),
+                &AgentId::mint(job),
                 1,
             )
-            .expect("boat");
+            .expect("job");
     }
 }
 
@@ -155,9 +155,9 @@ pub fn ready(store: &Store, title: &str) -> TicketNumber {
 
 /// The numbers and ranks of the queue, in order.
 pub fn queue(store: &Store) -> Vec<(u32, u32)> {
-    let filter = boathouse_store::TicketFilter {
+    let filter = hopper_store::TicketFilter {
         place: Some(repo()),
-        states: vec![boathouse_domain::tickets::TicketState::Ready],
+        states: vec![hopper_domain::tickets::TicketState::Ready],
         ..Default::default()
     };
     let tickets = store
@@ -177,7 +177,7 @@ pub fn refused<T: Debug>(result: Result<T, StoreError>) -> RefusalKind {
     }
 }
 
-/// A plan of boat `n`, filed with the files as they are in the tree `start`.
+/// A plan of job `n`, filed with the files as they are in the tree `start`.
 pub fn file_plan(
     store: &Store,
     n: u64,
@@ -194,5 +194,5 @@ pub fn file_plan(
         })
         .collect();
     let wanted = (&["a goal".to_owned()][..], tickets, &steps[..]);
-    store.file_plan(&skipper(n), wanted, ("start", "base"), now)
+    store.file_plan(&operator(n), wanted, ("start", "base"), now)
 }

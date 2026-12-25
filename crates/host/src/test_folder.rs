@@ -7,7 +7,7 @@ pub struct Folder(pub PathBuf);
 
 impl Folder {
     pub fn new(tag: &str) -> Self {
-        let name = format!("boathouse-{tag}-{:016x}", SystemRandom.bits());
+        let name = format!("hopper-{tag}-{:016x}", SystemRandom.bits());
         let path = std::env::temp_dir().join(name);
         std::fs::create_dir_all(&path).unwrap();
         Self(path.canonicalize().unwrap())

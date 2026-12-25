@@ -65,7 +65,7 @@ const feed = new SharedFeed(
     connection: (listener) => new Connection((path, init) => fetch(path, init), listener),
     channel: () =>
       typeof BroadcastChannel === "function"
-        ? (new BroadcastChannel("boathouse:feed") as unknown as TabChannel)
+        ? (new BroadcastChannel("hopper:feed") as unknown as TabChannel)
         : null,
   },
 );
@@ -78,7 +78,7 @@ export const ticketsMoved = (place: PlaceKey) =>
 export const agentMoved = (place: PlaceKey, agent_id: AgentId) =>
   cache.changed({ id: 0, at: 0, place, type: "agent_changed", agent_id });
 
-/** The same for an answer to a Float plan. */
+/** The same for an answer to a Plan. */
 export const planMoved = (place: PlaceKey, plan_id: number) =>
   cache.changed({ id: 0, at: 0, place, type: "plan_changed", plan_id });
 

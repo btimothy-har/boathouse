@@ -4,26 +4,26 @@ use crate::{
     conversations::{Audience, NewPost, find_key, key_taken},
     fleet, stored,
 };
-use boathouse_domain::conversations;
-use boathouse_domain::deliveries::Origin;
-use boathouse_domain::tickets::{
-    self, AssignOutcome, AssignRequest, Assignment, BoatFacts, Seen, TicketNumber, Undo,
+use hopper_domain::conversations;
+use hopper_domain::deliveries::Origin;
+use hopper_domain::tickets::{
+    self, AssignOutcome, AssignRequest, Assignment, JobFacts, Seen, TicketNumber, Undo,
     assignment_text, check_place, undo_assignment, withdraw_assignment,
 };
-use boathouse_domain::{BoatId, Caller, PlaceKey, Refusal};
-use boathouse_protocol::{AssignResponse, AssignTicket, ChangeBody, Ticket};
+use hopper_domain::{Caller, JobId, PlaceKey, Refusal};
+use hopper_protocol::{AssignResponse, AssignTicket, ChangeBody, Ticket};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// What an assignment did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Assigned {
     pub response: AssignResponse,
-    /// Takes this one assignment back, for when the boat could not be told. Absent when nothing was assigned.
+    /// Takes this one assignment back, for when the job could not be told. Absent when nothing was assigned.
     pub undo: Option<Undo>,
 }
 
 impl Store {
-    /// Assigns a ticket to a boat. What the boat is told becomes a post in the ticket's conversation.
+    /// Assigns a ticket to a job. What the job is told becomes a post in the ticket's conversation.
     pub fn assign_ticket(
         &self,
         caller: &Caller,
@@ -55,11 +55,11 @@ impl Store {
                     undo: None,
                 });
             }
-            let boat = boat(tx, &wanted.boat_id, place)?;
+            let job = job(tx, &wanted.job_id, place)?;
             let request = AssignRequest {
-                boat: &boat,
+                job: &job,
                 seen_holder: seen.as_ref(),
-                withdrawn_at: withdrawn_at(tx, &row, &boat.id)?,
+                withdrawn_at: withdrawn_at(tx, &row, &job.id)?,
             };
             let assigned = match tickets::assign(&row.ticket, caller, request)? {
                 AssignOutcome::HolderChanged => None,
@@ -70,18 +70,18 @@ impl Store {
                 tx.prepare_cached("UPDATE tickets SET assignments_made = ?2 WHERE id = ?1")?
                     .execute(params![row.id.0, assigned.assignment.serial])?;
                 tx.prepare_cached(
-                    "DELETE FROM ticket_withdrawals WHERE ticket_id = ?1 AND boat_id = ?2",
+                    "DELETE FROM ticket_withdrawals WHERE ticket_id = ?1 AND job_id = ?2",
                 )?
-                .execute(params![row.id.0, boat.id.as_str()])?;
+                .execute(params![row.id.0, job.id.as_str()])?;
                 if let Some(words) = &words {
-                    let skipper = fleet::skipper_of(tx, &boat.id)?;
+                    let operator = fleet::operator_of(tx, &job.id)?;
                     let entry = NewPost {
                         text: words,
                         change: None,
                         key: key.as_deref(),
                         origin: Origin::Written,
                         audience: Audience {
-                            addressed: Some(&skipper),
+                            addressed: Some(&operator),
                             ..Audience::default()
                         },
                     };
@@ -115,13 +115,13 @@ impl Store {
             };
             set(tx, &row, undone.assignment.as_ref(), now)?;
             if let Some(at) = undone.withdrawn_at {
-                withdraw(tx, &row, &current.boat, at)?;
+                withdraw(tx, &row, &current.job, at)?;
             }
             Ok(true)
         })
     }
 
-    /// Takes the ticket's assignment back. The boat may not claim it until it is assigned again.
+    /// Takes the ticket's assignment back. The job may not claim it until it is assigned again.
     pub fn withdraw_assignment(
         &self,
         caller: &Caller,
@@ -134,7 +134,7 @@ impl Store {
             let row = load(tx, place, number)?;
             if let Some(withdrawn) = withdraw_assignment(&row.ticket, caller)? {
                 set(tx, &row, None, now)?;
-                withdraw(tx, &row, &withdrawn.boat, now)?;
+                withdraw(tx, &row, &withdrawn.job, now)?;
             }
             read::one(tx, place, number)
         })
@@ -144,36 +144,36 @@ impl Store {
 /// Writes who the ticket is assigned to, and announces it.
 fn set(tx: &Transaction<'_>, row: &Row, to: Option<&Assignment>, now: i64) -> Result<()> {
     tx.prepare_cached(
-        "UPDATE tickets SET assigned_boat = ?2, assignment_serial = ?3, updated_at = ?4 WHERE id = ?1",
+        "UPDATE tickets SET assigned_job = ?2, assignment_serial = ?3, updated_at = ?4 WHERE id = ?1",
     )?
     .execute(params![
         row.id.0,
-        to.map(|a| a.boat.as_str()),
+        to.map(|a| a.job.as_str()),
         to.map(|a| a.serial),
         now
     ])?;
     let body = ChangeBody::TicketAssigned {
         number: row.ticket.number,
-        boat_id: to.map(|a| a.boat.clone()),
+        job_id: to.map(|a| a.job.clone()),
     };
     changes::record(tx, now, &row.place, &body)
 }
 
-fn withdraw(tx: &Transaction<'_>, row: &Row, boat: &BoatId, at: i64) -> Result<()> {
+fn withdraw(tx: &Transaction<'_>, row: &Row, job: &JobId, at: i64) -> Result<()> {
     tx.prepare_cached(
-        "INSERT OR REPLACE INTO ticket_withdrawals (ticket_id, boat_id, at) VALUES (?1, ?2, ?3)",
+        "INSERT OR REPLACE INTO ticket_withdrawals (ticket_id, job_id, at) VALUES (?1, ?2, ?3)",
     )?
-    .execute(params![row.id.0, boat.as_str(), at])?;
+    .execute(params![row.id.0, job.as_str(), at])?;
     Ok(())
 }
 
-/// Takes back whatever is assigned to a boat, because it closes. A closed ticket keeps what it says.
-pub(crate) fn withdraw_all(tx: &Transaction<'_>, boat: &BoatId, now: i64) -> Result<()> {
+/// Takes back whatever is assigned to a job, because it closes. A closed ticket keeps what it says.
+pub(crate) fn withdraw_all(tx: &Transaction<'_>, job: &JobId, now: i64) -> Result<()> {
     let assigned: Vec<(String, u32)> = tx
         .prepare_cached(
-            "SELECT place, number FROM tickets WHERE assigned_boat = ?1 AND state <> 'closed' ORDER BY id",
+            "SELECT place, number FROM tickets WHERE assigned_job = ?1 AND state <> 'closed' ORDER BY id",
         )?
-        .query_map([boat.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .query_map([job.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     for (place, number) in assigned {
         let place = stored::place_key(&place)?;
@@ -183,28 +183,28 @@ pub(crate) fn withdraw_all(tx: &Transaction<'_>, boat: &BoatId, now: i64) -> Res
     Ok(())
 }
 
-fn boat(db: &Connection, id: &BoatId, place: &PlaceKey) -> Result<BoatFacts> {
-    let (dock, open, in_place): (String, bool, bool) = db
+fn job(db: &Connection, id: &JobId, place: &PlaceKey) -> Result<JobFacts> {
+    let (floor, open, in_place): (String, bool, bool) = db
         .prepare_cached(
             "SELECT d.id, b.closed_at IS NULL AND d.ended_at IS NULL, d.place = ?2
-             FROM boats b JOIN docks d ON d.id = b.dock_id WHERE b.id = ?1",
+             FROM jobs b JOIN floors d ON d.id = b.floor_id WHERE b.id = ?1",
         )?
         .query_row(params![id.as_str(), place.as_str()], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })
         .optional()?
-        .ok_or_else(|| Refusal::not_found("there is no such boat"))?;
-    Ok(BoatFacts {
+        .ok_or_else(|| Refusal::not_found("there is no such job"))?;
+    Ok(JobFacts {
         id: id.clone(),
-        dock: stored::dock_id(&dock)?,
+        floor: stored::floor_id(&floor)?,
         open,
         in_place,
     })
 }
 
-fn withdrawn_at(db: &Connection, row: &Row, boat: &BoatId) -> Result<Option<i64>> {
+fn withdrawn_at(db: &Connection, row: &Row, job: &JobId) -> Result<Option<i64>> {
     Ok(db
-        .prepare_cached("SELECT at FROM ticket_withdrawals WHERE ticket_id = ?1 AND boat_id = ?2")?
-        .query_row(params![row.id.0, boat.as_str()], |r| r.get(0))
+        .prepare_cached("SELECT at FROM ticket_withdrawals WHERE ticket_id = ?1 AND job_id = ?2")?
+        .query_row(params![row.id.0, job.as_str()], |r| r.get(0))
         .optional()?)
 }

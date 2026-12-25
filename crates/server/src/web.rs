@@ -15,8 +15,8 @@ const PLACEHOLDER: &str = "<!doctype html>
 <html lang=\"en\">
 <meta charset=\"utf-8\">
 <meta name=\"viewport\" content=\"width=device-width\">
-<title>Boathouse</title>
-<h1>Boathouse is running</h1>
+<title>Hopper</title>
+<h1>Hopper is running</h1>
 <p>This build has no web app inside. Build it in <code>web</code>, then build the binary again.</p>
 </html>
 ";

@@ -2,9 +2,9 @@
 
 use crate::support;
 use crate::support::model::Model;
-use boathouse_fake_engine::contract;
-use boathouse_fake_engine::{Script, Step};
-use boathouse_rig::{
+use hopper_fake_engine::contract;
+use hopper_fake_engine::{Script, Step};
+use hopper_rig::{
     AfterStop, Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2,
     phase_3, two_engines, until, upgrade,
 };
@@ -23,7 +23,7 @@ fn rig_with(binary: Binary, settings: &str) -> Option<(Rig, Model, contract::Rig
     let text = |value: &std::ffi::OsStr| value.to_str().expect("text").to_owned();
     let mut env: Vec<_> = omp.env.iter().map(|(k, v)| (text(k), text(v))).collect();
     // The example with the fake has both, and this puts omp first.
-    env.push(("BOATHOUSE_FIRST".into(), "omp".into()));
+    env.push(("HOPPER_FIRST".into(), "omp".into()));
     let rig = Rig::new(binary, &env)?;
     Some((rig, model, omp))
 }
@@ -80,7 +80,7 @@ fn a_person_works_from_a_terminal() {
 }
 
 #[test]
-fn a_workspace_shows_a_dockmaster_with_its_skippers() {
+fn a_workspace_shows_a_foreman_with_its_operators() {
     if let Some((rig, _model, _omp)) = rig("") {
         in_a_workspace(&rig);
     }
@@ -158,9 +158,9 @@ fn nothing_waits_for_a_person() {
     );
 
     let server = rig.serve();
-    server.open_dock(&rig.repository);
-    let boat = server.open_boat(&rig.repository, "avocet");
-    boat.reaches(&["idle", "done"]);
+    server.open_floor(&rig.repository);
+    let job = server.open_job(&rig.repository, "avocet");
+    job.reaches(&["idle", "done"]);
     let key = rig.folder.join("key").display().to_string();
     let locked = format!("ssh-keygen -q -t ed25519 -N secret1 -f {key} && ssh-keygen -y -f {key}");
     let question =
@@ -185,10 +185,10 @@ fn nothing_waits_for_a_person() {
         },
         shell("echo LAST"),
     ];
-    let post = boat.tell(&Script::then_say(steps, "nothing asked"));
-    boat.progress(post, "answered");
-    boat.said_once("nothing asked");
-    let whole = serde_json::to_string(&boat.transcript()).expect("JSON");
+    let post = job.tell(&Script::then_say(steps, "nothing asked"));
+    job.progress(post, "answered");
+    job.said_once("nothing asked");
+    let whole = serde_json::to_string(&job.transcript()).expect("JSON");
     for words in ["RAN", "LAST"] {
         assert!(whole.contains(words), "{whole}");
     }
@@ -202,12 +202,12 @@ fn a_sign_in_that_ran_out_is_shown_and_the_next_post_lands() {
         return;
     };
     let server = rig.serve();
-    let dock = server.open_dock(&rig.repository);
-    dock.reaches(&["idle", "done"]);
+    let floor = server.open_floor(&rig.repository);
+    floor.reaches(&["idle", "done"]);
     model.refuse(Some(401));
-    let post = dock.tell(&Script::say("never said"));
+    let post = floor.tell(&Script::say("never said"));
     let failed: Value = until("the failure", || {
-        let now = dock.now();
+        let now = floor.now();
         (now["state"] == "failed").then_some(now)
     });
     let line = failed["line"].as_str().expect("a line");
@@ -215,9 +215,9 @@ fn a_sign_in_that_ran_out_is_shown_and_the_next_post_lands() {
         line.contains("sign-in ran out") || line.contains("401"),
         "{line}"
     );
-    dock.progress(post, "taken");
+    floor.progress(post, "taken");
     model.refuse(None);
-    dock.answers("signed in again");
+    floor.answers("signed in again");
 }
 
 #[test]
@@ -229,11 +229,11 @@ fn an_agent_without_a_model_says_so_and_its_post_waits_for_one() {
     let away = models.with_extension("away");
     fs::rename(&models, &away).expect("no model");
     let server = rig.serve();
-    let dock = server.open_dock(&rig.repository);
-    dock.reaches(&["idle", "done"]);
-    let post = dock.tell(&Script::say("at last"));
+    let floor = server.open_floor(&rig.repository);
+    floor.reaches(&["idle", "done"]);
+    let post = floor.tell(&Script::say("at last"));
     let failed = until("the failure", || {
-        let now = dock.now();
+        let now = floor.now();
         (now["state"] == "failed").then_some(now)
     });
     let line = failed["line"].as_str().expect("a line");
@@ -242,7 +242,7 @@ fn an_agent_without_a_model_says_so_and_its_post_waits_for_one() {
         "{line}"
     );
     fs::rename(&away, &models).expect("a model");
-    dock.act("/restart");
-    dock.progress(post, "answered");
-    dock.said_once("at last");
+    floor.act("/restart");
+    floor.progress(post, "answered");
+    floor.said_once("at last");
 }

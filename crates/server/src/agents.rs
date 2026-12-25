@@ -15,16 +15,16 @@ use axum::Json;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::routing::{MethodRouter, post};
-use boathouse_domain::scratchpad::MAX_STANDING;
-use boathouse_domain::tickets::UpdateKind;
-use boathouse_domain::{Caller, DockId, SessionId, TokenId, deliveries, fleet};
-use boathouse_engine::wire::{
+use hopper_domain::scratchpad::MAX_STANDING;
+use hopper_domain::tickets::UpdateKind;
+use hopper_domain::{Caller, FloorId, SessionId, TokenId, deliveries, fleet};
+use hopper_engine::wire::{
     self, Ask, Brief, Delivery, Ending, Guard, LONGEST_WAIT_SECONDS, Mark, Next, Opened, Reminder,
     Taken, ToolCall, ToolResult, TurnEnded, Typed,
 };
-use boathouse_engine::{Role, tools as offered};
-use boathouse_protocol::{ConversationKind, Person};
-use boathouse_store::{Ended, EntrySearch, Handed, Next as Due, Store, StoreError, TokenKind};
+use hopper_engine::{Role, tools as offered};
+use hopper_protocol::{ConversationKind, Person};
+use hopper_store::{Ended, EntrySearch, Handed, Next as Due, Store, StoreError, TokenKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -62,8 +62,8 @@ pub(crate) struct Running {
 impl Running {
     fn role(&self) -> Role {
         match self.caller {
-            Caller::Skipper { .. } => Role::Skipper,
-            Caller::Human | Caller::Dockmaster { .. } => Role::Dockmaster,
+            Caller::Operator { .. } => Role::Operator,
+            Caller::Human | Caller::Foreman { .. } => Role::Foreman,
         }
     }
 }
@@ -88,19 +88,19 @@ impl FromRequestParts<App> for Running {
 
 fn rules(role: Role) -> &'static str {
     match role {
-        Role::Dockmaster => include_str!("../prompts/dockmaster.md"),
-        Role::Skipper => include_str!("../prompts/skipper.md"),
+        Role::Foreman => include_str!("../prompts/foreman.md"),
+        Role::Operator => include_str!("../prompts/operator.md"),
     }
 }
 
 /// What the person wants to hold from now on, to stand after the role's rules at every turn.
-fn standing_rules(store: &Store, caller: &Caller, dock: &DockId) -> Result<String, StoreError> {
+fn standing_rules(store: &Store, caller: &Caller, floor: &FloorId) -> Result<String, StoreError> {
     let search = EntrySearch {
         standing_rules_only: true,
         limit: Some(MAX_STANDING),
         ..EntrySearch::default()
     };
-    let found = store.search_entries(caller, dock, &search)?.entries;
+    let found = store.search_entries(caller, floor, &search)?.entries;
     if found.is_empty() {
         return Ok(String::new());
     }
@@ -132,13 +132,13 @@ async fn session(
         .store(move |store| {
             let goes_on = store.open_session(&session, &opened.conversation.0, now())?;
             let (copy, place, mut standing) = match &caller {
-                Caller::Skipper { agent, .. } => {
+                Caller::Operator { agent, .. } => {
                     let agent = store.agent(agent)?;
                     (agent.copy, Some(agent.place), String::new())
                 }
-                Caller::Dockmaster { agent, dock } => {
+                Caller::Foreman { agent, floor } => {
                     let place = store.agent(agent)?.place;
-                    (None, Some(place), standing_rules(store, &caller, dock)?)
+                    (None, Some(place), standing_rules(store, &caller, floor)?)
                 }
                 Caller::Human => (None, None, String::new()),
             };
@@ -166,9 +166,9 @@ fn guard(role: Role, copy: Option<PathBuf>) -> Guard {
     Guard::WritesOnlyIn {
         folders: copy.into_iter().chain(temporary).collect(),
         reason: match role {
-            Role::Skipper => "You change files only in your own working copy, or in the temporary folder.",
-            Role::Dockmaster => {
-                "A dockmaster changes no files. File a ticket and assign it to a boat, or give small work to a \
+            Role::Operator => "You change files only in your own working copy, or in the temporary folder.",
+            Role::Foreman => {
+                "A foreman changes no files. File a ticket and assign it to a job, or give small work to a \
                  subagent in an isolated copy."
             }
         }
@@ -216,11 +216,11 @@ async fn next(
             Due::Waiting { mark, about } => {
                 let mark = Mark::try_from(mark).map_err(ApiError::internal)?;
                 let mut line = deliveries::count_line(&about);
-                if let Some(boats) = boats_line(app.clone(), running.caller.clone()).await? {
-                    line = format!("{line}. {boats}");
+                if let Some(jobs) = jobs_line(app.clone(), running.caller.clone()).await? {
+                    line = format!("{line}. {jobs}");
                 }
                 let line = format!("{line}. {READ_LATER}");
-                let line = Delivery::new(mark, "from Boathouse", &line);
+                let line = Delivery::new(mark, "from Hopper", &line);
                 return Ok(Json(Next::Post(line)));
             }
             Due::At(at) => u64::try_from(at - now()).unwrap_or(0),
@@ -239,15 +239,15 @@ async fn next(
     }
 }
 
-/// How many boats of a dockmaster are how, as they are when it is told.
-async fn boats_line(app: App, caller: Caller) -> Result<Option<String>, ApiError> {
-    let Caller::Dockmaster { agent, .. } = caller else {
+/// How many jobs of a foreman are how, as they are when it is told.
+async fn jobs_line(app: App, caller: Caller) -> Result<Option<String>, ApiError> {
+    let Caller::Foreman { agent, .. } = caller else {
         return Ok(None);
     };
     tokio::task::spawn_blocking(move || {
-        let boats = app.crew.boats(&app.store.agent(&agent)?.place)?;
-        Ok(fleet::boats_line(
-            boats.into_iter().map(|(_, how)| how).collect(),
+        let jobs = app.crew.jobs(&app.store.agent(&agent)?.place)?;
+        Ok(fleet::jobs_line(
+            jobs.into_iter().map(|(_, how)| how).collect(),
         ))
     })
     .await
@@ -274,12 +274,12 @@ fn heading(handed: &Handed) -> String {
 fn name(person: &Person) -> String {
     match person {
         Person::Human => "the person".to_owned(),
-        Person::Program => "Boathouse".to_owned(),
-        Person::Dockmaster { .. } => "the dockmaster".to_owned(),
+        Person::Program => "Hopper".to_owned(),
+        Person::Foreman { .. } => "the foreman".to_owned(),
         // An agent may have chosen the name, and this line has to stay one line.
-        Person::Skipper { boat, .. } => {
-            let plain = boat.name.chars().filter(|c| !c.is_control());
-            format!("the skipper of {}", plain.collect::<String>())
+        Person::Operator { job, .. } => {
+            let plain = job.name.chars().filter(|c| !c.is_control());
+            format!("the operator of {}", plain.collect::<String>())
         }
     }
 }
@@ -354,7 +354,7 @@ async fn compacted(
     Ok(Json(Reminder { text }))
 }
 
-/// Off the threads that serve requests, since what a boat does is asked of the machine.
+/// Off the threads that serve requests, since what a job does is asked of the machine.
 async fn where_it_stands(app: App, running: Running) -> Result<Option<String>, ApiError> {
     tokio::task::spawn_blocking(move || recap::of(&app, &running))
         .await

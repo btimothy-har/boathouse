@@ -4,17 +4,17 @@
 use super::heading;
 use crate::answer::ApiError;
 use crate::{App, now, random};
-use boathouse_domain::fleet::Status;
-use boathouse_domain::plans::{ItemAnswer, Stage};
-use boathouse_domain::tickets::{TicketNumber, UpdateKind};
-use boathouse_domain::{Caller, DockId, PlaceKey, Refusal, SessionId};
-use boathouse_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
-use boathouse_engine::wire::ToolResult;
-use boathouse_protocol::{
-    ActOnPlan, Agent, AssignTicket, ConversationKind, FileTicket, OpenBoat, Person, Plan,
+use hopper_domain::fleet::Status;
+use hopper_domain::plans::{ItemAnswer, Stage};
+use hopper_domain::tickets::{TicketNumber, UpdateKind};
+use hopper_domain::{Caller, FloorId, PlaceKey, Refusal, SessionId};
+use hopper_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
+use hopper_engine::wire::ToolResult;
+use hopper_protocol::{
+    ActOnPlan, Agent, AssignTicket, ConversationKind, FileTicket, OpenJob, Person, Plan,
     TicketAction, WritePost,
 };
-use boathouse_store::{AgentRecord, EntrySearch, Store, TicketFilter, WriteEntry, call_key};
+use hopper_store::{AgentRecord, EntrySearch, Store, TicketFilter, WriteEntry, call_key};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::VecDeque;
@@ -27,7 +27,7 @@ type Slot = Arc<Mutex<Option<ToolResult>>>;
 
 /// Calls that start or end programs, or that move a plan on. A key in the store cannot tell that they were made before,
 /// so one that comes again waits for the first and gets its answer. After a restart of the server the rules have to do: a
-/// name is taken, a boat is closed.
+/// name is taken, a job is closed.
 #[derive(Default)]
 pub(crate) struct Calls(Mutex<VecDeque<(String, Slot)>>);
 
@@ -69,9 +69,9 @@ pub(super) struct From<'a> {
 pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult, ApiError> {
     let is_done_once = matches!(
         wanted,
-        Call::OpenBoat(_)
-            | Call::RestartBoat(_)
-            | Call::CloseBoat(_)
+        Call::OpenJob(_)
+            | Call::RestartJob(_)
+            | Call::CloseJob(_)
             | Call::FilePlan(_)
             | Call::EndStep(_)
             | Call::ChangePlan(_)
@@ -99,15 +99,15 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
 /// Added to the news that a ticket is finished. A report is what somebody else says about their own work.
 const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this report.)";
 
-/// Added to what the person wrote. A dockmaster talks to them in its own chat, and answered there in a real run.
+/// Added to what the person wrote. A foreman talks to them in its own chat, and answered there in a real run.
 const ANSWER_THERE: &str =
     "\n(The person reads your answer there, not in this chat: write it with post.)";
 
-/// What a dockmaster is told with a post that it has just read, where it is needed.
+/// What a foreman is told with a post that it has just read, where it is needed.
 fn reminder(caller: &Caller, author: &Person, change: Option<UpdateKind>) -> &'static str {
     match (caller, author, change) {
-        (Caller::Dockmaster { .. }, _, Some(UpdateKind::Done)) => LOOK_YOURSELF,
-        (Caller::Dockmaster { .. }, Person::Human, None) => ANSWER_THERE,
+        (Caller::Foreman { .. }, _, Some(UpdateKind::Done)) => LOOK_YOURSELF,
+        (Caller::Foreman { .. }, Person::Human, None) => ANSWER_THERE,
         _ => "",
     }
 }
@@ -155,7 +155,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             let ticket =
                 store.act_on_ticket_once(caller, &place, number, &wanted, Some(&key), now())?;
             let mut said = format!("Ticket {number} is {}.", ticket.state.as_str());
-            if let (TicketAction::Claim, Caller::Skipper { agent, .. }) = (wanted.action, caller)
+            if let (TicketAction::Claim, Caller::Operator { agent, .. }) = (wanted.action, caller)
                 && store.plans(None, Some(agent), false)?.is_empty()
             {
                 // A model that read the rules long before the work forgets the plan, and then nobody checks it.
@@ -216,9 +216,9 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             store.write_post(caller, id, &post, now())?;
             // Airport's controller took "sent" for "stopped", and told the person so (its issue 15).
             Ok(match caller {
-                Caller::Dockmaster { .. } => {
-                    "Posted. A skipper that works reads it at its next step. It does not stop the turn: \
-                     restart_boat does."
+                Caller::Foreman { .. } => {
+                    "Posted. An operator that works reads it at its next step. It does not stop the turn: \
+                     restart_job does."
                 }
                 _ => "Posted.",
             }
@@ -228,13 +228,13 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             let id = match &wanted.at {
                 Some(at) => conversation(store, caller, &place, at)?,
                 None => match caller {
-                    Caller::Skipper { agent, .. } => match &store.held_by(agent)?[..] {
+                    Caller::Operator { agent, .. } => match &store.held_by(agent)?[..] {
                         [(_, number)] => {
                             conversation(store, caller, &place, &Where::Ticket(*number))?
                         }
                         _ => return Err(Refusal::invalid("say which ticket it is about").into()),
                     },
-                    Caller::Human | Caller::Dockmaster { .. } => store.own_line(session)?,
+                    Caller::Human | Caller::Foreman { .. } => store.own_line(session)?,
                 },
             };
             let post = WritePost {
@@ -245,45 +245,45 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             store.ask(caller, id, &post, now())?;
             Ok("Asked. The answer starts a turn of yours.".to_owned())
         }
-        Call::ListBoats => {
-            let all = crew.boats(&place)?;
+        Call::ListJobs => {
+            let all = crew.jobs(&place)?;
             let plans = store.plans(Some(&place), None, false)?;
             Ok(text(
                 &all.iter()
-                    .filter_map(|(agent, status)| boat(agent, *status, &plans))
+                    .filter_map(|(agent, status)| job(agent, *status, &plans))
                     .collect::<Vec<_>>(),
             ))
         }
         Call::ReadScreen(name) => {
-            let screen = crew.screen(&skipper(store, &place, &name)?.id)?;
+            let screen = crew.screen(&operator(store, &place, &name)?.id)?;
             Ok(match screen.trim_end() {
                 "" => "Its terminal shows nothing.".to_owned(),
                 screen => format!("Its terminal shows:\n\n{screen}"),
             })
         }
-        Call::OpenBoat(name) => {
-            crew.open_boat(caller, &OpenBoat { place, name })?;
+        Call::OpenJob(name) => {
+            crew.open_job(caller, &OpenJob { place, name })?;
             Ok(
                 "It is being opened. Assign it a ticket now: it will find it when it starts."
                     .to_owned(),
             )
         }
-        Call::RestartBoat(name) => {
-            crew.restart(caller, &skipper(store, &place, &name)?.id)?;
+        Call::RestartJob(name) => {
+            crew.restart(caller, &operator(store, &place, &name)?.id)?;
             Ok("It is being started again.".to_owned())
         }
-        Call::CloseBoat(name) => {
-            let boat = skipper(store, &place, &name)?.id;
-            crew.check_wrapped_up(&boat)?;
-            let closed = crew.close(caller, &boat)?;
+        Call::CloseJob(name) => {
+            let job = operator(store, &place, &name)?.id;
+            crew.check_wrapped_up(&job)?;
+            let closed = crew.close(caller, &job)?;
             Ok(text(&closed.state))
         }
         Call::AssignTicket(wanted) => {
-            let Person::Skipper { boat, .. } = skipper(store, &place, &wanted.boat)?.person else {
-                return Err(ApiError::internal("a skipper without a boat"));
+            let Person::Operator { job, .. } = operator(store, &place, &wanted.job)?.person else {
+                return Err(ApiError::internal("an operator without a job"));
             };
             let to = AssignTicket {
-                boat_id: boat.id,
+                job_id: job.id,
                 text: Some(wanted.text),
                 seen_holder: None,
                 key: Some(key),
@@ -307,7 +307,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 standing_rule: wanted.standing_rule,
                 key: Some(key),
             };
-            let written = store.write_entry(caller, dock(caller)?, &note, now())?;
+            let written = store.write_entry(caller, floor(caller)?, &note, now())?;
             Ok(format!("Written as note {}.", written.id))
         }
         Call::SearchNotes(wanted) => {
@@ -319,26 +319,26 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             };
             Ok(text(&store.search_entries(
                 caller,
-                dock(caller)?,
+                floor(caller)?,
                 &search,
             )?))
         }
         Call::ReadNotes(numbers) => Ok(text(&store.read_entries(
             caller,
-            dock(caller)?,
+            floor(caller)?,
             &numbers,
         )?)),
         Call::StrikeNote(offered::StrikeNote { number, reason }) => {
-            store.strike_entry(caller, dock(caller)?, number, &reason, now())?;
+            store.strike_entry(caller, floor(caller)?, number, &reason, now())?;
             Ok(format!("Note {number} is struck."))
         }
         Call::ReadPlan(name) => {
             let plan = match (name, caller) {
                 (Some(name), _) => {
-                    let boat = skipper(store, &place, &name)?;
-                    store.plan_of(caller, &boat.id)?
+                    let job = operator(store, &place, &name)?;
+                    store.plan_of(caller, &job.id)?
                 }
-                (None, Caller::Skipper { agent, .. }) => store.plan_of(caller, agent)?,
+                (None, Caller::Operator { agent, .. }) => store.plan_of(caller, agent)?,
                 (None, _) => return Err(ApiError::internal("a plan of nobody")),
             };
             Ok(text(&plan))
@@ -364,8 +364,8 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         Call::EndStep(result) => Ok(goes_on(&crew.end_step(caller, &result)?)),
         Call::ChangePlan(wanted) => Ok(goes_on(&crew.change_plan(caller, &wanted)?)),
         Call::AnswerHold(wanted) => {
-            let boat = skipper(store, &place, &wanted.boat)?;
-            let plan = store.plan_of(caller, &boat.id)?;
+            let job = operator(store, &place, &wanted.job)?;
+            let plan = store.plan_of(caller, &job.id)?;
             let (hold, words) = (wanted.hold, wanted.text);
             let act = match wanted.answer {
                 HoldReply::Continue => ActOnPlan::Continue { hold, text: words },
@@ -373,21 +373,21 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 HoldReply::Refuse => ActOnPlan::Refuse { hold, text: words },
             };
             crew.act_on_plan(caller, plan.id, &act)?;
-            Ok("Answered. The skipper hears of it.".to_owned())
+            Ok("Answered. The operator hears of it.".to_owned())
         }
         Call::StopPlan(wanted) => {
-            let boat = skipper(store, &place, &wanted.boat)?;
-            let plan = store.plan_of(caller, &boat.id)?;
+            let job = operator(store, &place, &wanted.job)?;
+            let plan = store.plan_of(caller, &job.id)?;
             let stop = ActOnPlan::Stop {
                 text: wanted.reason,
             };
             crew.act_on_plan(caller, plan.id, &stop)?;
-            Ok("Stopped. The skipper hears of it.".to_owned())
+            Ok("Stopped. The operator hears of it.".to_owned())
         }
     }
 }
 
-/// What a skipper has to do now that its plan is where it is.
+/// What an operator has to do now that its plan is where it is.
 fn goes_on(plan: &Plan) -> String {
     match &plan.plan.stage {
         Stage::Working => {
@@ -398,7 +398,7 @@ fn goes_on(plan: &Plan) -> String {
             "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
         }
         Stage::Held { .. } => {
-            "The plan is held until your dockmaster or the person answers. Both see it already, so do not ask them as \
+            "The plan is held until your foreman or the person answers. Both see it already, so do not ask them as \
              well. End your turn: the answer starts the next one."
                 .to_owned()
         }
@@ -407,38 +407,40 @@ fn goes_on(plan: &Plan) -> String {
     }
 }
 
-/// What a dockmaster needs to know of a boat.
-fn boat(agent: &Agent, status: Status, plans: &[Plan]) -> Option<serde_json::Value> {
-    let Person::Skipper { boat, .. } = &agent.person else {
+/// What a foreman needs to know of a job.
+fn job(agent: &Agent, status: Status, plans: &[Plan]) -> Option<serde_json::Value> {
+    let Person::Operator { job, .. } = &agent.person else {
         return None;
     };
     // With what goes with the state, such as the line that a dialog shows.
-    let mut skipper = json!(agent.state);
-    skipper["state"] = json!(status.as_str());
+    let mut operator = json!(agent.state);
+    operator["state"] = json!(status.as_str());
     if let Some(since) = agent.since {
-        skipper["for_minutes"] = json!((now() - since).max(0) / 60_000);
+        operator["for_minutes"] = json!((now() - since).max(0) / 60_000);
     }
     Some(json!({
-        "boat": boat.name,
-        "skipper": skipper,
+        "job": job.name,
+        "operator": operator,
         "holds": agent.holds,
         "working_copy": agent.copy,
-        "plan": plans.iter().find(|plan| plan.skipper == agent.person).map(|plan| &plan.plan.stage),
+        "plan": plans.iter().find(|plan| plan.operator == agent.person).map(|plan| &plan.plan.stage),
     }))
 }
 
-fn skipper(store: &Store, place: &PlaceKey, name: &str) -> Result<AgentRecord, ApiError> {
+fn operator(store: &Store, place: &PlaceKey, name: &str) -> Result<AgentRecord, ApiError> {
     let found = store.agent_named(place, name)?;
     match found.person {
-        Person::Skipper { .. } => Ok(found),
-        _ => Err(ApiError::invalid("the dockmaster has no boat")),
+        Person::Operator { .. } => Ok(found),
+        _ => Err(ApiError::invalid(
+            "that names the foreman: name one of its jobs",
+        )),
     }
 }
 
-fn dock(caller: &Caller) -> Result<&DockId, ApiError> {
+fn floor(caller: &Caller) -> Result<&FloorId, ApiError> {
     caller
-        .dock()
-        .ok_or_else(|| ApiError::internal("a session without a dock"))
+        .floor()
+        .ok_or_else(|| ApiError::internal("a session without a floor"))
 }
 
 fn conversation(

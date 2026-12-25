@@ -36,16 +36,16 @@ export function SignInPage() {
 
   return (
     <main class="gate">
-      <h1>Sign in to Boathouse</h1>
+      <h1>Sign in to Hopper</h1>
       {failed && (
         <p class="failure" role="alert">
           That link has been used already or is too old. Get a new one.
         </p>
       )}
       <p>
-        On the machine that Boathouse runs on, <code>boathouse web</code> signs a browser in. For a
-        phone or another computer, <code>boathouse link</code> with the address of this page prints
-        a link to open here. A link works once, for ten minutes.
+        On the machine that Hopper runs on, <code>hopper web</code> signs a browser in. For a phone
+        or another computer, <code>hopper link</code> with the address of this page prints a link to
+        open here. A link works once, for ten minutes.
       </p>
       <p>
         The address of this page is <code>{location.origin}</code>.

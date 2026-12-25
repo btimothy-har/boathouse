@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { CORE, expect, type Page, tell, test } from "./boathouse";
+import { CORE, expect, type Page, tell, test } from "./hopper";
 
 type Step = { call: { tool: string; arguments: object } } | { write: string };
 const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
@@ -18,33 +18,33 @@ const openAgent = async (page: Page, name: string) => {
 };
 
 test.use({ agents: "in a core" });
-test.skip(!CORE, "BOATHOUSE_TEST_CORE does not name a program that keeps terminals");
+test.skip(!CORE, "HOPPER_TEST_CORE does not name a program that keeps terminals");
 
 test("one ticket goes from filed to merged, and the person answers in the browser", async ({
   page,
-  boathouse,
+  hopper,
 }) => {
-  const repository = await boathouse.repository();
+  const repository = await hopper.repository();
   const ticket = `/#/tickets/1?place=${encodeURIComponent(repository)}`;
-  await page.goto(await boathouse.run("link"));
+  await page.goto(await hopper.run("link"));
   await page.getByRole("button", { name: "Add a place" }).click();
   await page.getByLabel(/^Folder/).fill(repository);
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto("/#/agents");
-  await page.getByRole("button", { name: "Open a dock" }).click();
+  await page.getByRole("button", { name: "Open a floor" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Open" }).click();
   await expect(about(page)).toContainText("Idle", { timeout: 30_000 });
 
   const claims = play([call("act_on_ticket", { number: 1, action: "claim" })]);
   await tell(
     page,
-    "Dockmaster",
+    "Foreman",
     play([
       call("file_ticket", { title: "Show the queue", body: "Nobody can see it." }),
       call("act_on_ticket", { number: 1, action: "promote" }),
-      call("open_boat", { boat: "kestrel" }),
-      call("assign_ticket", { number: 1, boat: "kestrel", text: claims }),
+      call("open_job", { job: "kestrel" }),
+      call("assign_ticket", { number: 1, job: "kestrel", text: claims }),
     ]),
   );
 
@@ -72,8 +72,8 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   await openAgent(page, "kestrel");
   // Without the ticket in hand. Until then an ended turn reads "Stopped with open work".
   await expect(about(page)).toContainText(/Idle|Turn ended/, { timeout: 30_000 });
-  // The Dockmaster is told only how many updates wait, and the fake engine follows nothing but a script.
-  await tell(page, "Dockmaster", asks);
+  // The Foreman is told only how many updates wait, and the fake engine follows nothing but a script.
+  await tell(page, "Foreman", asks);
   await page.getByRole("link", { name: /^Waiting.*1/ }).click({ timeout: 30_000 });
   const card = page.getByRole("region", { name: "Asked in #1 Show the queue" });
   await expect(card).toContainText("Shall I merge it?");
@@ -82,24 +82,24 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   await card.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Nothing waits for you")).toBeVisible();
 
-  // The fake engine has no shell, so the test does here what a Skipper does with git.
+  // The fake engine has no shell, so the test does here what an Operator does with git.
   await git(folder, "add", "queue.txt");
   await git(folder, "commit", "-q", "-m", "Show the queue");
   await git(repository, "merge", "-q", "--no-ff", "-m", "Merge the queue", branch);
 
   await tell(
     page,
-    "Dockmaster",
+    "Foreman",
     play([
       call("act_on_ticket", { number: 1, action: "close", reason: "merged" }),
-      call("close_boat", { boat: "kestrel" }),
+      call("close_job", { job: "kestrel" }),
     ]),
   );
   // A phone shows the list only while no agent is open.
   await page.goto("/#/agents");
-  await expect(page.getByRole("link", { name: /^Dockmaster/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Foreman/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /^kestrel/ })).toHaveCount(0, { timeout: 30_000 });
-  await openAgent(page, "Dockmaster");
+  await openAgent(page, "Foreman");
   await page.getByRole("button", { name: "Notes" }).click();
   await expect(page.getByRole("list", { name: "Notes" })).toContainText("merges on a yes");
   await page.goto(ticket);

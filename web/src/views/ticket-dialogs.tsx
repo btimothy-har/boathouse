@@ -3,7 +3,7 @@ import { api, cache, mayBeLost, queries, ticketsMoved, useQuery } from "../data"
 import { useDraft, useDraftFields } from "../drafts";
 import { Field, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
-import type { ActOnTicket, BoatId, CloseReason, TicketDetail } from "../wire";
+import type { ActOnTicket, CloseReason, JobId, TicketDetail } from "../wire";
 import {
   type ActionName,
   readLabels,
@@ -114,20 +114,20 @@ export function ActionDialog({
   );
 }
 
-const ASSIGNMENT = { boat: "", text: "" };
+const ASSIGNMENT = { job: "", text: "" };
 
 export function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => void }) {
   const { place, number } = ticket;
   const agents = useQuery(queries.agents({ place }));
   const form = useDraftFields(`assign:${place}:${number}`, ASSIGNMENT);
-  const { boat, text } = form.fields;
+  const { job, text } = form.fields;
   // Whoever held it when this was opened. If that changed since, the person should hear of it first.
   const [seen] = useState(() => seenHolder(ticket.holder));
 
   async function submit() {
     // Doing it again is safe: with words the key says that it is the same, and without them nothing changes.
     const answer = await api.assign(place, number, {
-      boat_id: boat as BoatId,
+      job_id: job as JobId,
       text: text || null,
       seen_holder: seen,
       key: form.takeKey(),
@@ -143,19 +143,19 @@ export function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClos
     <FormDialog title={`Assign: #${number}`} submit="Assign" onSubmit={submit} onClose={onClose}>
       <Loaded answer={agents}>
         {(held) => {
-          const boats = held.agents.flatMap(({ person, state }) =>
-            person.kind === "skipper" && state !== "closed" ? [person.boat] : [],
+          const jobs = held.agents.flatMap(({ person, state }) =>
+            person.kind === "operator" && state !== "closed" ? [person.job] : [],
           );
-          if (boats.length === 0) return <p>There is no open boat here. Open one under Agents.</p>;
+          if (jobs.length === 0) return <p>There is no open job here. Open one under Agents.</p>;
           return (
-            <Field label="Boat">
+            <Field label="Job">
               <select
                 required
-                value={boat}
-                onChange={(event) => form.change({ boat: event.currentTarget.value })}
+                value={job}
+                onChange={(event) => form.change({ job: event.currentTarget.value })}
               >
                 <option value="">Choose one</option>
-                {boats.map(({ id, name }) => (
+                {jobs.map(({ id, name }) => (
                   <option key={id} value={id}>
                     {name}
                   </option>

@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn a_new_day_removes_the_oldest_and_leaves_other_files() {
-        let folder = std::env::temp_dir().join(format!("boathouse-log-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("hopper-log-{}", std::process::id()));
         fs::create_dir(&folder).expect("make a folder");
         for name in [
             "requests-2000-01-01.log",

@@ -1,8 +1,6 @@
 use crate::script::{Script, Step};
-use boathouse_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
-use boathouse_engine::{
-    Can, Command, Engine, EngineError, Entry, File, Launch, Once, Page, Position,
-};
+use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
+use hopper_engine::{Can, Command, Engine, EngineError, Entry, File, Launch, Once, Page, Position};
 use serde_json::Value;
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -16,7 +14,7 @@ pub struct Fake {
 }
 
 impl Fake {
-    /// `program` is the built `boathouse-fake-engine`. Conversations are kept as files in a folder.
+    /// `program` is the built `hopper-fake-engine`. Conversations are kept as files in a folder.
     pub fn new(program: impl Into<PathBuf>, conversations: impl Into<PathBuf>) -> Self {
         Self {
             program: program.into(),

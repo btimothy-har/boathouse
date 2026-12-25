@@ -57,7 +57,7 @@ fn migrate_with(connection: &mut Connection, migrations: &[&str]) -> Result<()> 
     let found = schema_of(connection)?;
     if found > known {
         return Err(StoreError::Broken(format!(
-            "this store is at version {found} and this Boathouse knows only {known}: install a newer Boathouse"
+            "this store is at version {found} and this Hopper knows only {known}: install a newer Hopper"
         )));
     }
     if found == 0 {
@@ -65,7 +65,7 @@ fn migrate_with(connection: &mut Connection, migrations: &[&str]) -> Result<()> 
             connection.query_row("SELECT COUNT(*) FROM sqlite_schema", [], |r| r.get(0))?;
         if tables > 0 {
             return Err(StoreError::Broken(
-                "this file is a database, but not one of Boathouse's".to_owned(),
+                "this file is a database, but not one of Hopper's".to_owned(),
             ));
         }
     }
@@ -118,7 +118,7 @@ mod tests {
         let mut db = Connection::open_in_memory().expect("open");
         db.pragma_update(None, "user_version", 9).expect("set");
         let refused = migrate_with(&mut db, &[ONE]).expect_err("newer");
-        assert!(refused.to_string().contains("install a newer Boathouse"));
+        assert!(refused.to_string().contains("install a newer Hopper"));
 
         let mut other = Connection::open_in_memory().expect("open");
         other.execute_batch("CREATE TABLE b (x)").expect("create");

@@ -4,13 +4,13 @@ use crate::{
     conversations::{self, Audience, NewPost},
     people, plans, stored,
 };
-use boathouse_domain::deliveries::Origin;
-use boathouse_domain::tickets::{
+use hopper_domain::deliveries::Origin;
+use hopper_domain::tickets::{
     Change, Decision, Facts, LinkKind, QueueMove, Standing, TicketNumber, arrange, check_place,
     decide, link, release_at_session_end, text,
 };
-use boathouse_domain::{Actor, AgentId, Caller, PlaceKey};
-use boathouse_protocol::{ActOnTicket, ChangeBody, Ticket};
+use hopper_domain::{Actor, AgentId, Caller, PlaceKey};
+use hopper_protocol::{ActOnTicket, ChangeBody, Ticket};
 use rusqlite::{Connection, Transaction, params};
 
 impl Store {
@@ -77,7 +77,7 @@ impl Store {
         })
     }
 
-    /// Lets go of everything an agent holds and leaves its boat open, for tests. Closing its work does this too. Answers
+    /// Lets go of everything an agent holds and leaves its job open, for tests. Closing its work does this too. Answers
     /// with what was released.
     pub fn release_held_by(
         &self,
@@ -118,17 +118,17 @@ fn facts(db: &Connection, row: &Row, caller: &Caller) -> Result<Facts> {
         )?
         .query_map([row.id.0], |r| r.get(0).map(TicketNumber))?
         .collect::<rusqlite::Result<_>>()?;
-    let withdrawn_from_caller = match caller.boat() {
+    let withdrawn_from_caller = match caller.job() {
         None => false,
-        Some(boat) => db
+        Some(job) => db
             .prepare_cached(
-                "SELECT EXISTS (SELECT 1 FROM ticket_withdrawals WHERE ticket_id = ?1 AND boat_id = ?2)",
+                "SELECT EXISTS (SELECT 1 FROM ticket_withdrawals WHERE ticket_id = ?1 AND job_id = ?2)",
             )?
-            .query_row(params![row.id.0, boat.as_str()], |r| r.get(0))?,
+            .query_row(params![row.id.0, job.as_str()], |r| r.get(0))?,
     };
-    let planned = match caller.boat() {
+    let planned = match caller.job() {
         None => false,
-        Some(boat) => plans::open_of(db, boat)?
+        Some(job) => plans::open_of(db, job)?
             .is_some_and(|open| open.plan.plan.tickets.contains(&row.ticket.number)),
     };
     Ok(Facts {
@@ -165,9 +165,9 @@ fn apply(
     };
     let hold = change.standing.hold();
     let holder = hold.map(|hold| match &hold.holder {
-        boathouse_domain::Holder::Human => Actor::Human,
-        boathouse_domain::Holder::Dockmaster { agent, .. }
-        | boathouse_domain::Holder::Skipper { agent, .. } => Actor::Agent(agent.clone()),
+        hopper_domain::Holder::Human => Actor::Human,
+        hopper_domain::Holder::Foreman { agent, .. }
+        | hopper_domain::Holder::Operator { agent, .. } => Actor::Agent(agent.clone()),
     });
     let (holder_kind, holder_agent) = holder.as_ref().map(people::columns).unzip();
     let closed_as = match change.standing {
@@ -178,7 +178,7 @@ fn apply(
     tx.prepare_cached(
         "UPDATE tickets SET state = ?2, rank = CASE WHEN ?2 = 'ready' THEN COALESCE(rank, 0) END,
             last_rank = ?3, holder_kind = ?4, holder_agent = ?5, held_since = ?6, closed_as = ?7,
-            assigned_boat = CASE WHEN ?8 THEN assigned_boat END,
+            assigned_job = CASE WHEN ?8 THEN assigned_job END,
             assignment_serial = CASE WHEN ?8 THEN assignment_serial END, updated_at = ?9
          WHERE id = ?1",
     )?

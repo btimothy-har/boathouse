@@ -1,5 +1,5 @@
 [package]
-name = "boathouse-server"
+name = "hopper-server"
 description = "The HTTP API, sign-in and the live feed, with the web app inside."
 version.workspace = true
 edition.workspace = true
@@ -8,11 +8,11 @@ publish.workspace = true
 
 [dependencies]
 axum.workspace = true
-boathouse-domain.workspace = true
-boathouse-engine.workspace = true
-boathouse-host.workspace = true
-boathouse-protocol.workspace = true
-boathouse-store.workspace = true
+hopper-domain.workspace = true
+hopper-engine.workspace = true
+hopper-host.workspace = true
+hopper-protocol.workspace = true
+hopper-store.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 mime_guess.workspace = true

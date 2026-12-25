@@ -1,12 +1,12 @@
 //! What a server started ends when the server is killed.
 
-use boathouse_host::run::{CommandRunner, RunOptions, SystemRunner};
+use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const FOLDER: &str = "BOATHOUSE_TEST_FOLDER";
+const FOLDER: &str = "HOPPER_TEST_FOLDER";
 
 fn until(what: &str, mut look: impl FnMut() -> bool) {
     let end = Instant::now() + Duration::from_secs(20);
@@ -47,7 +47,7 @@ fn the_one_that_is_killed() {
 
 #[test]
 fn a_killed_server_takes_its_programs_along() {
-    let folder = std::env::temp_dir().join(format!("boathouse-ends-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("hopper-ends-{}", std::process::id()));
     fs::create_dir_all(&folder).expect("a folder");
     let mut server = Command::new(std::env::current_exe().expect("this test"))
         .args(["--exact", "the_one_that_is_killed"])

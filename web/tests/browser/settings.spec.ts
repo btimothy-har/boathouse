@@ -15,20 +15,20 @@ test("engines and upkeep are changed, and nothing else is sent", async ({ page, 
   await page.goto("/#/settings");
   await expect(page.getByText("Not ready: two is signed out")).toBeVisible();
   await expect(save(page)).toBeDisabled();
-  await expect(page.getByLabel("Skipper").locator("option:checked")).toHaveText("Not set: one");
-  await page.getByLabel("Skipper").selectOption("two");
+  await expect(page.getByLabel("Operator").locator("option:checked")).toHaveText("Not set: one");
+  await page.getByLabel("Operator").selectOption("two");
   await page.getByLabel("Minutes a check may take").fill("90");
   const sent = page.waitForRequest((request) => request.method() === "PATCH");
   await save(page).click();
   expect((await sent).postDataJSON()).toEqual({
     version: "1",
-    engines: { dockmaster: null, skipper: "two", checker: null },
+    engines: { foreman: null, operator: "two", checker: null },
     check_minutes: 90,
   });
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(save(page)).toBeDisabled();
   await page.reload();
-  await expect(page.getByLabel("Skipper")).toHaveValue("two");
+  await expect(page.getByLabel("Operator")).toHaveValue("two");
   await expect(page.getByLabel("Minutes a check may take")).toHaveValue("90");
 });
 
@@ -49,10 +49,10 @@ test("a place gets its own engine and its own folders, and gives them up", async
   const { workspace } = server;
   workspace.engines = TWO;
   workspace.addPlace(REPO);
-  const other = { dockmaster: "one", skipper: null, checker: null };
+  const other = { foreman: "one", operator: null, checker: null };
   workspace.setSettings({ place_engines: { "/work/other": other } });
   await page.goto("/#/settings");
-  await expect(card(page, "/work/other")).toContainText("Dockmaster");
+  await expect(card(page, "/work/other")).toContainText("Foreman");
   await expect(card(page, "repo")).toContainText("Nothing is set for it alone.");
 
   await page.getByRole("button", { name: "Change repo" }).click();
@@ -66,7 +66,7 @@ test("a place gets its own engine and its own folders, and gives them up", async
   await expect(card(page, "repo")).toContainText("the place's own folder, libs/shared, docs");
   expect(workspace.settings.place_engines).toEqual({
     "/work/other": other,
-    [REPO]: { dockmaster: null, skipper: null, checker: "two" },
+    [REPO]: { foreman: null, operator: null, checker: "two" },
   });
   expect(workspace.settings.copies).toEqual({
     [REPO]: { folder: "/big/copies", only: ["libs/shared", "docs"] },
@@ -117,18 +117,18 @@ test("what only the file can change is shown, with where it is", async ({ page, 
   workspace.addPlace(REPO);
   workspace.setSettings({
     port: 7000,
-    hosts: ["boat.example.net"],
+    hosts: ["job.example.net"],
     setup: { [REPO]: "pnpm install" },
     waits_for_restart: ["port"],
   });
   await page.goto("/#/settings");
   const file = page.getByRole("region", { name: "Only in the file" });
-  await expect(file).toContainText("/home/me/.config/boathouse/settings.json");
+  await expect(file).toContainText("/home/me/.config/hopper/settings.json");
   await expect(file).toContainText("7000");
-  await expect(file).toContainText("boat.example.net");
+  await expect(file).toContainText("job.example.net");
   await expect(file.getByRole("textbox")).toHaveCount(0);
   await expect(card(page, "repo")).toContainText("pnpm install");
-  await expect(page.getByText("Restart Boathouse for the new port to count.")).toBeVisible();
+  await expect(page.getByText("Restart Hopper for the new port to count.")).toBeVisible();
 });
 
 test("a file that is broken is said, and nothing can be changed", async ({ page, server }) => {

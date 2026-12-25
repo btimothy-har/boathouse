@@ -1,13 +1,13 @@
 [package]
-name = "boathouse-host"
-description = "What Boathouse does on the machine where the agents run. It never talks to the database."
+name = "hopper-host"
+description = "What Hopper does on the machine where the agents run. It never talks to the database."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
 [dependencies]
-boathouse-domain.workspace = true
+hopper-domain.workspace = true
 getrandom.workspace = true
 libc.workspace = true
 serde.workspace = true
@@ -15,12 +15,12 @@ serde_json.workspace = true
 
 # Only for this crate's own tests. The one binary that ships calls `hold::hold` and `git::record` from subcommands.
 [[bin]]
-name = "boathouse-hold"
+name = "hopper-hold"
 path = "src/bin/hold.rs"
 test = false
 
 [[bin]]
-name = "boathouse-record"
+name = "hopper-record"
 path = "src/bin/record.rs"
 test = false
 

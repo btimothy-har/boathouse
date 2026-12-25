@@ -5,10 +5,10 @@ use crate::conversations::{self, Audience, NewPost};
 use crate::people::{Named, People};
 use crate::sessions::agent_of;
 use crate::{Result, Store, changes, news, stored, unreadable};
-use boathouse_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer, fitting};
-use boathouse_domain::tickets::UpdateKind;
-use boathouse_domain::{Actor, AgentId, PlaceKey, SessionId};
-use boathouse_protocol::{ChangeBody, ConversationKind, Person};
+use hopper_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer, fitting};
+use hopper_domain::tickets::UpdateKind;
+use hopper_domain::{Actor, AgentId, PlaceKey, SessionId};
+use hopper_protocol::{ChangeBody, ConversationKind, Person};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use std::borrow::Cow;
 

@@ -108,7 +108,7 @@ function PostList({ page }: { page: PostsResponse }) {
 }
 
 /** Whether the person is the one who has to answer it. */
-const yours = ({ ask, author }: Post) => ask?.state === "open" && author.kind !== "skipper";
+const yours = ({ ask, author }: Post) => ask?.state === "open" && author.kind !== "operator";
 
 function PostLine({ line, open, place }: { line: Line; open: boolean; place: PlaceKey }) {
   const { post, startsDay, startsNew, joins } = line;
@@ -141,7 +141,7 @@ function Receipts({ open, receipts }: { open: boolean; receipts: Receipt[] }) {
   return (
     <div class="receipts">
       {open && <strong>Open</strong>}
-      {receipts.length === 0 && <span>Waits for a Dockmaster</span>}
+      {receipts.length === 0 && <span>Waits for a Foreman</span>}
       {receipts.length > 0 && (
         <ul aria-label="Who has seen it">
           {receipts.map((one) => (
@@ -170,7 +170,7 @@ export function PostComposer({
 }: {
   id: number;
   label: string;
-  /** The place whose agents a post can be for. Only in a ticket: the Dockmaster gets every post in a channel. */
+  /** The place whose agents a post can be for. Only in a ticket: the Foreman gets every post in a channel. */
   mentions?: PlaceKey;
   onPosted?: () => void;
 }) {

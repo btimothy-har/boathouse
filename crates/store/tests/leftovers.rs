@@ -2,16 +2,16 @@
 
 mod common;
 
-use boathouse_domain::leftovers::{Change, Thing, Touch};
-use boathouse_domain::{BoatId, SessionId};
 use common::{Folder, crew};
+use hopper_domain::leftovers::{Change, Thing, Touch};
+use hopper_domain::{JobId, SessionId};
 
 fn touch(name: &str, change: Change, session: u64, at: i64) -> Touch {
     Touch {
         repository: "/work/repo".into(),
         thing: Thing::Branch(name.into()),
         change,
-        boat: Some(BoatId::mint(session)),
+        job: Some(JobId::mint(session)),
         session: Some(SessionId::mint(session)),
         at,
     }
@@ -22,7 +22,7 @@ fn only_what_was_made_is_known_until_it_is_gone() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
-    // A store from a backup knows neither the session nor the boat.
+    // A store from a backup knows neither the session nor the job.
     store
         .touched(&[
             touch("theirs", Change::Touched, 99, 5),

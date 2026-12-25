@@ -1,9 +1,9 @@
-//! The dockmaster's private memory. An entry's words never change and nothing is deleted: a finished entry is struck
-//! through with a reason. Entries belong to a place, so the next dock opened there reads what the last one wrote.
+//! The foreman's private memory. An entry's words never change and nothing is deleted: a finished entry is struck
+//! through with a reason. Entries belong to a place, so the next floor opened there reads what the last one wrote.
 //!
 //! Search is a reading of stored entries and lives with the store.
 
-use crate::{Caller, DockId, Refusal, text as length};
+use crate::{Caller, FloorId, Refusal, text as length};
 
 pub const MAX_ENTRY: usize = 1000;
 pub const MAX_EVIDENCE: usize = 3000;
@@ -23,7 +23,7 @@ pub struct NewEntry {
     pub text: String,
     /// The person's words that back the entry, quoted.
     pub evidence: Option<String>,
-    /// A rule the dockmaster is shown at every turn until it is struck.
+    /// A rule the foreman is shown at every turn until it is struck.
     pub standing_rule: bool,
 }
 
@@ -48,21 +48,21 @@ impl NewEntry {
     }
 }
 
-/// Only the dock's own dockmaster writes to the scratchpad and searches it.
-pub fn may_use(caller: &Caller, dock: &DockId) -> Result<(), Refusal> {
+/// Only the floor's own foreman writes to the scratchpad and searches it.
+pub fn may_use(caller: &Caller, floor: &FloorId) -> Result<(), Refusal> {
     match caller {
-        Caller::Dockmaster { dock: own, .. } if own == dock => Ok(()),
+        Caller::Foreman { floor: own, .. } if own == floor => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only this dock's dockmaster may use its scratchpad",
+            "only this floor's foreman may use its scratchpad",
         )),
     }
 }
 
-/// The person may read all of it, from the dockmaster's page.
-pub fn may_read_all(caller: &Caller, dock: &DockId) -> Result<(), Refusal> {
+/// The person may read all of it, from the foreman's page.
+pub fn may_read_all(caller: &Caller, floor: &FloorId) -> Result<(), Refusal> {
     match caller {
         Caller::Human => Ok(()),
-        _ => may_use(caller, dock),
+        _ => may_use(caller, floor),
     }
 }
 
@@ -126,7 +126,7 @@ pub fn entries_to_read(numbers: &[i64]) -> Result<Vec<i64>, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AgentId, BoatId, PlaceKey, RefusalKind};
+    use crate::{AgentId, JobId, PlaceKey, RefusalKind};
 
     #[test]
     fn entries_are_trimmed_and_counted_in_code_points() {
@@ -177,25 +177,25 @@ mod tests {
     }
 
     #[test]
-    fn only_the_docks_own_dockmaster_writes_and_the_person_may_read() {
-        let (own, other) = (DockId::mint(1), DockId::mint(2));
-        let dockmaster = |dock: &DockId| Caller::Dockmaster {
+    fn only_the_floors_own_foreman_writes_and_the_person_may_read() {
+        let (own, other) = (FloorId::mint(1), FloorId::mint(2));
+        let foreman = |floor: &FloorId| Caller::Foreman {
             agent: AgentId::mint(1),
-            dock: dock.clone(),
+            floor: floor.clone(),
         };
-        let skipper = Caller::Skipper {
+        let operator = Caller::Operator {
             agent: AgentId::mint(2),
-            boat: BoatId::mint(1),
-            dock: own.clone(),
+            job: JobId::mint(1),
+            floor: own.clone(),
             place: PlaceKey::parse("/work/repo").expect("place"),
         };
-        assert!(may_use(&dockmaster(&own), &own).is_ok());
-        for caller in [&Caller::Human, &dockmaster(&other), &skipper] {
+        assert!(may_use(&foreman(&own), &own).is_ok());
+        for caller in [&Caller::Human, &foreman(&other), &operator] {
             assert!(may_use(caller, &own).is_err(), "{caller:?}");
         }
         assert!(may_read_all(&Caller::Human, &own).is_ok());
-        assert!(may_read_all(&dockmaster(&own), &own).is_ok());
-        assert!(may_read_all(&dockmaster(&other), &own).is_err());
-        assert!(may_read_all(&skipper, &own).is_err());
+        assert!(may_read_all(&foreman(&own), &own).is_ok());
+        assert!(may_read_all(&foreman(&other), &own).is_err());
+        assert!(may_read_all(&operator, &own).is_err());
     }
 }

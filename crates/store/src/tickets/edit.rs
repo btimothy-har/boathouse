@@ -1,9 +1,9 @@
 use super::file::{checked_waits, family, set_waits};
 use super::{Row, labels, load, no_ticket, read, row_id};
 use crate::{Result, Store, changes};
-use boathouse_domain::tickets::{self, TicketNumber, check_new_parent, may_edit};
-use boathouse_domain::{Caller, PlaceKey};
-use boathouse_protocol::{ChangeBody, EditTicket, TicketDetail};
+use hopper_domain::tickets::{self, TicketNumber, check_new_parent, may_edit};
+use hopper_domain::{Caller, PlaceKey};
+use hopper_protocol::{ChangeBody, EditTicket, TicketDetail};
 use rusqlite::{Connection, params};
 
 impl Store {

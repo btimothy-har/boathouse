@@ -33,19 +33,19 @@ import {
 import { people, plans } from "./wire/examples";
 
 const HUMAN: Person = { kind: "human" };
-const SKIPPER = people[3] as Person;
+const OPERATOR = people[3] as Person;
 
 test("the command for a terminal survives a shell", () => {
-  const dockmaster = people[2] as AgentPerson;
-  const at = (place: string) => terminalCommand({ person: dockmaster, place });
-  expect(at("/work/repo")).toBe("cd /work/repo && boathouse open");
-  expect(at("/work/it's $HOME")).toBe("cd '/work/it'\\''s $HOME' && boathouse open");
-  const skipper = SKIPPER as AgentPerson;
-  expect(terminalCommand({ person: skipper, place: "/work" })).toBe("boathouse open kestrel");
-  if (skipper.kind !== "skipper") throw new Error("not a skipper");
-  const boat = { ...skipper.boat, name: "-x" };
-  expect(terminalCommand({ person: { ...skipper, boat }, place: "/work" })).toBe(
-    "boathouse open '-x'",
+  const foreman = people[2] as AgentPerson;
+  const at = (place: string) => terminalCommand({ person: foreman, place });
+  expect(at("/work/repo")).toBe("cd /work/repo && hopper open");
+  expect(at("/work/it's $HOME")).toBe("cd '/work/it'\\''s $HOME' && hopper open");
+  const operator = OPERATOR as AgentPerson;
+  expect(terminalCommand({ person: operator, place: "/work" })).toBe("hopper open kestrel");
+  if (operator.kind !== "operator") throw new Error("not an operator");
+  const job = { ...operator.job, name: "-x" };
+  expect(terminalCommand({ person: { ...operator, job }, place: "/work" })).toBe(
+    "hopper open '-x'",
   );
 });
 
@@ -63,7 +63,7 @@ test("general comes first in its category, whatever the other channels are calle
     name,
     archived_at: null,
   });
-  const direct: Conversation = { ...held, id: 4, kind: "direct", agent: SKIPPER };
+  const direct: Conversation = { ...held, id: 4, kind: "direct", agent: OPERATOR };
   const parts = inCategory([channel(1, "alpha"), direct, channel(2, "general"), channel(3, "web")]);
   expect(parts.channels.map((one) => one.id)).toEqual([2, 1, 3]);
   expect(parts.tickets).toEqual([]);
@@ -76,7 +76,7 @@ test("general comes first in its category, whatever the other channels are calle
 });
 
 test("everybody has a name, and is only the same as themselves", () => {
-  expect(people.map(personName)).toEqual(["You", "Boathouse", "Dockmaster", "kestrel"]);
+  expect(people.map(personName)).toEqual(["You", "Hopper", "Foreman", "kestrel"]);
   for (const one of people) {
     expect(people.filter((other) => samePerson(one, other))).toEqual([one]);
   }
@@ -84,7 +84,7 @@ test("everybody has a name, and is only the same as themselves", () => {
 
 test("the end of a turn is not the end of the work, and an agent says what it wants", () => {
   const agent = (state: AgentState, holds: Agent["holds"] = []): Agent => ({
-    person: SKIPPER,
+    person: OPERATOR,
     place: "/a",
     conversation_id: 1,
     since: null,
@@ -103,12 +103,12 @@ test("the end of a turn is not the end of the work, and an agent says what it wa
   expect(agentOffers({ state: "closed" })).toEqual([]);
 });
 
-test("an assignment names who held the ticket: a skipper by its boat, others by themselves", () => {
+test("an assignment names who held the ticket: an operator by its job, others by themselves", () => {
   expect(people.map(seenHolder)).toEqual([
     { kind: "human" },
     null,
-    { kind: "dockmaster", agent_id: (people[2] as { agent_id: string }).agent_id },
-    { kind: "skipper", boat_id: (SKIPPER as { boat: { id: string } }).boat.id },
+    { kind: "foreman", agent_id: (people[2] as { agent_id: string }).agent_id },
+    { kind: "operator", job_id: (OPERATOR as { job: { id: string } }).job.id },
   ]);
   expect(seenHolder(null)).toBeNull();
 });
@@ -123,10 +123,10 @@ test("a post in a ticket can name the agents of its own place", () => {
     unanswered: 0,
     read_through: 0,
   });
-  const dockmaster = people[2] as Person;
-  const all = [line(1, "/a", dockmaster), line(2, "/a", SKIPPER), line(3, "/b", SKIPPER)];
-  expect(agentsToMention(all, "/a")).toEqual([dockmaster, SKIPPER]);
-  expect(agentsToMention(all, "/b")).toEqual([SKIPPER]);
+  const foreman = people[2] as Person;
+  const all = [line(1, "/a", foreman), line(2, "/a", OPERATOR), line(3, "/b", OPERATOR)];
+  expect(agentsToMention(all, "/a")).toEqual([foreman, OPERATOR]);
+  expect(agentsToMention(all, "/b")).toEqual([OPERATOR]);
   expect(agentsToMention(all, "/c")).toEqual([]);
 });
 
@@ -135,8 +135,8 @@ test.each<[TicketState, Person | null, string[]]>([
   ["ready", null, ["claim", "rerank", "close"]],
   ["claimed", HUMAN, ["finish", "block", "release", "close"]],
   ["blocked", HUMAN, ["finish", "claim", "release", "close"]],
-  ["claimed", SKIPPER, ["close"]],
-  ["blocked", SKIPPER, ["close"]],
+  ["claimed", OPERATOR, ["close"]],
+  ["blocked", OPERATOR, ["close"]],
   ["done", null, ["close", "return"]],
   ["closed", null, []],
 ])("what the person can do with a %s ticket", (state, holder, actions) => {
@@ -170,14 +170,14 @@ test("only a step that passed its check says so", () => {
 });
 
 test("a ticket is with whoever holds it, finished it or has it assigned", () => {
-  const id = (SKIPPER as { agent_id: `ag_${string}` }).agent_id;
-  const boat = (SKIPPER as { boat: Ticket["assigned_to"] }).boat;
+  const id = (OPERATOR as { agent_id: `ag_${string}` }).agent_id;
+  const job = (OPERATOR as { job: Ticket["assigned_to"] }).job;
   const free = { holder: null, done_by: null, assigned_to: null };
-  expect(isWith(free, id, SKIPPER)).toBe(false);
-  expect(isWith({ ...free, holder: HUMAN }, id, SKIPPER)).toBe(false);
-  expect(isWith({ ...free, holder: SKIPPER }, id)).toBe(true);
-  expect(isWith({ ...free, done_by: SKIPPER }, id)).toBe(true);
-  expect(isWith({ ...free, assigned_to: boat }, id, SKIPPER)).toBe(true);
+  expect(isWith(free, id, OPERATOR)).toBe(false);
+  expect(isWith({ ...free, holder: HUMAN }, id, OPERATOR)).toBe(false);
+  expect(isWith({ ...free, holder: OPERATOR }, id)).toBe(true);
+  expect(isWith({ ...free, done_by: OPERATOR }, id)).toBe(true);
+  expect(isWith({ ...free, assigned_to: job }, id, OPERATOR)).toBe(true);
 });
 
 test("days near today have a name", () => {

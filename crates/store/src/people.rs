@@ -1,6 +1,6 @@
 use crate::{Result, stored, unreadable};
-use boathouse_domain::{Actor, AgentId, Holder};
-use boathouse_protocol::{BoatRef, Person};
+use hopper_domain::{Actor, AgentId, Holder};
+use hopper_protocol::{JobRef, Person};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashMap;
 
@@ -32,30 +32,30 @@ impl Named {
 /// Every agent, by id, for one answer that names many of them.
 pub(crate) struct People(HashMap<String, Person>);
 
-const AGENT: &str = "SELECT a.id, a.kind, a.dock_id, b.id, b.name FROM agents a LEFT JOIN boats b ON b.id = a.boat_id";
+const AGENT: &str = "SELECT a.id, a.kind, a.floor_id, b.id, b.name FROM agents a LEFT JOIN jobs b ON b.id = a.job_id";
 
-/// An agent's id, kind and dock, and its boat's id and name.
+/// An agent's id, kind and floor, and its job's id and name.
 type AgentRow = (String, String, String, Option<(String, String)>);
 
 fn agent(row: &Row<'_>) -> rusqlite::Result<AgentRow> {
-    let boat = match row.get::<_, Option<String>>(3)? {
+    let job = match row.get::<_, Option<String>>(3)? {
         Some(id) => Some((id, row.get(4)?)),
         None => None,
     };
-    Ok((row.get(0)?, row.get(1)?, row.get(2)?, boat))
+    Ok((row.get(0)?, row.get(1)?, row.get(2)?, job))
 }
 
 fn person(raw: AgentRow) -> Result<(String, Person)> {
-    let (id, kind, dock, boat) = raw;
+    let (id, kind, floor, job) = raw;
     let agent_id = stored::agent_id(&id)?;
-    let dock_id = stored::dock_id(&dock)?;
-    let person = match (kind.as_str(), boat) {
-        ("dockmaster", None) => Person::Dockmaster { agent_id, dock_id },
-        ("skipper", Some((boat, name))) => Person::Skipper {
+    let floor_id = stored::floor_id(&floor)?;
+    let person = match (kind.as_str(), job) {
+        ("foreman", None) => Person::Foreman { agent_id, floor_id },
+        ("operator", Some((job, name))) => Person::Operator {
             agent_id,
-            dock_id,
-            boat: BoatRef {
-                id: stored::boat_id(&boat)?,
+            floor_id,
+            job: JobRef {
+                id: stored::job_id(&job)?,
                 name,
             },
         },
@@ -121,18 +121,18 @@ pub(crate) fn holder(person: &Person) -> Result<Holder> {
     match person {
         Person::Human => Ok(Holder::Human),
         Person::Program => Err(unreadable("a holder")),
-        Person::Dockmaster { agent_id, dock_id } => Ok(Holder::Dockmaster {
+        Person::Foreman { agent_id, floor_id } => Ok(Holder::Foreman {
             agent: agent_id.clone(),
-            dock: dock_id.clone(),
+            floor: floor_id.clone(),
         }),
-        Person::Skipper {
+        Person::Operator {
             agent_id,
-            dock_id,
-            boat,
-        } => Ok(Holder::Skipper {
+            floor_id,
+            job,
+        } => Ok(Holder::Operator {
             agent: agent_id.clone(),
-            boat: boat.id.clone(),
-            dock: dock_id.clone(),
+            job: job.id.clone(),
+            floor: floor_id.clone(),
         }),
     }
 }

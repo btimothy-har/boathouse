@@ -1,14 +1,14 @@
-//! The dockmaster's notes. They belong to a place, so the next dock there reads what the last one wrote.
+//! The foreman's notes. They belong to a place, so the next floor there reads what the last one wrote.
 
 use crate::conversations::key_taken;
 use crate::{Result, Store, changes, fleet, stored};
-use boathouse_domain::conversations;
-use boathouse_domain::scratchpad::{
+use hopper_domain::conversations;
+use hopper_domain::scratchpad::{
     NewEntry, check_not_struck, check_room, check_search, entries_to_read, may_read_all, may_use,
     strike_reason,
 };
-use boathouse_domain::{Caller, DockId, PlaceKey, Refusal};
-use boathouse_protocol::{ChangeBody, EntriesResponse, Entry};
+use hopper_domain::{Caller, FloorId, PlaceKey, Refusal};
+use hopper_protocol::{ChangeBody, EntriesResponse, Entry};
 use rusqlite::{Connection, OptionalExtension, Params, params};
 
 /// An entry as somebody wants to write it.
@@ -44,7 +44,7 @@ type RawEntry = (
 
 fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Entry>> {
     let mut query = db.prepare_cached(&format!(
-        "SELECT id, dock_id, text, evidence, standing_rule, at, struck_at, struck_reason
+        "SELECT id, floor_id, text, evidence, standing_rule, at, struck_at, struck_reason
          FROM scratchpad_entries {which}"
     ))?;
     let rows = query.query_map(params, |r| -> rusqlite::Result<RawEntry> {
@@ -60,10 +60,10 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Entry
         ))
     })?;
     rows.map(|row| {
-        let (id, dock, text, evidence, standing_rule, at, struck_at, struck_reason) = row?;
+        let (id, floor, text, evidence, standing_rule, at, struck_at, struck_reason) = row?;
         Ok(Entry {
             id,
-            dock_id: stored::dock_id(&dock)?,
+            floor_id: stored::floor_id(&floor)?,
             text,
             evidence,
             standing_rule,
@@ -89,11 +89,11 @@ impl Store {
     pub fn write_entry(
         &self,
         caller: &Caller,
-        dock: &DockId,
+        floor: &FloorId,
         wanted: &WriteEntry,
         now: i64,
     ) -> Result<Entry> {
-        may_use(caller, dock)?;
+        may_use(caller, floor)?;
         let new = NewEntry::new(
             &wanted.text,
             wanted.evidence.as_deref(),
@@ -101,14 +101,14 @@ impl Store {
         )?;
         let key = wanted.key.as_deref().map(conversations::key).transpose()?;
         self.write(|tx| {
-            let place = fleet::place_of(tx, dock)?;
+            let place = fleet::place_of(tx, floor)?;
             if let Some(key) = &key {
                 let used: Option<(i64, String)> = tx
-                    .prepare_cached("SELECT id, dock_id FROM scratchpad_entries WHERE key = ?1")?
+                    .prepare_cached("SELECT id, floor_id FROM scratchpad_entries WHERE key = ?1")?
                     .query_row([key], |r| Ok((r.get(0)?, r.get(1)?)))
                     .optional()?;
                 match used {
-                    Some((entry, by)) if by == dock.as_str() => return one(tx, &place, entry),
+                    Some((entry, by)) if by == floor.as_str() => return one(tx, &place, entry),
                     Some(_) => return Err(key_taken().into()),
                     None => {}
                 }
@@ -120,11 +120,11 @@ impl Store {
                 .query_row([place.as_str()], |r| r.get(0))?;
             check_room(standing)?;
             tx.execute(
-                "INSERT INTO scratchpad_entries (place, dock_id, text, evidence, standing_rule, at, key)
+                "INSERT INTO scratchpad_entries (place, floor_id, text, evidence, standing_rule, at, key)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     place.as_str(),
-                    dock.as_str(),
+                    floor.as_str(),
                     new.text,
                     new.evidence,
                     new.standing_rule,
@@ -142,10 +142,10 @@ impl Store {
     pub fn search_entries(
         &self,
         caller: &Caller,
-        dock: &DockId,
+        floor: &FloorId,
         search: &EntrySearch,
     ) -> Result<EntriesResponse> {
-        may_use(caller, dock)?;
+        may_use(caller, floor)?;
         let text = search.text.as_deref().filter(|t| !t.trim().is_empty());
         let limit = check_search(text, search.limit)?;
         let mut entries = self.read(|db| {
@@ -153,7 +153,7 @@ impl Store {
                 db,
                 "WHERE place = ?1 AND (?2 OR struck_at IS NULL) AND (NOT ?3 OR standing_rule = 1) ORDER BY id DESC",
                 params![
-                    fleet::place_of(db, dock)?.as_str(),
+                    fleet::place_of(db, floor)?.as_str(),
                     search.with_struck,
                     search.standing_rules_only
                 ],
@@ -182,13 +182,13 @@ impl Store {
     pub fn read_entries(
         &self,
         caller: &Caller,
-        dock: &DockId,
+        floor: &FloorId,
         numbers: &[i64],
     ) -> Result<EntriesResponse> {
-        may_use(caller, dock)?;
+        may_use(caller, floor)?;
         let wanted = entries_to_read(numbers)?;
         self.read(|db| {
-            let place = fleet::place_of(db, dock)?;
+            let place = fleet::place_of(db, floor)?;
             let mut entries = Vec::with_capacity(wanted.len());
             for id in wanted {
                 entries.extend(select(
@@ -201,11 +201,11 @@ impl Store {
         })
     }
 
-    /// Everything in the place, oldest first, for the dockmaster's page.
-    pub fn all_entries(&self, caller: &Caller, dock: &DockId) -> Result<EntriesResponse> {
-        may_read_all(caller, dock)?;
+    /// Everything in the place, oldest first, for the foreman's page.
+    pub fn all_entries(&self, caller: &Caller, floor: &FloorId) -> Result<EntriesResponse> {
+        may_read_all(caller, floor)?;
         self.read(|db| {
-            let place = fleet::place_of(db, dock)?;
+            let place = fleet::place_of(db, floor)?;
             let entries = select(db, "WHERE place = ?1 ORDER BY id", [place.as_str()])?;
             Ok(EntriesResponse { entries, more: 0 })
         })
@@ -214,15 +214,15 @@ impl Store {
     pub fn strike_entry(
         &self,
         caller: &Caller,
-        dock: &DockId,
+        floor: &FloorId,
         id: i64,
         reason: &str,
         now: i64,
     ) -> Result<Entry> {
-        may_use(caller, dock)?;
+        may_use(caller, floor)?;
         let reason = strike_reason(reason)?;
         self.write(|tx| {
-            let place = fleet::place_of(tx, dock)?;
+            let place = fleet::place_of(tx, floor)?;
             let struck: Option<bool> = tx
                 .prepare_cached(
                     "SELECT struck_at IS NOT NULL FROM scratchpad_entries WHERE place = ?1 AND id = ?2",

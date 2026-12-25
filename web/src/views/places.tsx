@@ -47,7 +47,7 @@ export function AddPlaceDialog({ onClose }: { onClose: () => void }) {
         cache.again(queries.conversations().path);
       }}
     >
-      <Field label="Folder" hint="The full path on the machine that Boathouse runs on.">
+      <Field label="Folder" hint="The full path on the machine that Hopper runs on.">
         <input
           required
           value={key}

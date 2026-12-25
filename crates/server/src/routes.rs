@@ -11,18 +11,18 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, patch, post};
 use axum::{Json, Router};
-use boathouse_domain::tickets::{TicketNumber, TicketState};
-use boathouse_domain::{AgentId, PlaceKey, Refusal};
-use boathouse_host::terminals::Key;
-use boathouse_protocol::{
+use hopper_domain::tickets::{TicketNumber, TicketState};
+use hopper_domain::{AgentId, PlaceKey, Refusal};
+use hopper_host::terminals::Key;
+use hopper_protocol::{
     ActOnPlan, ActOnTicket, AddPlace, Agent, AgentTerminal, AgentsResponse, AssignResponse,
     AssignTicket, Conversation, ConversationsResponse, EditChannel, EditSettings, EditTicket,
-    EnginesResponse, EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenBoat, OpenChannel,
-    OpenDock, Person, Place, PlacesResponse, Plan, PlansResponse, Post, PostsResponse, PressKey,
+    EnginesResponse, EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenFloor,
+    OpenJob, Person, Place, PlacesResponse, Plan, PlansResponse, Post, PostsResponse, PressKey,
     Screen, SettingsResponse, TerminalKey, Ticket, TicketDetail, TicketsResponse,
     TranscriptResponse, WaitingResponse, WritePost,
 };
-use boathouse_store::TicketFilter;
+use hopper_store::TicketFilter;
 use serde::Deserialize;
 use std::sync::Arc;
 use std::time::Instant;
@@ -58,8 +58,8 @@ pub(crate) fn router(app: App) -> Router {
         ("/plans", get(plans)),
         ("/plans/{id}", get(plan)),
         ("/plans/{id}/act", post(act_on_plan)),
-        ("/docks", post(open_dock)),
-        ("/boats", post(open_boat)),
+        ("/floors", post(open_floor)),
+        ("/jobs", post(open_job)),
         ("/agents/{id}/stop", post(stop_turn)),
         ("/agents/{id}/restart", post(restart_agent)),
         ("/agents/{id}/terminal", get(terminal)),
@@ -122,7 +122,7 @@ async fn around(State(app): State<App>, mut request: Request, next: Next) -> Res
     }
 
     // Every session asks this again and again, whether or not there is anything.
-    if path == boathouse_engine::wire::NEXT && response.status() == StatusCode::OK {
+    if path == hopper_engine::wire::NEXT && response.status() == StatusCode::OK {
         return response;
     }
     app.log.request(&Line {
@@ -461,22 +461,22 @@ async fn agent(State(app): State<App>, Human(_): Human, Which(id): Which) -> Ans
     crew(app, move |crew| crew.agent(&id)).await.map(Json)
 }
 
-async fn open_dock(
+async fn open_floor(
     State(app): State<App>,
     Human(who): Human,
-    Body(wanted): Body<OpenDock>,
+    Body(wanted): Body<OpenFloor>,
 ) -> Answer<Agent> {
-    crew(app, move |crew| crew.open_dock(&who.caller, &wanted.place))
+    crew(app, move |crew| crew.open_floor(&who.caller, &wanted.place))
         .await
         .map(Json)
 }
 
-async fn open_boat(
+async fn open_job(
     State(app): State<App>,
     Human(who): Human,
-    Body(wanted): Body<OpenBoat>,
+    Body(wanted): Body<OpenJob>,
 ) -> Answer<Agent> {
-    crew(app, move |crew| crew.open_boat(&who.caller, &wanted))
+    crew(app, move |crew| crew.open_job(&who.caller, &wanted))
         .await
         .map(Json)
 }
@@ -560,8 +560,8 @@ async fn scratchpad(
     Which(id): Which,
 ) -> Answer<EntriesResponse> {
     app.store(move |store| match store.agent(&id)?.person {
-        Person::Dockmaster { dock_id, .. } => store.all_entries(&who.caller, &dock_id),
-        _ => Err(Refusal::conflict("only a dockmaster has a scratchpad").into()),
+        Person::Foreman { floor_id, .. } => store.all_entries(&who.caller, &floor_id),
+        _ => Err(Refusal::conflict("only a foreman has a scratchpad").into()),
     })
     .await
     .map(Json)

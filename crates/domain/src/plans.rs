@@ -1,11 +1,11 @@
-//! A float plan: the steps a skipper works through, each checked by the server before the next one starts.
+//! A plan: the steps an operator works through, each checked by the server before the next one starts.
 //!
 //! One step is open at a time, the first that has not ended. What happens to a plan makes a new one from the old. Only
 //! [`look`] can end a step as checked, and it takes what a checker said.
 
 use crate::text::{at_most, filled};
 use crate::tickets::{TicketNumber, words};
-use crate::{BoatId, Caller, DockId, Refusal};
+use crate::{Caller, FloorId, JobId, Refusal};
 use std::fmt;
 
 pub const MAX_TEXT: usize = 4000;
@@ -48,13 +48,13 @@ pub struct Plan {
     serde(tag = "stage", rename_all = "snake_case")
 )]
 pub enum Stage {
-    /// The skipper works on the open step, or answers what its checker found.
+    /// The operator works on the open step, or answers what its checker found.
     Working,
     /// The server has the open step checked.
     Checking {
         check: u32,
     },
-    /// It does not go on until the person or the dockmaster answers.
+    /// It does not go on until the person or the foreman answers.
     Held {
         hold: u32,
         because: Reason,
@@ -74,13 +74,13 @@ pub enum Stage {
     serde(tag = "kind", rename_all = "snake_case")
 )]
 pub enum Reason {
-    /// The skipper declined something that the checker says must be fixed.
+    /// The operator declined something that the checker says must be fixed.
     Declined,
     /// The checker still found something wrong after several looks.
     NotSettled,
     /// There is no result: the checker failed, or took too long.
     CheckFailed { why: String },
-    /// The skipper wants to change what it is measured by.
+    /// The operator wants to change what it is measured by.
     ChangeAsked { change: Change },
 }
 
@@ -91,7 +91,7 @@ pub struct Step {
     pub goal: String,
     /// What its checker holds it to. Only research may have none.
     pub criteria: Vec<String>,
-    /// The skipper's own account of what it did.
+    /// The operator's own account of what it did.
     pub result: Option<String>,
     /// How often a checker has looked at it and said something.
     pub looks: u32,
@@ -113,7 +113,7 @@ pub enum Ended {
     Unchecked,
     /// Its checker had nothing left that must be fixed.
     Passed,
-    /// The person or the dockmaster let it pass as it was.
+    /// The person or the foreman let it pass as it was.
     Approved { by: Judge, text: String },
 }
 
@@ -121,7 +121,7 @@ words!(
     /// Who answered a hold.
     Judge {
         Person = "person",
-        Dockmaster = "dockmaster",
+        Foreman = "foreman",
     }
 );
 
@@ -166,11 +166,11 @@ pub struct Item {
     serde(tag = "state", rename_all = "snake_case")
 )]
 pub enum ItemState {
-    /// It waits for the skipper's answer.
+    /// It waits for the operator's answer.
     Open,
-    /// The skipper says it did something about it.
+    /// The operator says it did something about it.
     Fixed { answer: String },
-    /// The skipper says why it did nothing.
+    /// The operator says why it did nothing.
     Declined { answer: String },
     /// A later look agreed that it is fixed.
     Resolved,
@@ -248,7 +248,7 @@ pub struct NewStep {
     pub criteria: Vec<String>,
 }
 
-/// What the skipper wants to be different, and why. What is absent stays as it is.
+/// What the operator wants to be different, and why. What is absent stays as it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(
     feature = "serde",
@@ -267,7 +267,7 @@ pub struct Change {
     pub later_steps: Option<Vec<NewStep>>,
 }
 
-/// What the skipper says to an item.
+/// What the operator says to an item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemAnswer {
     Fixed,
@@ -304,7 +304,7 @@ pub struct Report {
     pub blocking: Vec<Finding>,
     /// Only the first look may make them.
     pub suggestions: Vec<String>,
-    /// One for each item that the skipper says it fixed.
+    /// One for each item that the operator says it fixed.
     pub fixes: Vec<Fix>,
 }
 
@@ -318,7 +318,7 @@ pub struct Fix {
 /// How a hold is answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
-    /// The skipper goes on, with the words as its direction.
+    /// The operator goes on, with the words as its direction.
     Continue,
     /// It is right as it is.
     Approve,
@@ -326,33 +326,33 @@ pub enum Verdict {
     Refuse,
 }
 
-/// The skipper of the boat writes its plan. Nobody else does.
-pub fn check_writes(caller: &Caller, boat: &BoatId) -> Result<(), Refusal> {
-    match caller.boat() {
-        Some(own) if own == boat => Ok(()),
+/// The operator of the job writes its plan. Nobody else does.
+pub fn check_writes(caller: &Caller, job: &JobId) -> Result<(), Refusal> {
+    match caller.job() {
+        Some(own) if own == job => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only the boat's own skipper works on its plan",
+            "only the job's own operator works on its plan",
         )),
     }
 }
 
-/// The person and the dockmaster of the boat answer holds and stop plans.
-pub fn check_judges(caller: &Caller, dock: &DockId) -> Result<Judge, Refusal> {
+/// The person and the foreman of the job answer holds and stop plans.
+pub fn check_judges(caller: &Caller, floor: &FloorId) -> Result<Judge, Refusal> {
     match caller {
         Caller::Human => Ok(Judge::Person),
-        Caller::Dockmaster { dock: own, .. } if own == dock => Ok(Judge::Dockmaster),
+        Caller::Foreman { floor: own, .. } if own == floor => Ok(Judge::Foreman),
         _ => Err(Refusal::forbidden(
-            "only the person or the boat's dockmaster may do that to a plan",
+            "only the person or the job's foreman may do that to a plan",
         )),
     }
 }
 
 /// Those who work with a plan may read it.
-pub fn check_reads(caller: &Caller, boat: &BoatId, dock: &DockId) -> Result<(), Refusal> {
-    check_writes(caller, boat).or_else(|_| check_judges(caller, dock).map(drop))
+pub fn check_reads(caller: &Caller, job: &JobId, floor: &FloorId) -> Result<(), Refusal> {
+    check_writes(caller, job).or_else(|_| check_judges(caller, floor).map(drop))
 }
 
-/// Makes a plan for tickets that the skipper holds. `held` are the ones it does.
+/// Makes a plan for tickets that the operator holds. `held` are the ones it does.
 pub fn file(
     goals: &[String],
     tickets: &[TicketNumber],
@@ -403,7 +403,7 @@ impl Plan {
         })
     }
 
-    /// The open step while the skipper may work on it.
+    /// The open step while the operator may work on it.
     fn working(&mut self) -> Result<&mut Step, Refusal> {
         match &self.stage {
             Stage::Working => {}
@@ -454,7 +454,7 @@ impl Plan {
     }
 }
 
-/// The skipper answers items of the open step. All of them or none.
+/// The operator answers items of the open step. All of them or none.
 pub fn answer_items(
     plan: &Plan,
     answers: &[(ItemId, ItemAnswer, String)],
@@ -486,7 +486,7 @@ pub fn answer_items(
     Ok(plan)
 }
 
-/// The skipper says that the open step is done.
+/// The operator says that the open step is done.
 pub fn end_step(plan: &Plan, result: &str, files: Files) -> Result<Plan, Refusal> {
     let mut plan = plan.clone();
     let step = plan.working()?;
@@ -519,7 +519,7 @@ pub fn end_step(plan: &Plan, result: &str, files: Files) -> Result<Plan, Refusal
     Ok(plan)
 }
 
-/// Something that must be fixed and that the skipper will not fix.
+/// Something that must be fixed and that the operator will not fix.
 fn is_declined(item: &Item) -> bool {
     item.id.is_blocking() && matches!(item.state, ItemState::Declined { .. })
 }
@@ -619,7 +619,7 @@ fn cut(text: &str) -> String {
     text.trim().chars().take(MAX_TEXT).collect()
 }
 
-/// The person or the dockmaster answers hold number `hold`.
+/// The person or the foreman answers hold number `hold`.
 pub fn answer_hold(
     plan: &Plan,
     judge: Judge,
@@ -643,7 +643,7 @@ pub fn answer_hold(
     let is_recheck = matches!(because, Reason::CheckFailed { .. }) && verdict == Verdict::Continue;
     if text.is_empty() && verdict != Verdict::Approve && !is_recheck {
         return Err(Refusal::invalid(
-            "tell the skipper what to do next, or why not",
+            "tell the operator what to do next, or why not",
         ));
     }
     let approved = Ended::Approved {
@@ -677,7 +677,7 @@ pub fn answer_hold(
             plan.end_open(approved)?;
         }
         (Reason::CheckFailed { .. }, Verdict::Approve) => {
-            if judge == Judge::Dockmaster && text.is_empty() {
+            if judge == Judge::Foreman && text.is_empty() {
                 return Err(Refusal::invalid(
                     "nothing has checked this step: say why it may pass, or continue has it checked again",
                 ));
@@ -703,7 +703,7 @@ pub fn answer_hold(
     Ok(plan)
 }
 
-/// The skipper changes what is still ahead. What it is measured by right now changes only once somebody agrees.
+/// The operator changes what is still ahead. What it is measured by right now changes only once somebody agrees.
 pub fn change(plan: &Plan, wanted: &Change) -> Result<Plan, Refusal> {
     let mut plan = plan.clone();
     plan.working()?;
@@ -774,20 +774,20 @@ pub fn stop(plan: &Plan, why: &str) -> Result<Plan, Refusal> {
 /// Who made a plan go on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mover {
-    Skipper,
+    Operator,
     Checker,
     Judge(Judge, Verdict),
 }
 
-/// What Boathouse tells the two agents who could not know. Whoever made the change has its answer already.
+/// What Hopper tells the two agents who could not know. Whoever made the change has its answer already.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Notices {
-    pub skipper: Option<String>,
-    pub dockmaster: Option<String>,
+    pub operator: Option<String>,
+    pub foreman: Option<String>,
 }
 
-/// `boat` is the name of the plan's boat, and `text` what a judge said.
-pub fn notices(before: &Plan, after: &Plan, by: Mover, boat: &str, text: &str) -> Notices {
+/// `job` is the name of the plan's job, and `text` what a judge said.
+pub fn notices(before: &Plan, after: &Plan, by: Mover, job: &str, text: &str) -> Notices {
     let number = before.open_step().map_or(0, |open| open + 1);
     let ended = after.open_step() != before.open_step();
     let next = match &after.stage {
@@ -804,8 +804,8 @@ pub fn notices(before: &Plan, after: &Plan, by: Mover, boat: &str, text: &str) -
         }
         Stage::Held { .. } | Stage::Stopped { .. } => String::new(),
     };
-    let skipper = match (by, &after.stage) {
-        (Mover::Skipper, _) | (_, Stage::Held { .. } | Stage::Stopped { .. }) => None,
+    let operator = match (by, &after.stage) {
+        (Mover::Operator, _) | (_, Stage::Held { .. } | Stage::Stopped { .. }) => None,
         (Mover::Checker, _) if ended => Some(format!("Step {number} passed its check. {next}")),
         (Mover::Checker, _) => Some(format!(
             "The check of step {number} found something. {next}"
@@ -813,7 +813,7 @@ pub fn notices(before: &Plan, after: &Plan, by: Mover, boat: &str, text: &str) -
         (Mover::Judge(judge, verdict), _) => {
             let who = match judge {
                 Judge::Person => "The person",
-                Judge::Dockmaster => "The dockmaster",
+                Judge::Foreman => "The foreman",
             };
             let did = match verdict {
                 Verdict::Continue => "had the plan go on",
@@ -828,34 +828,31 @@ pub fn notices(before: &Plan, after: &Plan, by: Mover, boat: &str, text: &str) -
             Some(format!("{who} {did} at step {number}.{said} {next}"))
         }
     };
-    let dockmaster = match &after.stage {
+    let foreman = match &after.stage {
         Stage::Held { because, .. } => {
             let why = match because {
                 Reason::Declined => {
-                    "its skipper will not fix something that the checker says must be"
+                    "its operator will not fix something that the checker says must be"
                 }
                 Reason::NotSettled => "the checker still finds something wrong",
                 Reason::CheckFailed { .. } => "its check gave no result",
-                Reason::ChangeAsked { .. } => "its skipper asks to change what it is measured by",
+                Reason::ChangeAsked { .. } => "its operator asks to change what it is measured by",
             };
             Some(format!(
-                "The plan of {boat} is held at step {number}: {why}. See read_plan, and answer with answer_hold. The \
+                "The plan of {job} is held at step {number}: {why}. See read_plan, and answer with answer_hold. The \
                  person can answer it too."
             ))
         }
         _ => None,
     };
-    Notices {
-        skipper,
-        dockmaster,
-    }
+    Notices { operator, foreman }
 }
 
-/// Tells the skipper that its plan was stopped.
+/// Tells the operator that its plan was stopped.
 pub fn stop_notice(judge: Judge, why: &str) -> String {
     let who = match judge {
         Judge::Person => "The person",
-        Judge::Dockmaster => "The dockmaster",
+        Judge::Foreman => "The foreman",
     };
     format!("{who} stopped your plan. Go on without it, unless this says otherwise:\n\n{why}")
 }

@@ -1,6 +1,6 @@
 //! Stands in for a model: speaks as Anthropic's Messages API does, and plays the script in the newest post.
 
-use boathouse_fake_engine::{Script, Step, http};
+use hopper_fake_engine::{Script, Step, http};
 use serde_json::{Value, json};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -156,7 +156,7 @@ fn play(body: &Value) -> Play {
             Play::Call("Bash".to_owned(), json!({"command": command}))
         }
         Some(Step::Call { tool, arguments }) => {
-            let ours = format!("mcp__boathouse__{tool}");
+            let ours = format!("mcp__hopper__{tool}");
             let name = if offered(&ours) { ours } else { tool.clone() };
             Play::Call(name, arguments.clone())
         }

@@ -72,7 +72,7 @@ fn an_unused_branch_goes_and_its_last_commit_stays_for_a_while() {
     let forget = |name: &str| case.with(|ctx, repository| forget_kept(ctx, repository, name));
     assert!(forget("refs/heads/back").is_err());
     assert_eq!(forget(&kept), Ok(()));
-    assert_eq!(case.git(&["for-each-ref", "refs/boathouse"]), "");
+    assert_eq!(case.git(&["for-each-ref", "refs/hopper"]), "");
     assert!(case.branch("one", later()).is_err());
 }
 
@@ -236,7 +236,7 @@ fn a_closed_copy_takes_its_branch_along_only_when_the_work_has_landed() {
     );
     assert_eq!(deleted, []);
 
-    // The skipper went on under another name, and that landed.
+    // The operator went on under another name, and that landed.
     for ours in [false, true] {
         let copy = make();
         run_git(&copy.path, &["switch", "-qc", "named"]);

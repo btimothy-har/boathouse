@@ -2,8 +2,8 @@ use crate::{
     ActOnTicket, AssignTicket, Change, ChangeBody, Conversation, ConversationKind, EditTicket,
     Person, TicketAction, WritePost,
 };
-use boathouse_domain::tickets::{CloseReason, TicketNumber, TicketState};
-use boathouse_domain::{AgentId, BoatId, DockId, PlaceKey};
+use hopper_domain::tickets::{CloseReason, TicketNumber, TicketState};
+use hopper_domain::{AgentId, FloorId, JobId, PlaceKey};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -45,22 +45,22 @@ fn a_null_parent_differs_from_no_parent_field() {
 
 #[test]
 fn ids_are_checked_while_reading() {
-    let wrong = read::<AssignTicket>(json!({"boat_id": "kestrel-42"})).expect_err("not an id");
-    assert!(wrong.contains("not a boat id"), "{wrong}");
+    let wrong = read::<AssignTicket>(json!({"job_id": "kestrel-42"})).expect_err("not an id");
+    assert!(wrong.contains("not a job id"), "{wrong}");
     assert!(!wrong.contains("kestrel"), "{wrong}");
-    let boat = BoatId::mint(7);
-    let right: AssignTicket = read(json!({"boat_id": boat.as_str()})).expect("an id");
-    assert_eq!(right.boat_id, boat);
+    let job = JobId::mint(7);
+    let right: AssignTicket = read(json!({"job_id": job.as_str()})).expect("an id");
+    assert_eq!(right.job_id, job);
 }
 
 #[test]
 fn people_and_changes_read_back_as_written() {
-    let person = Person::Dockmaster {
+    let person = Person::Foreman {
         agent_id: AgentId::mint(1),
-        dock_id: DockId::mint(2),
+        floor_id: FloorId::mint(2),
     };
     let written = serde_json::to_value(&person).expect("writes");
-    assert_eq!(written["kind"], "dockmaster");
+    assert_eq!(written["kind"], "foreman");
     assert_eq!(read(written), Ok(person));
 
     let change = Change {

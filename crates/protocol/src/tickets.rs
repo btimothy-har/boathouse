@@ -1,8 +1,8 @@
-use crate::{BoatRef, Person};
-use boathouse_domain::tickets::{
+use crate::{JobRef, Person};
+use hopper_domain::tickets::{
     Action, CloseReason, LabelColour, LinkKind, Seen, TicketNumber, TicketState,
 };
-use boathouse_domain::{AgentId, BoatId, PlaceKey};
+use hopper_domain::{AgentId, JobId, PlaceKey};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// A ticket as the board shows it.
@@ -19,7 +19,7 @@ pub struct Ticket {
     pub rank: Option<u32>,
     pub holder: Option<Person>,
     pub held_since: Option<i64>,
-    pub assigned_to: Option<BoatRef>,
+    pub assigned_to: Option<JobRef>,
     /// Who last reported it done, while it is done.
     pub done_by: Option<Person>,
     pub closed_as: Option<CloseReason>,
@@ -186,16 +186,16 @@ fn present<'de, D: Deserializer<'de>>(raw: D) -> Result<Option<Option<TicketNumb
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SeenHolder {
     Human,
-    Dockmaster { agent_id: AgentId },
-    Skipper { boat_id: BoatId },
+    Foreman { agent_id: AgentId },
+    Operator { job_id: JobId },
 }
 
 impl From<SeenHolder> for Seen {
     fn from(seen: SeenHolder) -> Self {
         match seen {
             SeenHolder::Human => Self::Human,
-            SeenHolder::Dockmaster { agent_id } => Self::Dockmaster(agent_id),
-            SeenHolder::Skipper { boat_id } => Self::Skipper(boat_id),
+            SeenHolder::Foreman { agent_id } => Self::Foreman(agent_id),
+            SeenHolder::Operator { job_id } => Self::Operator(job_id),
         }
     }
 }
@@ -203,8 +203,8 @@ impl From<SeenHolder> for Seen {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssignTicket {
-    pub boat_id: BoatId,
-    /// What to tell the boat.
+    pub job_id: JobId,
+    /// What to tell the job.
     #[serde(default)]
     pub text: Option<String>,
     /// Who held the ticket when the sender last read it. Needed when someone else does.

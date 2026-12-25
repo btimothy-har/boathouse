@@ -5,7 +5,7 @@ use crate::clock::{DAY, day, is_day, now};
 use crate::folders::make_folder;
 use crate::log::Log;
 use crate::settings::SettingsFile;
-use boathouse_store::Store;
+use hopper_store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -96,7 +96,7 @@ pub(crate) async fn keep_up(
             Ok(done) => {
                 for (what, result) in done {
                     if let Err(why) = result {
-                        eprintln!("boathouse: {what} failed: {why}");
+                        eprintln!("hopper: {what} failed: {why}");
                         log.failed(what, &why);
                     }
                 }
@@ -116,9 +116,9 @@ mod tests {
 
     #[test]
     fn there_is_one_backup_a_day_and_the_oldest_go() {
-        let folder = std::env::temp_dir().join(format!("boathouse-daily-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("hopper-daily-{}", std::process::id()));
         std::fs::create_dir(&folder).expect("make a folder");
-        let store = Store::open(&folder.join("boathouse.db")).expect("open");
+        let store = Store::open(&folder.join("hopper.db")).expect("open");
         let backups = folder.join("backups");
         let days = || -> Vec<String> { kept(&backups).into_iter().map(|k| k.day).collect() };
         back_up(&store, &backups, 0, 0).expect("none");

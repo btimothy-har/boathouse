@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <title>Boathouse</title>
+  <title>Hopper</title>
   <rect width="32" height="32" rx="7" fill="#14343b" />
-  <path d="M6 19h20l-3.5 6h-13z" fill="#f4b860" />
-  <path d="M15 6v11H8zM17 9v8h6z" fill="#fff" />
+  <path d="M6 8h20l-7 9v4h-6v-4z" fill="#fff" />
+  <path d="M13 23h6v3h-6z" fill="#f4b860" />
 </svg>

@@ -2,13 +2,13 @@
 
 mod common;
 
-use boathouse_domain::AgentId;
-use boathouse_domain::Caller::{self, Human};
-use boathouse_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
-use boathouse_domain::tickets::CloseReason;
-use boathouse_protocol::*;
-use boathouse_store::Store;
 use common::*;
+use hopper_domain::AgentId;
+use hopper_domain::Caller::{self, Human};
+use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
+use hopper_domain::tickets::CloseReason;
+use hopper_protocol::*;
+use hopper_store::Store;
 
 fn say(text: &str, key: Option<&str>) -> WritePost {
     WritePost {
@@ -64,7 +64,7 @@ fn a_post_sent_twice_is_written_once() {
     let page = store.posts(&Human, id, None, None).expect("read");
     assert_eq!(page.posts, [first]);
     assert_eq!(
-        refused(store.write_post(&dockmaster(1), id, &say("x", Some("k")), 9)),
+        refused(store.write_post(&foreman(1), id, &say("x", Some("k")), 9)),
         Conflict
     );
     let release = store
@@ -116,7 +116,7 @@ fn read_marks_only_move_forward_and_only_to_what_is_there() {
         .iter()
         .map(|t| {
             store
-                .write_post(&dockmaster(1), id, &say(t, None), 5)
+                .write_post(&foreman(1), id, &say(t, None), 5)
                 .expect("post")
                 .id
         })
@@ -143,10 +143,7 @@ fn read_marks_only_move_forward_and_only_to_what_is_there() {
     store.mark_read(&Human, id, posts[0], 8).expect("mark");
     assert_eq!(general(&store).unread, 0);
     assert_eq!(store.changes_after(None).expect("start").cursor, cursor);
-    assert_eq!(
-        refused(store.mark_read(&dockmaster(1), id, 1, 9)),
-        Forbidden
-    );
+    assert_eq!(refused(store.mark_read(&foreman(1), id, 1, 9)), Forbidden);
 }
 
 #[test]
@@ -162,8 +159,8 @@ fn channels_open_archive_and_come_back() {
         let id = general(&store).id;
         assert_eq!(refused(store.archive_channel(by, id, false, 5)), Forbidden);
     };
-    refused_to(&dockmaster(1));
-    refused_to(&skipper(1));
+    refused_to(&foreman(1));
+    refused_to(&operator(1));
     let release = store
         .open_channel(&Human, &channel("#Release"), 5)
         .expect("open");
@@ -204,7 +201,7 @@ fn channels_open_archive_and_come_back() {
 }
 
 #[test]
-fn a_skipper_sees_and_uses_its_own_line_and_its_places_tickets_only() {
+fn an_operator_sees_and_uses_its_own_line_and_its_places_tickets_only() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
@@ -214,7 +211,9 @@ fn a_skipper_sees_and_uses_its_own_line_and_its_places_tickets_only() {
         .expect("get")
         .ticket
         .conversation_id;
-    let seen = store.conversations(&skipper(1), None, false).expect("list");
+    let seen = store
+        .conversations(&operator(1), None, false)
+        .expect("list");
     let [line, ticket] = seen.as_slice() else {
         panic!("{seen:?}");
     };
@@ -222,12 +221,12 @@ fn a_skipper_sees_and_uses_its_own_line_and_its_places_tickets_only() {
     let own = AgentId::mint(1);
     assert!(matches!(
         &line.about,
-        ConversationKind::Direct { agent: Person::Skipper { agent_id, .. } } if *agent_id == own
+        ConversationKind::Direct { agent: Person::Operator { agent_id, .. } } if *agent_id == own
     ));
     store
-        .write_post(&skipper(1), id, &say("on it", None), 5)
+        .write_post(&operator(1), id, &say("on it", None), 5)
         .expect("post");
-    for (caller, conversation) in [(skipper(1), general(&store).id), (skipper(5), id)] {
+    for (caller, conversation) in [(operator(1), general(&store).id), (operator(5), id)] {
         assert_eq!(
             refused(store.posts(&caller, conversation, None, None)),
             Forbidden
@@ -249,7 +248,7 @@ fn a_closed_ticket_stays_listed_while_something_is_unread() {
     let close = TicketAction::Close {
         reason: CloseReason::Dropped,
     };
-    let ticket = moved(&store, &dockmaster(1), number, close);
+    let ticket = moved(&store, &foreman(1), number, close);
     assert_eq!(names(&store, false), ["general", "#1"]);
     store
         .mark_read(&Human, ticket.conversation_id, i64::MAX, 9)
@@ -268,13 +267,13 @@ fn an_ask_is_open_until_the_person_says_something_there() {
     };
     let ticket = ready(&store, "t");
     let (here, elsewhere) = (line(ticket), line(file(&store, "u")));
-    moved(&store, &skipper(1), ticket, TicketAction::Claim);
+    moved(&store, &operator(1), ticket, TicketAction::Claim);
     let ask =
         |caller: &Caller, id| store.ask(caller, id, &say("Which?", Some(&format!("k{id}"))), 5);
     assert_eq!(refused(ask(&Human, here)), Forbidden);
-    let first = ask(&dockmaster(1), here).expect("ask");
-    assert_eq!(ask(&dockmaster(1), here).expect("again").id, first.id);
-    let other = ask(&dockmaster(1), elsewhere).expect("ask");
+    let first = ask(&foreman(1), here).expect("ask");
+    assert_eq!(ask(&foreman(1), here).expect("again").id, first.id);
+    let other = ask(&foreman(1), elsewhere).expect("ask");
     let open = || -> Vec<i64> {
         let found = store.open_asks().expect("list");
         found.iter().map(|ask| ask.post.id).collect()
@@ -283,7 +282,7 @@ fn an_ask_is_open_until_the_person_says_something_there() {
     assert_eq!(store.open_asks().expect("list")[0].conversation.id, here);
 
     // Another agent's opinion is no answer, and neither is what the person says elsewhere.
-    let opinion = store.write_post(&skipper(1), here, &say("this one", None), 6);
+    let opinion = store.write_post(&operator(1), here, &say("this one", None), 6);
     opinion.expect("post");
     let general = general(&store).id;
     let aside = store.write_post(&Human, general, &say("hello", None), 6);
@@ -295,10 +294,10 @@ fn an_ask_is_open_until_the_person_says_something_there() {
     let heard: Vec<&Person> = answer.receipts.iter().map(|r| &r.agent).collect();
     let has = |wanted: AgentId| {
         heard.iter().any(|person| {
-            matches!(person, Person::Skipper { agent_id, .. } | Person::Dockmaster { agent_id, .. } if *agent_id == wanted)
+            matches!(person, Person::Operator { agent_id, .. } | Person::Foreman { agent_id, .. } if *agent_id == wanted)
         })
     };
-    assert!(heard.len() == 2 && has(dock_agent(1)) && has(AgentId::mint(1)));
+    assert!(heard.len() == 2 && has(floor_agent(1)) && has(AgentId::mint(1)));
     assert_eq!(open(), [other.id]);
     let state = |id, post| {
         let page = store.posts(&Human, id, None, None).expect("read");
@@ -308,51 +307,53 @@ fn an_ask_is_open_until_the_person_says_something_there() {
     assert_eq!(state(here, answer.id), None);
     let more = store.write_post(&Human, here, &say("Or not.", None), 8);
     let more = more.expect("post").receipts.len();
-    assert_eq!(more, 2, "the holder, and the dockmaster as for every post");
+    assert_eq!(more, 2, "the holder, and the foreman as for every post");
 
     let theirs = store
-        .ask(&skipper(1), elsewhere, &say("How?", Some("s")), 8)
+        .ask(&operator(1), elsewhere, &say("How?", Some("s")), 8)
         .expect("ask");
     assert_eq!(open(), [other.id, theirs.id]);
     let closed = store.close_agent(&Human, &AgentId::mint(1), None, 9);
     closed.expect("close");
     assert_eq!(state(elsewhere, theirs.id), Some(Ask::Withdrawn));
     let late = store.write_post(&Human, elsewhere, &say("Yes.", None), 10);
-    // Its dockmaster is there still, and has asked too.
+    // Its foreman is there still, and has asked too.
     assert_eq!(late.expect("post").receipts.len(), 1);
     assert_eq!(state(elsewhere, theirs.id), Some(Ask::Withdrawn));
     assert_eq!(open(), Vec::<i64>::new());
 }
 
 #[test]
-fn a_skippers_question_is_answered_by_its_dockmaster_or_by_the_person() {
+fn an_operators_question_is_answered_by_its_foreman_or_by_the_person() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
     let ticket = ready(&store, "t");
-    let here = moved(&store, &skipper(1), ticket, TicketAction::Claim).conversation_id;
-    let lines = store.conversations(&skipper(1), None, false).expect("list");
+    let here = moved(&store, &operator(1), ticket, TicketAction::Claim).conversation_id;
+    let lines = store
+        .conversations(&operator(1), None, false)
+        .expect("list");
     let is_own = |c: &&Conversation| matches!(c.about, ConversationKind::Direct { .. });
     let own_line = lines.iter().find(is_own).expect("a line").id;
     let ask = |caller: &Caller, id, now| store.ask(caller, id, &say("Which?", None), now);
-    assert_eq!(refused(ask(&skipper(1), own_line, 5)), Invalid);
+    assert_eq!(refused(ask(&operator(1), own_line, 5)), Invalid);
     let state = |post: &Post| {
         let page = store.posts(&Human, here, None, None).expect("read");
         page.posts.iter().find(|p| p.id == post.id).expect("it").ask
     };
 
-    let first = ask(&skipper(1), here, 5).expect("ask");
-    let colleague = store.write_post(&skipper(2), here, &say("this one", None), 6);
+    let first = ask(&operator(1), here, 5).expect("ask");
+    let colleague = store.write_post(&operator(2), here, &say("this one", None), 6);
     colleague.expect("post");
     assert_eq!(state(&first), Some(Ask::Open));
-    let answer = store.write_post(&dockmaster(1), here, &say("The first.", None), 7);
+    let answer = store.write_post(&foreman(1), here, &say("The first.", None), 7);
     let answer = answer.expect("post");
     assert_eq!(state(&first), Some(Ask::Answered { by: answer.id }));
     assert_eq!(answer.receipts.len(), 1);
 
-    // The dockmaster passes the next one on, and what the person says answers both.
-    let second = ask(&skipper(1), here, 8).expect("ask");
-    let passed_on = ask(&dockmaster(1), here, 9).expect("ask");
+    // The foreman passes the next one on, and what the person says answers both.
+    let second = ask(&operator(1), here, 8).expect("ask");
+    let passed_on = ask(&foreman(1), here, 9).expect("ask");
     assert_eq!(state(&second), Some(Ask::Open));
     let answer = store.write_post(&Human, here, &say("The second.", None), 10);
     let answer = answer.expect("post");

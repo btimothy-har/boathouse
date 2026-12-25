@@ -36,7 +36,7 @@ impl Standin {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         // A socket's path may have 103 bytes on macOS, where the temporary folder is long already.
         let folder = std::env::temp_dir().join(format!(
-            "bt{}-{}",
+            "ht{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));

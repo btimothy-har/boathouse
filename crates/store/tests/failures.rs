@@ -3,15 +3,15 @@
 
 mod common;
 
-use boathouse_domain::Caller::Human;
-use boathouse_domain::deliveries::Ending;
-use boathouse_domain::fleet::Trouble;
-use boathouse_domain::plans::{Outcome, Stage, StepKind};
-use boathouse_domain::tickets::CloseReason;
-use boathouse_domain::{AgentId, BoatId, DockId, SessionId};
-use boathouse_protocol::*;
-use boathouse_store::{Ended, NewToken, Store, StoreError, WriteEntry};
 use common::*;
+use hopper_domain::Caller::Human;
+use hopper_domain::deliveries::Ending;
+use hopper_domain::fleet::Trouble;
+use hopper_domain::plans::{Outcome, Stage, StepKind};
+use hopper_domain::tickets::CloseReason;
+use hopper_domain::{AgentId, FloorId, JobId, SessionId};
+use hopper_protocol::*;
+use hopper_store::{Ended, NewToken, Store, StoreError, WriteEntry};
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
@@ -44,8 +44,8 @@ type Work = (&'static str, fn(&Store) -> Result<(), StoreError>);
 const WRITES: &[Work] = &[
     ("file", |s| {
         let new = FileTicket {
-            parent: Some(boathouse_domain::tickets::TicketNumber(1)),
-            waits_for: vec![boathouse_domain::tickets::TicketNumber(1)],
+            parent: Some(hopper_domain::tickets::TicketNumber(1)),
+            waits_for: vec![hopper_domain::tickets::TicketNumber(1)],
             labels: vec!["new-label".into()],
             ..wanted("x")
         };
@@ -53,8 +53,8 @@ const WRITES: &[Work] = &[
     }),
     ("claim", |s| {
         let mut claim = act(TicketAction::Claim, "");
-        claim.branch = Some("boat/x".into());
-        s.act_on_ticket(&skipper(1), &repo(), number(2), &claim, 50)
+        claim.branch = Some("job/x".into());
+        s.act_on_ticket(&operator(1), &repo(), number(2), &claim, 50)
             .map(drop)
     }),
     ("rerank", |s| {
@@ -84,7 +84,7 @@ const WRITES: &[Work] = &[
     }),
     ("assign", |s| {
         let to = AssignTicket {
-            boat_id: BoatId::mint(1),
+            job_id: JobId::mint(1),
             text: Some("please".into()),
             seen_holder: None,
             key: None,
@@ -106,7 +106,7 @@ const WRITES: &[Work] = &[
     }),
     ("start a session", |s| {
         let token = NewToken {
-            id: boathouse_domain::TokenId::mint(9),
+            id: hopper_domain::TokenId::mint(9),
             secret: "a session",
         };
         s.start_session(&SessionId::mint(9), &AgentId::mint(3), "one", &token, 50)
@@ -120,8 +120,8 @@ const WRITES: &[Work] = &[
         };
         s.end_turn(&SessionId::mint(1), &ended, 50)
     }),
-    ("tell of a skipper that stopped", |s| {
-        s.skipper_stopped(&AgentId::mint(2), Trouble::Idle, "", 50)
+    ("tell of an operator that stopped", |s| {
+        s.operator_stopped(&AgentId::mint(2), Trouble::Idle, "", 50)
     }),
     ("say how many wait", |s| {
         s.next_post(&SessionId::mint(2), &[], "again", 50).map(drop)
@@ -135,13 +135,13 @@ const WRITES: &[Work] = &[
     ("type an answer", |s| {
         s.typed(&SessionId::mint(1), "typed", "yes", 50)
     }),
-    ("open a dock", |s| {
-        let ids = (&boathouse_domain::DockId::mint(9), &dock_agent(9));
-        s.open_dock(&Human, &key("/work/empty"), ids, 50).map(drop)
+    ("open a floor", |s| {
+        let ids = (&hopper_domain::FloorId::mint(9), &floor_agent(9));
+        s.open_floor(&Human, &key("/work/empty"), ids, 50).map(drop)
     }),
-    ("open a boat", |s| {
-        let ids = (&BoatId::mint(9), &AgentId::mint(9));
-        s.open_boat(&Human, &repo(), "new", ids, 50).map(drop)
+    ("open a job", |s| {
+        let ids = (&JobId::mint(9), &AgentId::mint(9));
+        s.open_job(&Human, &repo(), "new", ids, 50).map(drop)
     }),
     ("an agent ends", |s| {
         s.agent_ended(&AgentId::mint(1), "it crashed", 50)
@@ -161,7 +161,8 @@ const WRITES: &[Work] = &[
         file_plan(s, 1, &[number(8)], &[StepKind::Build], 50).map(drop)
     }),
     ("end a step", |s| {
-        s.end_plan_step(&skipper(2), "did it", "tree", 50).map(drop)
+        s.end_plan_step(&operator(2), "did it", "tree", 50)
+            .map(drop)
     }),
     ("stop a plan", |s| {
         let stop = ActOnPlan::Stop { text: "no".into() };
@@ -181,7 +182,7 @@ const WRITES: &[Work] = &[
             standing_rule: false,
             key: None,
         };
-        s.write_entry(&dockmaster(1), &DockId::mint(1), &new, 50)
+        s.write_entry(&foreman(1), &FloorId::mint(1), &new, 50)
             .map(drop)
     }),
     ("a check fails", |s| {
@@ -190,19 +191,19 @@ const WRITES: &[Work] = &[
     }),
     ("use a link", |s| {
         let browser = NewToken {
-            id: boathouse_domain::TokenId::mint(8),
+            id: hopper_domain::TokenId::mint(8),
             secret: "browser",
         };
         s.use_link("link", &browser, 50)
     }),
 ];
 
-fn number(n: u32) -> boathouse_domain::tickets::TicketNumber {
-    boathouse_domain::tickets::TicketNumber(n)
+fn number(n: u32) -> hopper_domain::tickets::TicketNumber {
+    hopper_domain::tickets::TicketNumber(n)
 }
 
-/// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by boat 2, which has a plan for them, 7 by
-/// boat 3, whose plan is being checked, and 8 by boat 1. One place has no dock.
+/// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by job 2, which has a plan for them, 7 by
+/// job 3, whose plan is being checked, and 8 by job 1. One place has no floor.
 fn fill(store: &Store) {
     crew(store);
     let empty = AddPlace {
@@ -215,10 +216,10 @@ fn fill(store: &Store) {
         ready(store, title);
     }
     for n in [5, 6] {
-        moved(store, &skipper(2), number(n), TicketAction::Claim);
+        moved(store, &operator(2), number(n), TicketAction::Claim);
     }
     let to = AssignTicket {
-        boat_id: BoatId::mint(1),
+        job_id: JobId::mint(1),
         text: None,
         seen_holder: None,
         key: None,
@@ -227,25 +228,25 @@ fn fill(store: &Store) {
         .assign_ticket(&Human, &repo(), number(3), &to, 40)
         .expect("assign");
     file_plan(store, 2, &[number(5), number(6)], &[StepKind::Build], 40).expect("a plan");
-    for (boat, title) in [(3, "g"), (1, "h")] {
+    for (job, title) in [(3, "g"), (1, "h")] {
         let ticket = ready(store, title);
-        moved(store, &skipper(boat), ticket, TicketAction::Claim);
+        moved(store, &operator(job), ticket, TicketAction::Claim);
     }
     file_plan(store, 3, &[number(7)], &[StepKind::Build], 40).expect("a plan");
-    let checking = store.end_plan_step(&skipper(3), "did it", "tree", 40);
+    let checking = store.end_plan_step(&operator(3), "did it", "tree", 40);
     assert_eq!(
         checking.expect("ends").plan.stage,
         Stage::Checking { check: 1 }
     );
     let link = NewToken {
-        id: boathouse_domain::TokenId::mint(7),
+        id: hopper_domain::TokenId::mint(7),
         secret: "link",
     };
     store.add_link(&link, 40).expect("link");
-    // Boat 2 runs, has asked the person something, has taken one post and was handed another.
+    // Job 2 runs, has asked the person something, has taken one post and was handed another.
     let session = SessionId::mint(1);
     let token = NewToken {
-        id: boathouse_domain::TokenId::mint(1),
+        id: hopper_domain::TokenId::mint(1),
         secret: "running",
     };
     store
@@ -260,7 +261,7 @@ fn fill(store: &Store) {
     // In the other ticket, since what the person writes next would answer it.
     let other = store.ticket(&Human, &repo(), number(6)).expect("a ticket");
     store
-        .ask(&skipper(2), other.ticket.conversation_id, &ask, 40)
+        .ask(&operator(2), other.ticket.conversation_id, &ask, 40)
         .expect("ask");
     for mark in ["first", "second"] {
         let post = WritePost {
@@ -276,14 +277,14 @@ fn fill(store: &Store) {
             store.take(&session, mark, 40).expect("take");
         }
     }
-    // The dockmaster runs, and was told how many updates wait.
+    // The foreman runs, and was told how many updates wait.
     let session = SessionId::mint(2);
     let token = NewToken {
-        id: boathouse_domain::TokenId::mint(2),
+        id: hopper_domain::TokenId::mint(2),
         secret: "running too",
     };
     store
-        .start_session(&session, &dock_agent(1), "one", &token, 40)
+        .start_session(&session, &floor_agent(1), "one", &token, 40)
         .expect("start");
     store.next_post(&session, &[], "count", 40).expect("next");
 }

@@ -19,7 +19,7 @@ pub struct Script {
 pub enum Step {
     /// Is busy for this many milliseconds. Escape cuts it short.
     Wait(u64),
-    /// Calls a tool of Boathouse's.
+    /// Calls a tool of Hopper's.
     Call { tool: String, arguments: Value },
     /// Has a subagent call it.
     Delegate { tool: String, arguments: Value },

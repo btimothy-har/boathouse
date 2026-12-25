@@ -1,6 +1,6 @@
-//! Everything Boathouse remembers, in one SQLite file.
+//! Everything Hopper remembers, in one SQLite file.
 //!
-//! Each public write is one transaction: load the facts, ask `boathouse-domain`, write what it answers, and record the
+//! Each public write is one transaction: load the facts, ask `hopper-domain`, write what it answers, and record the
 //! change. A write that is refused or fails leaves nothing behind. The clock is an argument everywhere.
 
 mod agents;
@@ -32,7 +32,7 @@ pub use sessions::Talk;
 pub use tickets::{Assigned, TicketFilter};
 pub use tokens::{BROWSER_LIFE, Credential, LINK_LIFE, NewToken, TokenKind, call_key};
 
-use boathouse_domain::Refusal;
+use hopper_domain::Refusal;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::fmt;
 use std::path::{Path, PathBuf};

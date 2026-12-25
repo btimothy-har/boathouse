@@ -1,15 +1,15 @@
 //! Clears away what agents leave behind in a person's repository: branches and worktrees that nobody used for a while.
 //!
-//! Only what the store knows to be made by Boathouse or an agent is ever looked at. Whatever is in doubt stays.
+//! Only what the store knows to be made by Hopper or an agent is ever looked at. Whatever is in doubt stays.
 
 use crate::clock::now;
 use crate::crew::Crew;
 use crate::log::Log;
 use crate::settings::SettingsFile;
-use boathouse_domain::leftovers::{Change, Thing, Touch, is_left_over};
-use boathouse_domain::{BoatId, DockId, PlaceKey, SessionId};
-use boathouse_host::git::{Cleared, Removed};
-use boathouse_store::{CopyRecord, Leftover, StoreError};
+use hopper_domain::leftovers::{Change, Thing, Touch, is_left_over};
+use hopper_domain::{FloorId, JobId, PlaceKey, SessionId};
+use hopper_host::git::{Cleared, Removed};
+use hopper_store::{CopyRecord, Leftover, StoreError};
 use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -147,11 +147,11 @@ impl Crew {
         })
     }
 
-    /// Writes down what Boathouse did itself.
+    /// Writes down what Hopper did itself.
     fn note(
         &self,
         repository: &str,
-        boat: Option<&BoatId>,
+        job: Option<&JobId>,
         changes: &[(Thing, Change)],
         at: i64,
     ) -> Result<(), String> {
@@ -159,7 +159,7 @@ impl Crew {
             repository: repository.to_owned(),
             thing: thing.clone(),
             change: *change,
-            boat: boat.cloned(),
+            job: job.cloned(),
             session: None,
             at,
         };
@@ -197,15 +197,15 @@ impl Crew {
         }
     }
 
-    /// Notes the copy that was made for a boat, so that it can be cleared away once nobody uses it. What cannot be
-    /// noted is left alone for good, which is no reason not to start the boat.
-    pub(crate) fn note_copy(&self, place: &PlaceKey, boat: &BoatId, copy: &CopyRecord) {
+    /// Notes the copy that was made for a job, so that it can be cleared away once nobody uses it. What cannot be
+    /// noted is left alone for good, which is no reason not to start the job.
+    pub(crate) fn note_copy(&self, place: &PlaceKey, job: &JobId, copy: &CopyRecord) {
         let made = [
             (Thing::Branch(copy.branch.clone()), Change::Made),
             (Thing::Worktree(copy.path.clone()), Change::Made),
         ];
         if let Ok(repository) = self.machine.repository(place) {
-            let _ = self.note(&repository, Some(boat), &made, now());
+            let _ = self.note(&repository, Some(job), &made, now());
         }
     }
 
@@ -213,18 +213,18 @@ impl Crew {
     pub(crate) fn recording(
         &self,
         place: &PlaceKey,
-        boat: Option<&BoatId>,
+        job: Option<&JobId>,
         session: &SessionId,
         count: Option<&str>,
     ) -> Vec<(String, String)> {
         let repository = self.machine.repository(place);
         repository
-            .and_then(|repository| self.machine.recording(&repository, boat, session, count))
+            .and_then(|repository| self.machine.recording(&repository, job, session, count))
             .unwrap_or_default()
     }
 
-    /// Removes the copy of a boat that closes, and its branch once that has landed. Says what became of them.
-    pub(crate) fn close_copy(&self, place: &PlaceKey, boat: &BoatId, copy: &CopyRecord) -> String {
+    /// Removes the copy of a job that closes, and its branch once that has landed. Says what became of them.
+    pub(crate) fn close_copy(&self, place: &PlaceKey, job: &JobId, copy: &CopyRecord) -> String {
         let repository = self.machine.repository(place).unwrap_or_default();
         // Without these the copy's own branch still goes, and any other stays.
         let _ = self.take_records();
@@ -239,7 +239,7 @@ impl Crew {
             Ok(done) => done,
             Err(why) => return why,
         };
-        // The days start when the boat closes.
+        // The days start when the job closes.
         let mut changes = vec![(Thing::Branch(copy.branch.clone()), Change::Touched)];
         if !removed.kept {
             changes.push((Thing::Worktree(copy.path.clone()), Change::Gone));
@@ -253,13 +253,13 @@ impl Crew {
             changes.push((Thing::Branch(branch), Change::Gone));
             changes.push((Thing::Kept(kept), Change::Made));
         }
-        let _ = self.note(&repository, Some(boat), &changes, now());
+        let _ = self.note(&repository, Some(job), &changes, now());
         removed.line
     }
 
-    /// Removes a dock's own checkout. One that has to stay is cleared away later.
-    pub(crate) fn close_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<String> {
-        let removed = self.machine.remove_dock_folder(place, dock)?;
+    /// Removes a floor's own checkout. One that has to stay is cleared away later.
+    pub(crate) fn close_floor_folder(&self, place: &PlaceKey, floor: &FloorId) -> Option<String> {
+        let removed = self.machine.remove_floor_folder(place, floor)?;
         let Removed {
             path,
             line,

@@ -23,9 +23,7 @@ export function WaitingView() {
           <div class="waiting">
             {asks.length + plans.length + agents.length === 0 && (
               <Empty title="Nothing waits for you">
-                <p>
-                  Questions from Dockmasters, held plans and agents that cannot go on show up here.
-                </p>
+                <p>Questions from Foremen, held plans and agents that cannot go on show up here.</p>
               </Empty>
             )}
             {byConversation(asks).map(({ conversation, posts }) => (
@@ -103,12 +101,12 @@ function AskCard({
 const isHeld = (plan: Plan): plan is HeldPlan => plan.stage === "held";
 
 function PlanCard({ plan, place }: { plan: HeldPlan; place: string }) {
-  const name = personName(plan.skipper);
+  const name = personName(plan.operator);
   const at = plan.steps.findIndex((step) => step.ended === null);
   return (
     <section class="waiting-card plan-card" aria-label={`The plan of ${name} waits`}>
       <p class="quiet">
-        <a href={hrefTo({ view: "plan", plan: plan.id })}>Float plan of {name}</a> in {place}
+        <a href={hrefTo({ view: "plan", plan: plan.id })}>Plan of {name}</a> in {place}
       </p>
       {at >= 0 && (
         <p>

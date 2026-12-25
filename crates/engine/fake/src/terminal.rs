@@ -1,6 +1,6 @@
 //! A terminal for an engine to run in, without the program that holds terminals in the real thing.
 
-use boathouse_engine::Command;
+use hopper_engine::Command;
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::{Read, Write};

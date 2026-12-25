@@ -4,23 +4,23 @@ use super::{
     Context, Git, GitError, Repository, TREE_TIMEOUT, first_line, io_error_code, private_dir, real,
 };
 use crate::run::RunOptions;
-use boathouse_domain::printable_line;
+use hopper_domain::printable_line;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Branches that Boathouse makes start with this, so that nobody mistakes one for the person's.
-pub(super) const BRANCH_PREFIX: &str = "boat/";
+/// Branches that Hopper makes start with this, so that nobody mistakes one for the person's.
+pub(super) const BRANCH_PREFIX: &str = "job/";
 
-/// A boat's own checkout of the repository.
+/// A job's own checkout of the repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkingCopy {
     pub path: PathBuf,
     pub branch: String,
     /// The full ref that the branch was cut from.
     pub base: String,
-    /// The folder inside the copy that matches the dock's folder inside the repository.
+    /// The folder inside the copy that matches the floor's folder inside the repository.
     pub subfolder: Option<String>,
 }
 
@@ -29,8 +29,8 @@ const SETUP_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// What the person wants run in every new copy of a repository, such as installing its packages.
 ///
-/// `/bin/sh` runs it in the copy. It finds `BOATHOUSE_COPY` (the copy), `BOATHOUSE_WORK_DIR` (the folder in it that the
-/// boat works in), `BOATHOUSE_BRANCH` (the branch that the boat gets once this has succeeded) and `BOATHOUSE_MAIN` (the
+/// `/bin/sh` runs it in the copy. It finds `HOPPER_COPY` (the copy), `HOPPER_WORK_DIR` (the folder in it that the
+/// job works in), `HOPPER_BRANCH` (the branch that the job gets once this has succeeded) and `HOPPER_MAIN` (the
 /// person's own checkout).
 #[derive(Debug, Clone, Copy)]
 pub struct Setup<'a> {
@@ -134,10 +134,10 @@ fn set_up(
     let theirs = setup.env.iter().map(|(k, v)| (k.as_str(), v.clone()));
     let env: Vec<(&str, String)> = theirs
         .chain([
-            ("BOATHOUSE_COPY", text(&copy.path)),
-            ("BOATHOUSE_WORK_DIR", text(&work_dir)),
-            ("BOATHOUSE_BRANCH", copy.branch.clone()),
-            ("BOATHOUSE_MAIN", text(&repository.main)),
+            ("HOPPER_COPY", text(&copy.path)),
+            ("HOPPER_WORK_DIR", text(&work_dir)),
+            ("HOPPER_BRANCH", copy.branch.clone()),
+            ("HOPPER_MAIN", text(&repository.main)),
         ])
         .collect();
     let options = RunOptions {

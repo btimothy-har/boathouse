@@ -5,14 +5,14 @@
 //! those files can hold one up.
 
 use crate::run::{CommandRunner, RunOptions};
-use boathouse_domain::printable_line;
+use hopper_domain::printable_line;
 use std::time::Duration;
 
 /// Slow shell files take a second or two. One that waits for an answer never ends.
 const LIMIT: Duration = Duration::from_secs(20);
 
 /// Shell files may print whatever they like, so the environment is what stands between two of these.
-const MARK: &str = "---boathouse-environment---";
+const MARK: &str = "---hopper-environment---";
 
 /// Asks `shell`, which is the person's `SHELL`, as a login shell and an interactive one: people set their `PATH` in the
 /// files of either.
@@ -66,7 +66,7 @@ fn environment_within(
         .collect())
 }
 
-/// Whether a variable is the person's, and not about the shell that was asked, a terminal, or Boathouse itself.
+/// Whether a variable is the person's, and not about the shell that was asked, a terminal, or Hopper itself.
 fn belongs_to_the_person(name: &str) -> bool {
     let of_the_shell = ["_", "PWD", "OLDPWD", "SHLVL", "GIT_TERMINAL_PROMPT"];
     let of_a_terminal = ["TERM", "COLORTERM", "LINES", "COLUMNS"];
@@ -75,7 +75,7 @@ fn belongs_to_the_person(name: &str) -> bool {
         && !of_a_terminal.contains(&name)
         && !name.starts_with("TERM_")
         && !name.starts_with("HC_")
-        && !name.starts_with("BOATHOUSE_")
+        && !name.starts_with("HOPPER_")
 }
 
 #[cfg(test)]
@@ -104,12 +104,12 @@ mod tests {
     fn what_the_shell_files_set_is_found_whatever_they_print() {
         let folder = Folder::new("shell");
         let files = "echo Welcome=back; printf 'no newline'; export TOOLS=/opt/tools\n\
-                     export LINES_OF='one\ntwo=2'; export BOATHOUSE_KEY=k TERM=dumb HC_PANE=1";
+                     export LINES_OF='one\ntwo=2'; export HOPPER_KEY=k TERM=dumb HC_PANE=1";
         let env = environment(&SystemRunner, &shell(&folder, files)).unwrap();
         assert_eq!(get(&env, "TOOLS"), Some("/opt/tools"));
         assert_eq!(get(&env, "LINES_OF"), Some("one\ntwo=2"));
         assert!(get(&env, "PATH").is_some());
-        for name in ["Welcome", "BOATHOUSE_KEY", "TERM", "HC_PANE", "PWD", "_"] {
+        for name in ["Welcome", "HOPPER_KEY", "TERM", "HC_PANE", "PWD", "_"] {
             assert_eq!(get(&env, name), None, "{name}");
         }
     }
