@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { lines, type Timeline, withNewest, withOlder } from "../src/timeline";
-import type { Person, Post, PostsResponse } from "../src/wire";
+import { lines, openPosts, type Timeline, withNewest, withOlder } from "../src/timeline";
+import type { Conversation, Person, Post, PostsResponse } from "../src/wire";
 import { posts as example } from "./wire/examples";
 
 const HUMAN: Person = { kind: "human" };
@@ -24,6 +24,39 @@ const page = (ids: number[], older: boolean): PostsResponse => ({
   older,
 });
 const ids = (timeline: Timeline) => [timeline.posts.map((one) => one.id), timeline.older];
+
+test("a post is open until somebody answered it", () => {
+  const channel: Conversation = {
+    id: 1,
+    place: "/work/repo",
+    kind: "channel",
+    name: "general",
+    archived_at: null,
+    unread: 0,
+    unanswered: 2,
+    read_through: 0,
+    last_post_at: NOON,
+  };
+  const posts = [
+    post(1),
+    post(2, { receipts: [{ agent: AGENT, progress: "taken", at: NOON }] }),
+    post(3, { receipts: [{ agent: AGENT, progress: "answered", at: NOON, by: 4 }] }),
+    post(4, { author: AGENT, ask: { state: "answered", by: 5 } }),
+    // Typed at the terminal of whoever asked.
+    post(5),
+  ];
+  expect([...openPosts(channel, posts)]).toEqual([1, 2]);
+  expect([...openPosts({ ...channel, unanswered: 0 }, posts)]).toEqual([]);
+  const ticket: Conversation = {
+    ...channel,
+    kind: "ticket",
+    number: 1,
+    title: "Talk",
+    state: "claimed",
+  };
+  // In a ticket that nobody has, a post waits for nobody.
+  expect([...openPosts(ticket, posts)]).toEqual([2]);
+});
 
 test("a newer page keeps the older posts that were asked for", () => {
   let held = withNewest(null, page([4, 5, 6], true));

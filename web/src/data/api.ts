@@ -164,7 +164,6 @@ export const queries = {
     touchedBy: (change) =>
       change.type !== "scratchpad_changed" &&
       change.type !== "place_added" &&
-      change.type !== "receipt" &&
       change.type !== "plan_changed",
   }),
 

@@ -81,6 +81,39 @@ test.describe("in a real core", () => {
     await expect(session(page).getByText("Newest first it is.", { exact: true })).toBeVisible();
   });
 
+  test("a post in a channel waits for a Dock, and stays open until its Dockmaster answers", async ({
+    page,
+    boathouse,
+  }) => {
+    const repository = await boathouse.repository();
+    await page.goto(await boathouse.run("link"));
+    await page.getByRole("button", { name: "Add a place" }).click();
+    await page.getByLabel(/^Folder/).fill(repository);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await page.goto("/#/channels");
+    await page.getByRole("link", { name: /general/ }).click();
+    await page.getByRole("textbox", { name: "Write in #general" }).fill("What is left?");
+    await page.getByRole("button", { name: "Send" }).click();
+    const posts = page.getByRole("list", { name: "Posts" });
+    await expect(posts).toContainText("OpenWaits for a Dockmaster");
+
+    await page.getByRole("button", { name: "Open a dock" }).click();
+    await dialog(page).getByRole("button", { name: "Open" }).click();
+    await expect(posts).toContainText("Dockmaster has not seen it yet", { timeout: 30_000 });
+    const answer = { tool: "post", arguments: { channel: "general", text: "Nothing." } };
+    await tell(
+      page,
+      "Dockmaster",
+      play({ steps: [{ call: { tool: "read_posts", arguments: {} } }, { call: answer }] }),
+    );
+    await expect(posts).toContainText("Dockmaster answered", { timeout: 30_000 });
+    await expect(posts).toContainText("Nothing.");
+    await expect(posts.getByText("Open", { exact: true })).toHaveCount(0);
+    await page.goto("/#/channels");
+    await expect(page.getByRole("link", { name: /general/ })).not.toContainText("open");
+  });
+
   test("a boat takes a post, is stopped, outlives a killed server, restarts and closes", async ({
     page,
     boathouse,

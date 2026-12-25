@@ -93,7 +93,7 @@ function AskCard({
       <PostComposer
         id={id}
         label={kind === "direct" ? `Answer ${name}` : `Answer in ${name}`}
-        mentions={kind === "direct" ? undefined : { place: conversation.place, where: kind }}
+        mentions={kind === "ticket" ? conversation.place : undefined}
         onPosted={() => cache.again(queries.waiting().path)}
       />
     </section>

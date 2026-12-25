@@ -34,10 +34,10 @@ with nobody attached on both. [headless-proof.md](headless-proof.md) is how that
 - **Each Dock is a category in the sidebar,** with one fixed `general` channel as the catch-all.
 - **Only the person creates channels.**
 - **A post in a channel never cuts into the Dockmaster's turn.** It joins the line that counts ticket updates, the
-  person's first, and stays open until the Dockmaster answered it (decision 67). The app is still to show which are.
+  person's first, and stays open until the Dockmaster answered it (decision 67). The app shows which are,
+  on the post and beside the channel.
 
-Stop stays a button. **The terminal is the direct
-line to an agent,** so the app has none (decision 66).
+Stop stays a button. **The terminal is the direct line to an agent,** so the app has none (decision 66).
 
 **Working in a terminal stays,** and follows airport. [terminal.md](terminal.md) compares the two, lists what has to
 change, and starts with six questions for the owner. Steps 1 to 6 of its list are done: lane 3 did steps 1 and 2
@@ -62,9 +62,8 @@ Phase 6, acceptance: the checklist in [plan.md](plan.md), on local builds. It en
 is phase 7 and comes last: the workflow, the first release, and installing from it. Install and upgrade are built already.
 
 Lane 1: runs on a real model. Two tickets went through, see item 10 below.
-Lane 2: the web app in the style of Slack. The sidebar, Stop in a channel (decision 65)
-and leaving direct lines out (decision 66) are done.
-Next: open posts, from `unanswered` and the receipts, and the other views.
+Lane 2: the web app in the style of Slack. The sidebar, Stop in a channel, open posts and
+leaving direct lines out are done (decisions 65 to 67). Next: what the owner finds when they use it.
 Lane 3: stopped after step 2 of [terminal.md](terminal.md). Next, faults in omp's adapter that those runs show.
 
 Open on the checklist: a planted bug on a real model (2), the night (3), the guesses (4), a real phone (5), the same Mac

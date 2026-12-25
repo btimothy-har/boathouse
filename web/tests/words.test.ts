@@ -115,7 +115,7 @@ test("an assignment names who held the ticket: a skipper by its boat, others by 
   expect(seenHolder(null)).toBeNull();
 });
 
-test("agents are told where they can read: a skipper in tickets only, and in its own place", () => {
+test("a post in a ticket can name the agents of its own place", () => {
   const line = (id: number, place: string, agent: Person): Conversation => ({
     id,
     place,
@@ -128,9 +128,9 @@ test("agents are told where they can read: a skipper in tickets only, and in its
   });
   const dockmaster = people[2] as Person;
   const all = [line(1, "/a", dockmaster), line(2, "/a", SKIPPER), line(3, "/b", SKIPPER)];
-  expect(agentsToMention(all, "/a", "ticket")).toEqual([dockmaster, SKIPPER]);
-  expect(agentsToMention(all, "/a", "channel")).toEqual([dockmaster]);
-  expect(agentsToMention(all, "/b", "channel")).toEqual([]);
+  expect(agentsToMention(all, "/a")).toEqual([dockmaster, SKIPPER]);
+  expect(agentsToMention(all, "/b")).toEqual([SKIPPER]);
+  expect(agentsToMention(all, "/c")).toEqual([]);
 });
 
 test.each<[TicketState, Person | null, string[]]>([

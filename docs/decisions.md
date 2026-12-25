@@ -230,7 +230,7 @@ releases what it holds and takes back what is assigned to it.
 ## 41. The app learns who can be told of a post from the direct lines
 
 Every agent has a direct line from its start, so the list of conversations already says which agents a place has. The
-composer offers them as boxes to tick, and in a channel only Dockmasters, because Skippers do not read channels.
+composer of a ticket offers them as boxes to tick. A channel needs none: its Dockmaster gets every post (decision 67).
 Typing `@kestrel` tells nobody: the text is only text (decision 34).
 
 ## 42. An agent whose terminal was lost goes on by itself

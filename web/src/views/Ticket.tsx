@@ -74,7 +74,7 @@ export function TicketPage({
           <PostComposer
             id={answer.data.conversation_id}
             label={`Write in #${number}`}
-            mentions={{ place, where: "ticket" }}
+            mentions={place}
             onPosted={() => setPosted((count) => count + 1)}
           />
         )

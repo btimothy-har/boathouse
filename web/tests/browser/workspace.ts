@@ -62,6 +62,16 @@ interface StoredConversation {
 
 type StoredTicket = Ticket & { waits_for: number[] };
 
+/** How many posts of the person nobody has answered. */
+const openPosts = (posts: Post[], channel: boolean) =>
+  posts.filter(
+    ({ author, change, receipts }) =>
+      author.kind === "human" &&
+      !change &&
+      (channel || receipts.length > 0) &&
+      receipts.every((one) => one.progress !== "answered"),
+  ).length;
+
 /** Places, tickets and conversations in memory, with just enough of the rules to try the app against. */
 export class Workspace {
   readonly places: Omit<Place, "open_tickets" | "unread">[] = [];
@@ -591,7 +601,7 @@ export class Workspace {
     return made;
   }
 
-  /** Who a post is for: the ticket's holder, the agent of a direct line, and everybody mentioned. */
+  /** Who a post is for: the ticket's holder, a channel's Dockmaster, the agent of a direct line, and who is named. */
   private readers(conversation: StoredConversation, author: Person, mentions: AgentId[]): Person[] {
     const { place, about } = conversation;
     const asked = author.kind === "human" ? this.answerAsks(conversation) : [];
@@ -611,7 +621,7 @@ export class Workspace {
         ? about.direct
         : "ticket" in about
           ? this.ticket(place, about.ticket).holder
-          : null;
+          : (agents.find((one) => author.kind === "human" && one.kind === "dockmaster") ?? null);
     const ids = new Set([own, ...mentioned, ...asked].map(idOf));
     ids.delete(idOf(author));
     return [own, ...mentioned, ...asked].filter(
@@ -718,7 +728,7 @@ export class Workspace {
       place,
       read_through,
       unread: posts.filter((post) => post.id > read_through && post.author.kind !== "human").length,
-      unanswered: 0,
+      unanswered: openPosts(posts, "channel" in about),
       last_post_at: posts.at(-1)?.at ?? null,
     };
     if ("channel" in about) {
