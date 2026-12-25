@@ -58,8 +58,8 @@ boathouse_fake_engine::contract_tests!(rig);
 `crates/host/rig` runs the built server in a private core that nobody is attached to. `boathouse_rig::phase_2` is phase
 2's test: five agents at once, one killed, the server killed and started again, and unsaved work kept. The fake runs it
 there and omp in its own tests, which also cause every stop that a person's settings can. `phase_3` is phase 3's: a post
-to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket. `phase_6`
-is phase 6's: a ticket is worked on while its server is upgraded.
+to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket. `upgrade`
+is about installing: a ticket is worked on while its server is upgraded.
 
 The fake speaks to a real server too. Give the server `Fake::new(program, folder)` as its engine and post
 `Script::then_say(steps, "words").words()`.

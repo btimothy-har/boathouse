@@ -42,9 +42,9 @@ impl Drop for Installed<'_> {
     }
 }
 
-/// Phase 6's test in docs/plan.md, apart from the clean machine: installs, works on a ticket, upgrades meanwhile, loses
+/// What docs/plan.md asks of an upgrade: installs, works on a ticket, upgrades meanwhile, loses
 /// nothing, and uninstalls.
-pub fn phase_6(rig: &Rig) {
+pub fn upgrade(rig: &Rig) {
     if !has_service(rig) {
         return;
     }

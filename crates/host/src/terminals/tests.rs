@@ -1,5 +1,7 @@
 use super::standin::Standin;
 use super::*;
+use crate::run::{CommandOutput, CommandRunner, RunOptions};
+use std::sync::Mutex;
 use std::time::Instant;
 
 const A: &str = "run_000000000000000a";
@@ -177,10 +179,7 @@ fn a_silent_core_is_told_apart_from_one_that_is_not_there() {
         Err(TerminalError::CoreUnreachable(_))
     ));
     drop(core);
-    assert!(matches!(
-        terminals.list(),
-        Err(TerminalError::CoreUnreachable(_))
-    ));
+    assert_eq!(terminals.list(), Err(TerminalError::NoCore));
 }
 
 #[test]
@@ -365,4 +364,92 @@ fn the_socket_is_where_the_core_puts_it() {
     assert_eq!(with(&all[..4]), path("/r/herdr-core/two.sock"));
     assert_eq!(with(&all), path("/c.sock"));
     assert_eq!(with(&[("HOME", ""), ("HC_SOCKET", "")]), None);
+}
+
+/// Stands for `herdr-core`: answers the same every time and notes how it was run.
+struct Command {
+    code: i32,
+    stderr: &'static str,
+    ran: Mutex<Vec<String>>,
+    env: Mutex<Vec<String>>,
+}
+
+impl Command {
+    fn new(code: i32, stderr: &'static str) -> Self {
+        Self {
+            code,
+            stderr,
+            ran: Mutex::default(),
+            env: Mutex::default(),
+        }
+    }
+}
+
+impl CommandRunner for Command {
+    fn run(&self, program: &str, args: &[&str], options: RunOptions<'_>) -> CommandOutput {
+        let line = format!("{program} {}", args.join(" "));
+        self.ran.lock().unwrap().push(line);
+        let env = options.env.iter().map(|(k, v)| format!("{k}={v}"));
+        self.env.lock().unwrap().extend(env);
+        CommandOutput {
+            code: self.code,
+            stdout: String::new(),
+            stderr: self.stderr.into(),
+        }
+    }
+}
+
+#[test]
+fn only_a_core_that_does_not_run_is_started() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    let command = Command::new(0, "");
+    let env = || Ok(Vec::new());
+    terminals.wake(&command, env).unwrap();
+    // It is there and says nothing. Starting another is no answer to that, and stopping it is the person's.
+    core.core.lock().unwrap().mute = Some("hello");
+    let why = terminals.wake(&command, env).unwrap_err();
+    assert!(why.contains("does not answer"), "{why}");
+    assert!(command.ran.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_core_starts_with_the_persons_environment_where_this_server_looks_for_it() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    drop(core);
+    let command = Command::new(0, "");
+    let env = ["PATH", "HC_SOCKET", "XDG_STATE_HOME", "HOME", "EDITOR"];
+    let env = env.map(|name| (name.to_owned(), "theirs".to_owned()));
+    // It says that it did, and there is none.
+    let why = terminals.wake(&command, || Ok(env.to_vec())).unwrap_err();
+    assert!(why.contains("does not run"), "{why}");
+    let ran = "/usr/bin/env -u GIT_TERMINAL_PROMPT herdr-core server start";
+    assert_eq!(*command.ran.lock().unwrap(), [ran]);
+    assert_eq!(
+        *command.env.lock().unwrap(),
+        ["PATH=theirs", "EDITOR=theirs"]
+    );
+}
+
+#[test]
+fn a_core_that_does_not_start_says_why() {
+    let core = Standin::start();
+    let terminals = core.terminals();
+    drop(core);
+    let why = |code, stderr| {
+        let command = Command::new(code, stderr);
+        terminals.wake(&command, || Ok(Vec::new())).unwrap_err()
+    };
+    let json = r#"{"error":{"kind":"unavailable","message":"cannot start core: no space"}}"#;
+    assert!(why(5, json).ends_with("(exit 5): cannot start core: no space"));
+    assert!(why(1, "first\nlast\n\n").ends_with("(exit 1): last"));
+    assert!(why(1, "").ends_with("it said nothing"));
+    assert!(why(127, "env: herdr-core: No such file").contains("Install Herdr's core"));
+    let command = Command::new(0, "");
+    let shell = || Err("the shell said no".to_owned());
+    assert_eq!(
+        terminals.wake(&command, shell).unwrap_err(),
+        "the shell said no"
+    );
 }

@@ -7,7 +7,9 @@ use crate::client;
 use boathouse_host::run::SystemRunner;
 use boathouse_host::service::{Program, Service};
 use boathouse_host::shell;
-use boathouse_host::terminals::{Session, State, TerminalError, Terminals, core_socket};
+use boathouse_host::terminals::{
+    Session, State, TerminalError, Terminals, can_start_core, core_socket,
+};
 use boathouse_server::{Folders, HOLD, MakeEngine, Running, Settings};
 use std::fs::{self, DirBuilder};
 use std::io::ErrorKind;
@@ -161,7 +163,7 @@ impl Place {
                 let runs = |session: &Session| !matches!(session.state, State::Gone(_));
                 Ok(all.into_iter().filter(runs).collect())
             }
-            Err(TerminalError::CoreUnreachable(_)) => Ok(Vec::new()),
+            Err(TerminalError::NoCore | TerminalError::CoreUnreachable(_)) => Ok(Vec::new()),
             Err(why) => Err(format!("look for running agents: {why}")),
         }
     }
@@ -213,11 +215,11 @@ fn ready_for_agents(place: &Place, make_engine: &MakeEngine) -> Result<(), Strin
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned());
     let env = shell::environment(&SystemRunner, &shell)?;
     make_engine(&env).installed().map_err(|e| e.to_string())?;
-    place
-        .terminals()?
-        .list()
-        .map(drop)
-        .map_err(|e| e.to_string())
+    match place.terminals()?.list() {
+        // The server starts it when an agent needs it.
+        Err(TerminalError::NoCore) => can_start_core(&SystemRunner, &env),
+        other => other.map(drop).map_err(|e| e.to_string()),
+    }
 }
 
 /// Puts a copy of this program where it can be moved into place in one step.

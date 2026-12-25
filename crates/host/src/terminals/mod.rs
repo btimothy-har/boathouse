@@ -9,9 +9,11 @@ mod feed;
 mod standin;
 #[cfg(test)]
 mod tests;
+mod wake;
 mod wire;
 
 pub use feed::{News, Watch};
+pub use wake::{CORE_PROGRAM, can_start_core};
 
 use crate::hold::KEEP;
 use boathouse_domain::SessionId;
@@ -50,6 +52,8 @@ struct Limits {
     silence: Duration,
     retry: Duration,
     longest_retry: Duration,
+    /// How long a core may be away before it counts as not running. A restart takes a tenth of a second.
+    away: Duration,
 }
 
 impl Default for Limits {
@@ -61,6 +65,7 @@ impl Default for Limits {
             silence: Duration::from_secs(45),
             retry: Duration::from_millis(100),
             longest_retry: Duration::from_secs(5),
+            away: Duration::from_secs(3),
         }
     }
 }
@@ -145,7 +150,9 @@ impl Key {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TerminalError {
-    /// Nothing was sent.
+    /// No core runs. Nothing was sent.
+    NoCore,
+    /// There may be one, and it cannot be talked to. Nothing was sent.
     CoreUnreachable(String),
     /// The request was sent and no answer came, so it may have been carried out. Look before trying again.
     NoAnswer,
@@ -165,9 +172,12 @@ pub enum TerminalError {
 impl fmt::Display for TerminalError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NoCore => f.write_str(
+                "Herdr's core does not run: start it with `herdr-core server start`",
+            ),
             Self::CoreUnreachable(why) => write!(
                 f,
-                "Herdr's core cannot be reached ({why}): start it with `herdr-core server start`"
+                "Herdr's core cannot be reached ({why}): look at it with `herdr-core server status`"
             ),
             Self::NoAnswer => f.write_str(
                 "Herdr's core did not answer in time and may still have done it: check before trying again",

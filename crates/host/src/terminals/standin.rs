@@ -61,6 +61,7 @@ impl Standin {
                 silence: Duration::from_secs(2),
                 retry: Duration::from_millis(10),
                 longest_retry: Duration::from_millis(40),
+                away: short,
             },
             ..Terminals::new(self.folder.join("s"), "me", vec!["/hold".into()])
         }
