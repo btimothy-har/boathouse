@@ -4,7 +4,7 @@ use crate::support;
 use crate::support::model::Model;
 use boathouse_fake_engine::contract;
 use boathouse_fake_engine::{Script, Step};
-use boathouse_rig::{Binary, Rig, guards, phase_2, until};
+use boathouse_rig::{Binary, Rig, guards, phase_2, phase_3, until};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
@@ -23,6 +23,13 @@ fn rig(settings: &str) -> Option<(Rig, Model, contract::Rig)> {
 fn five_agents_outlive_the_server_and_lose_nothing() {
     if let Some((rig, _model, _omp)) = rig("") {
         phase_2(&rig);
+    }
+}
+
+#[test]
+fn every_post_arrives_once_and_a_stopped_agent_goes_on() {
+    if let Some((rig, _model, _omp)) = rig("") {
+        phase_3(&rig);
     }
 }
 
