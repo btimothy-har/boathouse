@@ -560,7 +560,7 @@ fn boats() -> [Tool; 6] {
         tool(
             RESTART_BOAT,
             "Starts a boat's skipper again, in the same conversation and working copy. A turn that runs is cut off, so \
-             use it for one that ended, failed or hangs.",
+             use it for one that ended, failed, hangs or has to stop.",
             json!({"boat": boat}),
             &["boat"],
             false,

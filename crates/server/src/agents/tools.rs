@@ -168,7 +168,15 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                     .collect::<Result<_, _>>()?,
             };
             store.write_post(caller, id, &post, now())?;
-            Ok("Posted.".to_owned())
+            // Airport's controller took "sent" for "stopped", and told the person so (its issue 15).
+            Ok(match caller {
+                Caller::Dockmaster { .. } => {
+                    "Posted. A skipper that works reads it at its next step. It does not stop the turn: \
+                     restart_boat does."
+                }
+                _ => "Posted.",
+            }
+            .to_owned())
         }
         Call::AskPerson(wanted) => {
             let id = match &wanted.at {
