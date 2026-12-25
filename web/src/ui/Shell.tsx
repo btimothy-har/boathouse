@@ -2,6 +2,7 @@ import type { ComponentChildren, ComponentType } from "preact";
 import { BOARD, hrefTo, type Section } from "../route";
 import { Unread } from "./bits";
 import { AgentsIcon, BackIcon, BoardIcon, ChannelsIcon, WaitingIcon } from "./icons";
+import { useTitle } from "./title";
 
 const SECTIONS: [Section, string, string, ComponentType][] = [
   ["waiting", "Waiting", hrefTo({ view: "waiting" }), WaitingIcon],
@@ -91,6 +92,7 @@ export function Page({
   foot?: ComponentChildren;
   children: ComponentChildren;
 }) {
+  useTitle(title);
   return (
     <section class="page" aria-label={title}>
       <header class="page-head">

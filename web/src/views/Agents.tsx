@@ -5,11 +5,13 @@ import { AgentBadge } from "../ui/bits";
 import { Field, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Split } from "../ui/Shell";
+import { useTitle } from "../ui/title";
 import type { Agent, AgentId, Place } from "../wire";
 import { agentId, leadsDock, personName } from "../words";
 import { SessionPage } from "./Session";
 
 export function AgentsView({ agent }: { agent: AgentId | null }) {
+  useTitle(agent ? null : "Agents");
   return (
     <Split name="Agents" list={<Fleet open={agent} />}>
       {agent && <SessionPage key={agent} id={agent} />}

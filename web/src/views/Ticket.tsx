@@ -47,10 +47,6 @@ export function TicketPage({
   const [posted, setPosted] = useState(0);
   const title = answer.data?.title;
 
-  useEffect(() => {
-    document.title = `#${number}${title ? ` ${title}` : ""} · Boathouse`;
-  }, [number, title]);
-
   // A post of one's own comes into view once the page holds it.
   useEffect(() => {
     if (posted === 0 || !body.current) return;

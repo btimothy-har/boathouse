@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
 import { useFolded } from "../folded";
 import { go, hrefTo } from "../route";
@@ -7,6 +7,7 @@ import { Failure, Field, FormDialog, useSending } from "../ui/Dialog";
 import { FoldIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
 import { Page, Split } from "../ui/Shell";
+import { useTitle } from "../ui/title";
 import type { Conversation, Place } from "../wire";
 import { agentId, GENERAL, inCategory } from "../words";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
@@ -21,6 +22,7 @@ const SHOWN_TICKETS = 8;
 type Shown = Exclude<Conversation, { kind: "direct" }>;
 
 export function ChannelsView({ conversation }: { conversation: number | null }) {
+  useTitle(conversation ? null : "Channels");
   return (
     <Split name="Conversations" list={<Sidebar open={conversation} />}>
       {conversation && <OpenConversation key={conversation} id={conversation} />}
@@ -237,10 +239,6 @@ function Channel({ conversation }: { conversation: ChannelConversation }) {
     await api.editChannel(id, { archived: !archived });
     cache.again(queries.posts(id).path);
   });
-
-  useEffect(() => {
-    document.title = `#${name} · Boathouse`;
-  }, [name]);
 
   const button = (words: string) => (
     <button

@@ -1,4 +1,5 @@
 import { expect, test } from "./stand";
+import { SKIPPER } from "./workspace";
 
 test("every section opens and says which one it is", async ({ page }) => {
   await page.goto("/");
@@ -16,6 +17,20 @@ test("every section opens and says which one it is", async ({ page }) => {
       "page",
     );
     await expect(page).toHaveTitle(`${title} · Boathouse`);
+  }
+});
+
+test("the title follows what is open, also on the way back to a list", async ({ page, server }) => {
+  server.workspace.addPlace("/work/repo");
+  server.workspace.addAgent("/work/repo", SKIPPER);
+  for (const [list, open, title] of [
+    ["Channels", "channels/1", "#general"],
+    ["Agents", "agents/ag_1", "kestrel"],
+  ] as const) {
+    await page.goto(`/#/${open}`);
+    await expect(page).toHaveTitle(`${title} · Boathouse`);
+    await page.getByRole("link", { name: list, exact: true }).click();
+    await expect(page).toHaveTitle(`${list} · Boathouse`);
   }
 });
 
