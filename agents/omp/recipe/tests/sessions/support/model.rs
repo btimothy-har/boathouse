@@ -76,6 +76,7 @@ impl Model {
             let chunk = json!({
                 "id": "x", "object": "chat.completion.chunk", "created": 1, "model": "m",
                 "choices": [choice],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110},
             });
             format!("data: {chunk}\n\n")
         };

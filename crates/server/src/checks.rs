@@ -7,7 +7,7 @@ use crate::engines::Work;
 use crate::now;
 use hopper_domain::plans::{
     Change, Evidence, Finding, Fix, Item, ItemAnswer, ItemId, ItemState, NewStep, Outcome, Report,
-    Seen, Stage,
+    Seen, Stage, Used,
 };
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::{AgentId, Caller, Refusal};
@@ -113,7 +113,8 @@ impl Crew {
                 }
             };
             // A plan must never wait for a check that nobody runs any more, whatever went wrong with it.
-            let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due)))
+            let mut used = Vec::new();
+            let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due, &mut used)))
                 .unwrap_or_else(|_| Err("Hopper itself failed during the check".to_owned()));
             // A checker may try things out in the files, and none of it is the operator's work.
             let back = crew.machine.put_back(&due.copy, &due.end_tree);
@@ -121,7 +122,7 @@ impl Crew {
             let take = || {
                 let at = now();
                 crew.store
-                    .plan_checked(plan, due.check, &outcome, &due.end_tree, at)
+                    .plan_checked(plan, due.check, (&outcome, &used), &due.end_tree, at)
             };
             while matches!(take(), Err(StoreError::Broken(_))) {
                 std::thread::sleep(PAUSE);
@@ -129,8 +130,8 @@ impl Crew {
         });
     }
 
-    /// An error is why there is no result.
-    fn check(&self, due: &DueCheck) -> Result<Outcome, String> {
+    /// An error is why there is no result. `used` learns what it took either way.
+    fn check(&self, due: &DueCheck, used: &mut Vec<Used>) -> Result<Outcome, String> {
         let files = &due.end_tree;
         // A server that was killed during this check left what its checker tried.
         self.machine.put_back(&due.copy, files)?;
@@ -153,7 +154,9 @@ impl Crew {
         };
         let name = self.machine.engine_for(&due.plan.place, Work::Checker);
         let engine = self.machine.engine(&name)?.check()?.engine;
-        let answer = engine.run_once(&once).map_err(|e| e.to_string())?;
+        let answered = engine.run_once(&once);
+        *used = answered.used;
+        let answer = answered.answer.map_err(|e| e.to_string())?;
         let said: Said = serde_json::from_value(answer)
             .map_err(|_| "The checker's answer does not have the form that was asked for")?;
         let fixes = said.fixes.into_iter().filter_map(|fix| {

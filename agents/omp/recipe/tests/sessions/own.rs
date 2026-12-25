@@ -202,7 +202,7 @@ fn an_agent_works_in_the_home_folder_when_its_place_is_there() {
         cwd: work.clone(),
         limit: rig.patience,
     });
-    assert_eq!(asked, Ok(json!({})));
+    assert_eq!(asked.answer, Ok(json!({})));
     let (_run, ..) = play(rig, &Script::then_say([shell("touch told")], "Done."));
     let made = ["asked", "told"].map(|name| work.join(name).is_file());
     assert_eq!(made, [true, true], "a question, and a session");

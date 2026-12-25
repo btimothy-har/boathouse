@@ -6,7 +6,7 @@ use crate::{
 };
 use hopper_domain::deliveries::News;
 use hopper_domain::plans::{
-    self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Verdict,
+    self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Used, Verdict,
 };
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::{AgentId, Caller, JobId, PlaceKey, Refusal};
@@ -295,13 +295,13 @@ impl Store {
         &self,
         id: i64,
         check: u32,
-        outcome: &Outcome,
+        (outcome, used): (&Outcome, &[Used]),
         tree: &str,
         now: i64,
     ) -> Result<Option<Plan>> {
         self.write(|tx| {
             let row = load(tx, id)?;
-            let Some(next) = rules::look(&row.plan.plan, check, outcome) else {
+            let Some(next) = rules::look(&row.plan.plan, check, outcome, used) else {
                 return Ok(None);
             };
             if matches!(outcome, Outcome::Reported(_)) {

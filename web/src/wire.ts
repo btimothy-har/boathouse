@@ -523,7 +523,28 @@ export interface Step extends NewStep {
   /** Something was done that no Checker has seen. */
   look_due: boolean;
   items: PlanItem[];
+  /** Every check of it that came to an end, the oldest first. One that failed is among them. */
+  checks: Check[];
   ended: StepEnded | null;
+}
+
+export interface Check {
+  number: number;
+  /** One entry for each model that worked on it. None when the engine did not say. */
+  used: Used[];
+}
+
+/** The tokens that one model read and wrote. */
+export interface Used {
+  /** As the engine names it. */
+  model: string;
+  /** What it read for the first time. */
+  input: number;
+  output: number;
+  /** What it read again from the provider's cache. */
+  cache_read: number;
+  /** What it read and the provider put into its cache. */
+  cache_write: number;
 }
 
 export type StepEnded =

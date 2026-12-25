@@ -133,7 +133,7 @@ fn the_persons_plugins_stay_out_and_the_repositorys_own_come_along() {
         cwd: rig.folder.join("work"),
         limit: rig.patience,
     });
-    answer.expect("an answer");
+    answer.answer.expect("an answer");
     let asked = model.requests().len();
     // It says which skills there are after the first call.
     let (_run, _, _) = play(rig, &Script::then_say([shell("true")], "Done."));

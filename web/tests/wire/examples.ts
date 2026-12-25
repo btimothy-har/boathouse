@@ -1292,6 +1292,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "unchecked"
           }
@@ -1306,6 +1307,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "passed"
           }
@@ -1320,6 +1322,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "approved",
             "by": "person",
@@ -1380,6 +1383,24 @@ export const waiting = {
               "state": "accepted"
             }
           ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
           "ended": null
         },
         {
@@ -1392,6 +1413,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": null
         }
       ],
@@ -1433,6 +1455,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "unchecked"
           }
@@ -1447,6 +1470,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "passed"
           }
@@ -1461,6 +1485,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "approved",
             "by": "person",
@@ -1521,6 +1546,24 @@ export const waiting = {
               "state": "accepted"
             }
           ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
           "ended": null
         },
         {
@@ -1533,6 +1576,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": null
         }
       ],
@@ -1574,6 +1618,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "unchecked"
           }
@@ -1588,6 +1633,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "passed"
           }
@@ -1602,6 +1648,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "approved",
             "by": "person",
@@ -1662,6 +1709,24 @@ export const waiting = {
               "state": "accepted"
             }
           ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
           "ended": null
         },
         {
@@ -1674,6 +1739,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": null
         }
       ],
@@ -1716,6 +1782,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "unchecked"
           }
@@ -1730,6 +1797,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "passed"
           }
@@ -1744,6 +1812,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "approved",
             "by": "person",
@@ -1804,6 +1873,24 @@ export const waiting = {
               "state": "accepted"
             }
           ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
           "ended": null
         },
         {
@@ -1816,6 +1903,7 @@ export const waiting = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": null
         }
       ],
@@ -1906,6 +1994,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "unchecked"
         }
@@ -1920,6 +2009,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "passed"
         }
@@ -1934,6 +2024,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "approved",
           "by": "person",
@@ -1994,6 +2085,24 @@ export const plans = [
             "state": "accepted"
           }
         ],
+        "checks": [
+          {
+            "number": 1,
+            "used": []
+          },
+          {
+            "number": 2,
+            "used": [
+              {
+                "model": "a-model",
+                "input": 12000,
+                "output": 1300,
+                "cache_read": 240000,
+                "cache_write": 8000
+              }
+            ]
+          }
+        ],
         "ended": null
       },
       {
@@ -2006,6 +2115,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": null
       }
     ],
@@ -2047,6 +2157,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "unchecked"
         }
@@ -2061,6 +2172,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "passed"
         }
@@ -2075,6 +2187,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "approved",
           "by": "person",
@@ -2135,6 +2248,24 @@ export const plans = [
             "state": "accepted"
           }
         ],
+        "checks": [
+          {
+            "number": 1,
+            "used": []
+          },
+          {
+            "number": 2,
+            "used": [
+              {
+                "model": "a-model",
+                "input": 12000,
+                "output": 1300,
+                "cache_read": 240000,
+                "cache_write": 8000
+              }
+            ]
+          }
+        ],
         "ended": null
       },
       {
@@ -2147,6 +2278,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": null
       }
     ],
@@ -2184,6 +2316,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "unchecked"
         }
@@ -2198,6 +2331,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "passed"
         }
@@ -2212,6 +2346,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "approved",
           "by": "person",
@@ -2272,6 +2407,24 @@ export const plans = [
             "state": "accepted"
           }
         ],
+        "checks": [
+          {
+            "number": 1,
+            "used": []
+          },
+          {
+            "number": 2,
+            "used": [
+              {
+                "model": "a-model",
+                "input": 12000,
+                "output": 1300,
+                "cache_read": 240000,
+                "cache_write": 8000
+              }
+            ]
+          }
+        ],
         "ended": null
       },
       {
@@ -2284,6 +2437,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": null
       }
     ],
@@ -2322,6 +2476,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "unchecked"
         }
@@ -2336,6 +2491,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "passed"
         }
@@ -2350,6 +2506,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "approved",
           "by": "person",
@@ -2410,6 +2567,24 @@ export const plans = [
             "state": "accepted"
           }
         ],
+        "checks": [
+          {
+            "number": 1,
+            "used": []
+          },
+          {
+            "number": 2,
+            "used": [
+              {
+                "model": "a-model",
+                "input": 12000,
+                "output": 1300,
+                "cache_read": 240000,
+                "cache_write": 8000
+              }
+            ]
+          }
+        ],
         "ended": null
       },
       {
@@ -2422,6 +2597,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": null
       }
     ],
@@ -2459,6 +2635,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "unchecked"
         }
@@ -2473,6 +2650,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "passed"
         }
@@ -2487,6 +2665,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": {
           "how": "approved",
           "by": "person",
@@ -2547,6 +2726,24 @@ export const plans = [
             "state": "accepted"
           }
         ],
+        "checks": [
+          {
+            "number": 1,
+            "used": []
+          },
+          {
+            "number": 2,
+            "used": [
+              {
+                "model": "a-model",
+                "input": 12000,
+                "output": 1300,
+                "cache_read": 240000,
+                "cache_write": 8000
+              }
+            ]
+          }
+        ],
         "ended": null
       },
       {
@@ -2559,6 +2756,7 @@ export const plans = [
         "looks": 0,
         "look_due": true,
         "items": [],
+        "checks": [],
         "ended": null
       }
     ],
@@ -2609,6 +2807,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "unchecked"
           }
@@ -2623,6 +2822,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "passed"
           }
@@ -2637,6 +2837,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "approved",
             "by": "person",
@@ -2697,6 +2898,24 @@ export const heldPlans = {
               "state": "accepted"
             }
           ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
           "ended": null
         },
         {
@@ -2709,6 +2928,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": null
         }
       ],
@@ -2750,6 +2970,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "unchecked"
           }
@@ -2764,6 +2985,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "passed"
           }
@@ -2778,6 +3000,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "approved",
             "by": "person",
@@ -2838,6 +3061,24 @@ export const heldPlans = {
               "state": "accepted"
             }
           ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
           "ended": null
         },
         {
@@ -2850,6 +3091,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": null
         }
       ],
@@ -2891,6 +3133,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "unchecked"
           }
@@ -2905,6 +3148,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "passed"
           }
@@ -2919,6 +3163,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "approved",
             "by": "person",
@@ -2979,6 +3224,24 @@ export const heldPlans = {
               "state": "accepted"
             }
           ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
           "ended": null
         },
         {
@@ -2991,6 +3254,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": null
         }
       ],
@@ -3033,6 +3297,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "unchecked"
           }
@@ -3047,6 +3312,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "passed"
           }
@@ -3061,6 +3327,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": {
             "how": "approved",
             "by": "person",
@@ -3121,6 +3388,24 @@ export const heldPlans = {
               "state": "accepted"
             }
           ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
           "ended": null
         },
         {
@@ -3133,6 +3418,7 @@ export const heldPlans = {
           "looks": 0,
           "look_due": true,
           "items": [],
+          "checks": [],
           "ended": null
         }
       ],

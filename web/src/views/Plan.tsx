@@ -21,6 +21,7 @@ import {
   stepKinds,
   stepStanding,
   stepState,
+  usedWords,
 } from "../words";
 
 export type HeldPlan = Extract<Plan, { stage: "held" }>;
@@ -185,7 +186,7 @@ const Steps = ({ plan }: { plan: Plan }) => (
 );
 
 function StepBody({ step, place }: { step: Step; place: PlaceKey }) {
-  const { kind, criteria, result, looks, items, ended } = step;
+  const { kind, criteria, result, looks, items, checks, ended } = step;
   return (
     <div class="step-body">
       <p class="quiet">
@@ -204,6 +205,16 @@ function StepBody({ step, place }: { step: Step; place: PlaceKey }) {
         <>
           <h3>What the Checker found</h3>
           <Findings items={items} place={place} />
+        </>
+      )}
+      {checks.length > 0 && (
+        <>
+          <h3>What its checks used</h3>
+          <ol>
+            {checks.map(({ number, used }) => (
+              <li key={number}>{used.map(usedWords).join(", ") || "The engine did not say."}</li>
+            ))}
+          </ol>
         </>
       )}
       {ended?.how === "approved" && ended.text && (

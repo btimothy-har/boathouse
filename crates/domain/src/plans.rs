@@ -98,8 +98,35 @@ pub struct Step {
     /// Something was done that no checker has seen.
     pub look_due: bool,
     pub items: Vec<Item>,
+    /// Every check of it that came to an end, the oldest first. One that failed is among them.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub checks: Vec<Check>,
     /// How it ended. Steps after the open one have not.
     pub ended: Option<Ended>,
+}
+
+/// What one check took.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Check {
+    pub number: u32,
+    /// One entry for each model that worked on it. None when the engine did not say.
+    pub used: Vec<Used>,
+}
+
+/// The tokens that one model read and wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Used {
+    /// As the engine names it.
+    pub model: String,
+    /// What it read for the first time.
+    pub input: u64,
+    pub output: u64,
+    /// What it read again from the provider's cache.
+    pub cache_read: u64,
+    /// What it read and the provider put into its cache.
+    pub cache_write: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -527,17 +554,23 @@ fn is_declined(item: &Item) -> bool {
 /// Takes what came of check number `check`. `None` when the plan does not wait for it any more.
 ///
 /// A report that leaves anything in doubt counts as no report, and no report ever passes a step.
-pub fn look(plan: &Plan, check: u32, outcome: &Outcome) -> Option<Plan> {
+pub fn look(plan: &Plan, check: u32, outcome: &Outcome, used: &[Used]) -> Option<Plan> {
     if plan.stage != (Stage::Checking { check }) {
         return None;
     }
+    let mut plan = plan.clone();
+    let open = plan.open_step()?;
+    plan.steps[open].checks.push(Check {
+        number: check,
+        used: used.to_vec(),
+    });
     let mut after = plan.clone();
     let done = match outcome {
         Outcome::Reported(report) => take_report(&mut after, report),
         Outcome::Failed(why) => Err(why.clone()),
     };
     if let Err(why) = done {
-        after = plan.clone();
+        after = plan;
         after.hold(Reason::CheckFailed { why });
     }
     Some(after)
@@ -893,6 +926,7 @@ fn checked_steps(steps: &[NewStep], before: usize) -> Result<Vec<Step>, Refusal>
                 looks: 0,
                 look_due: step.kind != StepKind::Research,
                 items: Vec::new(),
+                checks: Vec::new(),
                 ended: None,
             })
         })

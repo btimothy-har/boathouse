@@ -13,6 +13,7 @@ const step = (goal: string, more: Partial<Step> = {}): Step => ({
   looks: 0,
   look_due: true,
   items: [],
+  checks: [],
   ended: null,
   ...more,
 });
@@ -26,6 +27,14 @@ const BUG = {
   answer: "The queue is never empty.",
 } as const;
 
+const CHECKS = [
+  { number: 1, used: [] },
+  {
+    number: 2,
+    used: [{ model: "m-5", input: 2000, output: 1300, cache_read: 240_000, cache_write: 8000 }],
+  },
+];
+
 /** Held because the Operator will not fix a bug in its second step. */
 function heldPlan({ workspace }: StandIn, more: Partial<Plan> = {}): Plan {
   workspace.addPlace(REPO);
@@ -33,7 +42,12 @@ function heldPlan({ workspace }: StandIn, more: Partial<Plan> = {}): Plan {
   return workspace.addPlan(REPO, OPERATOR, {
     steps: [
       step("Read the ranks", { ended: { how: "passed" } }),
-      step("Show the queue", { result: "The board reads them.", looks: 1, items: [BUG] }),
+      step("Show the queue", {
+        result: "The board reads them.",
+        looks: 1,
+        items: [BUG],
+        checks: CHECKS,
+      }),
       step("Move a card"),
     ],
     stage: "held",
@@ -64,6 +78,11 @@ test("a held plan is found from its agent, shows the bug, and goes on when it is
   await expect(steps(page).nth(0)).not.toHaveAttribute("open");
   await expect(steps(page).nth(1)).toHaveAttribute("open");
   await expect(steps(page).nth(2)).toContainText("Later");
+  const checks = steps(page).nth(1).getByRole("listitem");
+  await expect(checks.filter({ hasText: "The engine did not say." })).toHaveCount(1);
+  await expect(
+    checks.filter({ hasText: "m-5 read 250k tokens (240k from its cache) and wrote 1.3k" }),
+  ).toHaveCount(1);
 
   await hold(page).getByRole("button", { name: "Let it be" }).click();
   await page.getByRole("textbox", { name: /^What to tell the Operator/ }).fill("Fine for now.");

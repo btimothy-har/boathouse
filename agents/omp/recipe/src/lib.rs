@@ -1,14 +1,17 @@
 //! How Hopper starts omp, reads what it wrote, and asks it one question.
 
 mod transcript;
+mod used;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
-use hopper_engine::{Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role};
+use hopper_engine::{
+    Answered, Can, Command, Engine, EngineError, File, Launch, Once, Page, Position, Role,
+};
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
 use serde_json::Value;
-use std::fs::OpenOptions;
-use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs::DirBuilder;
+use std::io::{self, BufRead, BufReader};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -97,33 +100,29 @@ fn began_in(conversation: &Path) -> Option<PathBuf> {
     Some(real(Path::new(start["cwd"].as_str()?)))
 }
 
-/// A file that only this person can read, and that is gone when this is.
+/// A folder that only this person can read, and that is gone when this is.
 struct Private(PathBuf);
 
 impl Private {
-    fn write(what: &str, text: &str) -> io::Result<Self> {
+    fn new() -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("hopper-{}-{number}-{what}", std::process::id());
+        let name = format!("hopper-{}-{number}", std::process::id());
         let path = std::env::temp_dir().join(name);
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)?;
-        let file_is_ours = Self(path);
-        file.write_all(text.as_bytes())?;
-        Ok(file_is_ours)
+        DirBuilder::new().mode(0o700).create(&path)?;
+        Ok(Self(path))
     }
 
-    fn arg(&self) -> String {
-        self.0.display().to_string()
+    fn write(&self, name: &str, text: &str) -> io::Result<String> {
+        let path = self.0.join(name);
+        std::fs::write(&path, text)?;
+        Ok(path.display().to_string())
     }
 }
 
 impl Drop for Private {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -225,38 +224,50 @@ impl Engine for Recipe {
         transcript::read(Path::new(&conversation.0), from)
     }
 
-    fn run_once(&self, once: &Once) -> Result<Value, EngineError> {
-        let failed = |error: io::Error| {
-            EngineError::Failed(format!("the question could not be written down: {error}"))
-        };
+    fn run_once(&self, once: &Once) -> Answered {
         // Through files, since a prompt may be long and one that starts with `@` or `-` would mean something else.
-        let prompt = Private::write("prompt.md", &once.prompt).map_err(failed)?;
-        let schema = Private::write("schema.json", &once.schema.to_string()).map_err(failed)?;
-        let session = Private::write("session.yml", SESSION_SETTINGS).map_err(failed)?;
-        let settings = Private::write("once.yml", ONCE_SETTINGS).map_err(failed)?;
+        let write = || {
+            let folder = Private::new()?;
+            let prompt = folder.write("prompt.md", &once.prompt)?;
+            let schema = folder.write("schema.json", &once.schema.to_string())?;
+            let session = folder.write("session.yml", SESSION_SETTINGS)?;
+            let settings = folder.write("once.yml", ONCE_SETTINGS)?;
+            Ok((folder, prompt, [schema, session, settings]))
+        };
+        let (folder, prompt, [schema, session, settings]) = match write() {
+            Ok(written) => written,
+            Err(error) => {
+                let error: io::Error = error;
+                let why = format!("the question could not be written down: {error}");
+                return EngineError::Failed(why).into();
+            }
+        };
+        // omp says what it used only in its record of the conversation.
+        let record = folder.0.join("record");
         let said = self.run(
             &[
                 "--print",
                 "--config",
-                &session.arg(),
+                &session,
                 "--config",
-                &settings.arg(),
+                &settings,
                 "--no-extensions",
-                "--no-session",
+                "--session-dir",
+                &record.display().to_string(),
                 "--no-title",
                 "--allow-home",
                 "--output-schema",
-                &schema.arg(),
+                &schema,
             ],
             RunOptions {
                 cwd: Some(&once.cwd),
                 timeout: Some(once.limit),
-                stdin_file: Some(&prompt.0),
+                stdin_file: Some(Path::new(&prompt)),
                 ends_with_us: true,
                 ..RunOptions::default()
             },
         );
-        match said.code {
+        let answer = match said.code {
             0 => serde_json::from_str(said.stdout.trim()).map_err(|_| {
                 EngineError::Failed("omp answered with something that is not JSON".into())
             }),
@@ -267,6 +278,10 @@ impl Engine for Recipe {
             code => Err(EngineError::Failed(format!(
                 "omp ended with exit code {code}"
             ))),
+        };
+        Answered {
+            answer,
+            used: used::read(&record),
         }
     }
 }
