@@ -224,13 +224,18 @@ fn ticket(ticket: &Ticket) -> String {
         (None, None, Some(boat)) => format!(", assigned to {}", boat.name),
         (None, None, None) => String::new(),
     };
+    let labels = ticket
+        .labels
+        .iter()
+        .map(|label| format!(", {}", label.name));
+    let labels: String = labels.collect();
     let waits: Vec<String> = ticket.open_waits.iter().map(ToString::to_string).collect();
     let waits = match waits.as_slice() {
         [] => String::new(),
         waits => format!(", waits for {}", waits.join(" ")),
     };
     format!(
-        "{} {state}{who}{waits}{}: {}",
+        "{} {state}{who}{waits}{labels}{}: {}",
         ticket.number,
         links(ticket),
         ticket.title
@@ -276,11 +281,7 @@ fn boat(agent: &Agent, tickets: &[Ticket], plans: &[Plan]) -> Option<String> {
     };
     let plan = plans.iter().find(|plan| plan.skipper == agent.person);
     let plan = plan.map_or(String::new(), |plan| {
-        format!(
-            "; its plan is at {}, {}",
-            step(plan),
-            stands(&plan.plan.stage)
-        )
+        format!("; its plan is {}", stands(&plan.plan.stage))
     });
     Some(format!("{name} {state}, {holds}{assigned}{plan}"))
 }

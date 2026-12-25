@@ -114,7 +114,10 @@ pub fn upgrade(rig: &Rig) {
     boat.progress(post, "answered");
     boat.said_once("worked through");
     assert_eq!(state(&server), "done");
-    assert_eq!(programs_in(&folder), running, "it was left alone");
+    // A git of the server may still be there for a moment.
+    until("the programs that ran before, and no others", || {
+        (programs_in(&folder) == running).then_some(())
+    });
     boat.answers("after the upgrade");
 
     let (is_done, said) = run(newer, &["uninstall"]);

@@ -304,7 +304,8 @@ fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
     boat.good("skipper", "ask_dockmaster", question);
     let question = json!({"ticket": 1, "text": "Is base ten right?"});
     boat.good("dockmaster", "ask_person", question);
-    let later = json!({"title": "Later", "body": "Not now.", "waits_for": [1]});
+    let later =
+        json!({"title": "Later", "body": "Not now.", "waits_for": [1], "labels": ["after-may"]});
     boat.good("dockmaster", "file_ticket", later);
 
     let held = "step 1 of 1 (add): held, because the check gave no result";
@@ -316,8 +317,8 @@ fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
             "- swift asks you in ticket #1: Which sum?\n",
             "- you asked the person in ticket #1: Is base ten right?\n",
             &format!("Held plans (read_plan):\n- swift, {held}"),
-            "holds #1; its plan is at step 1 of 1 (add), held",
-            "(list_tickets):\n- #1 claimed, held by swift: Work\n- #2 new, waits for #1: Later\n",
+            "holds #1; its plan is held",
+            "(list_tickets):\n- #1 claimed, held by swift: Work\n- #2 new, waits for #1, after-may: Later\n",
             "Not read yet (read_posts):\n- 2 updates: 1 plan held, 1 question",
             "Newest notes (search_notes):\n- [2] The person wants sums in base ten.\n",
         ],

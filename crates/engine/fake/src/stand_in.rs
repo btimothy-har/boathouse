@@ -262,6 +262,8 @@ impl StandIn {
             }
             wire::COMPACTED => {
                 self.hear(Heard::Compacted);
+                // A real server looks at a lot before it answers, and the agent must not go on without it.
+                std::thread::sleep(Duration::from_millis(500));
                 write(&self.lock().reminder)
             }
             wire::TOOL => {

@@ -558,8 +558,19 @@ pub fn a_shortened_conversation_gets_its_reminder(rig: Rig) {
     run.until("a shortened conversation", |heard| {
         heard.contains(&Heard::Compacted).then_some(())
     });
-    let entries = run.entries(
-        |kind| matches!(kind, EntryKind::Told { text } if text.contains("You hold ticket 7.")),
+    // The server has not answered yet.
+    let next = run.server.post(&Script::say("Answer 4.").words());
+    run.end_of(&next);
+    let entries =
+        run.entries(|kind| matches!(kind, EntryKind::Said { text } if text == "Answer 4."));
+    let first = |is: &dyn Fn(&EntryKind) -> bool| entries.iter().position(|entry| is(&entry.kind));
+    let reminded = first(
+        &|kind| matches!(kind, EntryKind::Told { text } if text.contains("You hold ticket 7.")),
+    );
+    let went_on = first(&|kind| matches!(kind, EntryKind::Said { text } if text == "Answer 4."));
+    assert!(
+        reminded.is_some() && reminded < went_on,
+        "it went on without its reminder: {entries:#?}"
     );
     assert!(
         entries
@@ -569,7 +580,7 @@ pub fn a_shortened_conversation_gets_its_reminder(rig: Rig) {
     );
     assert_eq!(
         ends(&run.server.heard()).len(),
-        3,
+        4,
         "a reminder starts no turn"
     );
 }

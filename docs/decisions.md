@@ -462,8 +462,6 @@ a Skipper is talked to in its ticket.
 - A Dockmaster that asks something without a ticket still asks there. Waiting on you shows the question and takes the
   answer. Asking in `general` instead would be better, and is a change to the server.
 
-||||||| parent of 896d828 (Say where an agent stands after a compaction)
-
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a

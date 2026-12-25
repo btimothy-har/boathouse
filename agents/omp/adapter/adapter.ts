@@ -396,11 +396,13 @@ export default function boathouse(omp: Omp): void {
   });
 
   omp.on("session_compact", (_event, ctx) => {
-    if (ctx.agent.kind !== "main") return;
-    // Not awaited: omp goes on, and a server that is away must not hold it up.
-    tell<{ text: string | null }>("compacted", {}).then((reminder) => {
+    if (ctx.agent.kind !== "main") return undefined;
+    const put = tell<{ text: string | null }>("compacted", {}).then((reminder) => {
       if (reminder?.text) putBefore(reminder.text, ctx);
     });
+    // omp goes on after this, and the agent should not without knowing where it stands. But a server that is away must
+    // not hold it up, and then the words come when they come.
+    return Promise.race([put, pause(2000)]);
   });
 
   omp.on("tool_call", (event, ctx) => {
