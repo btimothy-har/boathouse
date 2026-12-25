@@ -437,7 +437,7 @@ async function isolate($: Claude, from: string, name: string): Promise<{ path: s
   return copy;
 }
 
-/** By copy, since its end is told in two places at once. */
+/** By copy, since its end is told in two worksites at once. */
 const keeping = new Map<string, Promise<void>>();
 
 /** Puts what a subagent did not commit on its branch, which outlives the copy. */

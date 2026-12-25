@@ -6,7 +6,7 @@ use crate::engines::{Engines, Runs, Work};
 use crate::settings::SettingsFile;
 use hopper_domain::fleet::LeftBehind;
 use hopper_domain::leftovers::{Thing, Touch};
-use hopper_domain::{FloorId, JobId, PlaceKey, SessionId};
+use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_engine::{Engine, ModelChoice};
 use hopper_host::git::{
     self, Checkout, Cleared, Context, GitError, Recording, Removed, Repository, Setup, WorkingCopy,
@@ -45,29 +45,29 @@ pub(crate) trait Machine: Send + Sync {
     fn engines(&self) -> Vec<String>;
     /// How long the check of a plan's step may take.
     fn check_limit(&self) -> Duration;
-    /// The name of the engine that is to do this work in a place.
-    fn engine_for(&self, place: &PlaceKey, work: Work) -> String;
-    /// What is set about a model on an engine, for work in a place.
-    fn model_for(&self, place: &PlaceKey, engine: &str, runs: Runs) -> ModelChoice;
+    /// The name of the engine that is to do this work in a worksite.
+    fn engine_for(&self, worksite: &WorksiteKey, work: Work) -> String;
+    /// What is set about a model on an engine, for work in a worksite.
+    fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice;
     /// An engine by its name. Whether it is installed is another question, and reading a transcript does not need it.
     fn engine(&self, name: &str) -> Result<Ready, String>;
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
-    fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String>;
-    /// Whether the person set that checkouts of a place leave some folders out.
-    fn has_only_some_folders(&self, place: &PlaceKey) -> bool;
+    fn make_copy(&self, worksite: &WorksiteKey) -> Result<CopyRecord, String>;
+    /// Whether the person set that checkouts of a worksite leave some folders out.
+    fn has_only_some_folders(&self, worksite: &WorksiteKey) -> bool;
     /// Says what became of it.
-    fn remove_copy(&self, place: &PlaceKey, copy: &CopyRecord) -> String;
+    fn remove_copy(&self, worksite: &WorksiteKey, copy: &CopyRecord) -> String;
     /// Removes the copy of a job that closes, and its branch when that has landed. `is_ours` is asked about any other
     /// branch the copy is on. Answers also with the ref that keeps each deleted branch, by the branch.
     fn close_copy(
         &self,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         copy: &CopyRecord,
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String>;
-    /// The main checkout of the repository a place is in, which names the repository from then on.
-    fn repository(&self, place: &PlaceKey) -> Result<String, String>;
+    /// The main checkout of the repository a worksite is in, which names the repository from then on.
+    fn repository(&self, worksite: &WorksiteKey) -> Result<String, String>;
     /// What a session's environment needs so that git records what it does to that repository. `count` is the
     /// `GIT_CONFIG_COUNT` that the environment has.
     fn recording(
@@ -87,17 +87,17 @@ pub(crate) trait Machine: Send + Sync {
     fn clear(&self, repository: &str, thing: &Thing, since: i64) -> Result<Cleared, String>;
     /// Lets go of the last commit of a deleted branch.
     fn forget_kept(&self, repository: &str, kept: &str) -> Result<(), String>;
-    /// The folder a foreman works in, made when it is not there: a checkout of its own, or the place outside git.
-    fn floor_folder(&self, place: &PlaceKey, floor: &FloorId) -> Result<PathBuf, String>;
+    /// The folder a foreman works in, made when it is not there: a checkout of its own, or the worksite outside git.
+    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<PathBuf, String>;
     /// Brings that checkout up to date, unless it would lose something. `may_move` is asked right before.
     fn refresh_floor_folder(
         &self,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         floor: &FloorId,
         may_move: &dyn Fn() -> bool,
     ) -> Result<Option<LeftBehind>, String>;
     /// Says what became of that checkout, when there was one.
-    fn remove_floor_folder(&self, place: &PlaceKey, floor: &FloorId) -> Option<Removed>;
+    fn remove_floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Option<Removed>;
     /// The files of a working copy as they are now, as a git tree.
     fn tree(&self, copy: &CopyRecord) -> Result<String, String>;
     /// Makes the files of a working copy what they were when that tree was taken.
@@ -161,14 +161,18 @@ impl RealMachine {
         self.with_checkout(Checkout::default(), work)
     }
 
-    /// For what makes or finds the checkouts of a place.
-    fn at_place<T>(&self, place: &PlaceKey, work: impl FnOnce(&Context<'_>, &Path) -> T) -> T {
-        let set = self.settings.now().copies.remove(place);
+    /// For what makes or finds the checkouts of a worksite.
+    fn at_worksite<T>(
+        &self,
+        worksite: &WorksiteKey,
+        work: impl FnOnce(&Context<'_>, &Path) -> T,
+    ) -> T {
+        let set = self.settings.now().copies.remove(worksite);
         let checkout = set.map_or_else(Checkout::default, |set| Checkout {
             folder: set.folder.map(PathBuf::from),
             only: set.only,
         });
-        self.with_checkout(checkout, |ctx| work(ctx, Path::new(place.as_str())))
+        self.with_checkout(checkout, |ctx| work(ctx, Path::new(worksite.as_str())))
     }
 
     fn with_checkout<T>(&self, checkout: Checkout, work: impl FnOnce(&Context<'_>) -> T) -> T {
@@ -228,14 +232,14 @@ impl Machine for RealMachine {
         self.engines.first().to_owned()
     }
 
-    fn engine_for(&self, place: &PlaceKey, work: Work) -> String {
+    fn engine_for(&self, worksite: &WorksiteKey, work: Work) -> String {
         let settings = self.settings.now();
-        let set = settings.engine_for(place, work);
+        let set = settings.engine_for(worksite, work);
         set.unwrap_or(self.engines.first()).to_owned()
     }
 
-    fn model_for(&self, place: &PlaceKey, engine: &str, runs: Runs) -> ModelChoice {
-        self.settings.now().model_for(place, engine, runs)
+    fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice {
+        self.settings.now().model_for(worksite, engine, runs)
     }
 
     fn engines(&self) -> Vec<String> {
@@ -259,16 +263,16 @@ impl Machine for RealMachine {
             .map_err(|e| format!("unpack the engine's files: {e}"))
     }
 
-    fn has_only_some_folders(&self, place: &PlaceKey) -> bool {
-        let set = self.settings.now().copies.remove(place);
+    fn has_only_some_folders(&self, worksite: &WorksiteKey) -> bool {
+        let set = self.settings.now().copies.remove(worksite);
         set.is_some_and(|set| set.only.is_some())
     }
 
-    fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String> {
+    fn make_copy(&self, worksite: &WorksiteKey) -> Result<CopyRecord, String> {
         let env = self.env()?;
-        let command = self.settings.now().setup.remove(place);
+        let command = self.settings.now().setup.remove(worksite);
         let setup = command.as_ref().map(|command| Setup { command, env: &env });
-        self.at_place(place, |ctx, folder| {
+        self.at_worksite(worksite, |ctx, folder| {
             let repository = git::find_repository(ctx, folder)?;
             git::make_copy(ctx, &repository, folder, setup)
         })
@@ -281,10 +285,10 @@ impl Machine for RealMachine {
         .map_err(|e| e.message)
     }
 
-    fn remove_copy(&self, place: &PlaceKey, copy: &CopyRecord) -> String {
+    fn remove_copy(&self, worksite: &WorksiteKey, copy: &CopyRecord) -> String {
         let record = copy_of(copy);
         self.with_git(
-            |ctx| match git::find_repository(ctx, Path::new(place.as_str())) {
+            |ctx| match git::find_repository(ctx, Path::new(worksite.as_str())) {
                 Ok(repository) => git::remove_copy(ctx, &repository, &record).line,
                 Err(e) => format!("Its working copy stays at {}: {}", copy.path, e.message),
             },
@@ -293,18 +297,18 @@ impl Machine for RealMachine {
 
     fn close_copy(
         &self,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         copy: &CopyRecord,
         is_ours: &dyn Fn(&str) -> bool,
     ) -> Result<(Removed, Vec<(String, String)>), String> {
-        self.in_repository(place.as_str(), |ctx, repository| {
+        self.in_repository(worksite.as_str(), |ctx, repository| {
             Ok(git::close_copy(ctx, repository, &copy_of(copy), is_ours))
         })
         .map_err(|why| format!("Its working copy stays at {}: {why}", copy.path))
     }
 
-    fn repository(&self, place: &PlaceKey) -> Result<String, String> {
-        self.in_repository(place.as_str(), |_, repository| {
+    fn repository(&self, worksite: &WorksiteKey) -> Result<String, String> {
+        self.in_repository(worksite.as_str(), |_, repository| {
             Ok(repository.main.display().to_string())
         })
     }
@@ -369,25 +373,27 @@ impl Machine for RealMachine {
         })
     }
 
-    fn floor_folder(&self, place: &PlaceKey, floor: &FloorId) -> Result<PathBuf, String> {
-        self.at_place(place, |ctx, folder| git::floor_folder(ctx, folder, floor))
-            .map_err(|e| e.message)
+    fn floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Result<PathBuf, String> {
+        self.at_worksite(worksite, |ctx, folder| {
+            git::floor_folder(ctx, folder, floor)
+        })
+        .map_err(|e| e.message)
     }
 
     fn refresh_floor_folder(
         &self,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         floor: &FloorId,
         may_move: &dyn Fn() -> bool,
     ) -> Result<Option<LeftBehind>, String> {
-        self.at_place(place, |ctx, folder| {
+        self.at_worksite(worksite, |ctx, folder| {
             git::refresh_floor_folder(ctx, folder, floor, may_move)
         })
         .map_err(|e| e.message)
     }
 
-    fn remove_floor_folder(&self, place: &PlaceKey, floor: &FloorId) -> Option<Removed> {
-        self.at_place(place, |ctx, folder| {
+    fn remove_floor_folder(&self, worksite: &WorksiteKey, floor: &FloorId) -> Option<Removed> {
+        self.at_worksite(worksite, |ctx, folder| {
             git::remove_floor_folder(ctx, folder, floor)
         })
     }

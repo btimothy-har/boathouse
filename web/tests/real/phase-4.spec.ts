@@ -26,7 +26,7 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   hopper,
 }) => {
   const repository = await hopper.repository();
-  const ticket = `/#/tickets/1?place=${encodeURIComponent(repository)}`;
+  const ticket = `/#/tickets/1?worksite=${encodeURIComponent(repository)}`;
   await addWorksite(page, hopper, repository);
   await write(page, "Is anybody there?");
   await openAgent(page, "Foreman");
@@ -54,7 +54,7 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   // The app has no composer on a ticket: there the agents talk to each other.
   const { conversation_id } = await ask<TicketDetail>(
     page,
-    `tickets/1?place=${encodeURIComponent(repository)}`,
+    `tickets/1?worksite=${encodeURIComponent(repository)}`,
   );
   await ask(page, `conversations/${conversation_id}/posts`, {
     text: play([

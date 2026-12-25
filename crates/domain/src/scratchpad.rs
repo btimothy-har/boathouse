@@ -1,5 +1,5 @@
 //! The foreman's private memory. An entry's words never change and nothing is deleted: a finished entry is struck
-//! through with a reason. Entries belong to a place, so the next floor opened there reads what the last one wrote.
+//! through with a reason. Entries belong to a worksite, so the next floor opened there reads what the last one wrote.
 //!
 //! Search is a reading of stored entries and lives with the store.
 
@@ -9,7 +9,7 @@ pub const MAX_ENTRY: usize = 1000;
 pub const MAX_EVIDENCE: usize = 3000;
 pub const MAX_REASON: usize = 200;
 pub const MAX_QUERY: usize = 200;
-/// How many entries may stand unstruck in one place.
+/// How many entries may stand unstruck in one worksite.
 pub const MAX_STANDING: usize = 50;
 /// How many entries one search answers with, unless it asks for fewer or more.
 pub const DEFAULT_LIMIT: usize = 10;
@@ -53,7 +53,7 @@ pub fn may_use(caller: &Caller, floor: &FloorId) -> Result<(), Refusal> {
     match caller {
         Caller::Foreman { floor: own, .. } if own == floor => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only this floor's foreman may use its scratchpad",
+            "only the foreman of this worksite may use its scratchpad",
         )),
     }
 }
@@ -66,7 +66,7 @@ pub fn may_read_all(caller: &Caller, floor: &FloorId) -> Result<(), Refusal> {
     }
 }
 
-/// Refuses another entry when `standing` already fill the place.
+/// Refuses another entry when `standing` already fill the worksite.
 pub fn check_room(standing: usize) -> Result<(), Refusal> {
     if standing >= MAX_STANDING {
         return Err(Refusal::conflict(format!(
@@ -126,7 +126,7 @@ pub fn entries_to_read(numbers: &[i64]) -> Result<Vec<i64>, Refusal> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{AgentId, JobId, PlaceKey, RefusalKind};
+    use crate::{AgentId, JobId, RefusalKind, WorksiteKey};
 
     #[test]
     fn entries_are_trimmed_and_counted_in_code_points() {
@@ -187,7 +187,7 @@ mod tests {
             agent: AgentId::mint(2),
             job: JobId::mint(1),
             floor: own.clone(),
-            place: PlaceKey::parse("/work/repo").expect("place"),
+            worksite: WorksiteKey::parse("/work/repo").expect("worksite"),
         };
         assert!(may_use(&foreman(&own), &own).is_ok());
         for caller in [&Caller::Human, &foreman(&other), &operator] {

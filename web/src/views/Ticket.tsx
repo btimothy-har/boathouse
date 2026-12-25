@@ -6,22 +6,22 @@ import { Fact, Labels, Progress, StateBadge, TicketLink, Time } from "../ui/bits
 import { ActionButton } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
-import type { Link, PlaceKey, TicketDetail, TicketNumber, TicketRef } from "../wire";
+import type { Link, TicketDetail, TicketNumber, TicketRef, WorksiteKey } from "../wire";
 import { fullTime, offersFor, personName, reasonNames, type TicketOffer } from "../words";
 import { Posts } from "./Conversation";
 import { ActionDialog, AssignDialog, EditDialog } from "./ticket-dialogs";
 
 export function TicketPage({
-  place,
+  worksite,
   number,
   back,
 }: {
-  place: PlaceKey;
+  worksite: WorksiteKey;
   number: TicketNumber;
   /** The board without it. */
   back: string;
 }) {
-  const answer = useQuery(queries.ticket(place, number));
+  const answer = useQuery(queries.ticket(worksite, number));
   const title = answer.data?.title;
 
   return (
@@ -39,7 +39,7 @@ export function TicketPage({
           <div class="ticket">
             <Facts ticket={ticket} />
             <div class="ticket-main">
-              <Markdown text={ticket.body} place={place} />
+              <Markdown text={ticket.body} worksite={worksite} />
               <Posts id={ticket.conversation_id} />
             </div>
           </div>
@@ -50,7 +50,7 @@ export function TicketPage({
 }
 
 function Facts({ ticket }: { ticket: TicketDetail }) {
-  const { place, number } = ticket;
+  const { worksite, number } = ticket;
   const [open, setOpen] = useState<TicketOffer | "edit" | "assign" | null>(null);
 
   return (
@@ -98,8 +98,8 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
                 name="Take it back"
                 look="link"
                 action={async () => {
-                  await api.withdraw(place, number);
-                  ticketsMoved(place);
+                  await api.withdraw(worksite, number);
+                  ticketsMoved(worksite);
                 }}
               />
             </Fact>
@@ -110,12 +110,12 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
           </Fact>
           {ticket.parent_ticket && (
             <Fact name="Parent">
-              <Refs place={place} tickets={[ticket.parent_ticket]} />
+              <Refs worksite={worksite} tickets={[ticket.parent_ticket]} />
             </Fact>
           )}
           {ticket.waits_for.length > 0 && (
             <Fact name="Waits for">
-              <Refs place={place} tickets={ticket.waits_for} />
+              <Refs worksite={worksite} tickets={ticket.waits_for} />
             </Fact>
           )}
           {ticket.links.length > 0 && (
@@ -141,21 +141,21 @@ function Facts({ ticket }: { ticket: TicketDetail }) {
 }
 
 function Children({ ticket }: { ticket: TicketDetail }) {
-  const { place, number, children } = ticket;
+  const { worksite, number, children } = ticket;
   return (
     <section class="children" aria-label="Tickets under it">
       <Progress {...children} />
-      <Refs place={place} tickets={ticket.child_tickets} />
-      <a href={hrefTo({ ...BOARD, place, under: number, closed: true })}>Show them on a board</a>
+      <Refs worksite={worksite} tickets={ticket.child_tickets} />
+      <a href={hrefTo({ ...BOARD, worksite, under: number, closed: true })}>Show them on a board</a>
     </section>
   );
 }
 
-const Refs = ({ place, tickets }: { place: PlaceKey; tickets: TicketRef[] }) => (
+const Refs = ({ worksite, tickets }: { worksite: WorksiteKey; tickets: TicketRef[] }) => (
   <ul>
     {tickets.map((ticket) => (
       <li key={ticket.number}>
-        <TicketLink place={place} ticket={ticket} /> <StateBadge state={ticket.state} />
+        <TicketLink worksite={worksite} ticket={ticket} /> <StateBadge state={ticket.state} />
       </li>
     ))}
   </ul>

@@ -418,9 +418,9 @@ fn only_somebody_who_can_read_a_post_can_be_named_in_it() {
     assert_eq!(
         refused(write(ticket, 5)),
         Forbidden,
-        "an operator of another place"
+        "an operator of another worksite"
     );
-    write(ticket, 2).expect("one of this place");
+    write(ticket, 2).expect("one of this worksite");
     store
         .close_agent(&Caller::Human, &AgentId::mint(2), None, 60)
         .expect("close");
@@ -661,7 +661,7 @@ fn what_the_person_writes_in_a_channel_comes_first_and_stays_open_until_it_is_an
     let session = start(&store, 1, &boss).expect("start");
     for title in ["a", "b", "c", "d", "e"] {
         let wanted = FileTicket {
-            place: other(),
+            worksite: other(),
             ..wanted(title)
         };
         store
@@ -709,7 +709,7 @@ fn a_new_floor_hears_of_what_no_foreman_has_read_in_the_channels() {
     let boss = floor_agent(3);
     let general = channel(&store, "general");
     let wanted = OpenChannel {
-        place: other(),
+        worksite: other(),
         name: "release".into(),
     };
     let release = store.open_channel(&Caller::Human, &wanted, 5);

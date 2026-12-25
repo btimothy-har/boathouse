@@ -1,23 +1,23 @@
 //! Floors, jobs and their agents: only the records that tickets and conversations need to say who somebody is.
 
-use crate::{Result, Store, conversations, people, places, stored, unreadable};
+use crate::{Result, Store, conversations, people, stored, unreadable, worksites};
 use hopper_domain::fleet::JobLevel;
-use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, Refusal};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, WorksiteKey};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 impl Store {
     /// Records a floor and its foreman as they are given, for tests that need more floors than [`Store::open_floor`]
-    /// allows in one place.
+    /// allows in one worksite.
     pub fn record_floor(
         &self,
         floor: &FloorId,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         foreman: &AgentId,
         now: i64,
     ) -> Result<()> {
         self.write(|tx| {
-            places::check_exists(tx, place)?;
-            insert_floor(tx, floor, place, foreman, now)
+            worksites::check_exists(tx, worksite)?;
+            insert_floor(tx, floor, worksite, foreman, now)
         })
     }
 
@@ -33,9 +33,14 @@ impl Store {
         self.write(|tx| insert_job(tx, job, floor, (name, JobLevel::Default), operator, now))
     }
 
-    /// The place an agent works in. The person works in none.
-    pub fn place_of(&self, caller: &Caller) -> Result<Option<PlaceKey>> {
-        self.read(|db| caller.floor().map(|floor| place_of(db, floor)).transpose())
+    /// The worksite an agent works in. The person works in none.
+    pub fn worksite_of(&self, caller: &Caller) -> Result<Option<WorksiteKey>> {
+        self.read(|db| {
+            caller
+                .floor()
+                .map(|floor| worksite_of(db, floor))
+                .transpose()
+        })
     }
 
     /// Who an agent is to the rules. Refused once its floor has ended or its job is closed.
@@ -47,20 +52,20 @@ impl Store {
 pub(crate) fn insert_floor(
     tx: &Transaction<'_>,
     floor: &FloorId,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     foreman: &AgentId,
     now: i64,
 ) -> Result<()> {
     tx.execute(
-        "INSERT INTO floors (id, place, created_at) VALUES (?1, ?2, ?3)",
-        params![floor.as_str(), place.as_str(), now],
+        "INSERT INTO floors (id, worksite, created_at) VALUES (?1, ?2, ?3)",
+        params![floor.as_str(), worksite.as_str(), now],
     )?;
     tx.execute(
         "INSERT INTO agents (id, kind, floor_id, created_at) VALUES (?1, 'foreman', ?2, ?3)",
         params![foreman.as_str(), floor.as_str(), now],
     )?;
-    conversations::open_direct_line(tx, place, foreman, now)?;
-    conversations::catch_up(tx, place, foreman, now)
+    conversations::open_direct_line(tx, worksite, foreman, now)?;
+    conversations::catch_up(tx, worksite, foreman, now)
 }
 
 pub(crate) fn insert_job(
@@ -79,15 +84,15 @@ pub(crate) fn insert_job(
         "INSERT INTO agents (id, kind, floor_id, job_id, created_at) VALUES (?1, 'operator', ?2, ?3, ?4)",
         params![operator.as_str(), floor.as_str(), job.as_str(), now],
     )?;
-    conversations::open_direct_line(tx, &place_of(tx, floor)?, operator, now)
+    conversations::open_direct_line(tx, &worksite_of(tx, floor)?, operator, now)
 }
 
 pub(crate) fn caller(db: &rusqlite::Connection, agent: &AgentId) -> Result<Caller> {
     let person =
         people::find(db, agent)?.ok_or_else(|| Refusal::not_found("there is no such agent"))?;
-    let (place, ended): (String, bool) = db
+    let (worksite, ended): (String, bool) = db
         .prepare_cached(
-            "SELECT d.place, d.ended_at IS NOT NULL OR b.closed_at IS NOT NULL
+            "SELECT d.worksite, d.ended_at IS NOT NULL OR b.closed_at IS NOT NULL
              FROM agents a JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
              WHERE a.id = ?1",
         )?
@@ -104,7 +109,7 @@ pub(crate) fn caller(db: &rusqlite::Connection, agent: &AgentId) -> Result<Calle
             agent,
             job,
             floor,
-            place: stored::place_key(&place)?,
+            worksite: stored::worksite_key(&worksite)?,
         }),
     }
 }
@@ -137,24 +142,24 @@ pub(crate) fn is_foreman(db: &rusqlite::Connection, agent: &AgentId) -> Result<b
         .query_row([agent.as_str()], |r| r.get(0))?)
 }
 
-/// The foreman of the floor that is open over a place, if there is one.
-pub(crate) fn foreman_of(db: &rusqlite::Connection, place: &str) -> Result<Option<AgentId>> {
+/// The foreman of the floor that is open over a worksite, if there is one.
+pub(crate) fn foreman_of(db: &rusqlite::Connection, worksite: &str) -> Result<Option<AgentId>> {
     let agent: Option<String> = db
         .prepare_cached(
             "SELECT m.id FROM floors d JOIN agents m ON m.floor_id = d.id AND m.kind = 'foreman'
-             WHERE d.place = ?1 AND d.ended_at IS NULL",
+             WHERE d.worksite = ?1 AND d.ended_at IS NULL",
         )?
-        .query_row([place], |r| r.get(0))
+        .query_row([worksite], |r| r.get(0))
         .optional()?;
     agent.map(|raw| stored::agent_id(&raw)).transpose()
 }
 
-/// The place a floor works in.
-pub(crate) fn place_of(db: &rusqlite::Connection, floor: &FloorId) -> Result<PlaceKey> {
-    let place: String = db
-        .prepare_cached("SELECT place FROM floors WHERE id = ?1")?
+/// The worksite a floor works in.
+pub(crate) fn worksite_of(db: &rusqlite::Connection, floor: &FloorId) -> Result<WorksiteKey> {
+    let worksite: String = db
+        .prepare_cached("SELECT worksite FROM floors WHERE id = ?1")?
         .query_row([floor.as_str()], |r| r.get(0))
         .optional()?
         .ok_or_else(|| Refusal::not_found("there is no such floor"))?;
-    stored::place_key(&place)
+    stored::worksite_key(&worksite)
 }

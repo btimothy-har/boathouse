@@ -440,7 +440,7 @@ a.button {
   list-style: none;
 }
 
-.place-group {
+.worksite-group {
   padding: 0.75rem 0;
   border-top: 1px solid var(--border);
 }
@@ -505,13 +505,13 @@ a.button {
   margin-right: 0.25rem;
 }
 
-.place-group header {
+.worksite-group header {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.place-group h2 {
+.worksite-group h2 {
   overflow: hidden;
   margin: 0;
   padding: 0.25rem 0.5rem;
@@ -521,7 +521,7 @@ a.button {
   white-space: nowrap;
 }
 
-.place-group h2:has(.category) {
+.worksite-group h2:has(.category) {
   flex: 1;
   min-width: 0;
   padding: 0;
@@ -553,7 +553,7 @@ a.button {
   transform: rotate(-90deg);
 }
 
-.place-group h3 {
+.worksite-group h3 {
   margin: 0.375rem 0 0;
   padding: 0.125rem 0.5rem;
   color: var(--muted);
@@ -609,7 +609,7 @@ a.button {
   font-weight: 700;
 }
 
-.place-group > .link {
+.worksite-group > .link {
   padding-left: 0.5rem;
 }
 
@@ -1507,7 +1507,7 @@ a.button {
   display: none;
 }
 
-.place-group .presence {
+.worksite-group .presence {
   margin-left: auto;
   color: var(--muted);
   font-size: 0.75rem;

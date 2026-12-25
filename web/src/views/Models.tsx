@@ -5,7 +5,7 @@ import type {
   ModelsChoice,
   OfferedModel,
   OpenSettings,
-  PlaceKey,
+  WorksiteKey,
 } from "../wire";
 
 type Role = keyof ModelsChoice;
@@ -39,7 +39,7 @@ export function ModelFields({
 }: {
   engine: EngineState;
   choice: ModelsChoice | undefined;
-  /** What holds for a place that sets nothing itself. Only for a place. */
+  /** What holds for a worksite that sets nothing itself. Only for a worksite. */
   everywhere?: ModelsChoice | undefined;
   onChange: (choice: ModelsChoice) => void;
 }) {
@@ -152,9 +152,9 @@ function ModelOptions({ models }: { models: OfferedModel[] }) {
   );
 }
 
-/** What is set for one place alone, in words. */
-export function placeModels(settings: OpenSettings, place: PlaceKey): [string, string][] {
-  return Object.entries(settings.place_models[place] ?? {}).flatMap(([engine, choice]) =>
+/** What is set for one worksite alone, in words. */
+export function worksiteModels(settings: OpenSettings, worksite: WorksiteKey): [string, string][] {
+  return Object.entries(settings.worksite_models[worksite] ?? {}).flatMap(([engine, choice]) =>
     ROLES.flatMap(([role, label]): [string, string][] => {
       const { model, effort } = choice[role];
       const words = [model, effort && `effort ${effort}`].filter(Boolean).join(", ");

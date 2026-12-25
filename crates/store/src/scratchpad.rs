@@ -1,4 +1,4 @@
-//! The foreman's notes. They belong to a place, so the next floor there reads what the last one wrote.
+//! The foreman's notes. They belong to a worksite, so the next floor there reads what the last one wrote.
 
 use crate::conversations::key_taken;
 use crate::{Result, Store, changes, fleet, stored};
@@ -7,7 +7,7 @@ use hopper_domain::scratchpad::{
     NewEntry, check_not_struck, check_room, check_search, entries_to_read, may_read_all, may_use,
     strike_reason,
 };
-use hopper_domain::{Caller, FloorId, PlaceKey, Refusal};
+use hopper_domain::{Caller, FloorId, Refusal, WorksiteKey};
 use hopper_protocol::{ChangeBody, EntriesResponse, Entry};
 use rusqlite::{Connection, OptionalExtension, Params, params};
 
@@ -75,14 +75,14 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Entry
     .collect()
 }
 
-fn one(db: &Connection, place: &PlaceKey, id: i64) -> Result<Entry> {
+fn one(db: &Connection, worksite: &WorksiteKey, id: i64) -> Result<Entry> {
     select(
         db,
-        "WHERE place = ?1 AND id = ?2",
-        params![place.as_str(), id],
+        "WHERE worksite = ?1 AND id = ?2",
+        params![worksite.as_str(), id],
     )?
     .pop()
-    .ok_or_else(|| Refusal::not_found(format!("there is no entry S{id} in this place")).into())
+    .ok_or_else(|| Refusal::not_found(format!("there is no entry S{id} in this worksite")).into())
 }
 
 impl Store {
@@ -101,29 +101,29 @@ impl Store {
         )?;
         let key = wanted.key.as_deref().map(conversations::key).transpose()?;
         self.write(|tx| {
-            let place = fleet::place_of(tx, floor)?;
+            let worksite = fleet::worksite_of(tx, floor)?;
             if let Some(key) = &key {
                 let used: Option<(i64, String)> = tx
                     .prepare_cached("SELECT id, floor_id FROM scratchpad_entries WHERE key = ?1")?
                     .query_row([key], |r| Ok((r.get(0)?, r.get(1)?)))
                     .optional()?;
                 match used {
-                    Some((entry, by)) if by == floor.as_str() => return one(tx, &place, entry),
+                    Some((entry, by)) if by == floor.as_str() => return one(tx, &worksite, entry),
                     Some(_) => return Err(key_taken().into()),
                     None => {}
                 }
             }
             let standing: usize = tx
                 .prepare_cached(
-                    "SELECT COUNT(*) FROM scratchpad_entries WHERE place = ?1 AND struck_at IS NULL",
+                    "SELECT COUNT(*) FROM scratchpad_entries WHERE worksite = ?1 AND struck_at IS NULL",
                 )?
-                .query_row([place.as_str()], |r| r.get(0))?;
+                .query_row([worksite.as_str()], |r| r.get(0))?;
             check_room(standing)?;
             tx.execute(
-                "INSERT INTO scratchpad_entries (place, floor_id, text, evidence, standing_rule, at, key)
+                "INSERT INTO scratchpad_entries (worksite, floor_id, text, evidence, standing_rule, at, key)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
-                    place.as_str(),
+                    worksite.as_str(),
                     floor.as_str(),
                     new.text,
                     new.evidence,
@@ -133,8 +133,8 @@ impl Store {
                 ],
             )?;
             let entry = tx.last_insert_rowid();
-            changes::record(tx, now, &place, &ChangeBody::ScratchpadChanged { entry })?;
-            one(tx, &place, entry)
+            changes::record(tx, now, &worksite, &ChangeBody::ScratchpadChanged { entry })?;
+            one(tx, &worksite, entry)
         })
     }
 
@@ -151,9 +151,9 @@ impl Store {
         let mut entries = self.read(|db| {
             select(
                 db,
-                "WHERE place = ?1 AND (?2 OR struck_at IS NULL) AND (NOT ?3 OR standing_rule = 1) ORDER BY id DESC",
+                "WHERE worksite = ?1 AND (?2 OR struck_at IS NULL) AND (NOT ?3 OR standing_rule = 1) ORDER BY id DESC",
                 params![
-                    fleet::place_of(db, floor)?.as_str(),
+                    fleet::worksite_of(db, floor)?.as_str(),
                     search.with_struck,
                     search.standing_rules_only
                 ],
@@ -178,7 +178,7 @@ impl Store {
         Ok(EntriesResponse { entries, more })
     }
 
-    /// Entries by number, in the order asked for. Numbers that are not in this place are left out.
+    /// Entries by number, in the order asked for. Numbers that are not in this worksite are left out.
     pub fn read_entries(
         &self,
         caller: &Caller,
@@ -188,25 +188,25 @@ impl Store {
         may_use(caller, floor)?;
         let wanted = entries_to_read(numbers)?;
         self.read(|db| {
-            let place = fleet::place_of(db, floor)?;
+            let worksite = fleet::worksite_of(db, floor)?;
             let mut entries = Vec::with_capacity(wanted.len());
             for id in wanted {
                 entries.extend(select(
                     db,
-                    "WHERE place = ?1 AND id = ?2",
-                    params![place.as_str(), id],
+                    "WHERE worksite = ?1 AND id = ?2",
+                    params![worksite.as_str(), id],
                 )?);
             }
             Ok(EntriesResponse { entries, more: 0 })
         })
     }
 
-    /// Everything in the place, oldest first, for the foreman's page.
+    /// Everything in the worksite, oldest first, for the foreman's page.
     pub fn all_entries(&self, caller: &Caller, floor: &FloorId) -> Result<EntriesResponse> {
         may_read_all(caller, floor)?;
         self.read(|db| {
-            let place = fleet::place_of(db, floor)?;
-            let entries = select(db, "WHERE place = ?1 ORDER BY id", [place.as_str()])?;
+            let worksite = fleet::worksite_of(db, floor)?;
+            let entries = select(db, "WHERE worksite = ?1 ORDER BY id", [worksite.as_str()])?;
             Ok(EntriesResponse { entries, more: 0 })
         })
     }
@@ -222,21 +222,21 @@ impl Store {
         may_use(caller, floor)?;
         let reason = strike_reason(reason)?;
         self.write(|tx| {
-            let place = fleet::place_of(tx, floor)?;
+            let worksite = fleet::worksite_of(tx, floor)?;
             let struck: Option<bool> = tx
                 .prepare_cached(
-                    "SELECT struck_at IS NOT NULL FROM scratchpad_entries WHERE place = ?1 AND id = ?2",
+                    "SELECT struck_at IS NOT NULL FROM scratchpad_entries WHERE worksite = ?1 AND id = ?2",
                 )?
-                .query_row(params![place.as_str(), id], |r| r.get(0))
+                .query_row(params![worksite.as_str(), id], |r| r.get(0))
                 .optional()?;
             check_not_struck(id, struck.unwrap_or(false))?;
             tx.execute(
-                "UPDATE scratchpad_entries SET struck_at = ?3, struck_reason = ?4 WHERE place = ?1 AND id = ?2",
-                params![place.as_str(), id, now, reason],
+                "UPDATE scratchpad_entries SET struck_at = ?3, struck_reason = ?4 WHERE worksite = ?1 AND id = ?2",
+                params![worksite.as_str(), id, now, reason],
             )?;
             // Refuses, and so undoes everything, when there is no such entry.
-            let entry = one(tx, &place, id)?;
-            changes::record(tx, now, &place, &ChangeBody::ScratchpadChanged { entry: id })?;
+            let entry = one(tx, &worksite, id)?;
+            changes::record(tx, now, &worksite, &ChangeBody::ScratchpadChanged { entry: id })?;
             Ok(entry)
         })
     }

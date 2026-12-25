@@ -88,7 +88,7 @@ pub fn of(role: Role) -> Vec<Tool> {
         tool(
             LIST_TICKETS,
             &format!(
-                "Lists this place's tickets. Closed ones only when you ask for them. {TAKES_PART}"
+                "Lists this worksite's tickets. Closed ones only when you ask for them. {TAKES_PART}"
             ),
             json!({
                 "states": {"type": "array", "items": {
@@ -385,7 +385,7 @@ fn scratchpad() -> [Tool; 4] {
     [
         tool(
             WRITE_NOTE,
-            "Writes a note into this place's scratchpad, for you and for the foremen after you. A note is never \
+            "Writes a note into this worksite's scratchpad, for you and for the foremen after you. A note is never \
              changed: strike it and write another.",
             json!({
                 "text": {"type": "string"},

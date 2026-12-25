@@ -7,7 +7,7 @@ use hopper_domain::fleet::{JobLevel, Status};
 use hopper_domain::plans::{ItemState, Reason, Stage};
 use hopper_domain::recap::{self, Section};
 use hopper_domain::tickets::TicketState;
-use hopper_domain::{AgentId, Caller, FloorId, PlaceKey, deliveries};
+use hopper_domain::{AgentId, Caller, FloorId, WorksiteKey, deliveries};
 use hopper_engine::{Role, tools as offered};
 use hopper_protocol::{Agent, ConversationKind, JobRef, OpenAsk, Person, Plan, Ticket};
 use hopper_store::{EntrySearch, TicketFilter};
@@ -21,12 +21,14 @@ const AFTER_OPERATOR: &str = "Read your ticket and its posts again before you go
 pub(super) fn of(app: &App, running: &Running) -> Result<Option<String>, ApiError> {
     let (sections, after) = match &running.caller {
         Caller::Foreman { agent, floor } => {
-            let place = app.store.agent(agent)?.place;
-            let who = (agent, floor, &place);
+            let worksite = app.store.agent(agent)?.worksite;
+            let who = (agent, floor, &worksite);
             (foreman(app, &running.caller, who)?, AFTER_FOREMAN)
         }
-        Caller::Operator { agent, place, .. } => (
-            operator(app, &running.caller, agent, place)?,
+        Caller::Operator {
+            agent, worksite, ..
+        } => (
+            operator(app, &running.caller, agent, worksite)?,
             AFTER_OPERATOR,
         ),
         Caller::Human => return Ok(None),
@@ -55,11 +57,11 @@ fn section(heading: &'static str, tool: &'static str, lines: Vec<String>) -> Sec
 fn foreman(
     app: &App,
     caller: &Caller,
-    (agent, floor, place): (&AgentId, &FloorId, &PlaceKey),
+    (agent, floor, worksite): (&AgentId, &FloorId, &WorksiteKey),
 ) -> Result<Vec<Section>, ApiError> {
     let store = &app.store;
     let filter = TicketFilter {
-        place: Some(place.clone()),
+        worksite: Some(worksite.clone()),
         ..TicketFilter::default()
     };
     let mut tickets = store.tickets(caller, &filter)?.tickets;
@@ -67,14 +69,14 @@ fn foreman(
     tickets.sort_by_key(|ticket| {
         std::cmp::Reverse(TicketState::ALL.iter().position(|s| *s == ticket.state))
     });
-    let plans = store.plans(Some(place), None, false)?;
-    let jobs = app.crew.jobs(place)?;
+    let plans = store.plans(Some(worksite), None, false)?;
+    let jobs = app.crew.jobs(worksite)?;
     let jobs = jobs
         .iter()
         .filter_map(|(agent, status)| job(agent, *status, &tickets, &plans));
 
     let mut asks = store.open_asks()?;
-    asks.retain(|ask| ask.conversation.place == *place);
+    asks.retain(|ask| ask.conversation.worksite == *worksite);
     let asked = asks.iter().map(|ask| match name(&ask.post.author) {
         Some(job) => format!("{job} asks you {}", question(ask)),
         None => format!("you asked the person {}", question(ask)),
@@ -144,11 +146,11 @@ fn operator(
     app: &App,
     caller: &Caller,
     agent: &AgentId,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
 ) -> Result<Vec<Section>, ApiError> {
     let store = &app.store;
     let filter = TicketFilter {
-        place: Some(place.clone()),
+        worksite: Some(worksite.clone()),
         ..TicketFilter::default()
     };
     let me = store.agent(agent)?.person;

@@ -16,7 +16,7 @@ pub struct Said<'a> {
     pub origin: Origin,
     /// What it did to its ticket, if anything.
     pub change: Option<UpdateKind>,
-    /// The foreman of the place, when it is an entry in a ticket or a channel.
+    /// The foreman of the worksite, when it is an entry in a ticket or a channel.
     pub over: Option<&'a AgentId>,
     pub in_channel: bool,
     /// Who held the ticket before this entry, when an agent did, or who finished it.
@@ -100,7 +100,7 @@ pub enum Way {
 
 /// The agents an entry is for, each once.
 ///
-/// A foreman hears of everything in the tickets of its place, and of what the person writes in its channels. For
+/// A foreman hears of everything in the tickets of its worksite, and of what the person writes in its channels. For
 /// everybody else last words are for nobody, since two agents would answer each other for ever. What Hopper itself
 /// records wakes nobody else either, unless it was written to tell them, and nobody hears of what they wrote themselves
 /// or were told at their terminal.
@@ -126,8 +126,8 @@ pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
 }
 
 /// How an entry reaches one of its recipients. The person is talking to a foreman, and agents that post would each cut
-/// in. So it hears only what the person says to it at once, and a channel is for what can wait. An operator has one piece of
-/// work, and a post is about that.
+/// in. So it hears only what the person says to it at once, and a channel is for what can wait. An operator has one
+/// piece of work, and a post is about that.
 pub fn way(said: Said<'_>, to: &AgentId, is_foreman: bool) -> Way {
     let named = said.addressed.into_iter().chain(said.mentioned);
     let to_it = named.chain(said.asked_by).any(|agent| agent == to);
@@ -271,8 +271,8 @@ pub fn judge_of(is_foreman: bool) -> Judge {
 }
 
 /// Whether an entry `by` one of them answers the questions for `asked` that are open in its conversation. Whatever they
-/// say there next does: they have just read them, and an answer has no other mark. The person can answer every question.
-/// Asking something is no answer.
+/// say there next does: they have just read them, and an answer has no other mark. The person can answer every
+/// question. Asking something is no answer.
 pub fn answers(by: Judge, asked: Judge, origin: Origin, text: &str) -> bool {
     let may = by == Judge::Person || by == asked;
     may && origin == Origin::Written && !text.trim().is_empty()

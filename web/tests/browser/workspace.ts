@@ -15,7 +15,6 @@ import type {
   JobLevel,
   LabelsResponse,
   Person,
-  Place,
   Post,
   PostsResponse,
   Receipt,
@@ -26,6 +25,7 @@ import type {
   TicketState,
   TranscriptEntry,
   UpdateKind,
+  Worksite,
   WritePost,
 } from "../../src/wire";
 import { type Call, Refused } from "./stand-in";
@@ -54,7 +54,7 @@ const idOf = (person: Person | null) =>
 
 interface StoredConversation {
   id: number;
-  place: string;
+  worksite: string;
   about: { channel: string; archived_at: number | null } | { ticket: number } | { direct: Person };
   posts: Post[];
   read_through: number;
@@ -72,9 +72,9 @@ const openPosts = (posts: Post[], channel: boolean) =>
       receipts.every((one) => one.progress !== "answered"),
   ).length;
 
-/** Places, tickets and conversations in memory, with just enough of the rules to try the app against. */
+/** Worksites, tickets and conversations in memory, with just enough of the rules to try the app against. */
 export class Workspace {
-  readonly places: Place[] = [];
+  readonly worksites: Worksite[] = [];
   readonly tickets: StoredTicket[] = [];
   readonly conversations: StoredConversation[] = [];
   readonly agents: StoredAgent[] = [];
@@ -85,9 +85,9 @@ export class Workspace {
     version: "1",
     problem: null,
     engines: { foreman: null, operator: null, checker: null },
-    place_engines: {},
+    worksite_engines: {},
     models: {},
-    place_models: {},
+    worksite_models: {},
     copies: {},
     check_minutes: 60,
     leftover_days: 30,
@@ -103,25 +103,25 @@ export class Workspace {
   private lastPost = 0;
   private lastConversation = 0;
 
-  constructor(private readonly tell: (change: ChangeBody & { place: string }) => void) {}
+  constructor(private readonly tell: (change: ChangeBody & { worksite: string }) => void) {}
 
-  addPlace(key: string, label = key.split("/").at(-1) ?? key): Place {
-    const known = this.places.find((place) => place.key === key);
+  addWorksite(key: string, label = key.split("/").at(-1) ?? key): Worksite {
+    const known = this.worksites.find((worksite) => worksite.key === key);
     if (known) return known;
-    const place = { key, label };
-    this.places.push(place);
+    const worksite = { key, label };
+    this.worksites.push(worksite);
     this.converse(key, { channel: "general", archived_at: null });
-    this.tell({ type: "place_added", place: key });
-    return place;
+    this.tell({ type: "worksite_added", worksite: key });
+    return worksite;
   }
 
-  addChannel(place: string, name: string): number {
-    return this.converse(place, { channel: name, archived_at: null }).id;
+  addChannel(worksite: string, name: string): number {
+    return this.converse(worksite, { channel: name, archived_at: null }).id;
   }
 
   /** Opens the direct line that every agent has from its start. */
-  addAgent(place: string, agent: Person, level: JobLevel = "default"): number {
-    const conversation_id = this.converse(place, { direct: agent }).id;
+  addAgent(worksite: string, agent: Person, level: JobLevel = "default"): number {
+    const conversation_id = this.converse(worksite, { direct: agent }).id;
     const now = Date.now();
     const copy =
       agent.kind === "operator"
@@ -130,7 +130,7 @@ export class Workspace {
     this.agents.push({
       agent: {
         person: agent,
-        place,
+        worksite,
         conversation_id,
         since: now,
         copy,
@@ -142,7 +142,7 @@ export class Workspace {
       screen: "",
       asked: [],
     });
-    this.tell({ type: "agent_changed", agent_id: idOf(agent) ?? "ag_0", place });
+    this.tell({ type: "agent_changed", agent_id: idOf(agent) ?? "ag_0", worksite });
     return conversation_id;
   }
 
@@ -165,14 +165,14 @@ export class Workspace {
       ...more,
     };
     notes.push(note);
-    this.tell({ type: "scratchpad_changed", entry: note.id, place: agent.place });
+    this.tell({ type: "scratchpad_changed", entry: note.id, worksite: agent.worksite });
     return note;
   }
 
   setState(id: AgentId, state: AgentState): void {
     const { agent } = this.agent(id);
     Object.assign(agent, state, { since: Date.now() });
-    this.tell({ type: "agent_changed", agent_id: id, place: agent.place });
+    this.tell({ type: "agent_changed", agent_id: id, worksite: agent.worksite });
   }
 
   private seen({ agent }: StoredAgent): Agent {
@@ -183,8 +183,8 @@ export class Workspace {
     return { ...agent, holds } as Agent;
   }
 
-  private assign(place: string, number: number, request: AssignTicket): AssignResponse {
-    const ticket = this.ticket(place, number);
+  private assign(worksite: string, number: number, request: AssignTicket): AssignResponse {
+    const ticket = this.ticket(worksite, number);
     const { holder } = ticket;
     const seen = request.seen_holder;
     const known =
@@ -202,7 +202,7 @@ export class Workspace {
       if (request.text) {
         this.enter(this.conversation(ticket.conversation_id), HUMAN, request.text, null);
       }
-      this.tell({ type: "ticket_assigned", number, job_id: job.id, place });
+      this.tell({ type: "ticket_assigned", number, job_id: job.id, worksite });
     }
     return { assigned: known, ticket: this.view(ticket) };
   }
@@ -213,19 +213,19 @@ export class Workspace {
         return {
           agents: this.agents
             .filter((one) => query.get("closed") === "true" || one.agent.state !== "closed")
-            .filter((one) => !query.get("place") || one.agent.place === query.get("place"))
+            .filter((one) => !query.get("worksite") || one.agent.worksite === query.get("worksite"))
             .map((one) => this.seen(one)),
         };
-      case "POST floors":
+      case "POST foremen":
       case "POST jobs": {
-        const { place, name, level } = body as {
-          place: string;
+        const { worksite, name, level } = body as {
+          worksite: string;
           name?: string;
           level?: JobLevel;
         };
         const agent_id: AgentId = `ag_${this.agents.length + 1}`;
         this.addAgent(
-          place,
+          worksite,
           name
             ? {
                 kind: "operator",
@@ -284,19 +284,19 @@ export class Workspace {
       type: "receipt",
       conversation_id: conversation,
       post_id: post,
-      place: found.place,
+      worksite: found.worksite,
     });
   }
 
   file(request: FileTicket, author: Person = HUMAN): Ticket {
-    const { place, title, body } = request;
+    const { worksite, title, body } = request;
     if (!title.trim() || !body.trim()) throw new Refused("invalid", "a ticket needs words");
     return this.once(request.key, () => {
-      const number = this.tickets.filter((ticket) => ticket.place === place).length + 1;
-      const conversation = this.converse(place, { ticket: number });
+      const number = this.tickets.filter((ticket) => ticket.worksite === worksite).length + 1;
+      const conversation = this.converse(worksite, { ticket: number });
       const now = Date.now();
       const ticket: StoredTicket = {
-        place,
+        worksite,
         number,
         conversation_id: conversation.id,
         title,
@@ -321,7 +321,7 @@ export class Workspace {
       };
       this.tickets.push(ticket);
       this.enter(conversation, author, "", "filed");
-      this.tell({ type: "ticket_filed", number, place });
+      this.tell({ type: "ticket_filed", number, worksite });
       return this.view(ticket);
     });
   }
@@ -345,8 +345,8 @@ export class Workspace {
     );
   }
 
-  act(place: string, number: number, request: ActOnTicket, author: Person = HUMAN): Ticket {
-    const ticket = this.ticket(place, number);
+  act(worksite: string, number: number, request: ActOnTicket, author: Person = HUMAN): Ticket {
+    const ticket = this.ticket(worksite, number);
     const text = request.text ?? "";
     const needsText = ["block", "finish", "release"].includes(request.action);
     if (needsText && !text) throw new Refused("invalid", "this update needs a text");
@@ -365,7 +365,7 @@ export class Workspace {
     }
 
     const queue = this.tickets
-      .filter((one) => one.place === place && one.rank !== null && one !== ticket)
+      .filter((one) => one.worksite === worksite && one.rank !== null && one !== ticket)
       .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
     const held = { holder: author, held_since: Date.now() };
     const free = { holder: null, held_since: null };
@@ -391,7 +391,7 @@ export class Workspace {
       one.rank = index + 1;
     });
     this.enter(this.conversation(ticket.conversation_id), author, text, kind);
-    this.tell({ type: "ticket_moved", number, state, place });
+    this.tell({ type: "ticket_moved", number, state, worksite });
     return this.view(ticket);
   }
 
@@ -414,12 +414,12 @@ export class Workspace {
     const { method, path, query, body } = call;
     const [, noun = "", id = "", verb = ""] =
       /^\/api\/v1\/([a-z]+)(?:\/(\d+|ag_\w+))?(?:\/([a-z]+))?$/.exec(path) ?? [];
-    const place = query.get("place") ?? "";
+    const worksite = query.get("worksite") ?? "";
     const number = Number(id);
     const answer = (value: unknown) => ({ answer: value });
 
     const key = `${method} ${noun}${id && "/id"}${verb && `/${verb}`}`;
-    if (["agents", "floors", "jobs"].includes(noun)) {
+    if (["agents", "foremen", "jobs"].includes(noun)) {
       return answer(this.agentRoute(key, id, call));
     }
     switch (key) {
@@ -429,19 +429,19 @@ export class Workspace {
         return answer(this.editSettings(body as EditSettings));
       case "GET engines":
         return answer({ engines: this.engines });
-      case "GET places":
-        return answer({ places: this.places });
-      case "POST places": {
+      case "GET worksites":
+        return answer({ worksites: this.worksites });
+      case "POST worksites": {
         const { key, label } = body as { key: string; label?: string };
-        if (!key.startsWith("/")) throw new Refused("invalid", "a place is a full path");
-        return answer(this.addPlace(key, label ?? undefined));
+        if (!key.startsWith("/")) throw new Refused("invalid", "a worksite is a full path");
+        return answer(this.addWorksite(key, label ?? undefined));
       }
       case "GET tickets": {
         const states = query.get("state")?.split(",");
         const label = query.get("label");
         const tickets = this.tickets.filter(
           (one) =>
-            (!place || one.place === place) &&
+            (!worksite || one.worksite === worksite) &&
             (states ? states.includes(one.state) : one.state !== "closed") &&
             (!label || one.labels.some((has) => has.name === label)),
         );
@@ -451,24 +451,24 @@ export class Workspace {
       case "POST tickets":
         return answer(this.file(body as FileTicket));
       case "GET tickets/id":
-        return answer(this.detail(place, number));
+        return answer(this.detail(worksite, number));
       case "PATCH tickets/id": {
         const { labels, ...rest } = body as EditTicket;
-        const ticket = this.ticket(place, number);
+        const ticket = this.ticket(worksite, number);
         Object.assign(ticket, rest);
         if (labels) ticket.labels = labels.map((name) => ({ name, colour: "cyan" }));
-        this.tell({ type: "ticket_edited", number, place });
-        return answer(this.detail(place, number));
+        this.tell({ type: "ticket_edited", number, worksite });
+        return answer(this.detail(worksite, number));
       }
       case "POST tickets/id/act":
-        return answer(this.act(place, number, body as ActOnTicket));
+        return answer(this.act(worksite, number, body as ActOnTicket));
       case "POST tickets/id/assign": {
         const wanted = body as AssignTicket;
         const key = wanted.text ? wanted.key : null;
-        return answer(this.once(key, () => this.assign(place, number, wanted)));
+        return answer(this.once(key, () => this.assign(worksite, number, wanted)));
       }
       case "GET labels":
-        return answer(this.labels(place));
+        return answer(this.labels(worksite));
       case "GET conversations": {
         const archived = query.get("archived") === "true";
         const all = this.conversations.map((one) => this.about(one));
@@ -479,9 +479,9 @@ export class Workspace {
         });
       }
       case "POST channels": {
-        const { place: where, name } = body as { place: string; name: string };
+        const { worksite: where, name } = body as { worksite: string; name: string };
         const made = this.converse(where, { channel: name, archived_at: null });
-        this.tell({ type: "channel_changed", conversation_id: made.id, place: where });
+        this.tell({ type: "channel_changed", conversation_id: made.id, worksite: where });
         return answer(this.about(made));
       }
       case "PATCH channels/id": {
@@ -490,7 +490,7 @@ export class Workspace {
           const { archived } = body as { archived: boolean };
           found.about.archived_at = archived ? Date.now() : null;
         }
-        this.tell({ type: "channel_changed", conversation_id: number, place: found.place });
+        this.tell({ type: "channel_changed", conversation_id: number, worksite: found.worksite });
         return answer(this.about(found));
       }
       case "GET conversations/id/posts": {
@@ -512,7 +512,7 @@ export class Workspace {
       case "POST conversations/id/read": {
         const found = this.conversation(number);
         found.read_through = Math.max(found.read_through, (body as { through: number }).through);
-        this.tell({ type: "read", conversation_id: number, place: found.place });
+        this.tell({ type: "read", conversation_id: number, worksite: found.worksite });
         return answer(undefined);
       }
       default:
@@ -526,18 +526,18 @@ export class Workspace {
     return this.keys.get(key) as T;
   }
 
-  private converse(place: string, about: StoredConversation["about"]): StoredConversation {
+  private converse(worksite: string, about: StoredConversation["about"]): StoredConversation {
     this.lastConversation += 1;
-    const made = { id: this.lastConversation, place, about, posts: [], read_through: 0 };
+    const made = { id: this.lastConversation, worksite, about, posts: [], read_through: 0 };
     this.conversations.push(made);
     return made;
   }
 
   /** Who a post is for: the ticket's holder, a channel's Foreman, the agent of a direct line, and who is named. */
   private readers(conversation: StoredConversation, author: Person, mentions: AgentId[]): Person[] {
-    const { place, about } = conversation;
+    const { worksite, about } = conversation;
     const agents = this.conversations.flatMap((one) =>
-      one.place === place && "direct" in one.about ? [one.about.direct] : [],
+      one.worksite === worksite && "direct" in one.about ? [one.about.direct] : [],
     );
     const mentioned = mentions.map((id) => {
       const agent = agents.find((one) => idOf(one) === id);
@@ -551,7 +551,7 @@ export class Workspace {
       "direct" in about
         ? about.direct
         : "ticket" in about
-          ? this.ticket(place, about.ticket).holder
+          ? this.ticket(worksite, about.ticket).holder
           : (agents.find((one) => author.kind === "human" && one.kind === "foreman") ?? null);
     const ids = new Set([own, ...mentioned].map(idOf));
     ids.delete(idOf(author));
@@ -577,19 +577,19 @@ export class Workspace {
       ask: null,
     };
     conversation.posts.push(post);
-    const { id, place, about } = conversation;
+    const { id, worksite, about } = conversation;
     this.tell({
       type: "posted",
       conversation_id: id,
       post_id: post.id,
-      place,
+      worksite,
       ...("ticket" in about && { ticket: about.ticket }),
     });
     return post;
   }
 
-  private ticket(place: string, number: number): StoredTicket {
-    const found = this.tickets.find((one) => one.place === place && one.number === number);
+  private ticket(worksite: string, number: number): StoredTicket {
+    const found = this.tickets.find((one) => one.worksite === worksite && one.number === number);
     if (!found) throw new Refused("not_found", `there is no ticket #${number}`);
     return found;
   }
@@ -602,17 +602,17 @@ export class Workspace {
 
   private view({ waits_for: waits, ...ticket }: StoredTicket): Ticket {
     const under = this.tickets.filter(
-      (one) => one.place === ticket.place && one.parent === ticket.number,
+      (one) => one.worksite === ticket.worksite && one.parent === ticket.number,
     );
     return {
       ...ticket,
       children: { all: under.length, closed: under.filter((one) => one.closed_as).length },
-      open_waits: waits.filter((number) => this.ticket(ticket.place, number).state !== "closed"),
+      open_waits: waits.filter((number) => this.ticket(ticket.worksite, number).state !== "closed"),
     };
   }
 
-  private detail(place: string, number: number): TicketDetail {
-    const ticket = this.ticket(place, number);
+  private detail(worksite: string, number: number): TicketDetail {
+    const ticket = this.ticket(worksite, number);
     const ref = (one: StoredTicket): TicketRef => ({
       number: one.number,
       title: one.title,
@@ -621,21 +621,21 @@ export class Workspace {
     });
     return {
       ...this.view(ticket),
-      parent_ticket: ticket.parent === null ? null : ref(this.ticket(place, ticket.parent)),
+      parent_ticket: ticket.parent === null ? null : ref(this.ticket(worksite, ticket.parent)),
       child_tickets: this.tickets
-        .filter((one) => one.place === place && one.parent === number)
+        .filter((one) => one.worksite === worksite && one.parent === number)
         .map(ref),
-      waits_for: ticket.waits_for.map((waited) => ref(this.ticket(place, waited))),
+      waits_for: ticket.waits_for.map((waited) => ref(this.ticket(worksite, waited))),
       links: ticket.pull
         ? [{ kind: "pull", value: ticket.pull, author: HUMAN, at: ticket.updated_at }]
         : [],
     };
   }
 
-  private about({ id, place, about, posts, read_through }: StoredConversation): Conversation {
+  private about({ id, worksite, about, posts, read_through }: StoredConversation): Conversation {
     const shared = {
       id,
-      place,
+      worksite,
       read_through,
       unread: posts.filter((post) => post.id > read_through && post.author.kind !== "human").length,
       unanswered: openPosts(posts, "channel" in about),
@@ -644,14 +644,14 @@ export class Workspace {
       return { ...shared, kind: "channel", name: about.channel, archived_at: about.archived_at };
     }
     if ("direct" in about) return { ...shared, kind: "direct", agent: about.direct };
-    const { number, title, state } = this.ticket(place, about.ticket);
+    const { number, title, state } = this.ticket(worksite, about.ticket);
     return { ...shared, kind: "ticket", number, title, state };
   }
 
-  private labels(place: string): LabelsResponse {
+  private labels(worksite: string): LabelsResponse {
     const open = new Map<string, number>();
     for (const ticket of this.tickets) {
-      if (ticket.place !== place) continue;
+      if (ticket.worksite !== worksite) continue;
       for (const { name } of ticket.labels) {
         open.set(name, (open.get(name) ?? 0) + (ticket.state === "closed" ? 0 : 1));
       }

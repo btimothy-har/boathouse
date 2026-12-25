@@ -182,7 +182,7 @@ pub struct Post {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ask {
-    /// Without one, a foreman asks in the channel that every place has, and an operator in the ticket it holds.
+    /// Without one, a foreman asks in the channel that every worksite has, and an operator in the ticket it holds.
     pub at: Option<Where>,
     pub text: String,
 }
@@ -215,14 +215,14 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
                 }
                 (None, None, None) => Ok(Call::ReadPosts(ReadPosts::New)),
                 (ticket, channel, before) => {
-                    let at = place_of(ticket, channel)?;
+                    let at = worksite_of(ticket, channel)?;
                     Ok(Call::ReadPosts(ReadPosts::In { at, before }))
                 }
             }
         }
         POST => {
             let raw: RawPost = fits(arguments)?;
-            let at = place_of(raw.ticket, raw.channel)?;
+            let at = worksite_of(raw.ticket, raw.channel)?;
             Ok(Call::Post(Post {
                 at,
                 text: raw.text,
@@ -233,7 +233,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
             let raw: RawAsk = fits(arguments)?;
             let at = match (raw.ticket, raw.channel) {
                 (None, None) => None,
-                (ticket, channel) => Some(place_of(ticket, channel)?),
+                (ticket, channel) => Some(worksite_of(ticket, channel)?),
             };
             Ok(Call::Ask(Ask { at, text: raw.text }))
         }
@@ -319,8 +319,9 @@ struct StepResult {
     result: String,
 }
 
-/// Takes out the blank fields that a call does not need. Models fill in what they mean to leave out, and airport refused
-/// their calls for it (its issue 17). An edit keeps them: there they empty a text, or take a ticket from its parent.
+/// Takes out the blank fields that a call does not need. Models fill in what they mean to leave out, and airport
+/// refused their calls for it (its issue 17). An edit keeps them: there they empty a text, or take a ticket from its
+/// parent.
 fn without_blanks(tool: &Tool, mut arguments: Value) -> Value {
     let is_needed = |name: &str| {
         let needed = tool.parameters["required"].as_array();
@@ -352,7 +353,7 @@ fn numbered<T: DeserializeOwned>(mut arguments: Value) -> Result<(TicketNumber, 
     Ok((fits(number)?, fits(arguments)?))
 }
 
-fn place_of(ticket: Option<TicketNumber>, channel: Option<String>) -> Result<Where, String> {
+fn worksite_of(ticket: Option<TicketNumber>, channel: Option<String>) -> Result<Where, String> {
     match (ticket, channel) {
         (Some(ticket), None) => Ok(Where::Ticket(ticket)),
         (None, Some(channel)) => Ok(Where::Channel(channel)),
@@ -513,7 +514,7 @@ mod tests {
         let both = json!({"text": "hi", "ticket": 1, "channel": "general"});
         assert!(refused(ASK_FOREMAN, both).contains("either a ticket or a channel"));
         assert!(refused(ASK_PERSON, json!({"text": "hi"})).contains("no such tool"));
-        assert!(refused(LIST_TICKETS, json!({"place": "/x"})).contains("unknown field"));
+        assert!(refused(LIST_TICKETS, json!({"worksite": "/x"})).contains("unknown field"));
         // The person looks for questions in channels alone, so a foreman is offered nothing else.
         let ask = of(Role::Foreman).into_iter().find(|t| t.name == ASK_PERSON);
         let fields = ask.expect("the tool").parameters["properties"].clone();

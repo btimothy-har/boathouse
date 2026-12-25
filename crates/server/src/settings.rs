@@ -1,6 +1,6 @@
 use crate::answer::ApiError;
 use crate::folders::replace_file;
-use hopper_domain::{PlaceKey, Refusal, printable_line};
+use hopper_domain::{Refusal, WorksiteKey, printable_line};
 use hopper_protocol::{
     CopiesChoice, EditSettings, EngineChoice, ModelChoice, ModelsChoice, SettingsResponse,
 };
@@ -24,29 +24,29 @@ pub struct Settings {
     pub backups: u32,
     /// How many days of the request log to keep.
     pub log_days: u32,
-    /// What to run in every new working copy of a place, such as `pnpm install`.
-    pub setup: BTreeMap<PlaceKey, String>,
-    /// Where a place's working copies go and what is in them, such as
+    /// What to run in every new working copy of a worksite, such as `pnpm install`.
+    pub setup: BTreeMap<WorksiteKey, String>,
+    /// Where a worksite's working copies go and what is in them, such as
     /// `{"/work/shop": {"folder": "/big/copies", "only": ["libs/shared"]}}`.
-    pub copies: BTreeMap<PlaceKey, CopiesChoice>,
+    pub copies: BTreeMap<WorksiteKey, CopiesChoice>,
     /// How long the check of a Plan's step may take, in minutes.
     pub check_minutes: u64,
     /// Which engine works as a foreman, as an operator and as a checker, such as `{"operator": "NAME"}`. The first
     /// engine that Hopper has does the rest. An agent that has begun stays with its engine.
     pub engines: EngineChoice,
-    /// The same for single places, which goes before what is set for all.
-    pub place_engines: BTreeMap<PlaceKey, EngineChoice>,
+    /// The same for single worksites, which goes before what is set for all.
+    pub worksite_engines: BTreeMap<WorksiteKey, EngineChoice>,
     /// The model and effort of each role, by engine, such as
     /// `{"NAME": {"foreman": {"model": "M", "effort": "high"}}}`. Whatever is left out the engine decides, but a job of
     /// level high or low takes what is set for the default one.
     pub models: BTreeMap<String, ModelsChoice>,
-    /// The same for single places, which goes before what is set for all.
-    pub place_models: BTreeMap<PlaceKey, BTreeMap<String, ModelsChoice>>,
+    /// The same for single worksites, which goes before what is set for all.
+    pub worksite_models: BTreeMap<WorksiteKey, BTreeMap<String, ModelsChoice>>,
     /// How many days a branch or worktree that an agent made stays after it was last used. 0 keeps them all.
     pub leftover_days: u32,
 }
 
-/// Why this cannot be what is set about the copies of a place.
+/// Why this cannot be what is set about the copies of a worksite.
 fn wrong_copies(set: &CopiesChoice) -> Option<String> {
     if let Some(folder) = set.folder.iter().find(|folder| !folder.starts_with('/')) {
         return Some(format!("\"{folder}\" has to be a full path, from / on"));
@@ -95,9 +95,9 @@ impl Default for Settings {
             copies: BTreeMap::new(),
             check_minutes: 60,
             engines: EngineChoice::default(),
-            place_engines: BTreeMap::new(),
+            worksite_engines: BTreeMap::new(),
             models: BTreeMap::new(),
-            place_models: BTreeMap::new(),
+            worksite_models: BTreeMap::new(),
             leftover_days: 30,
         }
     }
@@ -123,7 +123,7 @@ impl Settings {
         if let Some(why) = settings.copies.values().find_map(wrong_copies) {
             return Err(wrong(&format!("copies: {why}")));
         }
-        let here = settings.place_models.values().flat_map(BTreeMap::values);
+        let here = settings.worksite_models.values().flat_map(BTreeMap::values);
         if let Some(why) = settings.models.values().chain(here).find_map(wrong_word) {
             return Err(wrong(&format!("models: {why}")));
         }
@@ -197,9 +197,9 @@ impl SettingsFile {
             problem,
             waits_for_restart: waits.map(|(name, _)| name.to_owned()).collect(),
             engines: now.engines,
-            place_engines: now.place_engines,
+            worksite_engines: now.worksite_engines,
             models: now.models,
-            place_models: now.place_models,
+            worksite_models: now.worksite_models,
             copies: now.copies,
             check_minutes: now.check_minutes,
             leftover_days: now.leftover_days,
@@ -241,9 +241,9 @@ impl SettingsFile {
             json!(before.engines),
         );
         put(
-            "place_engines",
-            edit.place_engines.map(|v| json!(v)),
-            json!(before.place_engines),
+            "worksite_engines",
+            edit.worksite_engines.map(|v| json!(v)),
+            json!(before.worksite_engines),
         );
         put(
             "models",
@@ -251,9 +251,9 @@ impl SettingsFile {
             json!(before.models),
         );
         put(
-            "place_models",
-            edit.place_models.map(|v| json!(v)),
-            json!(before.place_models),
+            "worksite_models",
+            edit.worksite_models.map(|v| json!(v)),
+            json!(before.worksite_models),
         );
         put(
             "copies",
@@ -297,7 +297,7 @@ fn version(raw: Option<&str>) -> String {
     format!("{:016x}", hasher.finish())
 }
 
-/// Leaves out what says nothing: what is not set, and a place with nothing set.
+/// Leaves out what says nothing: what is not set, and a worksite with nothing set.
 fn tidy(value: Value) -> Value {
     let Value::Object(all) = value else {
         return value;

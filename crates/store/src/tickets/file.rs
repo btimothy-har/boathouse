@@ -1,10 +1,11 @@
 use super::{Row, RowId, labels, load, no_ticket, read, row_id};
-use crate::{Result, Store, changes, conversations, people, places};
+use crate::{Result, Store, changes, conversations, people, worksites};
 use hopper_domain::deliveries::Origin;
 use hopper_domain::tickets::{
-    Family, NewTicket, Standing, TicketNumber, UpdateKind, check_place, parent_for_new, waits_for,
+    Family, NewTicket, Standing, TicketNumber, UpdateKind, check_worksite, parent_for_new,
+    waits_for,
 };
-use hopper_domain::{Caller, PlaceKey, Refusal, conversations::key};
+use hopper_domain::{Caller, Refusal, WorksiteKey, conversations::key};
 use hopper_protocol::{ChangeBody, FileTicket, Ticket};
 use rusqlite::{Connection, Transaction, params};
 use std::collections::BTreeSet;
@@ -18,45 +19,45 @@ impl Store {
         random: u64,
         now: i64,
     ) -> Result<Ticket> {
-        check_place(caller, &wanted.place)?;
+        check_worksite(caller, &wanted.worksite)?;
         let words = NewTicket::new(&wanted.title, &wanted.body, &wanted.labels)?;
         let key = wanted.key.as_deref().map(key).transpose()?;
-        let place = &wanted.place;
+        let worksite = &wanted.worksite;
         self.write(|tx| {
-            places::check_exists(tx, place)?;
+            worksites::check_exists(tx, worksite)?;
             let author = caller.as_actor();
             if let Some(key) = &key
-                && let Some(number) = filed_with(tx, place, &author, key)?
+                && let Some(number) = filed_with(tx, worksite, &author, key)?
             {
-                return read::one(tx, place, number);
+                return read::one(tx, worksite, number);
             }
             let parent = match wanted.parent {
                 Some(named) => {
-                    let named = family(tx, &load(tx, place, named)?)?;
+                    let named = family(tx, &load(tx, worksite, named)?)?;
                     let above = named
                         .parent
-                        .map(|above| family(tx, &load(tx, place, above)?))
+                        .map(|above| family(tx, &load(tx, worksite, above)?))
                         .transpose()?;
                     let parent = parent_for_new(&named, above.as_ref())?;
-                    Some(row_id(tx, place, parent)?.ok_or_else(|| no_ticket(parent))?)
+                    Some(row_id(tx, worksite, parent)?.ok_or_else(|| no_ticket(parent))?)
                 }
                 None => None,
             };
-            let waits = checked_waits(tx, place, None, &wanted.waits_for)?;
+            let waits = checked_waits(tx, worksite, None, &wanted.waits_for)?;
 
             let number: u32 = tx.query_row(
-                "UPDATE places SET last_ticket = last_ticket + 1 WHERE key = ?1 RETURNING last_ticket",
-                [place.as_str()],
+                "UPDATE worksites SET last_ticket = last_ticket + 1 WHERE key = ?1 RETURNING last_ticket",
+                [worksite.as_str()],
                 |r| r.get(0),
             )?;
             let number = TicketNumber(number);
             let (kind, agent) = people::columns(&author);
             tx.execute(
                 "INSERT INTO tickets
-                    (place, number, title, body, state, parent, author_kind, author_agent, created_at, updated_at)
+                    (worksite, number, title, body, state, parent, author_kind, author_agent, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, 'new', ?5, ?6, ?7, ?8, ?8)",
                 params![
-                    place.as_str(),
+                    worksite.as_str(),
                     number.0,
                     words.title,
                     words.body,
@@ -67,10 +68,10 @@ impl Store {
                 ],
             )?;
             let id = RowId(tx.last_insert_rowid());
-            set_waits(tx, place, id, &waits)?;
-            labels::set(tx, place, id, &words.labels, random)?;
-            conversations::open_for_ticket(tx, place, id.0, now)?;
-            changes::record(tx, now, place, &ChangeBody::TicketFiled { number })?;
+            set_waits(tx, worksite, id, &waits)?;
+            labels::set(tx, worksite, id, &words.labels, random)?;
+            conversations::open_for_ticket(tx, worksite, id.0, now)?;
+            changes::record(tx, now, worksite, &ChangeBody::TicketFiled { number })?;
             let filed = conversations::NewPost {
                 text: "",
                 change: Some(UpdateKind::Filed),
@@ -78,8 +79,8 @@ impl Store {
                 origin: Origin::Written,
                 audience: conversations::Audience::default(),
             };
-            load(tx, place, number)?.say(tx, &author, &filed, now)?;
-            read::one(tx, place, number)
+            load(tx, worksite, number)?.say(tx, &author, &filed, now)?;
+            read::one(tx, worksite, number)
         })
     }
 }
@@ -87,7 +88,7 @@ impl Store {
 /// The ticket this author filed here with `key`. Refused when the key was used for anything else.
 fn filed_with(
     db: &Connection,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     author: &hopper_domain::Actor,
     key: &str,
 ) -> Result<Option<TicketNumber>> {
@@ -97,7 +98,7 @@ fn filed_with(
     match used.ticket {
         Some(number)
             if used.change == Some(UpdateKind::Filed)
-                && used.place == *place
+                && used.worksite == *worksite
                 && used.author == *author =>
         {
             Ok(Some(number))
@@ -121,13 +122,13 @@ pub(super) fn family(db: &Connection, row: &Row) -> Result<Family> {
 
 pub(super) fn checked_waits(
     db: &Connection,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     own: Option<TicketNumber>,
     wanted: &[TicketNumber],
 ) -> Result<Vec<TicketNumber>> {
     let mut known = BTreeSet::new();
     for number in wanted.iter().copied().collect::<BTreeSet<_>>() {
-        if row_id(db, place, number)?.is_some() {
+        if row_id(db, worksite, number)?.is_some() {
             known.insert(number);
         }
     }
@@ -136,7 +137,7 @@ pub(super) fn checked_waits(
 
 pub(super) fn set_waits(
     tx: &Transaction<'_>,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     id: RowId,
     waits: &[TicketNumber],
 ) -> Result<()> {
@@ -144,7 +145,7 @@ pub(super) fn set_waits(
     let mut insert =
         tx.prepare_cached("INSERT INTO ticket_waits (ticket_id, waits_for) VALUES (?1, ?2)")?;
     for number in waits {
-        let other = row_id(tx, place, *number)?
+        let other = row_id(tx, worksite, *number)?
             .ok_or_else(|| Refusal::invalid(format!("there is no ticket {number}")))?;
         insert.execute([id.0, other.0])?;
     }

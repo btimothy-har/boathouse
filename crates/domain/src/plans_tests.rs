@@ -1,5 +1,5 @@
 use super::*;
-use crate::{AgentId, PlaceKey, RefusalKind};
+use crate::{AgentId, RefusalKind, WorksiteKey};
 
 fn step(kind: StepKind) -> NewStep {
     NewStep {
@@ -485,7 +485,7 @@ fn operators_write_and_others_judge() {
         agent: AgentId::mint(2),
         job: job.clone(),
         floor: own.clone(),
-        place: PlaceKey::parse("/work/repo").expect("a place"),
+        worksite: WorksiteKey::parse("/work/repo").expect("a worksite"),
     };
     let writes = |who, job| check_writes(who, job).is_ok();
     assert!(writes(&operator, &job) && !writes(&operator, &far));

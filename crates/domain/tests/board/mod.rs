@@ -7,7 +7,7 @@ use hopper_domain::tickets::{
     Seen, Standing, Ticket, TicketNumber, TicketState, Undo, UpdateKind, arrange, assign, decide,
     release_at_session_end, text, undo_assignment, withdraw_assignment,
 };
-use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, Refusal};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, WorksiteKey};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub fn job(n: u64) -> JobId {
@@ -35,7 +35,7 @@ pub fn operator(n: u64) -> Caller {
         agent: AgentId::mint(n),
         job: job(n),
         floor: floor_of(n),
-        place: PlaceKey::parse("/work/repo").expect("a valid place"),
+        worksite: WorksiteKey::parse("/work/repo").expect("a valid worksite"),
     }
 }
 
@@ -182,7 +182,7 @@ impl Board {
             id: job(n),
             floor: floor_of(n),
             open: !self.closed_jobs.contains(&job(n)),
-            in_place: true,
+            in_worksite: true,
         };
         let key = (number, job(n));
         let row = self.rows.get_mut(&number).expect("exists");

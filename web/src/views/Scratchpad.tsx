@@ -3,12 +3,12 @@ import { queries, useQuery } from "../data";
 import { Markdown } from "../markdown";
 import { Time } from "../ui/bits";
 import { Loaded } from "../ui/Loaded";
-import type { AgentId, PlaceKey } from "../wire";
+import type { AgentId, WorksiteKey } from "../wire";
 import { fullTime } from "../words";
 
-/** What the Foremen of a place wrote down, newest first. The person reads it and changes nothing. */
-export function Scratchpad({ id, place }: { id: AgentId; place: PlaceKey }) {
-  const answer = useQuery(queries.scratchpad(id, place));
+/** What the Foremen of a worksite wrote down, newest first. The person reads it and changes nothing. */
+export function Scratchpad({ id, worksite }: { id: AgentId; worksite: WorksiteKey }) {
+  const answer = useQuery(queries.scratchpad(id, worksite));
   const [struck, setStruck] = useState(false);
   return (
     <div class="session-body notes">
@@ -36,11 +36,11 @@ export function Scratchpad({ id, place }: { id: AgentId; place: PlaceKey }) {
                       {note.standing_rule && <span class="state">Standing rule</span>}{" "}
                       <Time at={note.at}>{fullTime(note.at)}</Time>
                     </p>
-                    <Markdown text={note.text} place={place} />
+                    <Markdown text={note.text} worksite={worksite} />
                     {note.evidence && (
                       <details>
                         <summary>Evidence</summary>
-                        <Markdown text={note.evidence} place={place} />
+                        <Markdown text={note.evidence} worksite={worksite} />
                       </details>
                     )}
                     {note.struck_at !== null && (

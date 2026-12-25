@@ -12,6 +12,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_leftovers.sql"),
     include_str!("../migrations/0003_engines.sql"),
     include_str!("../migrations/0004_job_levels.sql"),
+    include_str!("../migrations/0005_worksites.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -99,6 +100,33 @@ mod tests {
             .expect("one row");
         assert_eq!(row, (1, 2));
         assert_eq!(schema_of(&db), Ok(2));
+    }
+
+    #[test]
+    fn a_store_from_before_worksites_keeps_what_it_had() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", true).expect("set");
+        migrate_with(&mut db, &MIGRATIONS[..4]).expect("the older store");
+        db.execute_batch(
+            "INSERT INTO places (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+             INSERT INTO floors (id, place, created_at) VALUES ('fl_1', '/work/repo', 1);
+             INSERT INTO labels (place, name, colour) VALUES ('/work/repo', 'bug', 1);
+             INSERT INTO changes (at, place, body) VALUES (1, '/work/repo', '{}');",
+        )
+        .expect("what it had");
+        migrate(&mut db).expect("upgrade");
+        for table in ["floors", "labels", "changes"] {
+            let query =
+                format!("SELECT t.worksite FROM {table} t JOIN worksites w ON w.key = t.worksite");
+            let found: String = db.query_row(&query, [], |r| r.get(0)).expect(table);
+            assert_eq!(found, "/work/repo", "{table}");
+        }
+        let lost =
+            "INSERT INTO floors (id, worksite, created_at) VALUES ('fl_2', '/work/other', 1)";
+        assert!(db.execute(lost, []).is_err());
+        let old = "SELECT COUNT(*) FROM sqlite_schema WHERE sql LIKE '%place%'";
+        let left: i64 = db.query_row(old, [], |r| r.get(0)).expect("a count");
+        assert_eq!(left, 0);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use rusqlite::{Connection, Params, Row, params};
 use std::collections::HashMap;
 
 const CONVERSATION: &str = "
-SELECT c.id, c.place, c.channel, c.archived_at, c.read_through, t.number, t.title, t.state,
+SELECT c.id, c.worksite, c.channel, c.archived_at, c.read_through, t.number, t.title, t.state,
     (SELECT COUNT(*) FROM posts s WHERE s.conversation_id = c.id AND s.id > c.read_through AND s.author_kind <> 'human')
         AS unread,
     (SELECT MAX(s.id) FROM posts s WHERE s.conversation_id = c.id) AS newest,
@@ -22,7 +22,7 @@ SELECT c.id, c.place, c.channel, c.archived_at, c.read_through, t.number, t.titl
 FROM conversations c LEFT JOIN tickets t ON t.id = c.ticket_id";
 
 fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
-    let place = stored::place_key(&r.get::<_, String>(1)?)?;
+    let worksite = stored::worksite_key(&r.get::<_, String>(1)?)?;
     let about = match (
         r.get::<_, Option<String>>(2)?,
         r.get::<_, Option<u32>>(5)?,
@@ -45,7 +45,7 @@ fn conversation(db: &Connection, r: &Row<'_>) -> Result<Conversation> {
     };
     Ok(Conversation {
         id: r.get(0)?,
-        place,
+        worksite,
         about,
         read_through: r.get(4)?,
         unread: r.get(8)?,
@@ -76,7 +76,7 @@ pub(crate) fn by_id(db: &Connection, id: i64) -> Result<Conversation> {
 /// The conversation, if the caller takes part in it.
 pub(super) fn find(db: &Connection, caller: &Caller, id: i64) -> Result<Conversation> {
     let found = by_id(db, id)?;
-    may_take_part(caller, &found.place, topic(&found))?;
+    may_take_part(caller, &found.worksite, topic(&found))?;
     Ok(found)
 }
 

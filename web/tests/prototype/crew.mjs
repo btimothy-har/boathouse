@@ -9,7 +9,7 @@ export function playForemen(workspace) {
 
   const unread = (agent) =>
     workspace.conversations
-      .filter((one) => one.place === agent.place && "channel" in one.about)
+      .filter((one) => one.worksite === agent.worksite && "channel" in one.about)
       .map((one) => {
         const answered = one.posts.findLastIndex((post) => post.author.kind === "foreman");
         const posts = one.posts.slice(answered + 1).filter((post) => {

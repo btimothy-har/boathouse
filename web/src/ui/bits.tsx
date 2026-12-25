@@ -4,10 +4,10 @@ import type {
   Agent,
   ChildCount,
   Person,
-  PlaceKey,
   TicketLabel,
   TicketRef,
   TicketState,
+  WorksiteKey,
 } from "../wire";
 import { agentStates, fullTime, personName, stateNames } from "../words";
 
@@ -20,13 +20,13 @@ export const AgentBadge = ({ agent }: { agent: Agent }) => (
 );
 
 export const TicketLink = ({
-  place,
+  worksite,
   ticket: { number, title },
 }: {
-  place: PlaceKey;
+  worksite: WorksiteKey;
   ticket: Pick<TicketRef, "number" | "title">;
 }) => (
-  <a href={hrefTo({ view: "ticket", place, number })}>
+  <a href={hrefTo({ view: "ticket", worksite, number })}>
     #{number} {title}
   </a>
 );

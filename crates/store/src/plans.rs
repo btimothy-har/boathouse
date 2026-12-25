@@ -2,14 +2,14 @@
 //! whoever could not know.
 
 use crate::{
-    CopyRecord, Result, Store, agents, changes, fleet, news, people, places, stored, unreadable,
+    CopyRecord, Result, Store, agents, changes, fleet, news, people, stored, unreadable, worksites,
 };
 use hopper_domain::deliveries::News;
 use hopper_domain::plans::{
     self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Used, Verdict,
 };
 use hopper_domain::tickets::TicketNumber;
-use hopper_domain::{AgentId, Caller, JobId, PlaceKey, Refusal};
+use hopper_domain::{AgentId, Caller, JobId, Refusal, WorksiteKey};
 use hopper_protocol::{ActOnPlan, ChangeBody, Person, Plan};
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, params};
 
@@ -40,7 +40,7 @@ pub struct DueCheck {
 
 fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>> {
     let mut query = db.prepare_cached(&format!(
-        "SELECT p.id, p.body, p.step_tree, p.created_at, p.updated_at, d.place, a.id, p.seen_tree,
+        "SELECT p.id, p.body, p.step_tree, p.created_at, p.updated_at, d.worksite, a.id, p.seen_tree,
                 p.start_tree, p.end_tree
          FROM plans p JOIN jobs b ON b.id = p.job_id JOIN floors d ON d.id = b.floor_id
          JOIN agents a ON a.job_id = b.id {which}"
@@ -48,12 +48,12 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>>
     let mut rows = query.query(params)?;
     let mut found = Vec::new();
     while let Some(r) = rows.next()? {
-        let (body, place, agent): (String, String, String) = (r.get(1)?, r.get(5)?, r.get(6)?);
+        let (body, worksite, agent): (String, String, String) = (r.get(1)?, r.get(5)?, r.get(6)?);
         let operator = stored::agent_id(&agent)?;
         found.push(Row {
             plan: Plan {
                 id: r.get(0)?,
-                place: stored::place_key(&place)?,
+                worksite: stored::worksite_key(&worksite)?,
                 operator: people::find(db, &operator)?.ok_or_else(|| unreadable("an agent"))?,
                 plan: serde_json::from_str(&body).map_err(|_| unreadable("a plan"))?,
                 created_at: r.get(3)?,
@@ -113,8 +113,8 @@ fn written(plan: &rules::Plan) -> Result<String> {
     serde_json::to_string(plan).map_err(|_| unreadable("a plan"))
 }
 
-fn announce(tx: &Transaction<'_>, place: &PlaceKey, plan_id: i64, now: i64) -> Result<()> {
-    changes::record(tx, now, place, &ChangeBody::PlanChanged { plan_id })
+fn announce(tx: &Transaction<'_>, worksite: &WorksiteKey, plan_id: i64, now: i64) -> Result<()> {
+    changes::record(tx, now, worksite, &ChangeBody::PlanChanged { plan_id })
 }
 
 /// Writes the next plan. `tree` is how the files are now, and what the next step is measured from when one begins.
@@ -139,7 +139,7 @@ fn store(tx: &Transaction<'_>, row: &Row, next: &rules::Plan, tree: &str, now: i
         end,
         now
     ])?;
-    announce(tx, &row.plan.place, row.plan.id, now)
+    announce(tx, &row.plan.worksite, row.plan.id, now)
 }
 
 fn go_on(
@@ -174,8 +174,8 @@ pub(crate) fn stop_with_job(tx: &Transaction<'_>, job: &JobId, now: i64) -> Resu
 }
 
 impl Store {
-    /// Files the caller's plan for tickets that it holds. `tree` is how its files are now, and `base` the commit that its
-    /// branch started from. The whole change of a job's first plan is measured from there, so that work done before
+    /// Files the caller's plan for tickets that it holds. `tree` is how its files are now, and `base` the commit that
+    /// its branch started from. The whole change of a job's first plan is measured from there, so that work done before
     /// the plan is seen too. A later plan goes on from what the checker of the last one saw.
     pub fn file_plan(
         &self,
@@ -212,7 +212,7 @@ impl Store {
                 params![job.as_str(), stage(&plan), written(&plan)?, start, tree, now],
             )?;
             let id = tx.last_insert_rowid();
-            announce(tx, &record.place, id, now)?;
+            announce(tx, &record.worksite, id, now)?;
             Ok(load(tx, id)?.plan)
         })
     }
@@ -348,21 +348,21 @@ impl Store {
     /// Those that are not over, the newest first, and then the others when `over` asks for them.
     pub fn plans(
         &self,
-        place: Option<&PlaceKey>,
+        worksite: Option<&WorksiteKey>,
         operator: Option<&AgentId>,
         over: bool,
     ) -> Result<Vec<Plan>> {
         self.read(|db| {
-            if let Some(place) = place {
-                places::check_exists(db, place)?;
+            if let Some(worksite) = worksite {
+                worksites::check_exists(db, worksite)?;
             }
             let found = select(
                 db,
-                "WHERE (?1 IS NULL OR d.place = ?1) AND (?2 IS NULL OR a.id = ?2)
+                "WHERE (?1 IS NULL OR d.worksite = ?1) AND (?2 IS NULL OR a.id = ?2)
                    AND (?3 OR p.stage NOT IN ('finished', 'stopped'))
                  ORDER BY p.stage IN ('finished', 'stopped'), p.id DESC",
                 params![
-                    place.map(PlaceKey::as_str),
+                    worksite.map(WorksiteKey::as_str),
                     operator.map(AgentId::as_str),
                     over
                 ],

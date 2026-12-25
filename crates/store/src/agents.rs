@@ -2,13 +2,13 @@
 //! only the machine it runs on knows.
 
 use crate::tickets::{refs, release_held, withdraw_all};
-use crate::{Result, Store, changes, fleet, news, places, sessions, stored, unreadable};
+use crate::{Result, Store, changes, fleet, news, sessions, stored, unreadable, worksites};
 use crate::{people, plans};
 use hopper_domain::deliveries::News;
 use hopper_domain::fleet::{
     FOREMAN, JobLevel, Post, Trouble, check_floor_may_close, check_runs, job_name,
 };
-use hopper_domain::{AgentId, Caller, FloorId, JobId, PlaceKey, Refusal, SessionId};
+use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
 use hopper_protocol::{ChangeBody, Person, TicketRef};
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
 
@@ -19,7 +19,7 @@ pub struct CopyRecord {
     pub branch: String,
     /// The full ref that the branch was cut from.
     pub base: String,
-    /// The folder in it that matches the place, when the place is a folder in a repository.
+    /// The folder in it that matches the worksite, when the worksite is a folder in a repository.
     pub subfolder: Option<String>,
 }
 
@@ -47,7 +47,7 @@ pub enum Run {
 pub struct AgentRecord {
     pub id: AgentId,
     pub person: Person,
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     pub conversation_id: i64,
     pub run: Run,
     pub holds: Vec<TicketRef>,
@@ -57,7 +57,7 @@ pub struct AgentRecord {
 }
 
 const RECORD: &str = "
-SELECT a.id, d.place, c.id,
+SELECT a.id, d.worksite, c.id,
     b.copy_path, b.copy_branch, b.copy_base, b.copy_subfolder,
     COALESCE(b.closed_at, d.ended_at), a.closed_note,
     s.id, s.started_at, s.opened_at IS NOT NULL,
@@ -111,11 +111,11 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Agent
     while let Some(r) = rows.next()? {
         let raw: String = r.get(0)?;
         let id = stored::agent_id(&raw)?;
-        let place: String = r.get(1)?;
+        let worksite: String = r.get(1)?;
         let level: Option<String> = r.get(14)?;
         found.push(AgentRecord {
             person: people::find(db, &id)?.ok_or_else(|| unreadable("an agent"))?,
-            place: stored::place_key(&place)?,
+            worksite: stored::worksite_key(&worksite)?,
             conversation_id: r.get(2)?,
             copy: copy(r)?,
             run: run(r)?,
@@ -133,25 +133,25 @@ pub(crate) fn one(db: &Connection, agent: &AgentId) -> Result<AgentRecord> {
         .ok_or_else(|| Refusal::not_found("there is no such agent").into())
 }
 
-fn announce(tx: &Transaction<'_>, place: &PlaceKey, agent: &AgentId, now: i64) -> Result<()> {
+fn announce(tx: &Transaction<'_>, worksite: &WorksiteKey, agent: &AgentId, now: i64) -> Result<()> {
     let body = ChangeBody::AgentChanged {
         agent_id: agent.clone(),
     };
-    changes::record(tx, now, place, &body)
+    changes::record(tx, now, worksite, &body)
 }
 
 pub(crate) fn changed(tx: &Transaction<'_>, agent: &AgentId, now: i64) -> Result<()> {
     let record = one(tx, agent)?;
-    announce(tx, &record.place, agent, now)
+    announce(tx, &record.worksite, agent, now)
 }
 
-fn open_floor_of(db: &Connection, place: &PlaceKey) -> Result<Option<(FloorId, AgentId)>> {
+fn open_floor_of(db: &Connection, worksite: &WorksiteKey) -> Result<Option<(FloorId, AgentId)>> {
     let found: Option<(String, String)> = db
         .prepare_cached(
             "SELECT d.id, a.id FROM floors d JOIN agents a ON a.floor_id = d.id AND a.kind = 'foreman'
-             WHERE d.place = ?1 AND d.ended_at IS NULL ORDER BY d.created_at LIMIT 1",
+             WHERE d.worksite = ?1 AND d.ended_at IS NULL ORDER BY d.created_at LIMIT 1",
         )?
-        .query_row([place.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_row([worksite.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?;
     found
         .map(|(floor, agent)| Ok((stored::floor_id(&floor)?, stored::agent_id(&agent)?)))
@@ -159,41 +159,41 @@ fn open_floor_of(db: &Connection, place: &PlaceKey) -> Result<Option<(FloorId, A
 }
 
 impl Store {
-    /// Opens a floor over a place, with its foreman still to be started. The place's open floor answers as it is.
+    /// Opens a floor over a worksite, with its foreman still to be started. The worksite's open floor answers as it is.
     /// The second part of the answer says whether it is new.
     pub fn open_floor(
         &self,
         caller: &Caller,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         (floor, foreman): (&FloorId, &AgentId),
         now: i64,
     ) -> Result<(AgentRecord, bool)> {
         check_runs(caller, Post::Foreman)?;
         self.write(|tx| {
-            places::check_exists(tx, place)?;
-            if let Some((_, agent)) = open_floor_of(tx, place)? {
+            worksites::check_exists(tx, worksite)?;
+            if let Some((_, agent)) = open_floor_of(tx, worksite)? {
                 return Ok((one(tx, &agent)?, false));
             }
-            fleet::insert_floor(tx, floor, place, foreman, now)?;
-            announce(tx, place, foreman, now)?;
+            fleet::insert_floor(tx, floor, worksite, foreman, now)?;
+            announce(tx, worksite, foreman, now)?;
             Ok((one(tx, foreman)?, true))
         })
     }
 
-    /// Opens a job in a place's floor, with its operator still to be started.
+    /// Opens a job in a worksite's floor, with its operator still to be started.
     pub fn open_job(
         &self,
         caller: &Caller,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         (name, level): (&str, JobLevel),
         (job, operator): (&JobId, &AgentId),
         now: i64,
     ) -> Result<AgentRecord> {
         let name = job_name(name)?;
         self.write(|tx| {
-            places::check_exists(tx, place)?;
-            let Some((floor, _)) = open_floor_of(tx, place)? else {
-                return Err(Refusal::conflict("this place has no open floor: open one first").into());
+            worksites::check_exists(tx, worksite)?;
+            let Some((floor, _)) = open_floor_of(tx, worksite)? else {
+                return Err(Refusal::conflict("this worksite has no foreman: start one first").into());
             };
             check_runs(caller, Post::Operator(&floor))?;
             let taken: bool = tx
@@ -204,39 +204,42 @@ impl Store {
                 .query_row(params![floor.as_str(), name], |r| r.get(0))?;
             if taken {
                 return Err(Refusal::conflict(
-                    "an open job in this place has that name already: choose another",
+                    "an open job in this worksite has that name already: choose another",
                 )
                 .into());
             }
             fleet::insert_job(tx, job, &floor, (&name, level), operator, now)?;
-            announce(tx, place, operator, now)?;
+            announce(tx, worksite, operator, now)?;
             one(tx, operator)
         })
     }
 
-    /// The agents by place, each foreman before its operators. Closed ones only when asked for.
-    pub fn agents(&self, place: Option<&PlaceKey>, closed: bool) -> Result<Vec<AgentRecord>> {
+    /// The agents by worksite, each foreman before its operators. Closed ones only when asked for.
+    pub fn agents(&self, worksite: Option<&WorksiteKey>, closed: bool) -> Result<Vec<AgentRecord>> {
         self.read(|db| {
             select(
                 db,
-                "JOIN places p ON p.key = d.place
-                 WHERE (?1 IS NULL OR d.place = ?1)
+                "JOIN worksites p ON p.key = d.worksite
+                 WHERE (?1 IS NULL OR d.worksite = ?1)
                    AND (?2 OR (d.ended_at IS NULL AND b.closed_at IS NULL))
                  ORDER BY p.label COLLATE NOCASE, p.key, d.created_at, d.id, a.kind, b.name COLLATE NOCASE, a.id",
-                params![place.map(PlaceKey::as_str), closed],
+                params![worksite.map(WorksiteKey::as_str), closed],
             )
         })
     }
 
-    /// An open job's operator or, by the word that agents use, the foreman of a place.
-    pub fn agent_named(&self, place: &PlaceKey, name: &str) -> Result<AgentRecord> {
-        let found = self.agents(Some(place), false)?.into_iter().find(|agent| {
-            let known = match &agent.person {
-                Person::Operator { job, .. } => &job.name,
-                _ => FOREMAN,
-            };
-            known.eq_ignore_ascii_case(name.trim())
-        });
+    /// An open job's operator or, by the word that agents use, the foreman of a worksite.
+    pub fn agent_named(&self, worksite: &WorksiteKey, name: &str) -> Result<AgentRecord> {
+        let found = self
+            .agents(Some(worksite), false)?
+            .into_iter()
+            .find(|agent| {
+                let known = match &agent.person {
+                    Person::Operator { job, .. } => &job.name,
+                    _ => FOREMAN,
+                };
+                known.eq_ignore_ascii_case(name.trim())
+            });
         found.ok_or_else(|| {
             Refusal::not_found("no open job here has that name: list_jobs shows them").into()
         })
@@ -257,8 +260,8 @@ impl Store {
         })
     }
 
-    /// Notes that an agent does not run any more, or could not be started, and ends its session and credential. A closed
-    /// agent stays closed.
+    /// Notes that an agent does not run any more, or could not be started, and ends its session and credential. A
+    /// closed agent stays closed.
     pub fn agent_ended(&self, agent: &AgentId, why: &str, now: i64) -> Result<()> {
         self.write(|tx| {
             let record = one(tx, agent)?;
@@ -271,7 +274,7 @@ impl Store {
                 params![agent.as_str(), why, now],
             )?;
             tell_trouble(tx, &record, Trouble::Ended, why, now)?;
-            announce(tx, &record.place, agent, now)
+            announce(tx, &record.worksite, agent, now)
         })
     }
 
@@ -288,7 +291,7 @@ impl Store {
                 "UPDATE agents SET ended_why = NULL, ended_at = NULL, told_of = NULL WHERE id = ?1",
                 [agent.as_str()],
             )?;
-            announce(tx, &record.place, agent, now)?;
+            announce(tx, &record.worksite, agent, now)?;
             one(tx, agent)
         })
     }
@@ -341,7 +344,7 @@ impl Store {
                 "UPDATE agents SET closed_note = ?2 WHERE id = ?1",
                 params![agent.as_str(), note],
             )?;
-            announce(tx, &record.place, agent, now)?;
+            announce(tx, &record.worksite, agent, now)?;
             one(tx, agent)
         })
     }

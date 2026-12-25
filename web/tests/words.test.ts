@@ -21,21 +21,21 @@ const OPERATOR = people[3] as Person;
 
 test("the command for a terminal survives a shell", () => {
   const foreman = people[2] as Extract<Person, { agent_id: unknown }>;
-  const at = (place: string) => terminalCommand({ person: foreman, place });
+  const at = (worksite: string) => terminalCommand({ person: foreman, worksite });
   expect(at("/work/repo")).toBe("cd /work/repo && hopper open");
   expect(at("/work/it's $HOME")).toBe("cd '/work/it'\\''s $HOME' && hopper open");
   const operator = OPERATOR as Extract<Person, { agent_id: unknown }>;
-  expect(terminalCommand({ person: operator, place: "/work" })).toBe("hopper open kestrel");
+  expect(terminalCommand({ person: operator, worksite: "/work" })).toBe("hopper open kestrel");
   if (operator.kind !== "operator") throw new Error("not an operator");
   const job = { ...operator.job, name: "-x" };
-  expect(terminalCommand({ person: { ...operator, job }, place: "/work" })).toBe(
+  expect(terminalCommand({ person: { ...operator, job }, worksite: "/work" })).toBe(
     "hopper open '-x'",
   );
 });
 
 test("general comes first in its category, whatever the other channels are called", () => {
   const held = {
-    place: "/work/repo",
+    worksite: "/work/repo",
     unread: 0,
     unanswered: 0,
     read_through: 0,
@@ -62,7 +62,7 @@ test("everybody has a name, and is only the same as themselves", () => {
 test("an agent says what it wants, and what can be done with it", () => {
   const agent = (state: AgentState): Agent => ({
     person: OPERATOR,
-    place: "/a",
+    worksite: "/a",
     conversation_id: 1,
     since: null,
     holds: [],

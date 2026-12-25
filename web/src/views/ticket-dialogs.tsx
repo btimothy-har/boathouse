@@ -28,13 +28,13 @@ export function ActionDialog({
   offer,
   onClose,
 }: {
-  ticket: Pick<Ticket, "place" | "number" | "conversation_id">;
+  ticket: Pick<Ticket, "worksite" | "number" | "conversation_id">;
   offer: TicketOffer;
   onClose: () => void;
 }) {
-  const { place, number } = ticket;
+  const { worksite, number } = ticket;
   const { action, needsText } = offer;
-  const [words, setWords] = useDraft(`act:${place}:${number}`);
+  const [words, setWords] = useDraft(`act:${worksite}:${number}`);
   const [rank, setRank] = useState("");
   const [reason, setReason] = useState<CloseReason>("completed");
   const [pull, setPull] = useState("");
@@ -49,11 +49,11 @@ export function ActionDialog({
     } else named = { action };
     try {
       await mayBeLost(
-        api.act(place, number, { ...named, text: words.text, pull: pull || null }),
+        api.act(worksite, number, { ...named, text: words.text, pull: pull || null }),
         "Check the ticket",
       );
     } finally {
-      ticketsMoved(place);
+      ticketsMoved(worksite);
     }
     setWords({ text: "" });
     cache.again(queries.posts(ticket.conversation_id).path);
@@ -117,22 +117,22 @@ export function ActionDialog({
 const ASSIGNMENT = { job: "", text: "" };
 
 export function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => void }) {
-  const { place, number } = ticket;
-  const agents = useQuery(queries.agents({ place }));
-  const form = useDraftFields(`assign:${place}:${number}`, ASSIGNMENT);
+  const { worksite, number } = ticket;
+  const agents = useQuery(queries.agents({ worksite }));
+  const form = useDraftFields(`assign:${worksite}:${number}`, ASSIGNMENT);
   const { job, text } = form.fields;
   // Whoever held it when this was opened. If that changed since, the person should hear of it first.
   const [seen] = useState(() => seenHolder(ticket.holder));
 
   async function submit() {
     // Doing it again is safe: with words the key says that it is the same, and without them nothing changes.
-    const answer = await api.assign(place, number, {
+    const answer = await api.assign(worksite, number, {
       job_id: job as JobId,
       text: text || null,
       seen_holder: seen,
       key: form.takeKey(),
     });
-    ticketsMoved(place);
+    ticketsMoved(worksite);
     if (!answer.assigned) {
       throw new Error("Somebody else holds this ticket now. Look at it again, then decide.");
     }
@@ -193,14 +193,14 @@ export function EditDialog({ ticket, onClose }: { ticket: TicketDetail; onClose:
       onClose={onClose}
       onSubmit={async () => {
         // Only what was changed here, so that somebody else's change to the rest stays.
-        await api.editTicket(ticket.place, ticket.number, {
+        await api.editTicket(ticket.worksite, ticket.number, {
           ...(fields.title !== before.title && { title: fields.title }),
           ...(fields.body !== before.body && { body: fields.body }),
           ...(fields.labels !== before.labels && { labels: readLabels(fields.labels) }),
           ...(fields.waits !== before.waits && { waits_for: readNumbers(fields.waits) }),
           ...(fields.parent !== before.parent && { parent: readParent(fields.parent) }),
         });
-        ticketsMoved(ticket.place);
+        ticketsMoved(ticket.worksite);
       }}
     >
       <TicketFields

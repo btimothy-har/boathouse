@@ -30,7 +30,7 @@ impl World {
 
     fn recorded(&self, session: &SessionId, thing: Thing, change: Change, at: i64) {
         self.memory().recorded.push(Touch {
-            repository: self.place().to_string(),
+            repository: self.worksite().to_string(),
             thing,
             change,
             job: None,
@@ -48,14 +48,14 @@ fn a_session_is_told_where_to_record_what_it_does() {
     let job = world.job("one");
     let second = world.session(&job);
     let recording = world.memory().recording.clone();
-    let place = world.place();
+    let worksite = world.worksite();
     let who = world.crew.agent(&job).expect("an agent").person;
     let Person::Operator { job, .. } = who else {
         panic!("an operator")
     };
     let expected = [
-        format!("{place} no job {first} 0"),
-        format!("{place} {} {second} 0", job.id),
+        format!("{worksite} no job {first} 0"),
+        format!("{worksite} {} {second} 0", job.id),
     ];
     assert_eq!(recording, expected);
 }

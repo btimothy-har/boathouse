@@ -17,15 +17,15 @@ A server can hold several engines, each under a name. `main.rs` lists them, and 
 ```json
 {
   "engines": {"foreman": "omp", "operator": "omp", "checker": "omp"},
-  "place_engines": {"/path/to/a/place": {"operator": "omp"}},
+  "worksite_engines": {"/path/to/a/worksite": {"operator": "omp"}},
   "models": {"omp": {"job_high": {"model": "a/model", "effort": "high"}}},
-  "place_models": {"/path/to/a/place": {"omp": {"checker": {"effort": "low"}}}}
+  "worksite_models": {"/path/to/a/worksite": {"omp": {"checker": {"effort": "low"}}}}
 }
 ```
 
-What is left out of `place_engines` comes from `engines`, and what is left out there is the first engine. An agent whose
-conversation has begun stays with its engine, whatever is set later. An engine that is missing or that nobody knows
-stops only the agents and checks that need it, and each says why (decision 74).
+What is left out of `worksite_engines` comes from `engines`, and what is left out there is the first engine. An agent
+whose conversation has begun stays with its engine, whatever is set later. An engine that is missing or that nobody
+knows stops only the agents and checks that need it, and each says why (decision 74).
 
 `Launch` and `Once` carry the model and the effort for the agent and for its subagents, as the person wrote them. Where
 one is missing, the engine says nothing about it to its program. `Can` lists the efforts it knows, and says whether
@@ -95,7 +95,8 @@ hopper_fake_engine::contract_tests!(rig);
 there and omp in its own tests, which also cause every stop that a person's settings can. `phase_3` is phase 3's: a post
 to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket. `upgrade` works on a
 ticket while its server is upgraded, `comes_back` starts a core again, `two_engines` has two of them in one server,
-`own_folders` has a place with its own `copies` setting, and `by_hand` and `in_a_workspace` are a person at a terminal.
+`own_folders` has a worksite with its own `copies` setting, and `by_hand` and `in_a_workspace` are a
+person at a terminal.
 
 An engine that is not in the binary yet can have an example of its own that is the whole binary with it, and
 `Binary::Example` runs that. `AfterStop` says what the engine does with a post once its turn was stopped.

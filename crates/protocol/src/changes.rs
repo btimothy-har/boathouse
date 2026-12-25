@@ -1,5 +1,5 @@
 use hopper_domain::tickets::{TicketNumber, TicketState};
-use hopper_domain::{AgentId, JobId, PlaceKey};
+use hopper_domain::{AgentId, JobId, WorksiteKey};
 use serde::{Deserialize, Serialize};
 
 /// Something that changed. It names what to read again and carries no text that anyone wrote.
@@ -8,7 +8,7 @@ pub struct Change {
     /// Grows by one or more with every change. A client that reconnects sends the last one it saw.
     pub id: i64,
     pub at: i64,
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     #[serde(flatten)]
     pub body: ChangeBody,
 }
@@ -35,7 +35,7 @@ pub enum ChangeBody {
     ScratchpadChanged {
         entry: i64,
     },
-    PlaceAdded,
+    WorksiteAdded,
     /// Somebody posted, or a ticket's change was recorded in its conversation.
     Posted {
         conversation_id: i64,

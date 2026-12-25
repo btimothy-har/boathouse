@@ -95,7 +95,7 @@ export class StandIn {
     for (const feed of this.feeds) feed.end();
   }
 
-  tell(change: ChangeBody & { place: string }): void {
+  tell(change: ChangeBody & { worksite: string }): void {
     this.lastChange += 1;
     const data = JSON.stringify({ id: this.lastChange, at: Date.now(), ...change });
     for (const feed of this.feeds) {

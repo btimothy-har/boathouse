@@ -6,10 +6,10 @@ use crate::{
 };
 use hopper_domain::deliveries::Origin;
 use hopper_domain::tickets::{
-    Change, Decision, Facts, LinkKind, QueueMove, Standing, TicketNumber, arrange, check_place,
+    Change, Decision, Facts, LinkKind, QueueMove, Standing, TicketNumber, arrange, check_worksite,
     decide, link, release_at_session_end, text,
 };
-use hopper_domain::{Actor, AgentId, Caller, PlaceKey};
+use hopper_domain::{Actor, AgentId, Caller, WorksiteKey};
 use hopper_protocol::{ActOnTicket, ChangeBody, Ticket};
 use rusqlite::{Connection, Transaction, params};
 
@@ -17,32 +17,32 @@ impl Store {
     pub fn act_on_ticket(
         &self,
         caller: &Caller,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         number: TicketNumber,
         wanted: &ActOnTicket,
         now: i64,
     ) -> Result<Ticket> {
-        self.act_on_ticket_once(caller, place, number, wanted, None, now)
+        self.act_on_ticket_once(caller, worksite, number, wanted, None, now)
     }
 
     /// Acts on a ticket, or answers with it as it is when the same `key` moved it before.
     pub fn act_on_ticket_once(
         &self,
         caller: &Caller,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         number: TicketNumber,
         wanted: &ActOnTicket,
         key: Option<&str>,
         now: i64,
     ) -> Result<Ticket> {
-        check_place(caller, place)?;
+        check_worksite(caller, worksite)?;
         let words = text(&wanted.text)?;
         let links = [
             (LinkKind::Branch, link(wanted.branch.as_deref())?),
             (LinkKind::Pull, link(wanted.pull.as_deref())?),
         ];
         self.write(|tx| {
-            let row = load(tx, place, number)?;
+            let row = load(tx, worksite, number)?;
             if let Some(key) = key
                 && let Some(used) = conversations::find_key(tx, key)?
             {
@@ -52,7 +52,7 @@ impl Store {
                 if !same {
                     return Err(conversations::key_taken().into());
                 }
-                return read::one(tx, place, number);
+                return read::one(tx, worksite, number);
             }
             let facts = facts(tx, &row, caller)?;
             let decision = decide(
@@ -69,11 +69,11 @@ impl Store {
                 Decision::Change(change) => apply(tx, &row, &change, &author, &words, key, now)?,
                 Decision::Unchanged if linked => {
                     row.touch(tx, now)?;
-                    changes::record(tx, now, place, &ChangeBody::TicketEdited { number })?;
+                    changes::record(tx, now, worksite, &ChangeBody::TicketEdited { number })?;
                 }
                 Decision::Unchanged => {}
             }
-            read::one(tx, place, number)
+            read::one(tx, worksite, number)
         })
     }
 
@@ -83,7 +83,7 @@ impl Store {
         &self,
         agent: &AgentId,
         now: i64,
-    ) -> Result<Vec<(PlaceKey, TicketNumber)>> {
+    ) -> Result<Vec<(WorksiteKey, TicketNumber)>> {
         self.write(|tx| release_held(tx, agent, now))
     }
 }
@@ -92,20 +92,20 @@ pub(crate) fn release_held(
     tx: &Transaction<'_>,
     agent: &AgentId,
     now: i64,
-) -> Result<Vec<(PlaceKey, TicketNumber)>> {
+) -> Result<Vec<(WorksiteKey, TicketNumber)>> {
     let held: Vec<(String, u32)> = tx
         .prepare_cached(
-            "SELECT place, number FROM tickets WHERE holder_agent = ?1 ORDER BY place, number",
+            "SELECT worksite, number FROM tickets WHERE holder_agent = ?1 ORDER BY worksite, number",
         )?
         .query_map([agent.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut released = Vec::with_capacity(held.len());
-    for (place, number) in held {
-        let place = stored::place_key(&place)?;
-        let row = load(tx, &place, TicketNumber(number))?;
+    for (worksite, number) in held {
+        let worksite = stored::worksite_key(&worksite)?;
+        let row = load(tx, &worksite, TicketNumber(number))?;
         if let Some(change) = release_at_session_end(&row.ticket) {
             apply(tx, &row, &change, &Actor::Program, "", None, now)?;
-            released.push((place, row.ticket.number));
+            released.push((worksite, row.ticket.number));
         }
     }
     Ok(released)
@@ -148,12 +148,12 @@ fn apply(
     key: Option<&str>,
     now: i64,
 ) -> Result<()> {
-    let queue = queue(tx, &row.place)?;
+    let queue = queue(tx, &row.worksite)?;
     let after = arrange(&queue, row.ticket.number, row.last_rank, change.queue);
     if after != queue {
         // Two tickets may not share a rank even for a moment, so those that move step aside first.
-        tx.prepare_cached("UPDATE tickets SET rank = -rank WHERE place = ?1 AND rank > 0")?
-            .execute([row.place.as_str()])?;
+        tx.prepare_cached("UPDATE tickets SET rank = -rank WHERE worksite = ?1 AND rank > 0")?
+            .execute([row.worksite.as_str()])?;
     }
 
     let last_rank = match change.queue {
@@ -195,9 +195,9 @@ fn apply(
     ])?;
     if after != queue {
         let mut write =
-            tx.prepare_cached("UPDATE tickets SET rank = ?3 WHERE place = ?1 AND number = ?2")?;
+            tx.prepare_cached("UPDATE tickets SET rank = ?3 WHERE worksite = ?1 AND number = ?2")?;
         for (number, rank) in after.iter().zip(1_i64..) {
-            write.execute(params![row.place.as_str(), number.0, rank])?;
+            write.execute(params![row.worksite.as_str(), number.0, rank])?;
         }
     }
 
@@ -205,7 +205,7 @@ fn apply(
         number: row.ticket.number,
         state: change.standing.state(),
     };
-    changes::record(tx, now, &row.place, &moved)?;
+    changes::record(tx, now, &row.worksite, &moved)?;
     let entry = NewPost {
         text: words,
         change: Some(change.kind),
@@ -217,13 +217,13 @@ fn apply(
     Ok(())
 }
 
-/// The place's ready tickets, first in the queue first.
-fn queue(db: &Connection, place: &PlaceKey) -> Result<Vec<TicketNumber>> {
+/// The worksite's ready tickets, first in the queue first.
+fn queue(db: &Connection, worksite: &WorksiteKey) -> Result<Vec<TicketNumber>> {
     Ok(db
         .prepare_cached(
-            "SELECT number FROM tickets WHERE place = ?1 AND rank IS NOT NULL ORDER BY rank",
+            "SELECT number FROM tickets WHERE worksite = ?1 AND rank IS NOT NULL ORDER BY rank",
         )?
-        .query_map([place.as_str()], |r| r.get(0).map(TicketNumber))?
+        .query_map([worksite.as_str()], |r| r.get(0).map(TicketNumber))?
         .collect::<rusqlite::Result<_>>()?)
 }
 

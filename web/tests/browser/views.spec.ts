@@ -5,9 +5,9 @@ const REPO = "/work/repo";
 // The last one, since a ticket opens beside the board on a wide screen.
 const heading = (page: Page) => page.getByRole("heading", { level: 1 }).last();
 const posts = (page: Page) => page.getByRole("list", { name: "Posts" }).getByRole("listitem");
-const at = (path: string, place = REPO) => `/#/${path}?place=${encodeURIComponent(place)}`;
+const at = (path: string, worksite = REPO) => `/#/${path}?worksite=${encodeURIComponent(worksite)}`;
 const ticket = (title: string, more = {}) => ({
-  place: REPO,
+  worksite: REPO,
   title,
   body: "Why it matters.",
   ...more,
@@ -18,7 +18,7 @@ test("from nothing to a filed ticket", async ({ page, server }) => {
   await page.getByRole("button", { name: "Add a worksite" }).click();
   await page.getByLabel(/^Folder/).fill("work/repo");
   await page.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.getByRole("alert")).toHaveText("a place is a full path");
+  await expect(page.getByRole("alert")).toHaveText("a worksite is a full path");
   await page.getByLabel(/^Folder/).fill(REPO);
   await page.getByRole("button", { name: "Add", exact: true }).click();
 
@@ -42,7 +42,7 @@ test("from nothing to a filed ticket", async ({ page, server }) => {
 });
 
 test("a ticket whose answer got lost is filed once", async ({ page, server }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   await page.goto(at("file"));
   await page.getByLabel("Title").fill("Only one");
   await page.getByLabel("Text").fill("Please.");
@@ -58,7 +58,7 @@ test("a ticket goes through its states, and each step shows in its conversation"
   page,
   server,
 }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   server.workspace.file(ticket("Move me"));
   await page.goto(at("tickets/1"));
   const act = async (name: string, fill?: () => Promise<void>) => {
@@ -86,7 +86,7 @@ test("a ticket goes through its states, and each step shows in its conversation"
 });
 
 test("a refused action says why and keeps the words", async ({ page, server }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   server.workspace.file(ticket("Contested"));
   server.workspace.act(REPO, 1, { action: "promote" });
   await page.goto(at("tickets/1"));
@@ -99,7 +99,7 @@ test("a refused action says why and keeps the words", async ({ page, server }) =
 });
 
 test("an action whose answer got lost is never blindly done again", async ({ page, server }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   server.workspace.file(ticket("Doubtful"));
   await page.goto(at("tickets/1"));
   await page.getByRole("button", { name: "Make ready", exact: true }).click();
@@ -111,7 +111,7 @@ test("an action whose answer got lost is never blindly done again", async ({ pag
 });
 
 test("an edit sends only what was changed", async ({ page, server }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   server.workspace.file(ticket("Before", { labels: ["web"] }));
   await page.goto(at("tickets/1"));
   await page.getByRole("button", { name: "Edit" }).click();
@@ -130,13 +130,13 @@ test("the board shows what others do, filters, and reorders the queue", async ({
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
-  workspace.addPlace("/work/other");
+  workspace.addWorksite(REPO);
+  workspace.addWorksite("/work/other");
   for (const title of ["One", "Two", "Three"]) {
     workspace.file(ticket(title, title === "Two" ? { labels: ["web"] } : {}));
     workspace.act(REPO, workspace.tickets.length, { action: "promote", rank: 9 });
   }
-  workspace.file({ ...ticket("Elsewhere"), place: "/work/other" });
+  workspace.file({ ...ticket("Elsewhere"), worksite: "/work/other" });
   await page.goto("/");
   await expect(cards(page, "Ready")).toHaveText(["#1 One", "#2 Two", "#3 Three"]);
   await expect(cards(page, "New")).toHaveText(["#1 Elsewhere"]);
@@ -176,7 +176,7 @@ test("a card is dragged to another state, and through the queue", async ({
 }) => {
   test.skip(isMobile, "a finger cannot drag a card: a phone has the buttons");
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   for (const title of ["One", "Two", "Three"]) workspace.file(ticket(title));
   workspace.act(REPO, 1, { action: "promote" });
   workspace.act(REPO, 2, { action: "promote", rank: 2 });
@@ -203,7 +203,7 @@ test("a card is dragged to another state, and through the queue", async ({
 test("an agent's work is not taken from it by a drag", async ({ page, server, isMobile }) => {
   test.skip(isMobile, "a finger cannot drag a card: a phone has the buttons");
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.file(ticket("Theirs"));
   workspace.act(REPO, 1, { action: "promote" });
   workspace.act(REPO, 1, { action: "claim" }, OPERATOR);
@@ -215,7 +215,7 @@ test("an agent's work is not taken from it by a drag", async ({ page, server, is
 
 test("a ticket with others under it leads to a board of those", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.file(ticket("Whole"));
   workspace.file(ticket("Part", { parent: 1, labels: ["web"] }));
   workspace.file(ticket("Other part", { parent: 1 }));
@@ -244,7 +244,7 @@ test("a ticket opens beside the board, and the board stays as it was", async ({ 
   project,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.file(ticket("One", { labels: ["web"] }));
   await page.goto("/");
   await page.getByRole("button", { name: "web", exact: true }).click();
@@ -266,7 +266,7 @@ test("a ticket opens beside the board, and the board stays as it was", async ({ 
 
 test("a ticket says who filed it, when, and what it links to", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.file(ticket("Linked"));
   workspace.act(REPO, 1, { action: "promote" });
   workspace.act(REPO, 1, { action: "claim" });
@@ -287,7 +287,7 @@ test("a ticket says who filed it, when, and what it links to", async ({ page, se
 
 test("posts by others count as unread until they were on the screen", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   const { conversation_id } = workspace.file(ticket("Talk"));
   await page.goto("/#/channels");
   const row = page.getByRole("link", { name: /general/ });
@@ -312,7 +312,7 @@ test("a link to a ticket opens it beside the channel, which stays as it is", asy
   server,
 }, { project }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.file(ticket("Talk", { body: "It needs #2." }));
   workspace.file(ticket("Needed"));
   workspace.post(1, "See #1.", FOREMAN);
@@ -343,7 +343,7 @@ test("a link to a ticket opens it beside the channel, which stays as it is", asy
 
 test("a long channel opens at its end and goes back page by page", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   for (let n = 1; n <= 120; n += 1) workspace.post(1, `post ${n}`);
   await page.goto("/#/channels/1");
   await expect(page.getByText("post 120", { exact: true })).toBeInViewport();
@@ -363,7 +363,7 @@ test("ticks show whether a message was sent, and whether the Foreman has seen it
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, FOREMAN);
   await page.goto("/#/channels/1");
   await expect.poll(() => server.feeds.size).toBe(1);
@@ -382,7 +382,7 @@ test("ticks show whether a message was sent, and whether the Foreman has seen it
 });
 
 test("a channel is opened, archived and opened again", async ({ page, server }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   await page.goto("/#/channels");
   await page.getByRole("button", { name: "Open a channel in repo" }).click();
   await page.getByLabel("Name").fill("release");
@@ -400,8 +400,8 @@ test("a channel is opened, archived and opened again", async ({ page, server }) 
 
 test("a worksite is a category: general, then its other channels", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
-  workspace.addPlace("/work/other");
+  workspace.addWorksite(REPO);
+  workspace.addWorksite("/work/other");
   const line = workspace.addAgent(REPO, OPERATOR);
   workspace.file(ticket("Talk"));
   await page.goto("/#/channels");
@@ -411,9 +411,9 @@ test("a worksite is a category: general, then its other channels", async ({ page
   await expect(heading(page)).toHaveText("#alpha");
   await page.goto("/#/channels");
   // Tickets are on the board and not here.
-  const rows = (place: string) =>
+  const rows = (worksite: string) =>
     page
-      .getByRole("region", { name: place, exact: true })
+      .getByRole("region", { name: worksite, exact: true })
       .getByRole("list", { name: "Channels" })
       .getByRole("link");
   await expect(rows("repo")).toHaveText(["#general", "#alpha"]);
@@ -441,7 +441,7 @@ test("a worksite is a category: general, then its other channels", async ({ page
 });
 
 test("a ticket's conversation leads to the ticket", async ({ page, server }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   const { conversation_id } = server.workspace.file(ticket("Talk"));
   await page.goto(`/#/channels/${conversation_id}`);
   await expect(heading(page)).toHaveText("#1 Talk");
@@ -452,7 +452,7 @@ test("a post written while the server is down is there once it is back", async (
   page,
   server,
 }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   await page.goto("/#/channels/1");
   const text = page.getByRole("textbox", { name: "Write in #general" });
   await text.fill("Still here?");
@@ -468,7 +468,7 @@ test("a post written while the server is down is there once it is back", async (
 });
 
 test("a ticket that is not there says so", async ({ page, server }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   await page.goto(at("tickets/9"));
   await expect(page.getByRole("alert")).toContainText("there is no ticket #9");
 });
@@ -478,7 +478,7 @@ test("no view is wider than its screen, and no button too narrow for its words",
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO, "a-place-with-quite-a-long-name-to-show");
+  workspace.addWorksite(REPO, "a-worksite-with-quite-a-long-name-to-show");
   workspace.file(ticket(`A${"very".repeat(20)}long title`, { labels: ["one", "two", "three"] }));
   for (const path of [
     "/#/board",
@@ -502,7 +502,7 @@ test("no view is wider than its screen, and no button too narrow for its words",
 
 test("a label does not look like a state", async ({ page, server }) => {
   // The stand-in gives every label the colour that Ready has.
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   server.workspace.file(ticket("Labelled", { labels: ["web"] }));
   Object.assign(server.workspace.tickets[0] ?? {}, { state: "ready", rank: 1 });
   await page.goto(at("tickets/1"));

@@ -2,7 +2,7 @@
 
 use crate::Settings;
 use hopper_domain::fleet::JobLevel;
-use hopper_domain::{PlaceKey, printable_line};
+use hopper_domain::{WorksiteKey, printable_line};
 use hopper_engine::Engine;
 use hopper_protocol::{EngineChoice, ModelChoice, ModelsChoice};
 use std::sync::Arc;
@@ -101,10 +101,13 @@ fn set_for(all: &ModelsChoice, runs: Runs) -> &ModelChoice {
 }
 
 impl Settings {
-    /// The model and the effort, each by itself: what is set for the place, then what is set for all, and for a job of
-    /// another level then the same for the default one.
-    pub fn model_for(&self, place: &PlaceKey, engine: &str, runs: Runs) -> ModelChoice {
-        let here = self.place_models.get(place).and_then(|all| all.get(engine));
+    /// The model and the effort, each by itself: what is set for the worksite, then what is set for all, and for a job
+    /// of another level then the same for the default one.
+    pub fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice {
+        let here = self
+            .worksite_models
+            .get(worksite)
+            .and_then(|all| all.get(engine));
         let sets: Vec<&ModelsChoice> = here.into_iter().chain(self.models.get(engine)).collect();
         let order = match runs {
             Runs::Job(JobLevel::High | JobLevel::Low) => vec![runs, Runs::Job(JobLevel::Default)],
@@ -124,11 +127,11 @@ impl Settings {
         }
     }
 
-    /// What is set for the place counts before what is set for all of them.
-    pub fn engine_for(&self, place: &PlaceKey, work: Work) -> Option<&str> {
+    /// What is set for the worksite counts before what is set for all of them.
+    pub fn engine_for(&self, worksite: &WorksiteKey, work: Work) -> Option<&str> {
         let here = self
-            .place_engines
-            .get(place)
+            .worksite_engines
+            .get(worksite)
             .and_then(|here| chosen(here, work));
         here.or_else(|| chosen(&self.engines, work))
     }
@@ -138,7 +141,7 @@ impl Settings {
         let mut all: Vec<&str> = Vec::new();
         let usual = |work| chosen(&self.engines, work).unwrap_or(first);
         all.extend(Work::ALL.map(usual));
-        let here = self.place_engines.values();
+        let here = self.worksite_engines.values();
         all.extend(
             here.flat_map(|here| Work::ALL.into_iter().filter_map(|work| chosen(here, work))),
         );
@@ -156,17 +159,17 @@ mod tests {
         serde_json::from_str(text).expect("settings")
     }
 
-    fn key(raw: &str) -> PlaceKey {
-        PlaceKey::parse(raw).expect("a place")
+    fn key(raw: &str) -> WorksiteKey {
+        WorksiteKey::parse(raw).expect("a worksite")
     }
 
     #[test]
-    fn a_place_goes_before_the_role_and_the_role_before_nothing() {
+    fn a_worksite_goes_before_the_role_and_the_role_before_nothing() {
         let set = settings(
             r#"{"engines": {"operator": "two", "checker": "three"},
-                "place_engines": {"/work/a": {"operator": "four"}}}"#,
+                "worksite_engines": {"/work/a": {"operator": "four"}}}"#,
         );
-        let all = |place: &str| Work::ALL.map(|work| set.engine_for(&key(place), work));
+        let all = |worksite: &str| Work::ALL.map(|work| set.engine_for(&key(worksite), work));
         assert_eq!(all("/work/a"), [None, Some("four"), Some("three")]);
         assert_eq!(all("/work/b"), [None, Some("two"), Some("three")]);
         assert_eq!(set.engines_in_use("one"), ["four", "one", "three", "two"]);
@@ -184,28 +187,28 @@ mod tests {
                     "job_default": {"model": "m", "effort": "much"},
                     "job_high": {"model": "big"},
                     "checker": {"effort": "little"}}},
-                "place_models": {"/work/a": {"one": {
+                "worksite_models": {"/work/a": {"one": {
                     "job_default": {"model": "here"},
                     "job_low": {"effort": "little"}}}}}"#,
         );
-        let of = |place: &str, engine: &str, runs| {
-            let set = set.model_for(&key(place), engine, runs);
+        let of = |worksite: &str, engine: &str, runs| {
+            let set = set.model_for(&key(worksite), engine, runs);
             [set.model, set.effort].map(Option::unwrap_or_default)
         };
         let job = Runs::Job;
-        for (place, runs, expected) in [
+        for (worksite, runs, expected) in [
             ("/work/b", job(JobLevel::High), ["big", "much"]),
             ("/work/b", job(JobLevel::Default), ["m", "much"]),
             ("/work/b", job(JobLevel::Low), ["m", "much"]),
             ("/work/b", Runs::Checker, ["", "little"]),
             ("/work/b", Runs::Foreman, ["", ""]),
             ("/work/b", Runs::Subagents, ["", ""]),
-            // What is set for a level counts before what a place says about the default one.
+            // What is set for a level counts before what a worksite says about the default one.
             ("/work/a", job(JobLevel::High), ["big", "much"]),
             ("/work/a", job(JobLevel::Default), ["here", "much"]),
             ("/work/a", job(JobLevel::Low), ["here", "little"]),
         ] {
-            assert_eq!(of(place, "one", runs), expected, "{place} {runs:?}");
+            assert_eq!(of(worksite, "one", runs), expected, "{worksite} {runs:?}");
         }
         assert_eq!(of("/work/a", "two", Runs::Job(JobLevel::High)), ["", ""]);
     }

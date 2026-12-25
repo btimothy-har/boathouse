@@ -1,6 +1,6 @@
 import type {
   ActOnTicket,
-  AddPlace,
+  AddWorksite,
   Agent,
   AgentId,
   AgentsResponse,
@@ -20,22 +20,22 @@ import type {
   LabelsResponse,
   Me,
   OpenChannel,
-  OpenFloor,
   OpenJob,
-  Place,
-  PlaceKey,
-  PlacesResponse,
   Post,
   PostsResponse,
   PressKey,
   Screen,
   SettingsResponse,
+  StartForeman,
   Ticket,
   TicketDetail,
   TicketNumber,
   TicketState,
   TicketsResponse,
   TranscriptResponse,
+  Worksite,
+  WorksiteKey,
+  WorksitesResponse,
   WritePost,
 } from "../wire";
 
@@ -129,14 +129,15 @@ export interface Query<T> {
 }
 
 const aboutTickets = (change: Change) => change.type.startsWith("ticket_");
-const within = (place: PlaceKey | null, change: Change) => place === null || change.place === place;
+const within = (worksite: WorksiteKey | null, change: Change) =>
+  worksite === null || change.worksite === worksite;
 
 export const queries = {
   me: (): Query<Me> => ({ path: "/api/v1/me", touchedBy: () => false }),
 
-  places: (): Query<PlacesResponse> => ({
-    path: "/api/v1/places",
-    touchedBy: (change) => change.type === "place_added",
+  worksites: (): Query<WorksitesResponse> => ({
+    path: "/api/v1/worksites",
+    touchedBy: (change) => change.type === "worksite_added",
   }),
 
   settings: (): Query<SettingsResponse> => ({
@@ -147,42 +148,42 @@ export const queries = {
   engines: (): Query<EnginesResponse> => ({ path: "/api/v1/engines", touchedBy: () => false }),
 
   tickets: (filter: {
-    place: PlaceKey | null;
+    worksite: WorksiteKey | null;
     label?: string | null;
     states?: readonly TicketState[];
   }): Query<TicketsResponse> => ({
     path: withQuery("/api/v1/tickets", {
-      place: filter.place,
+      worksite: filter.worksite,
       label: filter.label,
       state: filter.states?.join(","),
     }),
-    touchedBy: (change) => aboutTickets(change) && within(filter.place, change),
+    touchedBy: (change) => aboutTickets(change) && within(filter.worksite, change),
   }),
 
-  // Tickets around it are part of the answer, so any ticket in the place counts.
-  ticket: (place: PlaceKey, number: TicketNumber): Query<TicketDetail> => ({
-    path: withQuery(`/api/v1/tickets/${number}`, { place }),
-    touchedBy: (change) => aboutTickets(change) && within(place, change),
+  // Tickets around it are part of the answer, so any ticket in the worksite counts.
+  ticket: (worksite: WorksiteKey, number: TicketNumber): Query<TicketDetail> => ({
+    path: withQuery(`/api/v1/tickets/${number}`, { worksite }),
+    touchedBy: (change) => aboutTickets(change) && within(worksite, change),
   }),
 
-  labels: (place: PlaceKey): Query<LabelsResponse> => ({
-    path: withQuery("/api/v1/labels", { place }),
-    touchedBy: (change) => aboutTickets(change) && within(place, change),
+  labels: (worksite: WorksiteKey): Query<LabelsResponse> => ({
+    path: withQuery("/api/v1/labels", { worksite }),
+    touchedBy: (change) => aboutTickets(change) && within(worksite, change),
   }),
 
   conversations: (archived = false): Query<ConversationsResponse> => ({
     path: withQuery("/api/v1/conversations", { archived: archived || null }),
     touchedBy: (change) =>
       change.type !== "scratchpad_changed" &&
-      change.type !== "place_added" &&
+      change.type !== "worksite_added" &&
       change.type !== "plan_changed",
   }),
 
   // An agent carries the tickets it holds.
-  agents: (filter: { place: PlaceKey | null; closed?: boolean }): Query<AgentsResponse> => ({
-    path: withQuery("/api/v1/agents", { place: filter.place, closed: filter.closed || null }),
+  agents: (filter: { worksite: WorksiteKey | null; closed?: boolean }): Query<AgentsResponse> => ({
+    path: withQuery("/api/v1/agents", { worksite: filter.worksite, closed: filter.closed || null }),
     touchedBy: (change) =>
-      (change.type === "agent_changed" || aboutTickets(change)) && within(filter.place, change),
+      (change.type === "agent_changed" || aboutTickets(change)) && within(filter.worksite, change),
   }),
 
   agent: (id: AgentId): Query<Agent> => ({
@@ -190,12 +191,12 @@ export const queries = {
     touchedBy: (change, held) =>
       change.type === "agent_changed"
         ? change.agent_id === id
-        : aboutTickets(change) && within(held.place, change),
+        : aboutTickets(change) && within(held.worksite, change),
   }),
 
-  scratchpad: (id: AgentId, place: PlaceKey): Query<EntriesResponse> => ({
+  scratchpad: (id: AgentId, worksite: WorksiteKey): Query<EntriesResponse> => ({
     path: `/api/v1/agents/${id}/scratchpad`,
-    touchedBy: (change) => change.type === "scratchpad_changed" && change.place === place,
+    touchedBy: (change) => change.type === "scratchpad_changed" && change.worksite === worksite,
   }),
 
   posts: (conversation: number): Query<PostsResponse> => ({
@@ -207,31 +208,31 @@ export const queries = {
         about.kind === "ticket" &&
         "number" in change &&
         change.number === about.number &&
-        change.place === about.place
+        change.worksite === about.worksite
       );
     },
   }),
 };
 
 export function createApi(request: ReturnType<typeof createRequest>) {
-  const ticketPath = (place: PlaceKey, number: TicketNumber, rest = "") =>
-    withQuery(`/api/v1/tickets/${number}${rest}`, { place });
+  const ticketPath = (worksite: WorksiteKey, number: TicketNumber, rest = "") =>
+    withQuery(`/api/v1/tickets/${number}${rest}`, { worksite });
 
   return {
     signOut: () => request<void>("POST", "/api/v1/sign-out"),
-    addPlace: (body: AddPlace) => request<Place>("POST", "/api/v1/places", body),
+    addWorksite: (body: AddWorksite) => request<Worksite>("POST", "/api/v1/worksites", body),
     editSettings: (body: EditSettings) =>
       request<SettingsResponse>("PATCH", "/api/v1/settings", body),
     fileTicket: (body: FileTicket) => request<Ticket>("POST", "/api/v1/tickets", body),
-    editTicket: (place: PlaceKey, number: TicketNumber, body: EditTicket) =>
-      request<TicketDetail>("PATCH", ticketPath(place, number), body),
-    act: (place: PlaceKey, number: TicketNumber, body: ActOnTicket) =>
-      request<Ticket>("POST", ticketPath(place, number, "/act"), body),
-    withdraw: (place: PlaceKey, number: TicketNumber) =>
-      request<Ticket>("POST", ticketPath(place, number, "/withdraw")),
-    assign: (place: PlaceKey, number: TicketNumber, body: AssignTicket) =>
-      request<AssignResponse>("POST", ticketPath(place, number, "/assign"), body),
-    openFloor: (body: OpenFloor) => request<Agent>("POST", "/api/v1/floors", body),
+    editTicket: (worksite: WorksiteKey, number: TicketNumber, body: EditTicket) =>
+      request<TicketDetail>("PATCH", ticketPath(worksite, number), body),
+    act: (worksite: WorksiteKey, number: TicketNumber, body: ActOnTicket) =>
+      request<Ticket>("POST", ticketPath(worksite, number, "/act"), body),
+    withdraw: (worksite: WorksiteKey, number: TicketNumber) =>
+      request<Ticket>("POST", ticketPath(worksite, number, "/withdraw")),
+    assign: (worksite: WorksiteKey, number: TicketNumber, body: AssignTicket) =>
+      request<AssignResponse>("POST", ticketPath(worksite, number, "/assign"), body),
+    startForeman: (body: StartForeman) => request<Agent>("POST", "/api/v1/foremen", body),
     openJob: (body: OpenJob) => request<Agent>("POST", "/api/v1/jobs", body),
     stopAgent: (id: AgentId) => request<void>("POST", `/api/v1/agents/${id}/stop`),
     restartAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/restart`),

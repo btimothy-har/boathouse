@@ -1,36 +1,36 @@
 //! Every route, and the shape of its refusals. What the rules allow is tested in the domain and the store.
 
 use crate::machine::{Home, Server, send};
-use hopper_domain::{AgentId, FloorId, JobId, PlaceKey};
+use hopper_domain::{AgentId, FloorId, JobId, WorksiteKey};
 use hopper_store::Store;
 use serde_json::{Value, json};
 
 const TICKETS: &str = "/api/v1/tickets";
 
-fn add_place(server: &Server) {
-    server.post("/api/v1/places", &json!({"key": "/work/repo"}));
+fn add_worksite(server: &Server) {
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
 }
 
 fn file(server: &Server, title: &str) -> Value {
     let ticket =
-        json!({"place": "/work/repo", "title": title, "body": "Do it.", "labels": ["one"]});
+        json!({"worksite": "/work/repo", "title": title, "body": "Do it.", "labels": ["one"]});
     server.post(TICKETS, &ticket)
 }
 
 fn one(number: u32, rest: &str) -> String {
-    format!("{TICKETS}/{number}{rest}?place=%2Fwork%2Frepo")
+    format!("{TICKETS}/{number}{rest}?worksite=%2Fwork%2Frepo")
 }
 
 #[test]
-fn places_tickets_and_labels() {
+fn worksites_tickets_and_labels() {
     let home = Home::new();
     let server = home.serve();
     let added = server.post(
-        "/api/v1/places",
+        "/api/v1/worksites",
         &json!({"key": "/work/repo", "label": "Repo"}),
     );
     assert_eq!(added["label"], "Repo");
-    assert_eq!(server.get("/api/v1/places")["places"], json!([added]));
+    assert_eq!(server.get("/api/v1/worksites")["worksites"], json!([added]));
 
     let first = file(&server, "first");
     assert_eq!(
@@ -48,7 +48,7 @@ fn places_tickets_and_labels() {
         tickets.iter().map(title).collect()
     };
     assert_eq!(
-        titles("?state=ready&place=%2Fwork%2Frepo"),
+        titles("?state=ready&worksite=%2Fwork%2Frepo"),
         ["first", "second"]
     );
     assert_eq!(titles("?limit=1"), ["first"]);
@@ -64,7 +64,7 @@ fn places_tickets_and_labels() {
         (&edited["title"], &edited["labels"]),
         (&json!("better"), &json!([]))
     );
-    let labels = server.get("/api/v1/labels?place=%2Fwork%2Frepo");
+    let labels = server.get("/api/v1/labels?worksite=%2Fwork%2Frepo");
     assert!(labels["labels"].is_array());
 }
 
@@ -118,8 +118,8 @@ fn settings_are_changed_in_a_browser_but_for_what_runs_a_command_or_locks_out() 
 fn conversations_and_posts() {
     let home = Home::new();
     let server = home.serve();
-    add_place(&server);
-    let wanted = json!({"place": "/work/repo", "name": "plans"});
+    add_worksite(&server);
+    let wanted = json!({"worksite": "/work/repo", "name": "plans"});
     let channel = server.post("/api/v1/channels", &wanted);
     let id = channel["id"].as_i64().expect("an id");
     let posts = format!("/api/v1/conversations/{id}/posts");
@@ -153,7 +153,7 @@ fn conversations_and_posts() {
         let found = server.get(&format!("/api/v1/conversations{query}"));
         found["conversations"].as_array().expect("a list").len()
     };
-    assert_eq!(names("?place=%2Fwork%2Frepo"), 2);
+    assert_eq!(names("?worksite=%2Fwork%2Frepo"), 2);
     let path = format!("/api/v1/channels/{id}");
     server.good("PATCH", &path, Some(&json!({"archived": true})));
     assert_eq!((names(""), names("?archived=true")), (1, 2));
@@ -163,7 +163,7 @@ fn conversations_and_posts() {
 fn a_ticket_is_handed_to_a_job_and_taken_back() {
     let home = Home::new();
     let server = home.serve();
-    add_place(&server);
+    add_worksite(&server);
     file(&server, "work");
     server.post(&one(1, "/act"), &json!({"action": "promote"}));
     assert!(server.stop());
@@ -171,10 +171,10 @@ fn a_ticket_is_handed_to_a_job_and_taken_back() {
     // Nothing starts jobs yet, so one is written down by hand.
     let job = JobId::mint(3);
     let store = Store::open(&home.path("state/hopper.db")).expect("open");
-    let place = PlaceKey::parse("/work/repo").expect("a place");
+    let worksite = WorksiteKey::parse("/work/repo").expect("a worksite");
     let floor = FloorId::mint(1);
     store
-        .record_floor(&floor, &place, &AgentId::mint(2), 1)
+        .record_floor(&floor, &worksite, &AgentId::mint(2), 1)
         .expect("a floor");
     store
         .record_job(&job, &floor, "swift", &AgentId::mint(4), 1)
@@ -194,7 +194,7 @@ fn a_ticket_is_handed_to_a_job_and_taken_back() {
 fn a_refusal_says_what_kind_it_is() {
     let home = Home::new();
     let server = home.serve();
-    add_place(&server);
+    add_worksite(&server);
     file(&server, "work");
     let ask = |method: &str, path: &str, body: Value| server.ask(method, path, Some(&body));
 
@@ -205,7 +205,7 @@ fn a_refusal_says_what_kind_it_is() {
         .ask("GET", &one(9, ""), None)
         .refused(404, "not_found");
     server
-        .ask("GET", &format!("{TICKETS}/x?place=%2Fwork%2Frepo"), None)
+        .ask("GET", &format!("{TICKETS}/x?worksite=%2Fwork%2Frepo"), None)
         .refused(404, "not_found");
 
     // Out of step.
@@ -218,13 +218,13 @@ fn a_refusal_says_what_kind_it_is() {
 
     // Malformed.
     for (method, path, body) in [
-        ("POST", "/api/v1/places", json!({"key": "relative"})),
+        ("POST", "/api/v1/worksites", json!({"key": "relative"})),
         (
             "POST",
-            "/api/v1/places",
+            "/api/v1/worksites",
             json!({"key": "/work/x", "colour": 1}),
         ),
-        ("POST", "/api/v1/places", json!([])),
+        ("POST", "/api/v1/worksites", json!([])),
         ("POST", &one(1, "/act"), json!({"action": "explode"})),
         ("PATCH", &one(1, ""), json!({"state": "done"})),
     ] {
@@ -242,18 +242,18 @@ fn a_refusal_says_what_kind_it_is() {
         server.ask("GET", &path, None).refused(400, "invalid");
     }
     server
-        .ask("DELETE", "/api/v1/places", None)
+        .ask("DELETE", "/api/v1/worksites", None)
         .refused(405, "invalid");
 
     // No body where one is needed, and one that is too large.
     server
-        .ask("POST", "/api/v1/places", None)
+        .ask("POST", "/api/v1/worksites", None)
         .refused(415, "invalid");
     let large = json!({"key": "/work/x", "label": "x".repeat(256 * 1024)});
-    ask("POST", "/api/v1/places", large).refused(413, "invalid");
+    ask("POST", "/api/v1/worksites", large).refused(413, "invalid");
 
     assert_eq!(
-        server.get("/api/v1/places")["places"]
+        server.get("/api/v1/worksites")["worksites"]
             .as_array()
             .expect("a list")
             .len(),
@@ -268,12 +268,12 @@ fn the_log_has_every_request_and_no_secret_or_words() {
     let cookie = server.browser(&home);
     let secret = cookie.split_once('=').expect("a pair").1.to_owned();
     let own = format!("Origin: http://{}", server.host);
-    let body = json!({"key": "/work/quiet-place"});
+    let body = json!({"key": "/work/quiet-worksite"});
     let headers = [&format!("Cookie: {cookie}"), own.as_str()];
     let added = send(
         &server.host,
         "POST",
-        "/api/v1/places",
+        "/api/v1/worksites",
         &headers,
         Some(&body),
     );
@@ -286,7 +286,7 @@ fn the_log_has_every_request_and_no_secret_or_words() {
 
     let log = home.log();
     for line in [
-        " POST /api/v1/places 200 ",
+        " POST /api/v1/worksites 200 ",
         " GET /api/v1/tickets 200 ",
         " GET /api/v1/me 401 ",
         " GET /sign-in 303 ",

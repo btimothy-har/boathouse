@@ -142,10 +142,10 @@ impl Crew {
         };
         let changed = self.machine.changed(&due.copy, from, files)?;
         let path = Path::new(&due.copy.path);
-        let place = &due.plan.place;
-        let name = self.machine.engine_for(place, Work::Checker);
+        let worksite = &due.plan.worksite;
+        let name = self.machine.engine_for(worksite, Work::Checker);
         let engine = self.machine.engine(&name)?.check()?.engine;
-        let models = self.models(place, (&name, engine.as_ref()), Runs::Checker)?;
+        let models = self.models(worksite, (&name, engine.as_ref()), Runs::Checker)?;
         let once = Once {
             prompt: prompt(&due.plan, (from, files), &changed),
             schema: schema(&due.plan),

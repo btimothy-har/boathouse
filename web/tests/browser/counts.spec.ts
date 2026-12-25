@@ -10,7 +10,7 @@ test("an agent that cannot go on is counted, and one that only rests is not", as
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, FOREMAN);
   workspace.addAgent(REPO, OPERATOR);
   await page.goto("/#/agents");
@@ -27,7 +27,7 @@ test("an agent that cannot go on is counted, and one that only rests is not", as
 
 test("a long message is no wider than its screen", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO, "a-place-with-quite-a-long-name-to-show");
+  workspace.addWorksite(REPO, "a-worksite-with-quite-a-long-name-to-show");
   workspace.addAgent(REPO, FOREMAN);
   workspace.post(1, `${"long".repeat(80)}\n\n    ${"code ".repeat(60)}`, FOREMAN);
   workspace.setState("ag_2", { state: "blocked", on: "question", line: "wide".repeat(80) });

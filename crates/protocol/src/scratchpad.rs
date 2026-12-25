@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 pub struct Entry {
     /// Shown as `S12`. Numbers are never used again.
     pub id: i64,
-    /// The floor that wrote it. Later floors at the same place read it too.
+    /// The floor that wrote it. Later floors at the same worksite read it too.
     pub floor_id: FloorId,
     pub text: String,
     /// Left out of a search's answer.

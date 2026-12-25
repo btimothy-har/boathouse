@@ -3,7 +3,7 @@
 import type {
   ActOnPlan,
   ActOnTicket,
-  AddPlace,
+  AddWorksite,
   Agent,
   AgentTerminal,
   AgentsResponse,
@@ -30,10 +30,8 @@ import type {
   MarkRead,
   Me,
   OpenChannel,
-  OpenFloor,
   OpenJob,
   Person,
-  PlacesResponse,
   Plan,
   PlansResponse,
   PostsResponse,
@@ -41,6 +39,7 @@ import type {
   Screen,
   SeenHolder,
   SettingsResponse,
+  StartForeman,
   StepKind,
   TerminalKey,
   TicketDetail,
@@ -51,6 +50,7 @@ import type {
   UpdateKind,
   WaitingResponse,
   WaitsFor,
+  WorksitesResponse,
   WritePost,
 } from "../../src/wire";
 
@@ -152,19 +152,19 @@ export const link = {
   "path": "/sign-in?t=0123456789abcdef"
 } satisfies LinkResponse;
 
-export const places = {
-  "places": [
+export const worksites = {
+  "worksites": [
     {
       "key": "/work/repo",
       "label": "repo"
     }
   ]
-} satisfies PlacesResponse;
+} satisfies WorksitesResponse;
 
-export const addPlace = {
+export const addWorksite = {
   "key": "/work/repo",
   "label": "Main"
-} satisfies AddPlace;
+} satisfies AddWorksite;
 
 export const settings = {
   "file": "/home/me/.config/hopper/settings.json",
@@ -175,7 +175,7 @@ export const settings = {
     "operator": "one",
     "checker": null
   },
-  "place_engines": {
+  "worksite_engines": {
     "/work/repo": {
       "foreman": null,
       "operator": "one",
@@ -210,7 +210,7 @@ export const settings = {
       }
     }
   },
-  "place_models": {
+  "worksite_models": {
     "/work/repo": {
       "one": {
         "foreman": {
@@ -271,7 +271,7 @@ export const editSettings = {
     "operator": "one",
     "checker": null
   },
-  "place_engines": {
+  "worksite_engines": {
     "/work/repo": {
       "foreman": null,
       "operator": "one",
@@ -306,7 +306,7 @@ export const editSettings = {
       }
     }
   },
-  "place_models": {
+  "worksite_models": {
     "/work/repo": {
       "one": {
         "foreman": {
@@ -388,7 +388,7 @@ export const engines = {
 export const tickets = {
   "tickets": [
     {
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "number": 4,
       "conversation_id": 9,
       "title": "Show the queue",
@@ -416,7 +416,7 @@ export const tickets = {
       "updated_at": 1800000000000
     },
     {
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "number": 4,
       "conversation_id": 9,
       "title": "Show the queue",
@@ -444,7 +444,7 @@ export const tickets = {
       "updated_at": 1800000000000
     },
     {
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "number": 7,
       "conversation_id": 12,
       "title": "Show the queue",
@@ -492,7 +492,7 @@ export const tickets = {
       "updated_at": 1800000000000
     },
     {
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "number": 4,
       "conversation_id": 9,
       "title": "Show the queue",
@@ -528,7 +528,7 @@ export const tickets = {
       "updated_at": 1800000000000
     },
     {
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "number": 4,
       "conversation_id": 9,
       "title": "Show the queue",
@@ -560,7 +560,7 @@ export const tickets = {
 } satisfies TicketsResponse;
 
 export const ticketDetail = {
-  "place": "/work/repo",
+  "worksite": "/work/repo",
   "number": 7,
   "conversation_id": 12,
   "title": "Show the queue",
@@ -647,7 +647,7 @@ export const ticketDetail = {
 } satisfies TicketDetail;
 
 export const fileTicket = {
-  "place": "/work/repo",
+  "worksite": "/work/repo",
   "title": "Show the queue",
   "body": "On the board, in order.",
   "parent": null,
@@ -776,7 +776,7 @@ export const assignTicket = {
 export const assigned = {
   "assigned": true,
   "ticket": {
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "number": 7,
     "conversation_id": 12,
     "title": "Show the queue",
@@ -837,7 +837,7 @@ export const labels = {
 export const conversations = [
   {
     "id": 1,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "kind": "channel",
     "name": "general",
     "archived_at": null,
@@ -847,7 +847,7 @@ export const conversations = [
   },
   {
     "id": 9,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "kind": "ticket",
     "number": 4,
     "title": "Show the queue",
@@ -858,7 +858,7 @@ export const conversations = [
   },
   {
     "id": 12,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "kind": "direct",
     "agent": {
       "kind": "operator",
@@ -885,7 +885,7 @@ export const conversationList = {
   "conversations": [
     {
       "id": 1,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "kind": "channel",
       "name": "general",
       "archived_at": null,
@@ -895,7 +895,7 @@ export const conversationList = {
     },
     {
       "id": 9,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "kind": "ticket",
       "number": 4,
       "title": "Show the queue",
@@ -906,7 +906,7 @@ export const conversationList = {
     },
     {
       "id": 12,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "kind": "direct",
       "agent": {
         "kind": "operator",
@@ -927,7 +927,7 @@ export const conversationList = {
 export const posts = {
   "conversation": {
     "id": 9,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "kind": "ticket",
     "number": 4,
     "title": "Show the queue",
@@ -1039,7 +1039,7 @@ export const posts = {
 } satisfies PostsResponse;
 
 export const openChannel = {
-  "place": "/work/repo",
+  "worksite": "/work/repo",
   "name": "release"
 } satisfies OpenChannel;
 
@@ -1070,7 +1070,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "starting",
     "since": 1800000000000,
@@ -1098,7 +1098,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "idle",
     "since": 1800000000000,
@@ -1126,7 +1126,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "working",
     "since": 1800000000000,
@@ -1154,7 +1154,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "done",
     "since": 1800000000000,
@@ -1182,7 +1182,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "blocked",
     "on": "sign_in",
@@ -1212,7 +1212,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "failed",
     "line": "Sign in again",
@@ -1241,7 +1241,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "unknown",
     "since": 1800000000000,
@@ -1269,7 +1269,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "ended",
     "why": "The program ended by itself",
@@ -1298,7 +1298,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "closed",
     "note": "Its working copy was removed",
@@ -1327,7 +1327,7 @@ export const agents = [
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "closed",
     "note": null,
@@ -1352,7 +1352,7 @@ export const agents = [
       "agent_id": "ag_0000000000000001",
       "floor_id": "fl_0000000000000001"
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "idle",
     "since": null,
@@ -1379,7 +1379,7 @@ export const waiting = {
     {
       "conversation": {
         "id": 9,
-        "place": "/work/repo",
+        "worksite": "/work/repo",
         "kind": "ticket",
         "number": 4,
         "title": "Show the queue",
@@ -1412,7 +1412,7 @@ export const waiting = {
   "plans": [
     {
       "id": 6,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "operator": {
         "kind": "operator",
         "agent_id": "ag_0000000000000002",
@@ -1575,7 +1575,7 @@ export const waiting = {
     },
     {
       "id": 6,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "operator": {
         "kind": "operator",
         "agent_id": "ag_0000000000000002",
@@ -1738,7 +1738,7 @@ export const waiting = {
     },
     {
       "id": 6,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "operator": {
         "kind": "operator",
         "agent_id": "ag_0000000000000002",
@@ -1902,7 +1902,7 @@ export const waiting = {
     },
     {
       "id": 6,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "operator": {
         "kind": "operator",
         "agent_id": "ag_0000000000000002",
@@ -2089,7 +2089,7 @@ export const waiting = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "blocked",
       "on": "sign_in",
@@ -2115,7 +2115,7 @@ export const waiting = {
 export const plans = [
   {
     "id": 6,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "operator": {
       "kind": "operator",
       "agent_id": "ag_0000000000000002",
@@ -2278,7 +2278,7 @@ export const plans = [
   },
   {
     "id": 6,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "operator": {
       "kind": "operator",
       "agent_id": "ag_0000000000000002",
@@ -2437,7 +2437,7 @@ export const plans = [
   },
   {
     "id": 6,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "operator": {
       "kind": "operator",
       "agent_id": "ag_0000000000000002",
@@ -2597,7 +2597,7 @@ export const plans = [
   },
   {
     "id": 6,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "operator": {
       "kind": "operator",
       "agent_id": "ag_0000000000000002",
@@ -2756,7 +2756,7 @@ export const plans = [
   },
   {
     "id": 6,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "operator": {
       "kind": "operator",
       "agent_id": "ag_0000000000000002",
@@ -2928,7 +2928,7 @@ export const heldPlans = {
   "plans": [
     {
       "id": 6,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "operator": {
         "kind": "operator",
         "agent_id": "ag_0000000000000002",
@@ -3091,7 +3091,7 @@ export const heldPlans = {
     },
     {
       "id": 6,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "operator": {
         "kind": "operator",
         "agent_id": "ag_0000000000000002",
@@ -3254,7 +3254,7 @@ export const heldPlans = {
     },
     {
       "id": 6,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "operator": {
         "kind": "operator",
         "agent_id": "ag_0000000000000002",
@@ -3418,7 +3418,7 @@ export const heldPlans = {
     },
     {
       "id": 6,
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "operator": {
         "kind": "operator",
         "agent_id": "ag_0000000000000002",
@@ -3656,7 +3656,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "starting",
       "since": 1800000000000,
@@ -3684,7 +3684,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "idle",
       "since": 1800000000000,
@@ -3712,7 +3712,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "working",
       "since": 1800000000000,
@@ -3740,7 +3740,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "done",
       "since": 1800000000000,
@@ -3768,7 +3768,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "blocked",
       "on": "sign_in",
@@ -3798,7 +3798,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "failed",
       "line": "Sign in again",
@@ -3827,7 +3827,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "unknown",
       "since": 1800000000000,
@@ -3855,7 +3855,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "ended",
       "why": "The program ended by itself",
@@ -3884,7 +3884,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "closed",
       "note": "Its working copy was removed",
@@ -3913,7 +3913,7 @@ export const agentList = {
           "name": "kestrel"
         }
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "closed",
       "note": null,
@@ -3938,7 +3938,7 @@ export const agentList = {
         "agent_id": "ag_0000000000000001",
         "floor_id": "fl_0000000000000001"
       },
-      "place": "/work/repo",
+      "worksite": "/work/repo",
       "conversation_id": 12,
       "state": "idle",
       "since": null,
@@ -3949,12 +3949,12 @@ export const agentList = {
   ]
 } satisfies AgentsResponse;
 
-export const openFloor = {
-  "place": "/work/repo"
-} satisfies OpenFloor;
+export const startForeman = {
+  "worksite": "/work/repo"
+} satisfies StartForeman;
 
 export const openJob = {
-  "place": "/work/repo",
+  "worksite": "/work/repo",
   "name": "kestrel",
   "level": "low"
 } satisfies OpenJob;
@@ -3970,7 +3970,7 @@ export const agentTerminal = {
         "name": "kestrel"
       }
     },
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "conversation_id": 12,
     "state": "starting",
     "since": 1800000000000,
@@ -4115,14 +4115,14 @@ export const changes = [
   {
     "id": 41,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "ticket_filed",
     "number": 4
   },
   {
     "id": 42,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "ticket_moved",
     "number": 4,
     "state": "ready"
@@ -4130,14 +4130,14 @@ export const changes = [
   {
     "id": 43,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "ticket_edited",
     "number": 4
   },
   {
     "id": 44,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "ticket_assigned",
     "number": 4,
     "job_id": "jb_0000000000000001"
@@ -4145,7 +4145,7 @@ export const changes = [
   {
     "id": 45,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "ticket_assigned",
     "number": 4,
     "job_id": null
@@ -4153,20 +4153,20 @@ export const changes = [
   {
     "id": 46,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "scratchpad_changed",
     "entry": 3
   },
   {
     "id": 47,
     "at": 1800000000000,
-    "place": "/work/repo",
-    "type": "place_added"
+    "worksite": "/work/repo",
+    "type": "worksite_added"
   },
   {
     "id": 48,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "posted",
     "conversation_id": 1,
     "post_id": 20
@@ -4174,7 +4174,7 @@ export const changes = [
   {
     "id": 49,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "posted",
     "conversation_id": 9,
     "post_id": 21,
@@ -4183,21 +4183,21 @@ export const changes = [
   {
     "id": 50,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "channel_changed",
     "conversation_id": 1
   },
   {
     "id": 51,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "read",
     "conversation_id": 1
   },
   {
     "id": 52,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "receipt",
     "conversation_id": 9,
     "post_id": 21
@@ -4205,14 +4205,14 @@ export const changes = [
   {
     "id": 53,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "agent_changed",
     "agent_id": "ag_0000000000000002"
   },
   {
     "id": 54,
     "at": 1800000000000,
-    "place": "/work/repo",
+    "worksite": "/work/repo",
     "type": "plan_changed",
     "plan_id": 6
   }
@@ -4221,7 +4221,6 @@ export const changes = [
 export const changesForms = {
   agent_changed: true,
   channel_changed: true,
-  place_added: true,
   plan_changed: true,
   posted: true,
   read: true,
@@ -4231,6 +4230,7 @@ export const changesForms = {
   ticket_edited: true,
   ticket_filed: true,
   ticket_moved: true,
+  worksite_added: true,
 } satisfies Record<Change["type"], true>;
 
 export const feedPosition = {

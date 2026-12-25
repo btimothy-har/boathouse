@@ -67,13 +67,13 @@ fn a_filed_ticket_reads_back_whole_and_outlives_the_process() {
 }
 
 #[test]
-fn numbers_count_in_each_place_and_links_stay_inside_it() {
+fn numbers_count_in_each_worksite_and_links_stay_inside_it() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
     file(&store, "here");
     let elsewhere = FileTicket {
-        place: other(),
+        worksite: other(),
         ..wanted("there")
     };
     let there = store.file_ticket(&Human, &elsewhere, 0, 1).expect("file");
@@ -86,7 +86,7 @@ fn numbers_count_in_each_place_and_links_stay_inside_it() {
     };
     assert_eq!(refused(store.file_ticket(&Human, &waits, 0, 1)), Invalid);
     let unknown = FileTicket {
-        place: key("/work/nowhere"),
+        worksite: key("/work/nowhere"),
         ..elsewhere
     };
     assert_eq!(refused(store.file_ticket(&Human, &unknown, 0, 1)), NotFound);
@@ -120,7 +120,7 @@ fn filing_again_with_the_same_key_files_once() {
         Conflict
     );
     let elsewhere = FileTicket {
-        place: other(),
+        worksite: other(),
         ..new
     };
     assert_eq!(
@@ -356,7 +356,7 @@ fn a_label_keeps_its_colour() {
     store.file_ticket(&Human, &new, 4, 1).expect("file");
     moved(&store, &Human, ticket.number, CLOSE);
     let elsewhere = FileTicket {
-        place: other(),
+        worksite: other(),
         ..new
     };
     store.file_ticket(&Human, &elsewhere, 5, 1).expect("file");
@@ -397,13 +397,13 @@ fn lists_are_ordered_filtered_and_cut() {
             .expect("close");
     }
     let elsewhere = FileTicket {
-        place: other(),
+        worksite: other(),
         ..wanted("there")
     };
     store.file_ticket(&Human, &elsewhere, 0, 1).expect("file");
 
     let here = TicketFilter {
-        place: Some(repo()),
+        worksite: Some(repo()),
         ..TicketFilter::default()
     };
     assert_eq!(numbers(&store, &here), [1, 3, 2, 6]);
@@ -427,7 +427,7 @@ fn lists_are_ordered_filtered_and_cut() {
     let theirs = store
         .tickets(&operator(5), &TicketFilter::default())
         .expect("list");
-    assert!(theirs.tickets.iter().all(|t| t.place == other()));
+    assert!(theirs.tickets.iter().all(|t| t.worksite == other()));
 }
 
 #[test]

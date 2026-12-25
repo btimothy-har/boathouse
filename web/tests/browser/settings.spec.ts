@@ -70,15 +70,15 @@ test("a number that makes no sense is not sent", async ({ page, server }) => {
   expect(server.calls).not.toContain("PATCH /api/v1/settings");
 });
 
-test("a place gets its own engine and its own folders, and gives them up", async ({
+test("a worksite gets its own engine and its own folders, and gives them up", async ({
   page,
   server,
 }) => {
   const { workspace } = server;
   workspace.engines = TWO;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   const other = { foreman: "one", operator: null, checker: null };
-  workspace.setSettings({ place_engines: { "/work/other": other } });
+  workspace.setSettings({ worksite_engines: { "/work/other": other } });
   await page.goto("/#/settings");
   await expect(card(page, "/work/other")).toContainText("Foreman");
   await expect(card(page, "repo")).toContainText("Nothing is set for it alone.");
@@ -92,7 +92,7 @@ test("a place gets its own engine and its own folders, and gives them up", async
   await save(dialog).click();
   await expect(dialog).toHaveCount(0);
   await expect(card(page, "repo")).toContainText("the worksite's own folder, libs/shared, docs");
-  expect(workspace.settings.place_engines).toEqual({
+  expect(workspace.settings.worksite_engines).toEqual({
     "/work/other": other,
     [REPO]: { foreman: null, operator: null, checker: "two" },
   });
@@ -172,10 +172,13 @@ test("each engine has a model and an effort for each role", async ({ page, serve
   await expect(one.getByLabel("Job default model")).toHaveValue("a/model:x");
 });
 
-test("a place has its own models, and shows what holds without them", async ({ page, server }) => {
+test("a worksite has its own models, and shows what holds without them", async ({
+  page,
+  server,
+}) => {
   const { workspace } = server;
   workspace.engines = TWO;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   await page.goto("/#/settings");
   await page
     .getByRole("group", { name: "Models for one" })
@@ -196,7 +199,7 @@ test("a place has its own models, and shows what holds without them", async ({ p
   await expect(dialog).toHaveCount(0);
   await expect(card(page, "repo")).toContainText("Job default on one");
   await expect(card(page, "repo")).toContainText("a/model:x, effort high");
-  expect(workspace.settings.place_models[REPO]?.one?.job_default).toEqual({
+  expect(workspace.settings.worksite_models[REPO]?.one?.job_default).toEqual({
     model: "a/model:x",
     effort: "high",
   });
@@ -207,7 +210,7 @@ test("a change made in the file meanwhile is shown and not written over", async 
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   await page.goto("/#/settings");
   const backups = page.getByLabel("Daily backups to keep");
   await backups.fill("3");
@@ -221,7 +224,7 @@ test("a change made in the file meanwhile is shown and not written over", async 
   await expect(page.getByText("Saved.")).toBeVisible();
   expect(workspace.settings.backups).toBe(3);
 
-  // The same in the form of a place, which stays open with what was written in it.
+  // The same in the form of a worksite, which stays open with what was written in it.
   await page.getByRole("button", { name: "Change repo" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Folder for working copies").fill("/mine");
@@ -236,7 +239,7 @@ test("a change made in the file meanwhile is shown and not written over", async 
 
 test("what only the file can change is shown, with where it is", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.setSettings({
     port: 7000,
     hosts: ["job.example.net"],
@@ -254,7 +257,7 @@ test("what only the file can change is shown, with where it is", async ({ page, 
 });
 
 test("a file that is broken is said, and nothing can be changed", async ({ page, server }) => {
-  server.workspace.addPlace(REPO);
+  server.workspace.addWorksite(REPO);
   server.workspace.setSettings({ problem: "read settings.json: expected a comma" });
   await page.goto("/#/settings");
   await expect(page.getByRole("alert")).toContainText("expected a comma");
@@ -274,7 +277,7 @@ test("a visit later shows what the file says by then", async ({ page, server }) 
 
 test("nothing is wider than the screen", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.engines = TWO;
   workspace.setSettings({
     file: `/home/${"long".repeat(30)}/settings.json`,

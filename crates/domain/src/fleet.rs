@@ -2,7 +2,7 @@
 
 use crate::text::one_line;
 use crate::tickets::words;
-use crate::{Caller, FloorId, PlaceKey, Refusal};
+use crate::{Caller, FloorId, Refusal, WorksiteKey};
 
 const MAX_NAME: usize = 40;
 /// What agents call the foreman where they name a job otherwise.
@@ -234,19 +234,19 @@ pub fn check_floor_may_close(open_jobs: u32) -> Result<(), Refusal> {
         return Ok(());
     }
     Err(Refusal::conflict(format!(
-        "this floor still has {open_jobs} open job(s): close them first"
+        "this foreman still has {open_jobs} open job(s): close them first"
     )))
 }
 
 /// How long the name of a terminal gets. What holds them allows 32, and this leaves room to tell two apart.
 const LONGEST_NAME: usize = 27;
 
-/// What an agent's terminal is called wherever terminals are listed: `job-swift`, or `floor-` and the place's folder. It
-/// is for reading. Two agents may come out with the same one, and nothing finds a terminal by it.
-pub fn terminal_name(place: &PlaceKey, job: Option<&str>) -> String {
+/// What an agent's terminal is called wherever terminals are listed: `job-swift`, or `foreman-` and the worksite's
+/// folder. It is for reading. Two agents may come out with the same one, and nothing finds a terminal by it.
+pub fn terminal_name(worksite: &WorksiteKey, job: Option<&str>) -> String {
     let (kind, what) = match job {
         Some(name) => ("job", name),
-        None => ("floor", place.folder_name()),
+        None => ("foreman", worksite.folder_name()),
     };
     short(&format!("{kind}-{}", plain_words(what)))
 }
@@ -297,8 +297,8 @@ mod tests {
 
     #[test]
     fn a_terminal_has_a_name_to_read() {
-        let place = PlaceKey::parse("/work/My.Repo_2").expect("a place");
-        assert_eq!(terminal_name(&place, None), "floor-my-repo-2");
+        let worksite = WorksiteKey::parse("/work/My.Repo_2").expect("a worksite");
+        assert_eq!(terminal_name(&worksite, None), "foreman-my-repo-2");
         for (job, name) in [
             ("swift", "job-swift"),
             (" Fix the  log-in! ", "job-fix-the-log-in"),
@@ -310,7 +310,7 @@ mod tests {
             ),
             ("twenty-two-letters-xxx yes", "job-twenty-two-letters-xxx"),
         ] {
-            assert_eq!(terminal_name(&place, Some(job)), name);
+            assert_eq!(terminal_name(&worksite, Some(job)), name);
             assert!(name.len() <= LONGEST_NAME);
         }
     }
@@ -397,7 +397,7 @@ mod tests {
             agent: AgentId::mint(2),
             job: JobId::mint(1),
             floor: own.clone(),
-            place: PlaceKey::parse("/work/repo").unwrap(),
+            worksite: WorksiteKey::parse("/work/repo").unwrap(),
         };
         let all = [Post::Foreman, Post::Operator(&own), Post::Operator(&other)];
         let may = |caller| all.map(|agent| check_runs(caller, agent).is_ok());

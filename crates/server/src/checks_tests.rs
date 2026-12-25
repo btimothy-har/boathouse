@@ -33,9 +33,9 @@ impl Work {
         let job = world.job("kestrel");
         world.opened(&job, "talk");
         let operator = world.store.caller_for_agent(&job).expect("a caller");
-        let place = world.place();
+        let worksite = world.worksite();
         let ticket = FileTicket {
-            place: place.clone(),
+            worksite: worksite.clone(),
             title: "Work".into(),
             body: "Do it.".into(),
             parent: None,
@@ -55,7 +55,7 @@ impl Work {
                 branch: None,
                 pull: None,
             };
-            let done = world.store.act_on_ticket(who, &place, number, &act, 2);
+            let done = world.store.act_on_ticket(who, &worksite, number, &act, 2);
             done.expect("act");
         }
         world.memory().files = "start".into();

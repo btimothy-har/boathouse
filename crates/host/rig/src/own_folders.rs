@@ -7,7 +7,7 @@ fn checkouts(folder: &Path) -> Vec<PathBuf> {
     entries.map(|entry| entry.expect("one").path()).collect()
 }
 
-/// A place whose checkouts go where the person wants them, with only the folders they named.
+/// A worksite whose checkouts go where the person wants them, with only the folders they named.
 pub fn own_folders(rig: &Rig) {
     for name in ["docs", "shared", "other"] {
         let folder = rig.repository.join(name);
@@ -17,8 +17,8 @@ pub fn own_folders(rig: &Rig) {
     rig.git(&rig.repository, &["add", "-A"]);
     rig.git(&rig.repository, &["commit", "-q", "-m", "folders"]);
     let chosen = rig.folder.join("chosen");
-    let place = rig.repository.display().to_string();
-    let set = json!({place: {"folder": chosen, "only": ["docs", "shared"]}});
+    let worksite = rig.repository.display().to_string();
+    let set = json!({worksite: {"folder": chosen, "only": ["docs", "shared"]}});
     rig.set("copies", &set);
 
     let server = rig.serve();

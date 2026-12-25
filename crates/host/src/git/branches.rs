@@ -194,9 +194,9 @@ impl Look<'_> {
         if out.code != 0 {
             return Err(GitError::new(first_line(&out.stderr)));
         }
-        let place = |line: &&str| line.starts_with("@@ ") || line.starts_with("index ");
+        let worksite = |line: &&str| line.starts_with("@@ ") || line.starts_with("index ");
         let lines = out.stdout.split_inclusive('\n');
-        Ok(lines.filter(|line| !place(line)).collect())
+        Ok(lines.filter(|line| !worksite(line)).collect())
     }
 
     /// Commits with git's mark: `=` has the same change on the other side, `<` and `>` are on one side only.

@@ -5,16 +5,17 @@ mod agents;
 mod changes;
 mod conversations;
 mod people;
-mod places;
 mod plans;
 mod scratchpad;
 mod settings;
 mod sign_in;
 mod tickets;
+mod worksites;
 
 pub use agents::{
-    Agent, AgentState, AgentTerminal, AgentsResponse, Copy, OpenAsk, OpenFloor, OpenJob, PressKey,
-    Said, Screen, TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
+    Agent, AgentState, AgentTerminal, AgentsResponse, Copy, OpenAsk, OpenJob, PressKey, Said,
+    Screen, StartForeman, TerminalKey, TranscriptEntry, TranscriptResponse, WaitingResponse,
+    WaitsFor,
 };
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
@@ -22,7 +23,6 @@ pub use conversations::{
     Post, PostsResponse, Progress, Receipt, WritePost,
 };
 pub use people::{JobRef, Person};
-pub use places::{AddPlace, Place, PlacesResponse};
 pub use plans::{ActOnPlan, Plan, PlansResponse};
 pub use scratchpad::{EntriesResponse, Entry};
 pub use settings::{
@@ -34,6 +34,7 @@ pub use tickets::{
     ActOnTicket, AssignResponse, AssignTicket, ChildCount, EditTicket, FileTicket, LabelsResponse,
     Link, SeenHolder, Ticket, TicketAction, TicketDetail, TicketLabel, TicketRef, TicketsResponse,
 };
+pub use worksites::{AddWorksite, Worksite, WorksitesResponse};
 
 use serde::{Deserialize, Serialize};
 

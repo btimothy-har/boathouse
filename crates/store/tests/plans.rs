@@ -9,7 +9,7 @@ use hopper_domain::plans::{
     StepKind,
 };
 use hopper_domain::tickets::{TicketNumber, TicketState};
-use hopper_domain::{AgentId, Caller::Human, JobId, PlaceKey};
+use hopper_domain::{AgentId, Caller::Human, JobId, WorksiteKey};
 use hopper_protocol::*;
 use hopper_store::{CopyRecord, Store};
 
@@ -158,9 +158,9 @@ fn a_job_has_one_open_plan_and_its_tickets_wait_for_it() {
 
     moved(&store, &operator(1), free, TicketAction::Claim);
     let next = file_plan(&store, 1, &[free], &[StepKind::Build], 60).expect("another plan");
-    let ids = |place: Option<PlaceKey>, agent: Option<AgentId>, over| {
+    let ids = |worksite: Option<WorksiteKey>, agent: Option<AgentId>, over| {
         let all = store
-            .plans(place.as_ref(), agent.as_ref(), over)
+            .plans(worksite.as_ref(), agent.as_ref(), over)
             .expect("lists");
         all.iter().map(|plan| plan.id).collect::<Vec<_>>()
     };

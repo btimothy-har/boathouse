@@ -411,13 +411,13 @@ fn a_branch_that_the_setup_command_made_is_kept() {
 #[test]
 fn a_copy_goes_where_the_person_wants_it_with_the_files_they_named() {
     let s = Scratch::new("copy-set");
-    let place = s.main_dir.join("areas/team-a");
+    let worksite = s.main_dir.join("areas/team-a");
     let mut ctx = s.ctx(&SandboxRunner);
     ctx.checkout = Checkout {
         folder: Some(s.root.join("elsewhere")),
         only: Some(vec!["tools".into()]),
     };
-    let copy = make_copy(&ctx, &s.repository("alpha"), &place, None).unwrap();
+    let copy = make_copy(&ctx, &s.repository("alpha"), &worksite, None).unwrap();
     assert_eq!(copy.path.parent().unwrap(), s.root.join("elsewhere"));
     assert_eq!(copy.subfolder.as_deref(), Some("areas/team-a"));
     let has = |file: &str| copy.path.join(file).exists();

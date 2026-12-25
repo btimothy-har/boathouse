@@ -105,7 +105,7 @@ fn standing_rules(store: &Store, caller: &Caller, floor: &FloorId) -> Result<Str
         return Ok(String::new());
     }
     let mut said =
-        "\nThe standing rules of this place, by their number in the scratchpad:\n".to_owned();
+        "\nThe standing rules of this worksite, by their number in the scratchpad:\n".to_owned();
     for entry in found.iter().rev() {
         let text = entry.text.replace('\n', "\n  ");
         said.push_str(&format!("\n- [{}] {text}", entry.id));
@@ -131,18 +131,18 @@ async fn session(
     let (copy, standing, goes_on) = app
         .store(move |store| {
             let goes_on = store.open_session(&session, &opened.conversation.0, now())?;
-            let (copy, place, mut standing) = match &caller {
+            let (copy, worksite, mut standing) = match &caller {
                 Caller::Operator { agent, .. } => {
                     let agent = store.agent(agent)?;
-                    (agent.copy, Some(agent.place), String::new())
+                    (agent.copy, Some(agent.worksite), String::new())
                 }
                 Caller::Foreman { agent, floor } => {
-                    let place = store.agent(agent)?.place;
-                    (None, Some(place), standing_rules(store, &caller, floor)?)
+                    let worksite = store.agent(agent)?.worksite;
+                    (None, Some(worksite), standing_rules(store, &caller, floor)?)
                 }
                 Caller::Human => (None, None, String::new()),
             };
-            if place.is_some_and(|place| machine.has_only_some_folders(&place)) {
+            if worksite.is_some_and(|worksite| machine.has_only_some_folders(&worksite)) {
                 standing.insert_str(0, ONLY_SOME_FOLDERS);
             }
             Ok((copy, standing, goes_on))
@@ -245,7 +245,7 @@ async fn jobs_line(app: App, caller: Caller) -> Result<Option<String>, ApiError>
         return Ok(None);
     };
     tokio::task::spawn_blocking(move || {
-        let jobs = app.crew.jobs(&app.store.agent(&agent)?.place)?;
+        let jobs = app.crew.jobs(&app.store.agent(&agent)?.worksite)?;
         Ok(fleet::jobs_line(
             jobs.into_iter().map(|(_, how)| how).collect(),
         ))

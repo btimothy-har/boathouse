@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from "preact/hooks";
-import type { AgentId, PlaceKey, TicketNumber } from "./wire";
+import type { AgentId, TicketNumber, WorksiteKey } from "./wire";
 
 // Addresses live after the `#`, so the server only ever has to answer `/`, and a sign-in that ends there works too.
 
@@ -10,19 +10,19 @@ export type Route =
       view: "channels";
       conversation: number | null;
       /** A ticket that is open beside the conversation. */
-      ticket?: { place: PlaceKey; number: TicketNumber };
+      ticket?: { worksite: WorksiteKey; number: TicketNumber };
     }
   | {
       view: "board";
-      place: PlaceKey | null;
+      worksite: WorksiteKey | null;
       /** Only tickets that have all of them. */
       labels: string[];
       /** Only the tickets under this one. */
       under: TicketNumber | null;
       closed: boolean;
     }
-  | { view: "ticket"; place: PlaceKey; number: TicketNumber }
-  | { view: "file"; place: PlaceKey | null }
+  | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber }
+  | { view: "file"; worksite: WorksiteKey | null }
   | { view: "agents"; agent: AgentId | null }
   | { view: "settings" }
   | { view: "unknown" };
@@ -31,7 +31,7 @@ export type KnownRoute = Exclude<Route, { view: "unknown" }>;
 
 export const BOARD: Extract<Route, { view: "board" }> = {
   view: "board",
-  place: null,
+  worksite: null,
   labels: [],
   under: null,
   closed: false,
@@ -50,14 +50,14 @@ export function parseRoute(hash: string): Route {
   const [first = "", second, ...rest] = path.split("/");
   if (rest.length > 0) return UNKNOWN;
   const query = new URLSearchParams(search);
-  const place = query.get("place") || null;
+  const worksite = query.get("worksite") || null;
 
   if (first === "channels") {
     if (!second) return { view: "channels", conversation: null };
     const conversation = count(second);
     if (!conversation) return UNKNOWN;
     const number = count(query.get("ticket") ?? "");
-    const ticket = place && number ? { ticket: { place, number } } : {};
+    const ticket = worksite && number ? { ticket: { worksite, number } } : {};
     return { view: "channels", conversation, ...ticket };
   }
   if (first === "agents") {
@@ -67,7 +67,7 @@ export function parseRoute(hash: string): Route {
   }
   if (first === "tickets") {
     const number = count(second);
-    return number && place ? { view: "ticket", place, number } : UNKNOWN;
+    return number && worksite ? { view: "ticket", worksite, number } : UNKNOWN;
   }
   if (second) return UNKNOWN;
   switch (first) {
@@ -75,14 +75,14 @@ export function parseRoute(hash: string): Route {
     case "board":
       return {
         view: "board",
-        place,
+        worksite,
         labels: query.getAll("label").filter(Boolean),
-        // A number means nothing without its place.
-        under: place ? count(query.get("under") ?? "") : null,
+        // A number means nothing without its worksite.
+        under: worksite ? count(query.get("under") ?? "") : null,
         closed: query.get("closed") === "1",
       };
     case "file":
-      return { view: "file", place };
+      return { view: "file", worksite };
     case "settings":
       return { view: "settings" };
     default:
@@ -92,12 +92,12 @@ export function parseRoute(hash: string): Route {
 
 export function hrefTo(route: KnownRoute): string {
   const query = new URLSearchParams();
-  if ("place" in route && route.place) query.set("place", route.place);
+  if ("worksite" in route && route.worksite) query.set("worksite", route.worksite);
   let path: string = route.view;
   if (route.view === "channels" && route.conversation) path = `channels/${route.conversation}`;
   if (route.view === "channels" && route.ticket) {
     query.set("ticket", `${route.ticket.number}`);
-    query.set("place", route.ticket.place);
+    query.set("worksite", route.ticket.worksite);
   }
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
   if (route.view === "ticket") path = `tickets/${route.number}`;

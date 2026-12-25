@@ -20,7 +20,7 @@ fn say(text: &str, key: Option<&str>) -> WritePost {
 
 fn channel(name: &str) -> OpenChannel {
     OpenChannel {
-        place: repo(),
+        worksite: repo(),
         name: name.into(),
     }
 }
@@ -201,7 +201,7 @@ fn channels_open_archive_and_come_back() {
 }
 
 #[test]
-fn an_operator_sees_and_uses_its_own_line_and_its_places_tickets_only() {
+fn an_operator_sees_and_uses_its_own_line_and_its_worksites_tickets_only() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
@@ -268,7 +268,7 @@ fn a_foreman_asks_in_a_channel_and_the_ask_is_open_until_the_person_says_somethi
     let ticket = line(ready(&store, "t"));
     let here = general(&store).id;
     let wanted = OpenChannel {
-        place: repo(),
+        worksite: repo(),
         name: "release".into(),
     };
     let elsewhere = store.open_channel(&Human, &wanted, 4).expect("open").id;

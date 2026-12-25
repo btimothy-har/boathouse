@@ -1,5 +1,5 @@
 use super::TicketNumber;
-use crate::{Caller, PlaceKey, Refusal, text as length};
+use crate::{Caller, Refusal, WorksiteKey, text as length};
 use std::collections::BTreeSet;
 
 pub const MAX_TITLE: usize = 120;
@@ -16,13 +16,13 @@ pub fn list_limit(limit: Option<usize>) -> Result<usize, Refusal> {
     }
 }
 
-/// Everybody may read, file and act on tickets in the places they may act in.
-pub fn check_place(caller: &Caller, place: &PlaceKey) -> Result<(), Refusal> {
-    if caller.may_act_in(place) {
+/// Everybody may read, file and act on tickets in the worksites they may act in.
+pub fn check_worksite(caller: &Caller, worksite: &WorksiteKey) -> Result<(), Refusal> {
+    if caller.may_act_in(worksite) {
         Ok(())
     } else {
         Err(Refusal::forbidden(
-            "an operator reaches only the tickets of its own place",
+            "an operator reaches only the tickets of its own worksite",
         ))
     }
 }
@@ -67,8 +67,8 @@ pub struct Family {
 }
 
 /// Refuses an edit of a ticket's title, text, parent, waits or labels. An operator may change only labels.
-pub fn may_edit(caller: &Caller, place: &PlaceKey, only_labels: bool) -> Result<(), Refusal> {
-    check_place(caller, place)?;
+pub fn may_edit(caller: &Caller, worksite: &WorksiteKey, only_labels: bool) -> Result<(), Refusal> {
+    check_worksite(caller, worksite)?;
     if !only_labels && !caller.runs_the_board() {
         return Err(Refusal::forbidden(
             "an operator may change a ticket's labels only",

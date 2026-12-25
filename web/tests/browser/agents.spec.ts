@@ -9,8 +9,8 @@ const entries = (page: Page) =>
 
 test("each worksite shows whether its Foreman is there", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
-  workspace.addPlace("/work/other");
+  workspace.addWorksite(REPO);
+  workspace.addWorksite("/work/other");
   workspace.addAgent(REPO, FOREMAN);
   await page.goto("/#/channels");
   const site = (name: string) => page.getByRole("region", { name, exact: true });
@@ -30,7 +30,7 @@ test("a session is read as it happens, with what a call gave folded into it", as
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, OPERATOR);
   const { transcript } = workspace.agent("ag_1");
   const at = Date.now();
@@ -56,7 +56,7 @@ test("a message brings a Foreman online, and wakes nobody who is there", async (
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   await page.goto("/#/channels/1");
   const write = async (text: string) => {
     await page.getByRole("textbox", { name: "Write in #general" }).fill(text);
@@ -87,7 +87,7 @@ test("a message brings a Foreman online, and wakes nobody who is there", async (
 
 test("an agent is stopped, restarted and closed", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, OPERATOR);
   workspace.setState("ag_1", { state: "working" });
   await page.goto("/#/agents/ag_1");
@@ -118,7 +118,7 @@ test("a stop whose answer got lost is no trouble once the turn has ended", async
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, OPERATOR);
   workspace.setState("ag_1", { state: "working" });
   await page.goto("/#/agents/ag_1");
@@ -133,7 +133,7 @@ test("a stop whose answer got lost is no trouble once the turn has ended", async
 
 test("an agent that waits at its terminal is seen and answered there", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, OPERATOR);
   await page.goto("/#/agents");
   await expect.poll(() => server.feeds.size).toBe(1);
@@ -152,9 +152,9 @@ test("an agent that waits at its terminal is seen and answered there", async ({ 
 
 test("an agent shows its state and the ticket it holds", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, OPERATOR);
-  workspace.file({ place: REPO, title: "Fix it", body: "Why." });
+  workspace.file({ worksite: REPO, title: "Fix it", body: "Why." });
   workspace.act(REPO, 1, { action: "promote" });
   workspace.act(REPO, 1, { action: "claim" }, OPERATOR);
   workspace.setState("ag_1", { state: "done" });
@@ -170,11 +170,11 @@ test("a ticket is assigned to a job, unless somebody took it meanwhile", async (
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, FOREMAN);
   workspace.addAgent(REPO, OPERATOR);
-  workspace.file({ place: REPO, title: "Fix it", body: "Why." });
-  await page.goto(`/#/tickets/1?place=${encodeURIComponent(REPO)}`);
+  workspace.file({ worksite: REPO, title: "Fix it", body: "Why." });
+  await page.goto(`/#/tickets/1?worksite=${encodeURIComponent(REPO)}`);
   await expect(page.getByRole("button", { name: "Make ready", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Assign" })).toHaveCount(0);
   workspace.act(REPO, 1, { action: "promote" });
@@ -195,11 +195,11 @@ test("a ticket is assigned to a job, unless somebody took it meanwhile", async (
 
 test("an assignment whose answer got lost is made once", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, OPERATOR);
-  workspace.file({ place: REPO, title: "Fix it", body: "Why." });
+  workspace.file({ worksite: REPO, title: "Fix it", body: "Why." });
   workspace.act(REPO, 1, { action: "promote" });
-  await page.goto(`/#/tickets/1?place=${encodeURIComponent(REPO)}`);
+  await page.goto(`/#/tickets/1?worksite=${encodeURIComponent(REPO)}`);
   await page.getByRole("button", { name: "Assign" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Job").selectOption("kestrel");
@@ -217,7 +217,7 @@ test("a Foreman's notes are read on its page, and struck ones when asked for", a
   server,
 }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, OPERATOR);
   workspace.addAgent(REPO, FOREMAN);
   workspace.note("ag_2", "Old way.", { struck_at: Date.now(), struck_reason: "replaced" });
@@ -240,7 +240,7 @@ test("a Foreman's notes are read on its page, and struck ones when asked for", a
 
 test("no page of an agent is wider than its screen", async ({ page, server }) => {
   const { workspace } = server;
-  workspace.addPlace(REPO);
+  workspace.addWorksite(REPO);
   workspace.addAgent(REPO, OPERATOR);
   const long = "wide".repeat(100);
   const kept = workspace.agent("ag_1");

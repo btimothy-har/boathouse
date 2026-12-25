@@ -1,6 +1,6 @@
 use crate::Person;
 use hopper_domain::tickets::{TicketNumber, TicketState, UpdateKind};
-use hopper_domain::{AgentId, PlaceKey};
+use hopper_domain::{AgentId, WorksiteKey};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,7 +22,7 @@ pub enum ConversationKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conversation {
     pub id: i64,
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     #[serde(flatten)]
     pub about: ConversationKind,
     /// Posts by others that the person has not read.
@@ -95,7 +95,7 @@ pub struct PostsResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpenChannel {
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     pub name: String,
 }
 

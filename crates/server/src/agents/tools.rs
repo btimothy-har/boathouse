@@ -8,7 +8,7 @@ use hopper_domain::conversations::GENERAL;
 use hopper_domain::fleet::Status;
 use hopper_domain::plans::{ItemAnswer, Stage};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
-use hopper_domain::{Caller, FloorId, PlaceKey, Refusal, SessionId};
+use hopper_domain::{Caller, FloorId, Refusal, SessionId, WorksiteKey};
 use hopper_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use hopper_engine::wire::ToolResult;
 use hopper_protocol::{
@@ -27,8 +27,8 @@ const KEPT: usize = 200;
 type Slot = Arc<Mutex<Option<ToolResult>>>;
 
 /// Calls that start or end programs, or that move a plan on. A key in the store cannot tell that they were made before,
-/// so one that comes again waits for the first and gets its answer. After a restart of the server the rules have to do: a
-/// name is taken, a job is closed.
+/// so one that comes again waits for the first and gets its answer. After a restart of the server the rules have to do:
+/// a name is taken, a job is closed.
 #[derive(Default)]
 pub(crate) struct Calls(Mutex<VecDeque<(String, Slot)>>);
 
@@ -120,24 +120,24 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         call,
     } = *from;
     let (store, crew): (&Store, _) = (&app.store, &app.crew);
-    let place = store
-        .place_of(caller)?
-        .ok_or_else(|| ApiError::internal("a session without a place"))?;
+    let worksite = store
+        .worksite_of(caller)?
+        .ok_or_else(|| ApiError::internal("a session without a worksite"))?;
     let key = call_key(session, call);
     match wanted {
         Call::ListTickets(wanted) => {
             let filter = TicketFilter {
-                place: Some(place),
+                worksite: Some(worksite),
                 states: wanted.states,
                 label: wanted.label,
                 limit: None,
             };
             Ok(text(&store.tickets(caller, &filter)?))
         }
-        Call::ReadTicket(number) => Ok(text(&store.ticket(caller, &place, number)?)),
+        Call::ReadTicket(number) => Ok(text(&store.ticket(caller, &worksite, number)?)),
         Call::FileTicket(wanted) => {
             let wanted = FileTicket {
-                place,
+                worksite,
                 title: wanted.title,
                 body: wanted.body,
                 parent: wanted.parent,
@@ -149,12 +149,12 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok(format!("Filed as ticket {}.", filed.number))
         }
         Call::EditTicket(number, wanted) => {
-            let ticket = store.edit_ticket(caller, &place, number, &wanted, random(), now())?;
+            let ticket = store.edit_ticket(caller, &worksite, number, &wanted, random(), now())?;
             Ok(text(&ticket))
         }
         Call::ActOnTicket(number, wanted) => {
             let ticket =
-                store.act_on_ticket_once(caller, &place, number, &wanted, Some(&key), now())?;
+                store.act_on_ticket_once(caller, &worksite, number, &wanted, Some(&key), now())?;
             let mut said = format!("Ticket {number} is {}.", ticket.state.as_str());
             if let (TicketAction::Claim, Caller::Operator { agent, .. }) = (wanted.action, caller)
                 && store.plans(None, Some(agent), false)?.is_empty()
@@ -188,7 +188,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok(said.join("\n\n"))
         }
         Call::ReadPosts(ReadPosts::In { at, before }) => {
-            let id = conversation(store, caller, &place, &at)?;
+            let id = conversation(store, caller, &worksite, &at)?;
             let page = store.posts(caller, id, before, None)?;
             let ids: Vec<i64> = page.posts.iter().map(|post| post.id).collect();
             let news = store.read_in_place(session, &ids, now())?;
@@ -203,8 +203,8 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok(said + &reminders.concat())
         }
         Call::Post(wanted) => {
-            let id = conversation(store, caller, &place, &wanted.at)?;
-            let named = |name: &String| store.agent_named(&place, name).map(|agent| agent.id);
+            let id = conversation(store, caller, &worksite, &wanted.at)?;
+            let named = |name: &String| store.agent_named(&worksite, name).map(|agent| agent.id);
             let post = WritePost {
                 text: wanted.text,
                 key: Some(key),
@@ -227,14 +227,14 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         }
         Call::Ask(wanted) => {
             let id = match &wanted.at {
-                Some(at) => conversation(store, caller, &place, at)?,
+                Some(at) => conversation(store, caller, &worksite, at)?,
                 None => match caller {
                     Caller::Human | Caller::Foreman { .. } => {
-                        store.channel(caller, &place, GENERAL)?
+                        store.channel(caller, &worksite, GENERAL)?
                     }
                     Caller::Operator { agent, .. } => match &store.held_by(agent)?[..] {
                         [(_, number)] => {
-                            conversation(store, caller, &place, &Where::Ticket(*number))?
+                            conversation(store, caller, &worksite, &Where::Ticket(*number))?
                         }
                         _ => return Err(Refusal::invalid("say which ticket it is about").into()),
                     },
@@ -249,8 +249,8 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok("Asked. The answer starts a turn of yours.".to_owned())
         }
         Call::ListJobs => {
-            let all = crew.jobs(&place)?;
-            let plans = store.plans(Some(&place), None, false)?;
+            let all = crew.jobs(&worksite)?;
+            let plans = store.plans(Some(&worksite), None, false)?;
             Ok(text(
                 &all.iter()
                     .filter_map(|(agent, status)| job(agent, *status, &plans))
@@ -258,31 +258,39 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             ))
         }
         Call::ReadScreen(name) => {
-            let screen = crew.screen(&operator(store, &place, &name)?.id)?;
+            let screen = crew.screen(&operator(store, &worksite, &name)?.id)?;
             Ok(match screen.trim_end() {
                 "" => "Its terminal shows nothing.".to_owned(),
                 screen => format!("Its terminal shows:\n\n{screen}"),
             })
         }
         Call::OpenJob(offered::OpenJob { job: name, level }) => {
-            crew.open_job(caller, &OpenJob { place, name, level })?;
+            crew.open_job(
+                caller,
+                &OpenJob {
+                    worksite,
+                    name,
+                    level,
+                },
+            )?;
             Ok(
                 "It is being opened. Assign it a ticket now: it will find it when it starts."
                     .to_owned(),
             )
         }
         Call::RestartJob(name) => {
-            crew.restart(caller, &operator(store, &place, &name)?.id)?;
+            crew.restart(caller, &operator(store, &worksite, &name)?.id)?;
             Ok("It is being started again.".to_owned())
         }
         Call::CloseJob(name) => {
-            let job = operator(store, &place, &name)?.id;
+            let job = operator(store, &worksite, &name)?.id;
             crew.check_wrapped_up(&job)?;
             let closed = crew.close(caller, &job)?;
             Ok(text(&closed.state))
         }
         Call::AssignTicket(wanted) => {
-            let Person::Operator { job, .. } = operator(store, &place, &wanted.job)?.person else {
+            let Person::Operator { job, .. } = operator(store, &worksite, &wanted.job)?.person
+            else {
                 return Err(ApiError::internal("an operator without a job"));
             };
             let to = AssignTicket {
@@ -291,7 +299,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 seen_holder: None,
                 key: Some(key),
             };
-            let done = store.assign_ticket(caller, &place, wanted.number, &to, now())?;
+            let done = store.assign_ticket(caller, &worksite, wanted.number, &to, now())?;
             Ok(if done.response.assigned {
                 "Assigned. You hear of what happens to it."
             } else {
@@ -300,7 +308,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             .to_owned())
         }
         Call::WithdrawAssignment(number) => {
-            store.withdraw_assignment(caller, &place, number, now())?;
+            store.withdraw_assignment(caller, &worksite, number, now())?;
             Ok(format!("Ticket {number} is assigned to nobody."))
         }
         Call::WriteNote(wanted) => {
@@ -338,7 +346,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         Call::ReadPlan(name) => {
             let mut plan = match (name, caller) {
                 (Some(name), _) => {
-                    let job = operator(store, &place, &name)?;
+                    let job = operator(store, &worksite, &name)?;
                     store.plan_of(caller, &job.id)?
                 }
                 (None, Caller::Operator { agent, .. }) => store.plan_of(caller, agent)?,
@@ -371,7 +379,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         Call::EndStep(result) => Ok(goes_on(&crew.end_step(caller, &result)?)),
         Call::ChangePlan(wanted) => Ok(goes_on(&crew.change_plan(caller, &wanted)?)),
         Call::AnswerHold(wanted) => {
-            let job = operator(store, &place, &wanted.job)?;
+            let job = operator(store, &worksite, &wanted.job)?;
             let plan = store.plan_of(caller, &job.id)?;
             let (hold, words) = (wanted.hold, wanted.text);
             let act = match wanted.answer {
@@ -383,7 +391,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok("Answered. The operator hears of it.".to_owned())
         }
         Call::StopPlan(wanted) => {
-            let job = operator(store, &place, &wanted.job)?;
+            let job = operator(store, &worksite, &wanted.job)?;
             let plan = store.plan_of(caller, &job.id)?;
             let stop = ActOnPlan::Stop {
                 text: wanted.reason,
@@ -435,8 +443,8 @@ fn job(agent: &Agent, status: Status, plans: &[Plan]) -> Option<serde_json::Valu
     }))
 }
 
-fn operator(store: &Store, place: &PlaceKey, name: &str) -> Result<AgentRecord, ApiError> {
-    let found = store.agent_named(place, name)?;
+fn operator(store: &Store, worksite: &WorksiteKey, name: &str) -> Result<AgentRecord, ApiError> {
+    let found = store.agent_named(worksite, name)?;
     match found.person {
         Person::Operator { .. } => Ok(found),
         _ => Err(ApiError::invalid(
@@ -454,22 +462,22 @@ fn floor(caller: &Caller) -> Result<&FloorId, ApiError> {
 fn conversation(
     store: &Store,
     caller: &Caller,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     at: &Where,
 ) -> Result<i64, ApiError> {
     match at {
-        Where::Ticket(number) => ticket_conversation(store, caller, place, *number),
-        Where::Channel(name) => Ok(store.channel(caller, place, name)?),
+        Where::Ticket(number) => ticket_conversation(store, caller, worksite, *number),
+        Where::Channel(name) => Ok(store.channel(caller, worksite, name)?),
     }
 }
 
 fn ticket_conversation(
     store: &Store,
     caller: &Caller,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     number: TicketNumber,
 ) -> Result<i64, ApiError> {
-    let found = store.ticket(caller, place, number)?;
+    let found = store.ticket(caller, worksite, number)?;
     Ok(found.ticket.conversation_id)
 }
 

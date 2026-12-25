@@ -5,8 +5,8 @@
 /** Milliseconds since the epoch. */
 export type Millis = number;
 /** A normalised absolute path. */
-export type PlaceKey = string;
-/** Counts from 1 in each place. */
+export type WorksiteKey = string;
+/** Counts from 1 in each worksite. */
 export type TicketNumber = number;
 export type FloorId = `fl_${string}`;
 export type JobId = `jb_${string}`;
@@ -81,18 +81,18 @@ export interface ModelsChoice {
 export interface CopiesChoice {
   /** The folder they are made in. Without it they are with Hopper's own files. */
   folder: string | null;
-  /** The only folders of the repository that a copy has, besides the place's own. */
+  /** The only folders of the repository that a copy has, besides the worksite's own. */
   only: string[] | null;
 }
 
 /** What a browser may change. */
 export interface OpenSettings {
   engines: EngineChoice;
-  place_engines: Record<PlaceKey, EngineChoice>;
+  worksite_engines: Record<WorksiteKey, EngineChoice>;
   /** By the name of the engine. */
   models: Record<string, ModelsChoice>;
-  place_models: Record<PlaceKey, Record<string, ModelsChoice>>;
-  copies: Record<PlaceKey, CopiesChoice>;
+  worksite_models: Record<WorksiteKey, Record<string, ModelsChoice>>;
+  copies: Record<WorksiteKey, CopiesChoice>;
   check_minutes: number;
   leftover_days: number;
   backups: number;
@@ -107,7 +107,7 @@ export interface SettingsResponse extends OpenSettings {
   problem: string | null;
   port: number;
   hosts: string[];
-  setup: Record<PlaceKey, string>;
+  setup: Record<WorksiteKey, string>;
   /** What the file says and the running server does not do yet. */
   waits_for_restart: string[];
 }
@@ -154,19 +154,19 @@ export interface EnginesResponse {
   engines: EngineState[];
 }
 
-// Places
+// Worksites
 
-export interface Place {
-  key: PlaceKey;
+export interface Worksite {
+  key: WorksiteKey;
   label: string;
 }
 
-export interface PlacesResponse {
-  places: Place[];
+export interface WorksitesResponse {
+  worksites: Worksite[];
 }
 
-export interface AddPlace {
-  key: PlaceKey;
+export interface AddWorksite {
+  key: WorksiteKey;
   /** The folder's own name when left out. */
   label?: string | null;
 }
@@ -203,7 +203,7 @@ export interface TicketLabel {
 }
 
 export interface Ticket {
-  place: PlaceKey;
+  worksite: WorksiteKey;
   number: TicketNumber;
   /** Where it is talked about, and where its changes are recorded. */
   conversation_id: number;
@@ -261,7 +261,7 @@ export interface TicketsResponse {
 }
 
 export interface FileTicket {
-  place: PlaceKey;
+  worksite: WorksiteKey;
   title: string;
   body: string;
   parent?: TicketNumber | null;
@@ -334,7 +334,7 @@ export type ConversationKind =
 
 export type Conversation = ConversationKind & {
   id: number;
-  place: PlaceKey;
+  worksite: WorksiteKey;
   /** Posts by others that the person has not read. */
   unread: number;
   /** Posts by the person that no agent has answered. In a channel also those that no Foreman has had yet. */
@@ -387,7 +387,7 @@ export interface PostsResponse {
 }
 
 export interface OpenChannel {
-  place: PlaceKey;
+  worksite: WorksiteKey;
   name: string;
 }
 
@@ -431,7 +431,7 @@ export type AgentState =
 
 export type Agent = AgentState & {
   person: Person;
-  place: PlaceKey;
+  worksite: WorksiteKey;
   /** Its direct line. */
   conversation_id: number;
   /** When it got into this state, if that is known. */
@@ -448,15 +448,15 @@ export interface AgentsResponse {
   agents: Agent[];
 }
 
-export interface OpenFloor {
-  place: PlaceKey;
+export interface StartForeman {
+  worksite: WorksiteKey;
 }
 
 export type JobLevel = "high" | "default" | "low";
 
 export interface OpenJob {
-  place: PlaceKey;
-  /** No other open job in the place has it. */
+  worksite: WorksiteKey;
+  /** No other open job in the worksite has it. */
   name: string;
   /** Null is the default one. */
   level: JobLevel | null;
@@ -515,7 +515,7 @@ export type Judge = "person" | "foreman";
 /** A Job's plan. A Job has one at a time that is not over. */
 export type Plan = PlanStage & {
   id: number;
-  place: PlaceKey;
+  worksite: WorksiteKey;
   /** Whose plan it is. */
   operator: Person;
   goals: string[];
@@ -654,7 +654,7 @@ export type ChangeBody =
   /** `job_id` is `null` when the assignment was withdrawn. */
   | { type: "ticket_assigned"; number: TicketNumber; job_id: JobId | null }
   | { type: "scratchpad_changed"; entry: number }
-  | { type: "place_added" }
+  | { type: "worksite_added" }
   /** `ticket` is there in a ticket's conversation only. */
   | { type: "posted"; conversation_id: number; post_id: number; ticket?: TicketNumber }
   | { type: "channel_changed"; conversation_id: number }
@@ -671,7 +671,7 @@ export type ChangeBody =
 export type Change = ChangeBody & {
   id: number;
   at: Millis;
-  place: PlaceKey;
+  worksite: WorksiteKey;
 };
 
 /** The data of the feed's `ready` and `resync` events. */
@@ -700,7 +700,7 @@ export interface EntriesResponse {
   more: number;
 }
 
-/** Everything that does not go on without the person, in every place. */
+/** Everything that does not go on without the person, in every worksite. */
 export interface WaitingResponse {
   /** Oldest first. */
   asks: OpenAsk[];

@@ -831,11 +831,24 @@ The owner tried a prototype and settled this design, one change after another.
 
 Files with a message were tried there too and are parked: the server would have to keep them, and agents to open them.
 
+## 86. A place is called a worksite
+
+The web app said "worksite" and everything under it said "place". The owner chose the word on the screen.
+
+- **It is the word everywhere:** in the code, the store, the API, the settings, what agents read, and the docs.
+  `/places` is `/worksites`, `place` in a request or an answer is `worksite`, and `place_engines` and `place_models` are
+  `worksite_engines` and `worksite_models`. The decisions above keep the word they were made in.
+- **The store is carried over** by a migration that only renames. **Nothing reads the other old names,** since no
+  version was released: a settings file with `place_engines` in it is refused until that is renamed.
+- **"Floor" is left to the code.** It is one run of a Foreman, and a worksite has many over time, so the two cannot
+  share a word. People no longer read it: a Foreman's terminal is `foreman-` and the folder, refusals say "foreman", and
+  the API starts one with `POST /api/v1/foremen`. The id stays `floor_id`.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed, as in airport: an assignment is guidance, not a
-  lock. A test named `any_job_in_the_place_may_claim_a_ticket_assigned_to_another` pins it.
+  lock. A test named `any_job_in_the_worksite_may_claim_a_ticket_assigned_to_another` pins it.
 - **A person releasing what an agent holds.** Refused for a single ticket, as in airport. Closing the agent releases
   everything it holds (decision 40).
-- **Which machine a place is on.** A place is named by its path alone, so two machines with the same path would look
-  like one place. That is fine while everything runs on one machine.
+- **Which machine a worksite is on.** A worksite is named by its path alone, so two machines with the same path would
+  look like one worksite. That is fine while everything runs on one machine.

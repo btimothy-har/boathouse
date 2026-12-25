@@ -292,7 +292,7 @@ impl Engine for Recipe {
             file(ADAPTER),
             // A title costs a request, and nobody sees it.
             "--no-title".to_owned(),
-            // It would move to a temporary folder when the place is the person's home.
+            // It would move to a temporary folder when the worksite is the person's home.
             "--allow-home".to_owned(),
         ];
         // The last one wins.
@@ -422,8 +422,8 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("hopper-path-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let program = folder.join("omp");
-        // Written by another process: Linux runs no file that is open for writing, and a program that another test starts
-        // at that moment would hold it open.
+        // Written by another process: Linux runs no file that is open for writing, and a program that another test
+        // starts at that moment would hold it open.
         let script = "printf '#!/bin/sh\\necho omp/99.1.2\\n' >\"$0\" && chmod 755 \"$0\"";
         let written = std::process::Command::new("/bin/sh")
             .args(["-c", script])

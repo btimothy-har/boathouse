@@ -7,7 +7,7 @@ use crate::crew::Crew;
 use crate::log::Log;
 use crate::settings::SettingsFile;
 use hopper_domain::leftovers::{Change, Thing, Touch, is_left_over};
-use hopper_domain::{FloorId, JobId, PlaceKey, SessionId};
+use hopper_domain::{FloorId, JobId, SessionId, WorksiteKey};
 use hopper_host::git::{Cleared, Removed};
 use hopper_store::{CopyRecord, Leftover, StoreError};
 use std::collections::HashSet;
@@ -199,12 +199,12 @@ impl Crew {
 
     /// Notes the copy that was made for a job, so that it can be cleared away once nobody uses it. What cannot be
     /// noted is left alone for good, which is no reason not to start the job.
-    pub(crate) fn note_copy(&self, place: &PlaceKey, job: &JobId, copy: &CopyRecord) {
+    pub(crate) fn note_copy(&self, worksite: &WorksiteKey, job: &JobId, copy: &CopyRecord) {
         let made = [
             (Thing::Branch(copy.branch.clone()), Change::Made),
             (Thing::Worktree(copy.path.clone()), Change::Made),
         ];
-        if let Ok(repository) = self.machine.repository(place) {
+        if let Ok(repository) = self.machine.repository(worksite) {
             let _ = self.note(&repository, Some(job), &made, now());
         }
     }
@@ -212,20 +212,25 @@ impl Crew {
     /// What a session needs in its environment so that git records what it makes. Nothing outside a repository.
     pub(crate) fn recording(
         &self,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         job: Option<&JobId>,
         session: &SessionId,
         count: Option<&str>,
     ) -> Vec<(String, String)> {
-        let repository = self.machine.repository(place);
+        let repository = self.machine.repository(worksite);
         repository
             .and_then(|repository| self.machine.recording(&repository, job, session, count))
             .unwrap_or_default()
     }
 
     /// Removes the copy of a job that closes, and its branch once that has landed. Says what became of them.
-    pub(crate) fn close_copy(&self, place: &PlaceKey, job: &JobId, copy: &CopyRecord) -> String {
-        let repository = self.machine.repository(place).unwrap_or_default();
+    pub(crate) fn close_copy(
+        &self,
+        worksite: &WorksiteKey,
+        job: &JobId,
+        copy: &CopyRecord,
+    ) -> String {
+        let repository = self.machine.repository(worksite).unwrap_or_default();
         // Without these the copy's own branch still goes, and any other stays.
         let _ = self.take_records();
         let known = self.store.leftovers().unwrap_or_default();
@@ -235,7 +240,7 @@ impl Crew {
                 .iter()
                 .any(|one| one.repository == repository && one.thing == thing)
         };
-        let (removed, deleted) = match self.machine.close_copy(place, copy, &is_ours) {
+        let (removed, deleted) = match self.machine.close_copy(worksite, copy, &is_ours) {
             Ok(done) => done,
             Err(why) => return why,
         };
@@ -258,8 +263,12 @@ impl Crew {
     }
 
     /// Removes a floor's own checkout. One that has to stay is cleared away later.
-    pub(crate) fn close_floor_folder(&self, place: &PlaceKey, floor: &FloorId) -> Option<String> {
-        let removed = self.machine.remove_floor_folder(place, floor)?;
+    pub(crate) fn close_floor_folder(
+        &self,
+        worksite: &WorksiteKey,
+        floor: &FloorId,
+    ) -> Option<String> {
+        let removed = self.machine.remove_floor_folder(worksite, floor)?;
         let Removed {
             path,
             line,
@@ -270,7 +279,7 @@ impl Crew {
         let left = kept.then(|| Thing::Worktree(path.display().to_string()));
         let left = left.into_iter().chain(new_branch.map(Thing::Branch));
         let changes: Vec<_> = left.map(|thing| (thing, Change::Made)).collect();
-        if let Ok(repository) = self.machine.repository(place) {
+        if let Ok(repository) = self.machine.repository(worksite) {
             let _ = self.note(&repository, None, &changes, now());
         }
         Some(line)

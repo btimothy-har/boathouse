@@ -6,13 +6,13 @@ mod say;
 pub(crate) use read::{asked_in, by_id, holder, update_kind};
 pub(crate) use say::{Audience, NewPost, find_key, key_taken, say};
 
-use crate::{Result, Store, changes, deliveries, fleet, news, places};
+use crate::{Result, Store, changes, deliveries, fleet, news, worksites};
 use hopper_domain::conversations::{
     self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_ask,
     may_change_channels, may_mark_read, may_take_part, page,
 };
 use hopper_domain::deliveries::{News, Origin, Way};
-use hopper_domain::{AgentId, Caller, PlaceKey, Refusal};
+use hopper_domain::{AgentId, Caller, Refusal, WorksiteKey};
 use hopper_protocol::{
     ChangeBody, Conversation, ConversationKind, OpenAsk, OpenChannel, Post, PostsResponse,
     WritePost,
@@ -22,72 +22,72 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 pub(crate) fn open_channel(
     tx: &Transaction<'_>,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     name: &str,
     now: i64,
 ) -> Result<i64> {
     tx.execute(
-        "INSERT INTO conversations (place, channel, created_at) VALUES (?1, ?2, ?3)",
-        params![place.as_str(), name, now],
+        "INSERT INTO conversations (worksite, channel, created_at) VALUES (?1, ?2, ?3)",
+        params![worksite.as_str(), name, now],
     )?;
     Ok(tx.last_insert_rowid())
 }
 
 pub(crate) fn open_for_ticket(
     tx: &Transaction<'_>,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     ticket: i64,
     now: i64,
 ) -> Result<()> {
     tx.execute(
-        "INSERT INTO conversations (place, ticket_id, created_at) VALUES (?1, ?2, ?3)",
-        params![place.as_str(), ticket, now],
+        "INSERT INTO conversations (worksite, ticket_id, created_at) VALUES (?1, ?2, ?3)",
+        params![worksite.as_str(), ticket, now],
     )?;
     Ok(())
 }
 
 pub(crate) fn open_direct_line(
     tx: &Transaction<'_>,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     agent: &AgentId,
     now: i64,
 ) -> Result<()> {
     tx.execute(
-        "INSERT INTO conversations (place, agent_id, created_at) VALUES (?1, ?2, ?3)",
-        params![place.as_str(), agent.as_str(), now],
+        "INSERT INTO conversations (worksite, agent_id, created_at) VALUES (?1, ?2, ?3)",
+        params![worksite.as_str(), agent.as_str(), now],
     )?;
     Ok(())
 }
 
-/// Puts before a foreman what the person wrote in its place's channels and no foreman there has read. What one of
+/// Puts before a foreman what the person wrote in its worksite's channels and no foreman there has read. What one of
 /// them was typed at its terminal, it has read: that answers an ask, and was for nobody else.
 pub(crate) fn catch_up(
     tx: &Transaction<'_>,
-    place: &PlaceKey,
+    worksite: &WorksiteKey,
     foreman: &AgentId,
     now: i64,
 ) -> Result<()> {
     let theirs = "FROM posts s JOIN conversations c ON c.id = s.conversation_id
-         WHERE c.place = ?1 AND c.channel IS NOT NULL AND c.archived_at IS NULL AND s.author_kind = 'human'";
-    let of_the_place = "SELECT a.id FROM agents a JOIN floors d ON d.id = a.floor_id
-         WHERE d.place = ?1 AND a.kind = 'foreman'";
+         WHERE c.worksite = ?1 AND c.channel IS NOT NULL AND c.archived_at IS NULL AND s.author_kind = 'human'";
+    let of_the_worksite = "SELECT a.id FROM agents a JOIN floors d ON d.id = a.floor_id
+         WHERE d.worksite = ?1 AND a.kind = 'foreman'";
     let left: Vec<i64> = tx
         .prepare_cached(&format!(
             "UPDATE deliveries SET agent_id = ?2
-             WHERE taken_at IS NULL AND agent_id <> ?2 AND agent_id IN ({of_the_place})
+             WHERE taken_at IS NULL AND agent_id <> ?2 AND agent_id IN ({of_the_worksite})
                AND post_id IN (SELECT s.id {theirs})
              RETURNING post_id"
         ))?
-        .query_map(params![place.as_str(), foreman.as_str()], |r| r.get(0))?
+        .query_map(params![worksite.as_str(), foreman.as_str()], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let unheard: Vec<i64> = tx
         .prepare_cached(&format!(
             "SELECT s.id {theirs}
-               AND NOT EXISTS (SELECT 1 FROM deliveries x WHERE x.post_id = s.id AND x.agent_id IN ({of_the_place}))
+               AND NOT EXISTS (SELECT 1 FROM deliveries x WHERE x.post_id = s.id AND x.agent_id IN ({of_the_worksite}))
                AND NOT EXISTS (SELECT 1 FROM posts q WHERE q.answered_by = s.id)
              ORDER BY s.id"
         ))?
-        .query_map([place.as_str()], |r| r.get(0))?
+        .query_map([worksite.as_str()], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     for post in &unheard {
         news::deliver(tx, *post, foreman, Way::Counted(News::Person))?;
@@ -110,25 +110,25 @@ impl Store {
     pub fn conversations(
         &self,
         caller: &Caller,
-        place: Option<&PlaceKey>,
+        worksite: Option<&WorksiteKey>,
         archived: bool,
     ) -> Result<Vec<Conversation>> {
         self.read(|db| {
-            if let Some(place) = place {
-                may_take_part(caller, place, Topic::Ticket)?;
-                places::check_exists(db, place)?;
+            if let Some(worksite) = worksite {
+                may_take_part(caller, worksite, Topic::Ticket)?;
+                worksites::check_exists(db, worksite)?;
             }
             let mut found = select(
                 db,
-                "WHERE (?1 IS NULL OR c.place = ?1) AND (?2 OR c.archived_at IS NULL)
+                "WHERE (?1 IS NULL OR c.worksite = ?1) AND (?2 OR c.archived_at IS NULL)
                    AND (t.state IS NULL OR t.state <> 'closed' OR unread > 0)
                    AND (c.agent_id IS NULL OR unread > 0 OR EXISTS (
                        SELECT 1 FROM agents a JOIN floors d ON d.id = a.floor_id LEFT JOIN jobs b ON b.id = a.job_id
                        WHERE a.id = c.agent_id AND d.ended_at IS NULL AND b.closed_at IS NULL))
-                 ORDER BY c.channel IS NULL, c.channel, c.agent_id IS NULL, newest DESC, c.place, c.id",
-                params![place.map(PlaceKey::as_str), archived],
+                 ORDER BY c.channel IS NULL, c.channel, c.agent_id IS NULL, newest DESC, c.worksite, c.id",
+                params![worksite.map(WorksiteKey::as_str), archived],
             )?;
-            found.retain(|c| may_take_part(caller, &c.place, topic(c)).is_ok());
+            found.retain(|c| may_take_part(caller, &c.worksite, topic(c)).is_ok());
             Ok(found)
         })
     }
@@ -143,11 +143,11 @@ impl Store {
         may_change_channels(caller)?;
         let name = channel_name(&wanted.name)?;
         self.write(|tx| {
-            places::check_exists(tx, &wanted.place)?;
+            worksites::check_exists(tx, &wanted.worksite)?;
             let known = select(
                 tx,
-                "WHERE c.place = ?1 AND c.channel = ?2",
-                params![wanted.place.as_str(), name],
+                "WHERE c.worksite = ?1 AND c.channel = ?2",
+                params![wanted.worksite.as_str(), name],
             )?
             .pop();
             match known {
@@ -164,24 +164,26 @@ impl Store {
                 .into()),
                 Some(open) => Ok(open),
                 None => {
-                    let conversation_id = open_channel(tx, &wanted.place, &name, now)?;
+                    let conversation_id = open_channel(tx, &wanted.worksite, &name, now)?;
                     let body = ChangeBody::ChannelChanged { conversation_id };
-                    changes::record(tx, now, &wanted.place, &body)?;
+                    changes::record(tx, now, &wanted.worksite, &body)?;
                     find(tx, caller, conversation_id)
                 }
             }
         })
     }
 
-    /// The id of a place's channel.
-    pub fn channel(&self, caller: &Caller, place: &PlaceKey, name: &str) -> Result<i64> {
-        may_take_part(caller, place, Topic::Channel)?;
+    /// The id of a worksite's channel.
+    pub fn channel(&self, caller: &Caller, worksite: &WorksiteKey, name: &str) -> Result<i64> {
+        may_take_part(caller, worksite, Topic::Channel)?;
         let name = channel_name(name)?;
         self.read(|db| {
-            db.prepare_cached("SELECT id FROM conversations WHERE place = ?1 AND channel = ?2")?
-                .query_row(params![place.as_str(), name], |r| r.get(0))
+            db.prepare_cached("SELECT id FROM conversations WHERE worksite = ?1 AND channel = ?2")?
+                .query_row(params![worksite.as_str(), name], |r| r.get(0))
                 .optional()?
-                .ok_or_else(|| Refusal::not_found("there is no such channel in this place").into())
+                .ok_or_else(|| {
+                    Refusal::not_found("there is no such channel in this worksite").into()
+                })
         })
     }
 
@@ -209,13 +211,13 @@ impl Store {
                 "UPDATE conversations SET archived_at = ?2 WHERE id = ?1",
                 params![id, archived.then_some(now)],
             )?;
-            if !archived && let Some(foreman) = fleet::foreman_of(tx, found.place.as_str())? {
-                catch_up(tx, &found.place, &foreman, now)?;
+            if !archived && let Some(foreman) = fleet::foreman_of(tx, found.worksite.as_str())? {
+                catch_up(tx, &found.worksite, &foreman, now)?;
             }
             let body = ChangeBody::ChannelChanged {
                 conversation_id: id,
             };
-            changes::record(tx, now, &found.place, &body)?;
+            changes::record(tx, now, &found.worksite, &body)?;
             find(tx, caller, id)
         })
     }
@@ -255,15 +257,15 @@ impl Store {
         self.write_as(caller, id, wanted, Origin::Written, now)
     }
 
-    /// Asks something: a foreman the person in a channel, and an operator its foreman in a ticket. It waits until they say something in that
-    /// conversation.
+    /// Asks something: a foreman the person in a channel, and an operator its foreman in a ticket. It waits until they
+    /// say something in that conversation.
     pub fn ask(&self, caller: &Caller, id: i64, wanted: &WritePost, now: i64) -> Result<Post> {
         let about = self.read(|db| by_id(db, id))?;
         may_ask(caller, topic(&about))?;
         self.write_as(caller, id, wanted, Origin::Asked, now)
     }
 
-    /// The questions that nobody answered in every place, oldest first. A foreman's are for the person.
+    /// The questions that nobody answered in every worksite, oldest first. A foreman's are for the person.
     pub fn open_asks(&self) -> Result<Vec<OpenAsk>> {
         self.read(|db| {
             let found: Vec<(i64, i64)> = db
@@ -315,7 +317,7 @@ impl Store {
                 Topic::Channel | Topic::Ticket => None,
             };
             for agent in wanted.mentions.iter().chain(addressed) {
-                may_take_part(&fleet::caller(tx, agent)?, &conversation.place, about)?;
+                may_take_part(&fleet::caller(tx, agent)?, &conversation.worksite, about)?;
             }
             let holder = holder(tx, id)?;
             let new = NewPost {
@@ -350,7 +352,7 @@ impl Store {
                 let body = ChangeBody::Read {
                     conversation_id: id,
                 };
-                changes::record(tx, now, &conversation.place, &body)?;
+                changes::record(tx, now, &conversation.worksite, &body)?;
             }
             Ok(())
         })

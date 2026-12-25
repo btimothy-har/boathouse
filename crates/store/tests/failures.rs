@@ -154,7 +154,7 @@ const WRITES: &[Work] = &[
     }),
     ("open a channel", |s| {
         let new = OpenChannel {
-            place: repo(),
+            worksite: repo(),
             name: "x".into(),
         };
         s.open_channel(&Human, &new, 50).map(drop)
@@ -170,12 +170,12 @@ const WRITES: &[Work] = &[
         let stop = ActOnPlan::Stop { text: "no".into() };
         s.act_on_plan(&Human, 1, &stop, "", 50).map(drop)
     }),
-    ("add a place", |s| {
-        let new = AddPlace {
+    ("add a worksite", |s| {
+        let new = AddWorksite {
             key: key("/work/new"),
             label: None,
         };
-        s.add_place(&Human, &new, 50).map(drop)
+        s.add_worksite(&Human, &new, 50).map(drop)
     }),
     ("write a note", |s| {
         let new = WriteEntry {
@@ -205,14 +205,14 @@ fn number(n: u32) -> hopper_domain::tickets::TicketNumber {
 }
 
 /// Ticket 1 is new. 2, 3 and 4 are ready, and 3 is assigned. 5 and 6 are held by job 2, which has a plan for them, 7 by
-/// job 3, whose plan is being checked, and 8 by job 1. One place has no floor.
+/// job 3, whose plan is being checked, and 8 by job 1. One worksite has no floor.
 fn fill(store: &Store) {
     crew(store);
-    let empty = AddPlace {
+    let empty = AddWorksite {
         key: key("/work/empty"),
         label: None,
     };
-    store.add_place(&Human, &empty, 1).expect("place");
+    store.add_worksite(&Human, &empty, 1).expect("worksite");
     file(store, "parent");
     for title in ["b", "c", "d", "e", "f"] {
         ready(store, title);

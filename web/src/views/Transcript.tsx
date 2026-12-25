@@ -74,7 +74,7 @@ function Entry({ item, agent }: { item: Item; agent: Agent }) {
             <strong>{item.kind === "told" ? "Told" : personName(agent.person)}</strong>{" "}
             <At at={item.at} />
           </p>
-          <Markdown text={item.text} place={agent.place} />
+          <Markdown text={item.text} worksite={agent.worksite} />
         </>
       );
     case "thought":
@@ -83,7 +83,7 @@ function Entry({ item, agent }: { item: Item; agent: Agent }) {
           <summary>
             Thought <At at={item.at} />
           </summary>
-          <Markdown text={item.text} place={agent.place} />
+          <Markdown text={item.text} worksite={agent.worksite} />
         </details>
       );
     case "shortened":
@@ -92,7 +92,7 @@ function Entry({ item, agent }: { item: Item; agent: Agent }) {
           <summary>
             The conversation was shortened <At at={item.at} />
           </summary>
-          <Markdown text={item.summary} place={agent.place} />
+          <Markdown text={item.summary} worksite={agent.worksite} />
         </details>
       );
     case "called":

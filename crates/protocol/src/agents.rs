@@ -1,6 +1,6 @@
 use crate::{Conversation, Person, Plan, Post, TicketRef};
 use hopper_domain::fleet::JobLevel;
-use hopper_domain::{PlaceKey, SessionId};
+use hopper_domain::{SessionId, WorksiteKey};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -8,7 +8,7 @@ use serde_json::Value;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Agent {
     pub person: Person,
-    pub place: PlaceKey,
+    pub worksite: WorksiteKey,
     /// Its direct line.
     pub conversation_id: i64,
     #[serde(flatten)]
@@ -75,19 +75,19 @@ pub struct AgentsResponse {
     pub agents: Vec<Agent>,
 }
 
-/// Opens a floor over a place, which starts its foreman.
+/// Opens a floor over a worksite, which starts its foreman.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct OpenFloor {
-    pub place: PlaceKey,
+pub struct StartForeman {
+    pub worksite: WorksiteKey,
 }
 
-/// Opens a job in the place's floor, which makes a working copy and starts an operator in it.
+/// Opens a job in the worksite's floor, which makes a working copy and starts an operator in it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpenJob {
-    pub place: PlaceKey,
-    /// No other open job in the place has it, so sending this again opens no second one.
+    pub worksite: WorksiteKey,
+    /// No other open job in the worksite has it, so sending this again opens no second one.
     pub name: String,
     /// `default` when it is left out. The job keeps it.
     #[serde(default)]
@@ -146,7 +146,8 @@ pub struct TranscriptResponse {
     pub entries: Vec<TranscriptEntry>,
     /// Ask with this as `from` for what comes after. Opaque.
     pub next: String,
-    /// The agent has another conversation than the one `from` belongs to, so these entries replace all that came before.
+    /// The agent has another conversation than the one `from` belongs to, so these entries replace all that came
+    /// before.
     pub fresh: bool,
 }
 
@@ -191,7 +192,7 @@ pub enum Said {
     },
 }
 
-/// Everything that does not go on without the person, in every place.
+/// Everything that does not go on without the person, in every worksite.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingResponse {
     /// Oldest first.

@@ -4,14 +4,14 @@ import { offersFor, type TicketOffer } from "./words";
 /** What dropping a ticket on a column does: it goes through at once, or asks for words first. */
 export type Drop = { act: ActOnTicket } | { ask: TicketOffer };
 
-type Queued = Pick<Ticket, "place" | "number" | "rank">;
+type Queued = Pick<Ticket, "worksite" | "number" | "rank">;
 
 /**
  * The rank that puts a ticket right behind what is above the gap at `index` in the column. A column may show several
- * places, or only some of a place's tickets, and each place has a queue of its own.
+ * worksites, or only some of a worksite's tickets, and each worksite has a queue of its own.
  */
 export function rankAt(ticket: Queued, column: readonly Queued[], index: number): number {
-  const isOther = (one: Queued) => one.place === ticket.place && one.number !== ticket.number;
+  const isOther = (one: Queued) => one.worksite === ticket.worksite && one.number !== ticket.number;
   // Those behind the ticket move up by one when it leaves its spot.
   const without = (rank: number) => (ticket.rank !== null && ticket.rank < rank ? rank - 1 : rank);
   const above = column.slice(0, index).findLast(isOther);

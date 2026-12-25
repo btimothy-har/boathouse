@@ -2,7 +2,7 @@ use super::file::{checked_waits, family, set_waits};
 use super::{Row, labels, load, no_ticket, read, row_id};
 use crate::{Result, Store, changes};
 use hopper_domain::tickets::{self, TicketNumber, check_new_parent, may_edit};
-use hopper_domain::{Caller, PlaceKey};
+use hopper_domain::{Caller, WorksiteKey};
 use hopper_protocol::{ChangeBody, EditTicket, TicketDetail};
 use rusqlite::{Connection, params};
 
@@ -11,7 +11,7 @@ impl Store {
     pub fn edit_ticket(
         &self,
         caller: &Caller,
-        place: &PlaceKey,
+        worksite: &WorksiteKey,
         number: TicketNumber,
         wanted: &EditTicket,
         random: u64,
@@ -21,12 +21,12 @@ impl Store {
             && wanted.body.is_none()
             && wanted.parent.is_none()
             && wanted.waits_for.is_none();
-        may_edit(caller, place, only_labels)?;
+        may_edit(caller, worksite, only_labels)?;
         let title = wanted.title.as_deref().map(tickets::title).transpose()?;
         let body = wanted.body.as_deref().map(tickets::body).transpose()?;
         let names = wanted.labels.as_deref().map(tickets::labels).transpose()?;
         self.write(|tx| {
-            let row = load(tx, place, number)?;
+            let row = load(tx, worksite, number)?;
             let id = row.id.0;
             let mut changed = false;
             for (column, value) in [("title", &title), ("body", &body)] {
@@ -43,10 +43,10 @@ impl Store {
                 let parent = match parent {
                     None => None,
                     Some(parent) => {
-                        let above = load(tx, place, parent)?;
+                        let above = load(tx, worksite, parent)?;
                         check_new_parent(&family(tx, &row)?, &family(tx, &above)?)?;
                         Some(
-                            row_id(tx, place, parent)?
+                            row_id(tx, worksite, parent)?
                                 .ok_or_else(|| no_ticket(parent))?
                                 .0,
                         )
@@ -59,23 +59,23 @@ impl Store {
                 changed = true;
             }
             if let Some(waits) = &wanted.waits_for {
-                let waits = checked_waits(tx, place, Some(number), waits)?;
+                let waits = checked_waits(tx, worksite, Some(number), waits)?;
                 if waits != waits_of(tx, &row)? {
-                    set_waits(tx, place, row.id, &waits)?;
+                    set_waits(tx, worksite, row.id, &waits)?;
                     changed = true;
                 }
             }
             if let Some(names) = &names
                 && *names != labels_of(tx, &row)?
             {
-                labels::set(tx, place, row.id, names, random)?;
+                labels::set(tx, worksite, row.id, names, random)?;
                 changed = true;
             }
             if changed {
                 row.touch(tx, now)?;
-                changes::record(tx, now, place, &ChangeBody::TicketEdited { number })?;
+                changes::record(tx, now, worksite, &ChangeBody::TicketEdited { number })?;
             }
-            read::detail(tx, place, number)
+            read::detail(tx, worksite, number)
         })
     }
 }

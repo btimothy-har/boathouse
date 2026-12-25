@@ -75,7 +75,10 @@ pub fn by_hand(rig: &Rig) {
         Some(agents().first()?["person"]["agent_id"].as_str()?.to_owned())
     });
     let floor = server.agent(&id);
-    assert_eq!(floor.now()["place"], rig.repository.display().to_string());
+    assert_eq!(
+        floor.now()["worksite"],
+        rig.repository.display().to_string()
+    );
     has_it_say(&mut terminal, &floor, "typed one");
 
     // A restart brings the person along.
@@ -130,7 +133,7 @@ pub fn by_hand(rig: &Rig) {
     // The names are to be read, also in a list of the core's own.
     let listed = rig.command("herdr-core").args(["ls", "--json"]).output();
     let listed = String::from_utf8(listed.expect("run the core").stdout).expect("text");
-    for name in ["floor-repository", "job-fix-it"] {
+    for name in ["foreman-repository", "job-fix-it"] {
         assert!(listed.contains(&format!("\"{name}\"")), "{listed}");
     }
 
@@ -142,7 +145,7 @@ pub fn by_hand(rig: &Rig) {
         let all = agents();
         let other = all
             .iter()
-            .find(|a| a["place"] == plain.display().to_string())?;
+            .find(|a| a["worksite"] == plain.display().to_string())?;
         Some(other["person"]["agent_id"].as_str()?.to_owned())
     });
     has_it_say(&mut terminal, &server.agent(&id), "typed outside git");

@@ -2,7 +2,7 @@ import { lexer, type Token, type Tokens } from "marked";
 import type { ComponentChildren, JSX } from "preact";
 import { useMemo } from "preact/hooks";
 import { hrefTo } from "./route";
-import type { PlaceKey } from "./wire";
+import type { WorksiteKey } from "./wire";
 
 // What agents write is shown to the person who is signed in, so it must never become markup. `marked` only splits the
 // text into tokens. Each token becomes an element below, and whatever has no element here is shown as the text it is.
@@ -49,10 +49,10 @@ function Anchor({ href, children }: { href: string; children: ComponentChildren 
   );
 }
 
-/** Where a text stands: how deep in other elements, and in which place, so that `#12` can lead to its ticket. */
+/** Where a text stands: how deep in other elements, and in which worksite, so that `#12` can lead to its ticket. */
 interface At {
   depth: number;
-  place: PlaceKey | null;
+  worksite: WorksiteKey | null;
   inLink?: boolean;
 }
 
@@ -60,13 +60,13 @@ function renderAll(tokens: Token[] | undefined, at: At): ComponentChildren[] {
   return (tokens ?? []).map((token) => renderToken(token, { ...at, depth: at.depth + 1 }));
 }
 
-function renderWords(text: string, { place, inLink }: At): ComponentChildren {
+function renderWords(text: string, { worksite, inLink }: At): ComponentChildren {
   const words = decodeEntities(text);
-  if (!place || inLink) return words;
+  if (!worksite || inLink) return words;
   // Every second part is the number that the group in the pattern caught.
   return words.split(/(?<![\w&/#])#([1-9]\d{0,8})\b/).map((part, index) => {
     if (index % 2 === 0) return part;
-    return <a href={hrefTo({ view: "ticket", place, number: Number(part) })}>#{part}</a>;
+    return <a href={hrefTo({ view: "ticket", worksite, number: Number(part) })}>#{part}</a>;
   });
 }
 
@@ -163,16 +163,22 @@ function renderTable(table: Tokens.Table, at: At): JSX.Element {
   );
 }
 
-function renderText(text: string, place: PlaceKey | null): ComponentChildren {
+function renderText(text: string, worksite: WorksiteKey | null): ComponentChildren {
   try {
-    return renderAll(lexer(text, { gfm: true, breaks: true }), { depth: 0, place });
+    return renderAll(lexer(text, { gfm: true, breaks: true }), { depth: 0, worksite });
   } catch {
     // Nested too deeply to take apart. The words still matter more than their look.
     return <p class="plain">{text}</p>;
   }
 }
 
-export function Markdown({ text, place = null }: { text: string; place?: PlaceKey | null }) {
-  const content = useMemo(() => renderText(text, place), [text, place]);
+export function Markdown({
+  text,
+  worksite = null,
+}: {
+  text: string;
+  worksite?: WorksiteKey | null;
+}) {
+  const content = useMemo(() => renderText(text, worksite), [text, worksite]);
   return <div class="markdown">{content}</div>;
 }

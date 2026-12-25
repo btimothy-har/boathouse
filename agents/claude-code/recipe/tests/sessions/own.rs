@@ -286,7 +286,8 @@ fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
 }
 
 /// Starts an agent in a repository with one commit, and has it start a subagent that does these steps. The agent has
-/// changed to another folder by then. An operator's checkout has only one of the two folders, as a place may want it.
+/// changed to another folder by then. An operator's checkout has only one of the two folders, as a worksite may want
+/// it.
 fn delegate(role: Role, isolated: bool, steps: &[Step]) -> Option<(Run, Model, Mark)> {
     let (rig, model) = support::set_up(&json!({}))?;
     delegate_in(rig, model, role, isolated, steps)
