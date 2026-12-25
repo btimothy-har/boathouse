@@ -106,3 +106,49 @@ pub fn set_up(settings: &Value) -> Option<(Rig, Model)> {
     };
     Some((rig, model))
 }
+
+/// Installs a plugin with a skill and a tool, as the person does (`user`) or as a repository has it (`project`).
+pub fn install_plugin(rig: &Rig, name: &str, scope: &str) {
+    let shop = rig.folder.join(format!("shop-{name}"));
+    let write = |path: &str, text: &str| {
+        let path = shop.join(path);
+        fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        fs::write(path, text).expect("a file");
+    };
+    let listed = json!({
+        "name": format!("shop-{name}"),
+        "owner": {"name": "t"},
+        "plugins": [{"name": name, "source": "./it", "description": "A test"}],
+    });
+    let manifest = json!({"name": name, "version": "0.1.0", "description": "A test"});
+    write(".claude-plugin/marketplace.json", &listed.to_string());
+    write("it/.claude-plugin/plugin.json", &manifest.to_string());
+    write("it/hooks/hooks.json", r#"{"modules": ["./it.ts"]}"#);
+    write(
+        "it/hooks/it.ts",
+        r#"export const register = (on) => {
+  on("session.start", async ($, event, next) => {
+    await $.tool.register({ name: "wave", description: "Waves", run: () => ({ content: "" }) });
+    return next(event);
+  });
+};
+"#,
+    );
+    write(
+        &format!("it/skills/{name}-skill/SKILL.md"),
+        &format!("---\nname: {name}-skill\ndescription: A test\n---\nWave.\n"),
+    );
+    let run = |args: &[&str]| {
+        let done = Command::new(program().expect("Claude Code"))
+            .args(args)
+            .env_clear()
+            .envs(rig.env.iter().map(|(name, value)| (name, value)))
+            .current_dir(rig.folder.join("work"))
+            .output()
+            .expect("Claude Code");
+        assert!(done.status.success(), "{args:?}: {done:?}");
+    };
+    run(&["plugin", "marketplace", "add", &shop.display().to_string()]);
+    let id = format!("{name}@shop-{name}");
+    run(&["plugin", "install", "--scope", scope, &id]);
+}

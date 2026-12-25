@@ -4,11 +4,12 @@ use crate::support;
 use crate::support::model::{Model, words};
 use hopper_claude_code::Recipe;
 use hopper_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
-use hopper_engine::{Engine, Entry, EntryKind, Position, Role};
+use hopper_engine::{Engine, Entry, EntryKind, Once, Position, Role};
 use hopper_fake_engine::contract::{Rig, Run};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{Script, Step};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
@@ -77,6 +78,88 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
     for asks_or_wanders in ["AskUserQuestion", "EnterPlanMode", "EnterWorktree"] {
         assert!(!has(asks_or_wanders), "{asks_or_wanders}");
     }
+}
+
+/// What the model is shown. A tool that is still to be loaded is not.
+fn tools(request: &Value) -> BTreeSet<&str> {
+    let tools = request["tools"].as_array().expect("tools");
+    let shown = tools.iter().filter(|tool| tool["defer_loading"] != true);
+    shown.filter_map(|tool| tool["name"].as_str()).collect()
+}
+
+#[test]
+fn an_agent_has_the_tools_it_works_with_and_no_others() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    play(rig, &Script::say("Done."));
+    let requests = model.requests();
+    let (ours, built_in): (BTreeSet<_>, _) = tools(&requests[0])
+        .into_iter()
+        .partition(|name| name.starts_with("mcp__hopper__"));
+    assert!(ours.contains("mcp__hopper__read_ticket"), "{ours:?}");
+    let expected = [
+        "Agent",
+        "Bash",
+        "Edit",
+        "Glob",
+        "Grep",
+        "NotebookEdit",
+        "Read",
+        "Skill",
+        "TaskCreate",
+        "TaskGet",
+        "TaskList",
+        "TaskUpdate",
+        "WebFetch",
+        "WebSearch",
+        "Write",
+    ];
+    assert_eq!(built_in, BTreeSet::from(expected));
+}
+
+#[test]
+fn the_persons_plugins_stay_out_and_the_repositorys_own_come_along() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    support::install_plugin(&rig, "zebra", "user");
+    support::install_plugin(&rig, "okapi", "project");
+    let settings = rig.folder.join("home/.claude/settings.json");
+    let before = std::fs::read_to_string(&settings).expect("settings");
+    let answer = rig.engine.run_once(&Once {
+        prompt: Script::say(r#"{"passed": true}"#).words(),
+        schema: json!({"type": "object", "properties": {"passed": {"type": "boolean"}}}),
+        cwd: rig.folder.join("work"),
+        limit: rig.patience,
+    });
+    answer.expect("an answer");
+    let asked = model.requests().len();
+    // It says which skills there are after the first call.
+    let (_run, _, _) = play(rig, &Script::then_say([shell("true")], "Done."));
+    let requests = model.requests();
+    for request in &requests {
+        assert!(!request.to_string().contains("zebra"), "{request:#}");
+    }
+    let session = &requests[asked];
+    assert!(tools(session).contains("mcp__okapi__wave"), "{session:#}");
+    let last = requests[requests.len() - 1].to_string();
+    assert!(last.contains("okapi-skill"), "{last}");
+    let after = std::fs::read_to_string(&settings).expect("settings");
+    assert_eq!(before, after);
+}
+
+/// Claude Code brings plugins of its own, and does not list all of them. Their names start like this one's.
+#[test]
+fn no_tool_comes_from_a_plugin_that_claude_code_brings() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    support::install_plugin(&rig, "cc-plugin-okapi", "project");
+    play(rig, &Script::say("Done."));
+    let requests = model.requests();
+    let tools = tools(&requests[0]);
+    assert!(!tools.iter().any(|name| name.contains("wave")), "{tools:?}");
 }
 
 /// Claude Code takes nothing from a program after Escape until somebody has typed.
