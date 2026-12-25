@@ -2,7 +2,9 @@
 
 use boathouse_domain::leftovers::{Change, Thing, Touch};
 use boathouse_domain::{BoatId, SessionId};
-use boathouse_host::git::{Context, GitError, Recording, Repository, recording_env, take_records};
+use boathouse_host::git::{
+    Checkout, Context, GitError, Recording, Repository, recording_env, take_records,
+};
 use boathouse_host::{SystemRandom, run::SystemRunner};
 use std::cell::RefCell;
 use std::fs;
@@ -57,6 +59,7 @@ impl Repo {
             random: &SystemRandom,
             now: SystemTime::now(),
             copies: repo.root.join("copies"),
+            checkout: Checkout::default(),
             ssh_command: None,
         };
         let repository = Repository {

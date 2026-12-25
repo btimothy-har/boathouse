@@ -298,7 +298,7 @@ fn save_and_remove(
             new_branch = Some(branch.clone());
         }
     }
-    if let Err(why) = step(&["add", "-A"]).and_then(|()| work_inside(ctx, &copy.path)) {
+    if let Err(why) = step(&["add", "--sparse", "-A"]).and_then(|()| work_inside(ctx, &copy.path)) {
         return stays(why);
     }
     let _ = private_dir(patch_dir);

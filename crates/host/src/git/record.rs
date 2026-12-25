@@ -7,7 +7,7 @@
 //! git calls no hook when a branch is renamed (only the old name is seen to go), nor when a worktree is moved or removed.
 //! [`super::leftovers`] makes up for that.
 
-use super::{Context, Git, GitError, Repository, real};
+use super::{Checkout, Context, Git, GitError, Repository, real};
 use crate::random::SystemRandom;
 use crate::run::SystemRunner;
 use boathouse_domain::leftovers::{Change, Thing, Touch};
@@ -134,6 +134,7 @@ pub fn record(args: &[OsString]) {
         random: &SystemRandom,
         now: SystemTime::now(),
         copies: PathBuf::new(),
+        checkout: Checkout::default(),
         ssh_command: None,
     };
     let hook = Hook {

@@ -337,6 +337,14 @@ fn sparse_cone_and_git_add_failure_leave_working_copy_unchanged() {
         ["areas/b/extra.txt"]
     );
 
+    fs::write(wt.join("areas/a/in.txt"), "tried\n").unwrap();
+    fs::write(wt.join("areas/b/extra.txt"), "tried\n").unwrap();
+    put_back(&wt, &tree, &SandboxRunner).unwrap();
+    let read = |file: &str| fs::read_to_string(wt.join(file)).unwrap_or_default();
+    assert_eq!(read("areas/a/in.txt"), "in\n");
+    assert_eq!(read("areas/b/extra.txt"), "outside\n");
+    assert!(!wt.join("areas/b/out.txt").exists());
+
     struct FailAdd;
     impl CommandRunner for FailAdd {
         fn run(&self, program: &str, args: &[&str], options: RunOptions<'_>) -> CommandOutput {

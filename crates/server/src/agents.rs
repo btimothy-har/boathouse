@@ -114,6 +114,12 @@ fn standing_rules(store: &Store, caller: &Caller, dock: &DockId) -> Result<Strin
     Ok(said)
 }
 
+/// Or an agent takes what it does not see for something that the repository does not have.
+const ONLY_SOME_FOLDERS: &str = "
+Your checkout may have only some of the repository's folders. `git ls-tree -r --name-only HEAD` lists all files, and
+`git sparse-checkout add FOLDER` brings a folder in.
+";
+
 async fn session(
     State(app): State<App>,
     running: Running,
@@ -121,14 +127,24 @@ async fn session(
 ) -> Result<Json<Brief>, ApiError> {
     let role = running.role();
     let (caller, session) = (running.caller.clone(), running.session.clone());
+    let machine = std::sync::Arc::clone(&app.crew.machine);
     let (copy, standing, goes_on) = app
         .store(move |store| {
             let goes_on = store.open_session(&session, &opened.conversation.0, now())?;
-            let (copy, standing) = match &caller {
-                Caller::Skipper { agent, .. } => (store.agent(agent)?.copy, String::new()),
-                Caller::Dockmaster { dock, .. } => (None, standing_rules(store, &caller, dock)?),
-                Caller::Human => (None, String::new()),
+            let (copy, place, mut standing) = match &caller {
+                Caller::Skipper { agent, .. } => {
+                    let agent = store.agent(agent)?;
+                    (agent.copy, Some(agent.place), String::new())
+                }
+                Caller::Dockmaster { agent, dock } => {
+                    let place = store.agent(agent)?.place;
+                    (None, Some(place), standing_rules(store, &caller, dock)?)
+                }
+                Caller::Human => (None, None, String::new()),
             };
+            if place.is_some_and(|place| machine.has_only_some_folders(&place)) {
+                standing.insert_str(0, ONLY_SOME_FOLDERS);
+            }
             Ok((copy, standing, goes_on))
         })
         .await?;

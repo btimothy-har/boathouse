@@ -5,8 +5,8 @@ use crate::support::model::Model;
 use boathouse_fake_engine::contract;
 use boathouse_fake_engine::{Script, Step};
 use boathouse_rig::{
-    Binary, Rig, by_hand, comes_back, guards, in_a_workspace, phase_2, phase_3, two_engines, until,
-    upgrade,
+    Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2, phase_3,
+    two_engines, until, upgrade,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -39,6 +39,15 @@ fn five_agents_outlive_the_server_and_lose_nothing() {
 fn omp_and_the_fake_work_side_by_side() {
     if let Some((rig, _model, _omp)) = rig_with(Binary::WithTheFake, "") {
         two_engines(&rig, "omp");
+    }
+}
+
+#[test]
+fn omp_is_told_that_its_checkout_has_only_some_folders() {
+    if let Some((rig, model, _omp)) = rig("") {
+        own_folders(&rig);
+        let read = serde_json::json!(model.requests()).to_string();
+        assert!(read.contains("`git sparse-checkout add FOLDER`"), "{read}");
     }
 }
 

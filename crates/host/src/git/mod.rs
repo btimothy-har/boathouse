@@ -69,6 +69,15 @@ pub struct Repository {
     pub label: String,
 }
 
+/// Where new checkouts go and what is in them. Without either, they are beside the saved patches and have every file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Checkout {
+    pub folder: Option<PathBuf>,
+    /// Folders of the repository, by their path in it. A checkout then has these, the folder that the work is in, and
+    /// the files directly in each folder above them.
+    pub only: Option<Vec<String>>,
+}
+
 /// What a git operation needs from around it. The caller reads the environment and the clock.
 pub struct Context<'a> {
     pub runner: &'a dyn CommandRunner,
@@ -76,13 +85,21 @@ pub struct Context<'a> {
     pub now: SystemTime,
     /// The folder that holds every working copy and saved patch, one folder per repository label.
     pub copies: PathBuf,
+    /// What the person set about the checkouts that are made now.
+    pub checkout: Checkout,
     /// The person's own `GIT_SSH_COMMAND`, if they set one.
     pub ssh_command: Option<String>,
 }
 
 impl Context<'_> {
+    /// Where a repository's patches are, whatever is set.
     fn folder_for(&self, repository: &Repository) -> PathBuf {
         self.copies.join(folder_name(&repository.label))
+    }
+
+    fn checkouts_for(&self, repository: &Repository) -> PathBuf {
+        let set = self.checkout.folder.clone();
+        set.unwrap_or_else(|| self.folder_for(repository))
     }
 }
 

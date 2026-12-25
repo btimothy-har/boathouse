@@ -1,6 +1,6 @@
 //! Real repositories in a temporary folder, and runners that watch or fake git.
 
-use super::{Context, GitError, Repository, WorkingCopy, make_copy};
+use super::{Checkout, Context, GitError, Repository, WorkingCopy, make_copy};
 use crate::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
 use crate::{Random, SystemRandom};
 use std::collections::VecDeque;
@@ -218,6 +218,7 @@ impl Scratch {
             random,
             now: fixed_time(),
             copies: self.copies.clone(),
+            checkout: Checkout::default(),
             ssh_command: None,
         }
     }

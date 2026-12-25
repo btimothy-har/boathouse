@@ -5,7 +5,7 @@ use crate::install::Place as Installed;
 use boathouse_domain::fleet::view_name;
 use boathouse_domain::{AgentId, DockId, PlaceKey, SessionId};
 use boathouse_host::SystemRandom;
-use boathouse_host::git::{self, Context};
+use boathouse_host::git::{self, Checkout, Context};
 use boathouse_host::run::SystemRunner;
 use boathouse_host::terminals::{After, TerminalError, View, has_pressed_enter, mark_trouble};
 use boathouse_protocol::{
@@ -363,6 +363,7 @@ impl Boathouse {
             random: &SystemRandom,
             now: SystemTime::now(),
             copies: PathBuf::new(),
+            checkout: Checkout::default(),
             ssh_command: None,
         };
         let Ok(repository) = git::find_repository(&context, here) else {

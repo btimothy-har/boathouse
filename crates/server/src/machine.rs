@@ -8,7 +8,7 @@ use boathouse_domain::leftovers::{Thing, Touch};
 use boathouse_domain::{BoatId, DockId, PlaceKey, SessionId};
 use boathouse_engine::Engine;
 use boathouse_host::git::{
-    self, Cleared, Context, GitError, Recording, Removed, Repository, Setup, WorkingCopy,
+    self, Checkout, Cleared, Context, GitError, Recording, Removed, Repository, Setup, WorkingCopy,
 };
 use boathouse_host::run::SystemRunner;
 use boathouse_host::terminals::{Key, News, Session, Start, TerminalError, Terminals, core_socket};
@@ -47,6 +47,8 @@ pub(crate) trait Machine: Send + Sync {
     /// Unpacks the engine's files and answers with their folder.
     fn unpack(&self, engine: &dyn Engine) -> Result<PathBuf, String>;
     fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String>;
+    /// Whether the person set that checkouts of a place leave some folders out.
+    fn has_only_some_folders(&self, place: &PlaceKey) -> bool;
     /// Says what became of it.
     fn remove_copy(&self, place: &PlaceKey, copy: &CopyRecord) -> String;
     /// Removes the copy of a boat that closes, and its branch when that has landed. `is_ours` is asked about any other
@@ -145,11 +147,26 @@ impl RealMachine {
     }
 
     fn with_git<T>(&self, work: impl FnOnce(&Context<'_>) -> T) -> T {
+        self.with_checkout(Checkout::default(), work)
+    }
+
+    /// For what makes or finds the checkouts of a place.
+    fn at_place<T>(&self, place: &PlaceKey, work: impl FnOnce(&Context<'_>, &Path) -> T) -> T {
+        let set = self.settings.copies.get(place);
+        let checkout = set.map_or_else(Checkout::default, |set| Checkout {
+            folder: set.folder.clone(),
+            only: set.only.clone(),
+        });
+        self.with_checkout(checkout, |ctx| work(ctx, Path::new(place.as_str())))
+    }
+
+    fn with_checkout<T>(&self, checkout: Checkout, work: impl FnOnce(&Context<'_>) -> T) -> T {
         work(&Context {
             runner: &SystemRunner,
             random: &SystemRandom,
             now: SystemTime::now(),
             copies: self.copies.clone(),
+            checkout,
             ssh_command: std::env::var("GIT_SSH_COMMAND").ok(),
         })
     }
@@ -218,15 +235,19 @@ impl Machine for RealMachine {
             .map_err(|e| format!("unpack the engine's files: {e}"))
     }
 
+    fn has_only_some_folders(&self, place: &PlaceKey) -> bool {
+        let set = self.settings.copies.get(place);
+        set.is_some_and(|set| set.only.is_some())
+    }
+
     fn make_copy(&self, place: &PlaceKey) -> Result<CopyRecord, String> {
         let env = self.env()?;
-        let folder = Path::new(place.as_str());
         let setup = self
             .settings
             .setup
             .get(place)
             .map(|command| Setup { command, env: &env });
-        self.with_git(|ctx| {
+        self.at_place(place, |ctx, folder| {
             let repository = git::find_repository(ctx, folder)?;
             git::make_copy(ctx, &repository, folder, setup)
         })
@@ -328,7 +349,7 @@ impl Machine for RealMachine {
     }
 
     fn dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Result<PathBuf, String> {
-        self.with_git(|ctx| git::dock_folder(ctx, Path::new(place.as_str()), dock))
+        self.at_place(place, |ctx, folder| git::dock_folder(ctx, folder, dock))
             .map_err(|e| e.message)
     }
 
@@ -338,14 +359,16 @@ impl Machine for RealMachine {
         dock: &DockId,
         may_move: &dyn Fn() -> bool,
     ) -> Result<Option<LeftBehind>, String> {
-        self.with_git(|ctx| {
-            git::refresh_dock_folder(ctx, Path::new(place.as_str()), dock, may_move)
+        self.at_place(place, |ctx, folder| {
+            git::refresh_dock_folder(ctx, folder, dock, may_move)
         })
         .map_err(|e| e.message)
     }
 
     fn remove_dock_folder(&self, place: &PlaceKey, dock: &DockId) -> Option<Removed> {
-        self.with_git(|ctx| git::remove_dock_folder(ctx, Path::new(place.as_str()), dock))
+        self.at_place(place, |ctx, folder| {
+            git::remove_dock_folder(ctx, folder, dock)
+        })
     }
 
     fn tree(&self, copy: &CopyRecord) -> Result<String, String> {
