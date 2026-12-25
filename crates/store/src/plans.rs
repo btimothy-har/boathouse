@@ -1,14 +1,13 @@
 //! Float plans. Every change loads the whole plan, lets `boathouse-domain` make the next one, writes that, and tells
 //! whoever could not know.
 
-use crate::conversations::{self, Audience, NewPost};
-use crate::{CopyRecord, Result, Store, agents, changes, fleet, people, places, unreadable};
-use boathouse_domain::deliveries::{News, Origin};
+use crate::{CopyRecord, Result, Store, agents, changes, fleet, news, people, places, unreadable};
+use boathouse_domain::deliveries::News;
 use boathouse_domain::plans::{
     self as rules, Change, Files, ItemAnswer, ItemId, Mover, NewStep, Outcome, Stage, Verdict,
 };
 use boathouse_domain::tickets::TicketNumber;
-use boathouse_domain::{Actor, AgentId, BoatId, Caller, PlaceKey, Refusal};
+use boathouse_domain::{AgentId, BoatId, Caller, PlaceKey, Refusal};
 use boathouse_protocol::{ActOnPlan, ChangeBody, Person, Plan};
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, params};
 
@@ -141,22 +140,6 @@ fn store(tx: &Transaction<'_>, row: &Row, next: &rules::Plan, tree: &str, now: i
     announce(tx, &row.plan.place, row.plan.id, now)
 }
 
-/// Tells an agent how a plan goes on, in its direct line.
-fn tell(tx: &Transaction<'_>, agent: &AgentId, text: &str, now: i64) -> Result<()> {
-    let line = conversations::direct_line(tx, agent)?;
-    let post = NewPost {
-        text,
-        change: None,
-        key: None,
-        origin: Origin::Told(News::Plan),
-        audience: Audience {
-            addressed: Some(agent),
-            ..Audience::default()
-        },
-    };
-    conversations::say(tx, line, &Actor::Program, &post, now).map(drop)
-}
-
 fn go_on(
     tx: &Transaction<'_>,
     row: &Row,
@@ -169,12 +152,12 @@ fn go_on(
     let (boat, ..) = person(&row.plan)?;
     let told = rules::notices(&row.plan.plan, next, by, boat, text);
     if let Some(text) = told.skipper {
-        tell(tx, &row.skipper, &text, now)?;
+        news::tell(tx, &row.skipper, News::Plan, &text, now)?;
     }
     if let Some(text) = told.dockmaster
-        && let Some(over) = fleet::dockmaster_over(tx, &Actor::Agent(row.skipper.clone()))?
+        && let Some(over) = fleet::dockmaster_over(tx, &row.skipper)?
     {
-        tell(tx, &over, &text, now)?;
+        news::tell(tx, &over, News::Plan, &text, now)?;
     }
     Ok(load(tx, row.plan.id)?.plan)
 }
@@ -295,7 +278,7 @@ impl Store {
                     let next = rules::stop(before, text)?;
                     store(tx, &row, &next, tree, now)?;
                     let notice = rules::stop_notice(judge, text.trim());
-                    tell(tx, &row.skipper, &notice, now)?;
+                    news::tell(tx, &row.skipper, News::Plan, &notice, now)?;
                     return Ok(load(tx, id)?.plan);
                 }
             };

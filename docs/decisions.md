@@ -392,6 +392,19 @@ A person at an agent's terminal and one in a conversation are the same person, s
 - A turn answers every post that the agent read in it, so one that joined a typed turn is answered as well.
 - Escape starts nothing. A post that waited then is read in the next turn, whoever starts it.
 
+## 61. A Dockmaster hears of a Skipper that does not go on
+
+Only the web app showed it, and nobody has that open. So Boathouse tells the Dockmaster, in its direct line and counted
+like every other update, when a Skipper of its own
+
+- does not run any more, with the reason,
+- had a turn fail, or waits for an answer at its terminal,
+- sits idle with a claimed ticket. A blocked ticket has said why, and one that waits for an answer, a check or its held
+  plan goes on by itself.
+
+All but the first have to last for 30 seconds, since the next post or somebody at the terminal often ends them. Each is
+told once, until the Skipper works again. The Dockmaster can look at the terminal with `read_screen`.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another boat.** Allowed, as in airport: an assignment is guidance, not a
