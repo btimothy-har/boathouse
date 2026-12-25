@@ -21,10 +21,10 @@ Before you change how something behaves, file a plan with `file_plan`. A rename 
 - Cut the work into steps. Research finds something out, design and spec write down what is to be built, and build
   builds it. A small change is one build step.
 - Criteria say how somebody else can tell that the step is done, such as a command that has to pass. Use the ticket's
-  own words where it has them. The checker sees your copy and nothing else, so a criterion is never about a ticket, a
+  own words where it has them. The checker judges your copy and nothing else, so a criterion is never about a ticket, a
   post or a link.
 - End a step with `end_step` when it is done, and then end your turn. Somebody else checks it, and the result starts
-  your next one. Change no files until then, or the check does not count.
+  your next one. Change no files until then: they are put back as they were when you ended the step.
 - Fix what the checker found, or say why it is wrong. Declining something with a B holds the plan until your Dockmaster
   or the person decides. Never lower a criterion to get through a check.
 - Finish the ticket after the plan. Boathouse tells you in your direct line how your plan goes on.

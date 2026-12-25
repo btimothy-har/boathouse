@@ -252,9 +252,6 @@ fn no_report_is_never_a_pass() {
             Stage::Checking { .. }
         ));
     }
-    let changed = checked(&plan, &Outcome::FilesChanged);
-    assert_eq!(changed.stage, Stage::Working);
-    assert!(matches!(end(&changed).stage, Stage::Checking { .. }));
 }
 
 #[test]
@@ -466,12 +463,6 @@ fn whoever_could_not_know_is_told() {
         "{skipper}"
     );
     assert_eq!(dockmaster, "");
-    let changed = checked(&checking, &Outcome::FilesChanged);
-    assert!(
-        tell(&checking, &changed, Mover::Checker)
-            .0
-            .contains("Files changed")
-    );
     let found = checked(&checking, &report(1, 0));
     assert!(
         tell(&checking, &found, Mover::Checker)
@@ -554,9 +545,8 @@ fn random_work_never_passes_a_step_unseen() {
                         .collect();
                     let new = [0, 0, 1][roll(3) as usize];
                     clean_report = new == 0 && fixes.iter().all(|(_, fixed)| *fixed);
-                    let outcome = match roll(6) {
+                    let outcome = match roll(5) {
                         0 => Outcome::Failed("x".into()),
-                        1 => Outcome::FilesChanged,
                         _ => about(&fixes, new),
                     };
                     clean_report &= matches!(outcome, Outcome::Reported(_));

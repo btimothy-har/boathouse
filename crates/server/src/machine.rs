@@ -37,6 +37,8 @@ pub(crate) trait Machine: Send + Sync {
     fn remove_copy(&self, place: &PlaceKey, copy: &CopyRecord) -> String;
     /// The files of a working copy as they are now, as a git tree.
     fn tree(&self, copy: &CopyRecord) -> Result<String, String>;
+    /// Makes the files of a working copy what they were when that tree was taken.
+    fn put_back(&self, copy: &CopyRecord, tree: &str) -> Result<(), String>;
     /// The commit that a working copy's branch started from.
     fn base(&self, copy: &CopyRecord) -> Result<String, String>;
     /// The files that differ between two trees.
@@ -148,6 +150,10 @@ impl Machine for RealMachine {
 
     fn tree(&self, copy: &CopyRecord) -> Result<String, String> {
         git::patch::capture_tree(Path::new(&copy.path), &SystemRunner).map_err(|e| e.message)
+    }
+
+    fn put_back(&self, copy: &CopyRecord, tree: &str) -> Result<(), String> {
+        git::patch::put_back(Path::new(&copy.path), tree, &SystemRunner).map_err(|e| e.message)
     }
 
     fn base(&self, copy: &CopyRecord) -> Result<String, String> {
