@@ -1,26 +1,20 @@
 import { expect, test } from "vitest";
-import { askedBy, needsOf } from "../src/needs";
+import { needsOf } from "../src/needs";
 import type { Person, WaitingResponse } from "../src/wire";
 
 const FOREMAN: Person = { kind: "foreman", agent_id: "ag_1", floor_id: "fl_1" };
 
-test("a question in a channel is on the channel, and any other is on the page of whoever asked", () => {
-  const ask = (id: number, kind: string, post: number) => ({
-    conversation: { id, kind, place: "/a", agent: FOREMAN },
+test("each channel counts the questions that are open in it", () => {
+  const ask = (id: number, post: number) => ({
+    conversation: { id, kind: "channel", place: "/a" },
     post: { id: post, author: FOREMAN, text: "May I?" },
   });
-  const waiting = {
-    asks: [ask(1, "channel", 1), ask(2, "ticket", 2), ask(2, "ticket", 3), ask(3, "direct", 4)],
-    plans: [],
-    agents: [],
-  } as unknown as WaitingResponse;
-
-  const needs = needsOf(waiting);
-  expect([...needs.channels]).toEqual([[1, 1]]);
-  // Nothing that is not in a channel is left out of what the agent's page shows.
-  const shown = askedBy("ag_1", waiting).map((asks) => asks.map((one) => one.post.id));
-  expect(shown).toEqual([[2, 3], [4]]);
-  expect(askedBy("ag_2", waiting)).toEqual([]);
+  const asks = [ask(1, 1), ask(2, 2), ask(2, 3)];
+  const needs = needsOf({ asks, plans: [], agents: [] } as unknown as WaitingResponse);
+  expect([...needs.channels]).toEqual([
+    [1, 1],
+    [2, 2],
+  ]);
 });
 
 test("an agent counts as stuck when its state says it cannot go on", () => {

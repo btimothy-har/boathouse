@@ -1,4 +1,4 @@
-import type { AgentId, OpenAsk, WaitingResponse } from "./wire";
+import type { AgentId, WaitingResponse } from "./wire";
 import { agentId } from "./words";
 
 /** What the lists mark as waiting for the person. */
@@ -20,14 +20,4 @@ export function needsOf(waiting: WaitingResponse | undefined): Needs {
     if (id && (state === "blocked" || state === "failed")) needs.stuck.add(id);
   }
   return needs;
-}
-
-/** What an agent asked outside the channels, by the conversation that an answer goes to. */
-export function askedBy(id: AgentId, waiting: WaitingResponse | undefined): OpenAsk[][] {
-  const found = new Map<number, OpenAsk[]>();
-  for (const ask of waiting?.asks ?? []) {
-    if (ask.conversation.kind === "channel" || agentId(ask.post.author) !== id) continue;
-    found.set(ask.conversation.id, [...(found.get(ask.conversation.id) ?? []), ask]);
-  }
-  return [...found.values()];
 }

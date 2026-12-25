@@ -117,6 +117,11 @@ impl Store {
         self.write(|tx| tell(tx, agent, News::Folder, &left.told(), now))
     }
 
+    /// Tells a foreman again of what waits for it.
+    pub fn remind(&self, agent: &AgentId, text: &str, now: i64) -> Result<()> {
+        self.write(|tx| tell(tx, agent, News::Reminder, text, now))
+    }
+
     /// What the posts are about that wait to be read by an agent.
     pub fn unread(&self, agent: &AgentId) -> Result<Vec<News>> {
         self.read(|db| Ok(waiting(db, agent)?.1))

@@ -14,7 +14,6 @@ import {
   personName,
   terminalCommand,
 } from "../words";
-import { Asks } from "./Asks";
 import { Worksite } from "./places";
 import { Scratchpad } from "./Scratchpad";
 import { Terminal } from "./Terminal";
@@ -49,7 +48,6 @@ export function SessionPage({ id }: { id: AgentId }) {
     >
       <div class="session">
         <Loaded answer={answer}>{(held) => <About id={id} agent={held} />}</Loaded>
-        {agent && <Asks agent={id} name={name} />}
         {agent && tab === "Session" && <Transcript id={id} agent={agent} />}
         {agent && tab === "Terminal" && <Terminal id={id} />}
         {agent && tab === "Notes" && <Scratchpad id={id} place={agent.place} />}

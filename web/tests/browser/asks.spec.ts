@@ -33,41 +33,6 @@ test("a question in a channel marks the channel until it is answered there", asy
   expect(asked.ask?.state).toBe("answered");
 });
 
-test("what a Foreman asked on a ticket is answered on its page, all at once", async ({
-  page,
-  server,
-}) => {
-  const { workspace } = server;
-  workspace.addPlace(REPO);
-  workspace.addAgent(REPO, FOREMAN);
-  const { conversation_id } = workspace.file({ place: REPO, title: "Queue", body: "Why." });
-  workspace.ask(conversation_id, "Which order?", FOREMAN);
-  const second = workspace.ask(conversation_id, "And **how many**?", FOREMAN);
-  await page.goto("/#/agents/ag_2");
-  const asks = page.getByRole("region", { name: "Foreman asks" });
-  await expect(asks).toHaveCount(1);
-  await expect(asks).toContainText("Which order?");
-  await expect(asks).toContainText("how many");
-  await expect(asks.getByRole("link", { name: /#1/ }).first()).toBeVisible();
-  await asks.getByRole("textbox", { name: "Answer Foreman" }).fill("Newest first, ten.");
-  await asks.getByRole("button", { name: "Send" }).click();
-  await expect(asks).toHaveCount(0);
-  expect(second.ask?.state).toBe("answered");
-});
-
-test("a question in an agent's direct line is answered on its page", async ({ page, server }) => {
-  const { workspace } = server;
-  workspace.addPlace(REPO);
-  const line = workspace.addAgent(REPO, FOREMAN);
-  const post = workspace.ask(line, "Which first?", FOREMAN);
-  await page.goto("/#/agents/ag_2");
-  const asks = page.getByRole("region", { name: "Foreman asks" });
-  await asks.getByRole("textbox", { name: "Answer Foreman" }).fill("The queue.");
-  await asks.getByRole("button", { name: "Send" }).click();
-  await expect(asks).toHaveCount(0);
-  expect(post.ask?.state).toBe("answered");
-});
-
 test("an agent that cannot go on is counted, and one that only rests is not", async ({
   page,
   server,
@@ -91,15 +56,20 @@ test("an agent that cannot go on is counted, and one that only rests is not", as
 test("a long question is no wider than its screen", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addPlace(REPO, "a-place-with-quite-a-long-name-to-show");
-  const line = workspace.addAgent(REPO, FOREMAN);
-  workspace.ask(line, `${"long".repeat(80)}\n\n    ${"code ".repeat(60)}`, FOREMAN);
+  workspace.addAgent(REPO, FOREMAN);
+  workspace.ask(1, `${"long".repeat(80)}\n\n    ${"code ".repeat(60)}`, FOREMAN);
   workspace.setState("ag_2", { state: "blocked", on: "question", line: "wide".repeat(80) });
-  await page.goto("/#/agents/ag_2");
-  await expect(page.getByRole("region", { name: "Foreman asks" })).toBeVisible();
-  const wide = await page.evaluate(() =>
-    [...document.querySelectorAll(".page, .page-head, .page-body, .asks, .session-about")]
-      .filter((part) => part.scrollWidth > part.clientWidth + 1)
-      .map((part) => part.className),
-  );
-  expect(wide).toEqual([]);
+  for (const [path, text] of [
+    ["channels/1", /^long/],
+    ["agents/ag_2", /wide/],
+  ] as const) {
+    await page.goto(`/#/${path}`);
+    await expect(page.getByText(text).first()).toBeVisible();
+    const wide = await page.evaluate(() =>
+      [...document.querySelectorAll(".page, .page-head, .page-body, .posts, .session-about")]
+        .filter((part) => part.scrollWidth > part.clientWidth + 1)
+        .map((part) => part.className),
+    );
+    expect(wide, path).toEqual([]);
+  }
 });

@@ -4,6 +4,7 @@
 use super::heading;
 use crate::answer::ApiError;
 use crate::{App, now, random};
+use hopper_domain::conversations::GENERAL;
 use hopper_domain::fleet::Status;
 use hopper_domain::plans::{ItemAnswer, Stage};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
@@ -228,13 +229,15 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             let id = match &wanted.at {
                 Some(at) => conversation(store, caller, &place, at)?,
                 None => match caller {
+                    Caller::Human | Caller::Foreman { .. } => {
+                        store.channel(caller, &place, GENERAL)?
+                    }
                     Caller::Operator { agent, .. } => match &store.held_by(agent)?[..] {
                         [(_, number)] => {
                             conversation(store, caller, &place, &Where::Ticket(*number))?
                         }
                         _ => return Err(Refusal::invalid("say which ticket it is about").into()),
                     },
-                    Caller::Human | Caller::Foreman { .. } => store.own_line(session)?,
                 },
             };
             let post = WritePost {
@@ -402,8 +405,8 @@ fn goes_on(plan: &Plan) -> String {
             "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
         }
         Stage::Held { .. } => {
-            "The plan is held until your foreman or the person answers. Both see it already, so do not ask them as \
-             well. End your turn: the answer starts the next one."
+            "The plan is held until your foreman answers. It was told, so do not ask it as well. End your turn: the \
+             answer starts the next one."
                 .to_owned()
         }
         Stage::Finished => "The plan is finished, so finish its tickets.".to_owned(),

@@ -229,7 +229,7 @@ releases what it holds and takes back what is assigned to it.
 
 ## 41. The app learns who can be told of a post from the direct lines
 
-*The app has no composer on a ticket any more, so it offers nobody to tell (decision 84).*
+*The app has no composer on a ticket any more, so it offers nobody to tell (decision 85).*
 
 Every agent has a direct line from its start, so the list of conversations already says which agents a place has. The
 composer of a ticket offers them as boxes to tick. A channel needs none: its Dockmaster gets every post (decision 67).
@@ -278,7 +278,7 @@ this only catches mistakes.
 
 ## 48. Questions are answered where they are listed, one card for each conversation
 
-*A question in a channel is answered in the channel now, and this holds on an agent's page (decision 84).*
+*A Foreman asks only in channels now, and is answered there (decisions 84 and 85).*
 
 An answer goes to every open ask in its conversation (decision 44), so asks from one conversation stand together over
 one place to write. The draft there is the conversation's own, and shows in both views.
@@ -314,7 +314,7 @@ declined. Airport's third answer, duplicate, is a fix that names the other item.
 
 ## 52. A Float plan has a page of its own, and an agent's page leads to it
 
-*The app shows no plans any more (decision 84).*
+*The app shows no plans any more (decision 85).*
 
 A plan is too long for the head of the session page. Its answers open a form that keeps the number of the hold it was
 opened for. When the plan is held for something else meanwhile, the server refuses the answer and the words stay.
@@ -465,7 +465,7 @@ them. So the adapter adds them to what the model reads instead, at one place, un
 
 ## 65. A place is a category in the sidebar
 
-*Tickets are on the Board only, and the line above the composer is gone (decision 84).*
+*Tickets are on the Board only, and the line above the composer is gone (decision 85).*
 
 A place has one Dock at a time, and its channels and tickets outlive that Dock. So the category is the place, and a new
 Dock finds everything where the last one left it.
@@ -783,7 +783,28 @@ model.
 - **The binary calls the crate `hopper-second-recipe`.** So `main.rs` names no engine, as with omp, and the root
   `Cargo.toml` has the one line that says which it is. `make layout` holds that line to its exact words.
 
-## 84. The person talks in channels, and the rest of the app is for looking
+## 84. The Foreman carries what the web app no longer shows
+
+The owner agreed to a design of the web app without plans, with questions only in channels, and without a mark on an
+agent that stopped while it holds a ticket. So three things that the person used to see are the Foreman's.
+
+- **It asks the person in a channel, and the server refuses it anywhere else.** `ask_person` takes #general unless it
+  names another. An Operator's question stays open in its ticket until the Foreman writes the answer there. Before, both
+  could be asked in the ticket, and one answer did for both.
+- **It answers held plans.** The person still can through the API, but no text counts on that.
+- **It starts an Operator again that ended with a ticket, without asking.** The Operator goes on in the same
+  conversation and working copy, so nothing is lost by trying. When that did not help before, the Foreman closes the
+  Job, which saves what was not committed, and gives the ticket to another one. Until now it had to ask the person
+  first, and overnight that left the work lying.
+- **What it leaves lying comes back to it.** It was told of each thing once, and a turn that ended without an answer
+  lost it. Now it is reminded of held plans, unanswered questions of its Operators, and Operators that stopped with work:
+  after 10 minutes, and then after 20, 40, 80 and so on, all in one update. Only a Foreman at rest is reminded. The gaps
+  double because it may have a reason to wait, such as a question to the person. A server that starts again counts from
+  its start.
+
+A Foreman that itself failed or ended hears of nothing until somebody starts it again.
+
+## 85. The person talks in channels, and the rest of the app is for looking
 
 The owner tried a prototype and settled this design, one change after another.
 
@@ -791,8 +812,8 @@ The owner tried a prototype and settled this design, one change after another.
   channel has an amber mark until it is answered. Agents that are blocked or have failed are counted under Agents.
 - **Tickets are where agents talk to each other.** The person reads them, and can file, edit, assign, close and drag
   them, but the app has no place to write on one. Nothing on a ticket counts as unread.
-- **The app shows no plans.** They are between an Operator and its Foreman, who could answer a held one already. The
-  server and the tools keep them, and the API still lets the person answer. A plan for the person to read is a message.
+- **The app shows no plans.** They are between an Operator and its Foreman, who answers a held one (decision 84). The
+  API still lets the person answer. A plan for the person to read is a message.
 - **A message brings a Foreman online.** Each worksite shows how its Foreman is. When none runs, sending a message opens
   a Floor, or restarts the Foreman that is there. It then hears of the message, since it gets what nobody has read
   (decision 67). The message is kept when the start fails, and the page says so.

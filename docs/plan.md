@@ -184,7 +184,7 @@ anew. Left out on purpose:
   to that conversation.
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
 - **Asks:** a Foreman's post in a channel can ask the person something, and marks the channel until it is answered. An
-  Operator asks its Foreman.
+  Operator asks its Foreman in the ticket. Held plans and stopped Operators are the Foreman's too (decision 84).
 
 ## The web app
 
