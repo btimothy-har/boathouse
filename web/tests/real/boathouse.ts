@@ -1,5 +1,14 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -166,6 +175,16 @@ export class Boathouse {
   /** What a command of the program prints. */
   async run(...args: string[]): Promise<string> {
     return (await promisify(execFile)(this.program, args, { env: this.env() })).stdout.trim();
+  }
+
+  /** What the file of settings says. */
+  async settings(): Promise<unknown> {
+    return JSON.parse(await readFile(join(this.home, "config/settings.json"), "utf8"));
+  }
+
+  /** As a person does it in an editor. */
+  async writeSettings(settings: object): Promise<void> {
+    await writeFile(join(this.home, "config/settings.json"), JSON.stringify(settings));
   }
 
   /** Dates every backup a day back, as if a day had passed. The next start then makes a new one. */

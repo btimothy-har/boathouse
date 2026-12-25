@@ -95,6 +95,10 @@ a {
   text-decoration: none;
 }
 
+.sections a:last-child {
+  margin-top: auto;
+}
+
 .sections a:hover,
 .sections a[aria-current] {
   background: var(--nav-selected);
@@ -290,6 +294,10 @@ a {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
+}
+
+.button.strong:disabled {
+  opacity: 0.55;
 }
 
 a.button {
@@ -702,6 +710,85 @@ a.button {
 
 .waiting-card .composer {
   margin-top: 0.5rem;
+}
+
+/* Settings */
+
+.settings {
+  max-width: 48rem;
+  padding: 1rem 1.25rem 2rem;
+  overflow-wrap: anywhere;
+}
+
+.settings-group {
+  min-width: 0;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.settings-group > legend,
+.settings-group > h2 {
+  margin: 0;
+  padding: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.settings-group > legend + .field {
+  margin-top: 0.75rem;
+}
+
+.settings-group h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.settings-group > p {
+  margin: 0.25rem 0 0.75rem;
+}
+
+.settings-group .loading {
+  padding: 0;
+}
+
+.settings-save {
+  align-items: center;
+  margin-bottom: 2rem;
+}
+
+.settings-note {
+  margin: 0 0 1rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--warning);
+  color: var(--on-warning);
+}
+
+.engines {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.facts {
+  margin: 0 0 0.75rem;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.facts dd {
+  margin: 0 0 0.375rem;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.875rem;
 }
 
 /* Float plan */
@@ -1352,6 +1439,10 @@ a.button {
   .sections a {
     flex: 1;
     min-height: 3rem;
+  }
+
+  .check {
+    min-height: 2.75rem;
   }
 
   .split {

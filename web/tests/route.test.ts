@@ -13,6 +13,7 @@ test.each<KnownRoute>([
   { view: "agents", agent: null },
   { view: "agents", agent: "ag_1" },
   { view: "plan", plan: 6 },
+  { view: "settings" },
 ])("an address leads back to its view: %o", (route) => {
   expect(parseRoute(hrefTo(route))).toEqual(route);
 });
