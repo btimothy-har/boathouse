@@ -33,7 +33,13 @@ pub enum Binary {
 
 impl Binary {
     /// Builds it, since cargo builds no binary of another crate for a test, and answers with its path.
+    /// `BOATHOUSE_TEST_BINARY` is one that is there already, such as a release.
     fn build(self) -> PathBuf {
+        if let (Self::WithItsEngine, Some(ready)) =
+            (self, std::env::var_os("BOATHOUSE_TEST_BINARY"))
+        {
+            return ready.into();
+        }
         let own = std::env::current_exe().expect("this test's path");
         // target/<profile>/deps/<test>
         let profile = own.ancestors().nth(2).expect("the profile's folder");
