@@ -5,6 +5,7 @@ mod common;
 
 use boathouse_domain::Caller::Human;
 use boathouse_domain::deliveries::Ending;
+use boathouse_domain::fleet::Trouble;
 use boathouse_domain::plans::{Outcome, Stage, StepKind};
 use boathouse_domain::tickets::CloseReason;
 use boathouse_domain::{AgentId, BoatId, DockId, SessionId};
@@ -118,6 +119,9 @@ const WRITES: &[Work] = &[
             last_words: Some("done"),
         };
         s.end_turn(&SessionId::mint(1), &ended, 50)
+    }),
+    ("tell of a skipper that stopped", |s| {
+        s.skipper_stopped(&AgentId::mint(2), Trouble::Idle, "", 50)
     }),
     ("say how many wait", |s| {
         s.next_post(&SessionId::mint(2), &[], "again", 50).map(drop)

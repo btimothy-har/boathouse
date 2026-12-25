@@ -1,8 +1,9 @@
 //! The posts that an agent is only told the number of, until it reads them.
 
+use crate::conversations::{self, Audience, NewPost};
 use crate::{Result, unreadable};
-use boathouse_domain::deliveries::{CountDue, Counted, Landed, News, Way, count_due};
-use boathouse_domain::{AgentId, SessionId};
+use boathouse_domain::deliveries::{CountDue, Counted, Landed, News, Origin, Way, count_due};
+use boathouse_domain::{Actor, AgentId, SessionId};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 /// Puts a post before an agent.
@@ -14,6 +15,28 @@ pub(crate) fn deliver(tx: &Transaction<'_>, post: i64, agent: &AgentId, way: Way
     tx.prepare_cached("INSERT INTO deliveries (post_id, agent_id, news) VALUES (?1, ?2, ?3)")?
         .execute(params![post, agent.as_str(), news])?;
     Ok(())
+}
+
+/// Tells an agent something in Boathouse's own words, in its direct line.
+pub(crate) fn tell(
+    tx: &Transaction<'_>,
+    agent: &AgentId,
+    news: News,
+    text: &str,
+    now: i64,
+) -> Result<()> {
+    let line = conversations::direct_line(tx, agent)?;
+    let post = NewPost {
+        text,
+        change: None,
+        key: None,
+        origin: Origin::Told(news),
+        audience: Audience {
+            addressed: Some(agent),
+            ..Audience::default()
+        },
+    };
+    conversations::say(tx, line, &Actor::Program, &post, now).map(drop)
 }
 
 /// What a session is to be told of the posts that wait to be read.

@@ -51,8 +51,11 @@ CREATE TABLE agents (
     ended_at INTEGER,
     -- What became of its working copy.
     closed_note TEXT,
+    -- What its dockmaster was told last that keeps it from going on, until it goes on.
+    told_of TEXT,
     CHECK ((ended_why IS NULL) = (ended_at IS NULL)),
-    CHECK ((kind = 'skipper') = (boat_id IS NOT NULL))
+    CHECK ((kind = 'skipper') = (boat_id IS NOT NULL)),
+    CHECK (told_of IS NULL OR kind = 'skipper')
 ) STRICT;
 CREATE UNIQUE INDEX one_dockmaster_per_dock ON agents (dock_id) WHERE kind = 'dockmaster';
 

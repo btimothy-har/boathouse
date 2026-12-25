@@ -2,9 +2,12 @@
 //! only the machine it runs on knows.
 
 use crate::tickets::{refs, release_held, withdraw_all};
-use crate::{Result, Store, changes, fleet, places, sessions, unreadable};
+use crate::{Result, Store, changes, fleet, news, places, sessions, unreadable};
 use crate::{people, plans};
-use boathouse_domain::fleet::{DOCKMASTER, Post, boat_name, check_dock_may_close, check_runs};
+use boathouse_domain::deliveries::News;
+use boathouse_domain::fleet::{
+    DOCKMASTER, Post, Trouble, boat_name, check_dock_may_close, check_runs,
+};
 use boathouse_domain::{AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId};
 use boathouse_protocol::{ChangeBody, Person, TicketRef};
 use rusqlite::{Connection, OptionalExtension, Params, Row, Transaction, params};
@@ -270,6 +273,7 @@ impl Store {
                 "UPDATE agents SET ended_why = ?2, ended_at = ?3 WHERE id = ?1",
                 params![agent.as_str(), why, now],
             )?;
+            tell_trouble(tx, &record, Trouble::Ended, why, now)?;
             announce(tx, &record.place, agent, now)
         })
     }
@@ -284,7 +288,7 @@ impl Store {
             }
             sessions::end_of(tx, agent, now)?;
             tx.execute(
-                "UPDATE agents SET ended_why = NULL, ended_at = NULL WHERE id = ?1",
+                "UPDATE agents SET ended_why = NULL, ended_at = NULL, told_of = NULL WHERE id = ?1",
                 [agent.as_str()],
             )?;
             announce(tx, &record.place, agent, now)?;
@@ -349,6 +353,56 @@ impl Store {
     pub fn agent_changed(&self, agent: &AgentId, now: i64) -> Result<()> {
         self.write(|tx| changed(tx, agent, now))
     }
+
+    /// Tells a skipper's dockmaster what keeps it from going on, unless that was the last thing it was told about it.
+    /// `line` is what its terminal says.
+    pub fn skipper_stopped(
+        &self,
+        agent: &AgentId,
+        trouble: Trouble,
+        line: &str,
+        now: i64,
+    ) -> Result<()> {
+        self.write(|tx| tell_trouble(tx, &one(tx, agent)?, trouble, line, now))
+    }
+
+    /// Notes that an agent works, so that its dockmaster hears of the next trouble whatever it is.
+    pub fn agent_works(&self, agent: &AgentId) -> Result<()> {
+        self.write(|tx| {
+            tx.prepare_cached(
+                "UPDATE agents SET told_of = NULL WHERE id = ?1 AND told_of IS NOT NULL",
+            )?
+            .execute([agent.as_str()])?;
+            Ok(())
+        })
+    }
+}
+
+/// Nobody is told about a dockmaster or a boat that was closed.
+fn tell_trouble(
+    tx: &Transaction<'_>,
+    record: &AgentRecord,
+    trouble: Trouble,
+    line: &str,
+    now: i64,
+) -> Result<()> {
+    let Person::Skipper { boat, .. } = &record.person else {
+        return Ok(());
+    };
+    if matches!(record.run, Run::Closed { .. }) {
+        return Ok(());
+    }
+    let is_new = tx.execute(
+        "UPDATE agents SET told_of = ?2 WHERE id = ?1 AND told_of IS NOT ?2",
+        params![record.id.as_str(), trouble.as_str()],
+    )?;
+    if is_new > 0
+        && let Some(over) = fleet::dockmaster_over(tx, &record.id)?
+    {
+        let text = trouble.told(&boat.name, line);
+        news::tell(tx, &over, News::Boat(trouble), &text, now)?;
+    }
+    Ok(())
 }
 
 fn post(record: &AgentRecord) -> Result<Post<'_>> {

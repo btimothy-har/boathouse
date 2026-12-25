@@ -6,8 +6,9 @@
 use crate::answer::ApiError;
 use crate::machine::{Machine, Watching};
 use crate::{now, random, secret};
-use boathouse_domain::fleet::{Standing, terminal_name, waits_for_person};
+use boathouse_domain::fleet::{Standing, Trouble, has_lasted, terminal_name, waits_for_person};
 use boathouse_domain::plans::Stage;
+use boathouse_domain::tickets::TicketState;
 use boathouse_domain::{
     AgentId, BoatId, Caller, DockId, PlaceKey, Refusal, SessionId, TokenId, printable_line,
 };
@@ -501,6 +502,7 @@ impl Crew {
             if checked.elapsed() >= CHECK_STARTS {
                 checked = Instant::now();
                 let _ = self.give_up_late_starts(now());
+                let _ = self.tell_of_stopped(now());
             }
         }
     }
@@ -565,7 +567,12 @@ impl Crew {
                         };
                         self.look_after_soon(&record.id, session.id, pause);
                     }
-                    (Some(record), _) => self.store.agent_changed(&record.id, now())?,
+                    (Some(record), state) => {
+                        if *state == State::Working {
+                            self.store.agent_works(&record.id)?;
+                        }
+                        self.store.agent_changed(&record.id, now())?;
+                    }
                     (None, _) => {}
                 }
                 Ok(())
@@ -656,6 +663,53 @@ impl Crew {
             }
             Some(_) => {}
         }
+    }
+
+    /// Tells each dockmaster of its skippers that do not go on. One that ended was told of when it did.
+    fn tell_of_stopped(&self, at: i64) -> Result<(), StoreError> {
+        for record in self.store.agents(None, false)? {
+            let seen =
+                session_of(&record).and_then(|session| lock(&self.sight).of(session).cloned());
+            let (Person::Skipper { .. }, Some(seen)) = (&record.person, seen) else {
+                continue;
+            };
+            let since = seen.since_ms.and_then(|ms| i64::try_from(ms).ok());
+            if !has_lasted(since, at) {
+                continue;
+            }
+            let (trouble, line) = match seen.state {
+                State::Unknown | State::Gone(_) => continue,
+                State::Working => {
+                    self.store.agent_works(&record.id)?;
+                    continue;
+                }
+                State::Blocked { line, .. } => (Trouble::Waits, line),
+                State::Error { line } => (Trouble::Failed, line),
+                State::Idle | State::Done => {
+                    if !self.sits_idle(&record)? {
+                        continue;
+                    }
+                    (Trouble::Idle, String::new())
+                }
+            };
+            self.store
+                .skipper_stopped(&record.id, trouble, &printable_line(&line), at)?;
+        }
+        Ok(())
+    }
+
+    /// Whether a skipper at rest still has a ticket to work on, and waits for nothing that comes by itself.
+    fn sits_idle(&self, record: &AgentRecord) -> Result<bool, StoreError> {
+        let mut holds = record.holds.iter();
+        let works = holds.any(|ticket| ticket.state == TicketState::Claimed);
+        if !works || !matches!(record.run, Run::Running { opened: true, .. }) {
+            return Ok(false);
+        }
+        let asks = self.store.open_asks()?;
+        let plans = self.store.plans(None, Some(&record.id), false)?;
+        let waits = asks.iter().any(|ask| ask.post.author == record.person)
+            || plans.iter().any(|plan| plan.plan.stage != Stage::Working);
+        Ok(waits_for_person(Standing::AtRest, works, waits))
     }
 
     /// The end of a sentence about why something ended.

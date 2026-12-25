@@ -27,6 +27,7 @@ pub enum Call {
     Post(Post),
     Ask(Ask),
     ListBoats,
+    ReadScreen(String),
     OpenBoat(String),
     RestartBoat(String),
     CloseBoat(String),
@@ -230,6 +231,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
             Ok(Call::Ask(Ask { at, text: raw.text }))
         }
         LIST_BOATS => fits::<Nothing>(arguments).map(|_| Call::ListBoats),
+        READ_SCREEN => fits(arguments).map(|OneBoat { boat }| Call::ReadScreen(boat)),
         OPEN_BOAT => fits(arguments).map(|OneBoat { boat }| Call::OpenBoat(boat)),
         RESTART_BOAT => fits(arguments).map(|OneBoat { boat }| Call::RestartBoat(boat)),
         CLOSE_BOAT => fits(arguments).map(|OneBoat { boat }| Call::CloseBoat(boat)),
@@ -361,6 +363,7 @@ const POST: &str = "post";
 const ASK_PERSON: &str = "ask_person";
 const ASK_DOCKMASTER: &str = "ask_dockmaster";
 const LIST_BOATS: &str = "list_boats";
+const READ_SCREEN: &str = "read_screen";
 const OPEN_BOAT: &str = "open_boat";
 const RESTART_BOAT: &str = "restart_boat";
 const CLOSE_BOAT: &str = "close_boat";
@@ -544,7 +547,7 @@ pub fn of(role: Role) -> Vec<Tool> {
 }
 
 /// How a dockmaster sends skippers out.
-fn boats() -> [Tool; 6] {
+fn boats() -> [Tool; 7] {
     let number = json!({"type": "integer", "minimum": 1, "description": "The ticket's number."});
     let boat = json!({"type": "string", "description": "The boat's name."});
     [
@@ -555,6 +558,14 @@ fn boats() -> [Tool; 6] {
              is finished.",
             json!({}),
             &[],
+            true,
+        ),
+        tool(
+            READ_SCREEN,
+            "Shows what a boat's terminal shows right now, also after its skipper ended. For one that hangs, failed or \
+             waits at a dialog. What was said is in its ticket.",
+            json!({"boat": boat}),
+            &["boat"],
             true,
         ),
         tool(
