@@ -10,12 +10,13 @@ use boathouse_domain::plans::{
 use boathouse_domain::tickets::TicketNumber;
 use boathouse_domain::{Actor, AgentId, BoatId, Caller, PlaceKey, Refusal};
 use boathouse_protocol::{ActOnPlan, ChangeBody, Person, Plan};
-use rusqlite::{Connection, Params, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Params, Transaction, params};
 
 /// A plan with what the store keeps beside it.
 pub(crate) struct Row {
     pub plan: Plan,
     skipper: AgentId,
+    start_tree: String,
     step_tree: String,
     seen_tree: Option<String>,
 }
@@ -28,12 +29,14 @@ pub struct DueCheck {
     pub check: u32,
     /// The files when the step began.
     pub step_tree: String,
+    /// What the whole change of the plan is measured from.
+    pub start_tree: String,
     pub copy: CopyRecord,
 }
 
 fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>> {
     let mut query = db.prepare_cached(&format!(
-        "SELECT p.id, p.body, p.step_tree, p.created_at, p.updated_at, d.place, a.id, p.seen_tree
+        "SELECT p.id, p.body, p.step_tree, p.created_at, p.updated_at, d.place, a.id, p.seen_tree, p.start_tree
          FROM plans p JOIN boats b ON b.id = p.boat_id JOIN docks d ON d.id = b.dock_id
          JOIN agents a ON a.boat_id = b.id {which}"
     ))?;
@@ -54,6 +57,7 @@ fn select(db: &Connection, which: &str, params: impl Params) -> Result<Vec<Row>>
             skipper,
             step_tree: r.get(2)?,
             seen_tree: r.get(7)?,
+            start_tree: r.get(8)?,
         });
     }
     Ok(found)
@@ -166,12 +170,14 @@ pub(crate) fn stop_with_boat(tx: &Transaction<'_>, boat: &BoatId, now: i64) -> R
 }
 
 impl Store {
-    /// Files the caller's plan for tickets that it holds. `tree` is how its files are now.
+    /// Files the caller's plan for tickets that it holds. `tree` is how its files are now, and `base` the commit that its
+    /// branch started from. The whole change of a boat's first plan is measured from there, so that work done before
+    /// the plan is seen too. A later plan goes on from what the checker of the last one saw.
     pub fn file_plan(
         &self,
         caller: &Caller,
         (goals, tickets, steps): (&[String], &[TicketNumber], &[NewStep]),
-        tree: &str,
+        (tree, base): (&str, &str),
         now: i64,
     ) -> Result<Plan> {
         let boat = own_boat(caller)?;
@@ -186,10 +192,20 @@ impl Store {
             let record = agents::one(tx, &skipper)?;
             let held: Vec<TicketNumber> = record.holds.iter().map(|held| held.number).collect();
             let plan = rules::file(goals, tickets, steps, &held)?;
+            // A stopped plan may have left work that nobody checked, so the next one starts where it did.
+            let last: Option<String> = tx
+                .query_row(
+                    "SELECT iif(stage = 'finished', coalesce(seen_tree, start_tree), start_tree)
+                     FROM plans WHERE boat_id = ?1 ORDER BY id DESC LIMIT 1",
+                    [boat.as_str()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let start = last.as_deref().unwrap_or(base);
             tx.execute(
-                "INSERT INTO plans (boat_id, stage, body, step_tree, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-                params![boat.as_str(), stage(&plan), written(&plan)?, tree, now],
+                "INSERT INTO plans (boat_id, stage, body, start_tree, step_tree, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+                params![boat.as_str(), stage(&plan), written(&plan)?, start, tree, now],
             )?;
             let id = tx.last_insert_rowid();
             announce(tx, &record.place, id, now)?;
@@ -360,6 +376,7 @@ fn due(db: &Connection, row: Row) -> Result<Option<DueCheck>> {
     Ok(Some(DueCheck {
         check,
         copy: copy.ok_or_else(|| unreadable("a boat without a working copy"))?,
+        start_tree: row.start_tree,
         step_tree: row.step_tree,
         plan: row.plan,
     }))

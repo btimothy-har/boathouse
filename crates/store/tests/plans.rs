@@ -111,6 +111,7 @@ fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
     let build = end(&store, "ignored");
     let due = store.due_check(build.id).expect("reads").expect("due");
     assert_eq!(due.step_tree, "designed");
+    assert_eq!(due.start_tree, "base");
 
     // All of it is still there for the next server.
     drop(store);
@@ -260,4 +261,34 @@ fn a_plan_ends_with_its_boat() {
     let feed = store.changes_after(Some(before)).expect("feed").changes;
     let told = ChangeBody::PlanChanged { plan_id: plan.id };
     assert_eq!(feed.iter().filter(|c| c.body == told).count(), 1);
+}
+
+#[test]
+fn a_later_plan_is_measured_from_what_the_last_checker_saw() {
+    let folder = Folder::new();
+    let store = folder.open();
+    let ticket = start(&store);
+    let filed = |now| file_plan(&store, 1, &[ticket], &[StepKind::Build], now).expect("a plan");
+    let from = |plan: &Plan| {
+        let due = store.due_check(plan.id).expect("reads");
+        due.expect("due").start_tree
+    };
+    filed(30);
+    let first = end(&store, "built");
+    assert_eq!(from(&first), "base");
+    checked(&store, &first, Report::default(), "built");
+
+    // What a stopped plan left behind was checked by nobody, so the one after it starts at the same place.
+    let second = filed(60);
+    store
+        .act_on_plan(
+            &Human,
+            second.id,
+            &ActOnPlan::Stop { text: "no".into() },
+            "half",
+            61,
+        )
+        .expect("stops");
+    filed(70);
+    assert_eq!(from(&end(&store, "rebuilt")), "built");
 }

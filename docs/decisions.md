@@ -294,6 +294,11 @@ The same goes for files. When a Skipper takes up a suggestion after a look and e
 checker saw, it is checked again. On a real model one rewrote a parser that way, and the step had passed unseen. Later
 looks make no suggestions, so this comes to an end.
 
+What the last build step is checked against, the whole change, is settled when the plan is filed. Airport asked git at
+the check, and a branch that was merged by then had no change left. A Boat's first plan counts from the commit its
+branch started from, so work done before the plan is seen too. A later plan counts from the files that the last
+finished one's checker saw, since a squash merge or an old base would bring the earlier work back in.
+
 ## 51. A plan is changed as a whole list
 
 Airport had an action each for adding, moving and dropping a step. Here a Skipper sends all steps after the open one.

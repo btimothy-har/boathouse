@@ -99,6 +99,8 @@ struct Memory {
     answers: VecDeque<Play>,
     /// How the files are, for every working copy.
     files: String,
+    /// Whether the branch is part of the main one, so that git finds no change on it.
+    merged: bool,
 }
 
 #[derive(Default)]
@@ -157,7 +159,12 @@ impl Machine for Shared {
     }
 
     fn base(&self, _: &CopyRecord) -> Result<String, String> {
-        Ok("the-base".into())
+        let memory = lock(&self.0.0);
+        Ok(if memory.merged {
+            memory.files.clone()
+        } else {
+            "the-base".into()
+        })
     }
 
     fn changed(&self, _: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String> {
