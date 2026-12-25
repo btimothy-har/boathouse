@@ -21,7 +21,7 @@ impl Drop for Folder {
 }
 
 /// Where omp is, or `None` on a machine without it. `BOATHOUSE_REQUIRE_OMP=1` turns that into a failure.
-fn program() -> Option<PathBuf> {
+pub fn program() -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let found = std::env::split_paths(&path)
         .map(|dir| dir.join("omp"))

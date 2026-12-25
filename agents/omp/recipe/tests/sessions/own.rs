@@ -3,7 +3,7 @@
 use crate::support;
 use crate::support::model::{Model, words};
 use boathouse_engine::wire::{Ending, TurnEnded};
-use boathouse_engine::{Entry, EntryKind, Position};
+use boathouse_engine::{Entry, EntryKind, Once, Position};
 use boathouse_fake_engine::contract::{Rig, Run};
 use boathouse_fake_engine::stand_in::{Heard, RULES};
 use boathouse_fake_engine::{Script, Step};
@@ -130,4 +130,34 @@ fn a_new_conversation_is_told_to_the_server() {
         == EntryKind::Said {
             text: "Two.".into()
         }));
+}
+
+/// omp moves to a temporary folder when it is started in the person's home.
+#[test]
+fn an_agent_works_in_the_home_folder_when_its_place_is_there() {
+    let Some((mut rig, _model)) = support::set_up("") else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    for (_, value) in rig.env.iter_mut().filter(|(name, _)| name == "HOME") {
+        *value = work.clone().into();
+    }
+    let text = |value: &std::ffi::OsString| value.to_str().expect("text").to_owned();
+    let env = rig
+        .env
+        .iter()
+        .map(|(name, value)| (text(name), text(value)));
+    let program = support::program().expect("omp").display().to_string();
+    rig.engine = Box::new(boathouse_recipe::Recipe::new(program, env.collect()));
+
+    let asked = rig.engine.run_once(&Once {
+        prompt: Script::then_say([shell("touch asked")], "{}").words(),
+        schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+        cwd: work.clone(),
+        limit: rig.patience,
+    });
+    assert_eq!(asked, Ok(json!({})));
+    let (_run, ..) = play(rig, &Script::then_say([shell("touch told")], "Done."));
+    let made = ["asked", "told"].map(|name| work.join(name).is_file());
+    assert_eq!(made, [true, true], "a question, and a session");
 }

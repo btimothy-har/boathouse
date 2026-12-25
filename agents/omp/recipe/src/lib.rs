@@ -171,6 +171,8 @@ impl Engine for Recipe {
             file(ADAPTER),
             // A title costs a request, and nobody sees it.
             "--no-title".to_owned(),
+            // It would move to a temporary folder when the place is the person's home.
+            "--allow-home".to_owned(),
         ];
         if let Some(conversation) = &launch.resume {
             // By the file and never by its id: omp asks a question when the id's folder is gone.
@@ -214,6 +216,7 @@ impl Engine for Recipe {
                 "--no-extensions",
                 "--no-session",
                 "--no-title",
+                "--allow-home",
                 "--output-schema",
                 &schema.arg(),
             ],
