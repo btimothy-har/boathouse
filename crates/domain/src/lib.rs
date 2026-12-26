@@ -16,6 +16,7 @@ pub mod recap;
 mod refusal;
 pub mod reminders;
 pub mod scratchpad;
+pub mod summaries;
 mod text;
 pub mod tickets;
 mod worksite;

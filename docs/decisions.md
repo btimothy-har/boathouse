@@ -936,6 +936,25 @@ Airport had skills and subagents beside its prompts. The owner chose three skill
 - **Left out:** code review, since the Checker and its prompt do that. The rules on findings, on engineering and on
   thinking with the person wait for the talk about prompts.
 
+## 91. Older posts of a channel are folded into one running summary
+
+The owner asked for it: a channel is shortened like an agent's own conversation, and a ticket is not. A Foreman gets
+one summary and the newest posts as they are, where it got the last 50 whole, however long they were.
+
+- **When:** the 10 newest posts are never folded. Once those before them that are in no summary are together 10,000
+  characters long, all of them go into the one summary, which is written anew each time. A post counts for its text
+  and 200 characters around it. One run takes 60,000 characters at most, so a channel with a long past takes several.
+- **Who writes it:** the server asks the engine that works as the Foreman there, in one run outside any session, as a
+  check is. It gets no tool and no folder, so a post cannot make it do anything, and it costs only the reading and the
+  writing. It may take five minutes.
+- **The model is a role of its own,** `summary`, in the settings (decision 82). Where nothing is set it takes the one for
+  a Job of level low, then the default one: this is light work.
+- **What stays in it:** what was decided, what is open and what the person asked for, each with the number of its post.
+  It is asked to stay under 4,000 characters, and is not taken when it has more than 8,000.
+- **When it fails,** the summary before it stays, and the channel is tried again after ten minutes. The log says why. The
+  server looks after each change and when it starts, so what a stop or a crash cut off is done then.
+- **Every post stays,** and the person sees the channel as before. An archived channel is left alone until it comes back.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed, as in airport: an assignment is guidance, not a

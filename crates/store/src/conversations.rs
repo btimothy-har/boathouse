@@ -3,7 +3,7 @@
 mod read;
 mod say;
 
-pub(crate) use read::{by_id, holder, update_kind};
+pub(crate) use read::{by_id, holder, posts as posts_before, update_kind};
 pub(crate) use say::{Audience, NewPost, find_key, key_taken, say};
 
 use crate::{Result, Store, attachments, changes, deliveries, fleet, news, worksites};

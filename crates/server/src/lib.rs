@@ -20,6 +20,7 @@ mod machine;
 mod routes;
 mod settings;
 mod sign_in;
+mod summaries;
 mod web;
 
 pub use backups::{Kept, kept};
@@ -161,7 +162,8 @@ pub async fn serve(
         let (crew, stopped) = (Arc::clone(&crew), stopped.clone());
         move || crew.follow(&stopped)
     });
-    let clearing = Arc::downgrade(&crew);
+    let (clearing, folding) = (Arc::downgrade(&crew), Arc::downgrade(&crew));
+    let changes = changed.subscribe();
     let attachments = Arc::new(attachments::Attachments::new(folders.attachments()));
     let app = App {
         crew,
@@ -185,6 +187,7 @@ pub async fn serve(
     ));
 
     leftovers::keep_clearing(clearing, file, Arc::clone(&log), stopped.clone());
+    summaries::keep_folding(folding, Arc::clone(&log), changes, stopped.clone());
 
     let mut told = stopped;
     let serving = axum::serve(listener, routes::router(app)).with_graceful_shutdown(async move {

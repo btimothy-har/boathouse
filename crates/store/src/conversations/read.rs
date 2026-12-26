@@ -99,7 +99,7 @@ pub(crate) fn update_kind(raw: &str) -> Result<UpdateKind> {
 }
 
 /// Up to `limit` posts before `before`, oldest first.
-pub(super) fn posts(
+pub(crate) fn posts(
     db: &Connection,
     conversation: i64,
     before: i64,

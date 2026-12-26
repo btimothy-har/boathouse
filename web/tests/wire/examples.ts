@@ -206,6 +206,10 @@ export const settings = {
         "model": null,
         "effort": null
       },
+      "summary": {
+        "model": null,
+        "effort": null
+      },
       "subagents": {
         "model": null,
         "effort": null
@@ -232,6 +236,10 @@ export const settings = {
           "effort": null
         },
         "checker": {
+          "model": null,
+          "effort": null
+        },
+        "summary": {
           "model": null,
           "effort": null
         },
@@ -302,6 +310,10 @@ export const editSettings = {
         "model": null,
         "effort": null
       },
+      "summary": {
+        "model": null,
+        "effort": null
+      },
       "subagents": {
         "model": null,
         "effort": null
@@ -328,6 +340,10 @@ export const editSettings = {
           "effort": null
         },
         "checker": {
+          "model": null,
+          "effort": null
+        },
+        "summary": {
           "model": null,
           "effort": null
         },

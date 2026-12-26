@@ -118,6 +118,7 @@ test("each engine has a model and an effort for each role", async ({ page, serve
     job_default: unset,
     job_low: unset,
     checker: unset,
+    summary: unset,
     subagents: unset,
   };
   const old = { ...none, foreman: { model: "gone", effort: "odd" } };
@@ -148,6 +149,7 @@ test("each engine has a model and an effort for each role", async ({ page, serve
   // A level that sets nothing takes what the default one has. The other roles do not.
   await expect(chosen("Job low model")).toHaveText("Not set: Model X");
   await expect(chosen("Job low effort")).toHaveText("Not set: low");
+  await expect(chosen("Channel summary model")).toHaveText("Not set: Model X");
   await expect(chosen("Checker effort")).toHaveText("Not set");
   // Only what the model takes can be chosen, also when the model comes from Job default.
   const efforts = (role: string) => one.getByLabel(`${role} effort`).locator("option");

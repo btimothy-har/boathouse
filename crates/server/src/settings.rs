@@ -38,7 +38,7 @@ pub struct Settings {
     pub worksite_engines: BTreeMap<WorksiteKey, EngineChoice>,
     /// The model and effort of each role, by engine, such as
     /// `{"NAME": {"foreman": {"model": "M", "effort": "high"}}}`. Whatever is left out the engine decides, but a job of
-    /// level high or low takes what is set for the default one.
+    /// level high or low takes what is set for the default one, and a summary what is set for a job of level low.
     pub models: BTreeMap<String, ModelsChoice>,
     /// The same for single worksites, which goes before what is set for all.
     pub worksite_models: BTreeMap<WorksiteKey, BTreeMap<String, ModelsChoice>>,
@@ -69,6 +69,7 @@ fn wrong_word(set: &ModelsChoice) -> Option<String> {
         &set.job_default,
         &set.job_low,
         &set.checker,
+        &set.summary,
         &set.subagents,
     ];
     let words = |set: &ModelChoice| [set.model.clone(), set.effort.clone()];

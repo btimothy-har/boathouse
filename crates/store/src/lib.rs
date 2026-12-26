@@ -18,6 +18,7 @@ mod plans;
 mod scratchpad;
 mod sessions;
 mod stored;
+mod summaries;
 mod tickets;
 mod tokens;
 mod worksites;
@@ -30,6 +31,7 @@ pub use leftovers::Leftover;
 pub use plans::DueCheck;
 pub use scratchpad::{EntrySearch, WriteEntry};
 pub use sessions::Talk;
+pub use summaries::{DueFold, Summary};
 pub use tickets::{Assigned, TicketFilter};
 pub use tokens::{BROWSER_LIFE, Credential, LINK_LIFE, NewToken, TokenKind, call_key};
 
