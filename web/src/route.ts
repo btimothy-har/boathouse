@@ -135,7 +135,10 @@ export function go(route: KnownRoute): void {
   location.hash = hrefTo(route);
 }
 
-/** The addresses behind this one in the browser's history, oldest first. Each entry keeps its own. */
+/**
+ * The addresses behind this one in the browser's history, oldest first. Each entry is given its own as soon as it is
+ * seen, so that one without is new.
+ */
 const behind = (): string[] => {
   const state: unknown = history.state;
   return Array.isArray(state) ? state : [];
@@ -152,6 +155,11 @@ export function retreat(href: string): void {
     history.go(found - trail.length);
     return;
   }
+  swap(href);
+}
+
+/** Puts another address in the place of this one. Not `location.replace`, which leaves an entry that looks new. */
+export function swap(href: string): void {
   history.replaceState(history.state, "", href);
   dispatchEvent(new HashChangeEvent("hashchange"));
 }
@@ -173,17 +181,29 @@ export function useRoute(): Route {
   const [hash, setHash] = useState(() => location.hash);
   // Not `useEffect`: that listens only after the first paint and misses an address that changes before it.
   useLayoutEffect(() => {
+    // The first entry of a tab has none yet.
+    if (history.state === null) history.replaceState([], "");
     let trail = behind();
+    let shown = location.href;
     const read = (event: HashChangeEvent) => {
       // An entry that is new has no state yet. One that the browser went back or forward to has its own.
       if (history.state === null && event.oldURL) {
         history.replaceState([...trail, new URL(event.oldURL).hash].slice(-20), "");
       }
       trail = behind();
+      shown = location.href;
       setHash(location.hash);
     };
+    // A link to the address that is open takes the entry's state away, and changes no hash.
+    const restore = () => {
+      if (history.state === null && location.href === shown) history.replaceState(trail, "");
+    };
     window.addEventListener("hashchange", read);
-    return () => window.removeEventListener("hashchange", read);
+    window.addEventListener("popstate", restore);
+    return () => {
+      window.removeEventListener("hashchange", read);
+      window.removeEventListener("popstate", restore);
+    };
   }, []);
   return useMemo(() => parseRoute(hash), [hash]);
 }

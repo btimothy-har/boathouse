@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
 import { useFolded } from "../folded";
-import { go, hrefTo, type OpenAgents, type OpenTicket, parseRoute } from "../route";
+import { go, hrefTo, type OpenAgents, type OpenTicket, parseRoute, swap } from "../route";
 import { Unread } from "../ui/bits";
 import { Failure, Field, FormDialog, Toggle, useSending } from "../ui/Dialog";
 import { useEscape } from "../ui/escape";
@@ -274,7 +274,7 @@ function OpenConversation({
 /** A ticket is talked about on its own page, whatever address led here. */
 function ToTicket({ worksite, number }: { worksite: WorksiteKey; number: number }) {
   useEffect(() => {
-    location.replace(hrefTo({ view: "ticket", worksite, number }));
+    swap(hrefTo({ view: "ticket", worksite, number }));
   }, [worksite, number]);
   return null;
 }

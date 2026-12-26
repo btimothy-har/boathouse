@@ -306,3 +306,35 @@ test("the Board has the panel of its worksite, or of all of them", async ({ page
   await page.setViewportSize({ width: 900, height: 800 });
   await expectToFit(page, "at 900");
 });
+
+test("on a phone, the way back leads to the list also from the first page of a tab", async ({
+  context,
+  server,
+}, { project }) => {
+  test.skip(project.name !== "phone", "only there is the way back the browser's own");
+  fill(server);
+  for (const leave of [(tab: Page) => tab.goBack(), (tab: Page) => close(tab).click()]) {
+    const tab = await context.newPage();
+    const foreman = tab.getByRole("link", { name: /^Foreman · / }).filter({ visible: true });
+    await tab.goto("/#/channels/1");
+    await toggle(tab).click();
+    await expect(row(tab, "kestrel")).toBeVisible();
+    await leave(tab);
+    await expect(panel(tab)).toHaveCount(0);
+    await foreman.click();
+    await session(tab, "Foreman").getByRole("link", { name: "Back" }).click();
+    await expect(row(tab, "kestrel")).toBeVisible();
+    await expect(tab).toHaveURL(/#\/channels\/1\?agents=list$/);
+    await close(tab).click();
+    await expect(writing(tab)).toBeVisible();
+    await tab.close();
+  }
+});
+
+test("a link to the page that is open leaves what lies behind it as it was", async ({ page }) => {
+  await page.goto("/#/channels");
+  const behind = () => page.evaluate(() => history.state);
+  await expect.poll(behind).toEqual([]);
+  await page.getByRole("link", { name: "Channels", exact: true }).click();
+  await expect.poll(behind).toEqual([]);
+});
