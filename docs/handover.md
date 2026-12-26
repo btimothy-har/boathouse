@@ -39,8 +39,9 @@ The acceptance checklist in [plan.md](plan.md), on local builds. Still open ther
 the night (3), the guesses (4), a real phone (5) and the owner's try (9). Item 6 passes with trial
 versions.
 
-The release comes last. Left for it: a clean Mac, x86-64 Linux, and a workflow that builds the files. Until there is
-one, `hopper upgrade` finds nothing to download.
+The release comes last. The workflow that builds its files is ready ("Releases" in [AGENTS.md](../AGENTS.md)), and the
+tag waits for the owner's yes. Left for it: a clean Mac. Until a release is public, `hopper upgrade` finds nothing to
+download.
 
 ## What the owner settled
 

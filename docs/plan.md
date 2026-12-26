@@ -210,9 +210,11 @@ This ends phase 6. All of it runs on local builds, from `make build` or `make re
 
 ## Release checklist
 
-This ends phase 7. Nothing in it starts before the acceptance checklist is done and the owner has said yes.
+This ends phase 7. The owner had the workflow prepared ahead of the rest. No tag is pushed and nothing is published
+before the owner has said yes.
 
-1. A GitHub workflow builds the release files for macOS on Apple silicon and for Linux on x86-64 and arm64.
-2. The first release is published from those files.
+1. A GitHub workflow builds the release files for macOS on Apple silicon and for Linux on x86-64 and arm64. It is
+   there: "Releases" in [AGENTS.md](../AGENTS.md) says what it does.
+2. The owner has the tag pushed, reads the draft and publishes it. The README then says how to install it.
 3. On a clean Mac and a clean x86-64 Linux machine, with only the binary, Herdr's core and omp: install from the release,
    run a ticket, upgrade to a test version while an agent works, lose nothing, then uninstall and leave only the data.
