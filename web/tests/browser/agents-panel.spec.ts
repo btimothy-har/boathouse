@@ -344,13 +344,35 @@ test("on a phone the channel's name stays whole beside the toggle", async ({ pag
 }) => {
   test.skip(project.name !== "phone", "a wider screen has room");
   const { design } = fill(server);
+  const longer = server.workspace.addChannel(REPO, "release-notes");
   server.workspace.setState("ag_2", { state: "working" });
-  await page.goto(`/#/channels/${design}`);
-  await expect(toggle(page)).toContainText("1");
-  const name = page.getByRole("heading", { name: "#design" });
+  const names = [
+    [1, "#general"],
+    [design, "#design"],
+    [longer, "#release-notes"],
+  ] as const;
+  const whole = async (which: readonly (typeof names)[number][], what: string) => {
+    for (const [id, channel] of which) {
+      await page.goto(`/#/channels/${id}`);
+      await expect(toggle(page)).toContainText("1");
+      const name = page.getByRole("heading", { name: channel });
+      const cut = await name.evaluate((heading) => heading.scrollWidth - heading.clientWidth);
+      expect(cut, `${channel} ${what}`).toBeLessThanOrEqual(0);
+    }
+  };
   for (const width of [393, 360, 320]) {
     await page.setViewportSize({ width, height: 700 });
-    const cut = await name.evaluate((heading) => heading.scrollWidth - heading.clientWidth);
-    expect(cut, `at ${width} px`).toBeLessThanOrEqual(0);
+    await whole(names, `at ${width} px`);
   }
+  // With everything a sixth larger, as a roomier look would have it. A long name may then be cut.
+  await page.addInitScript(() => {
+    addEventListener("DOMContentLoaded", () => {
+      document.documentElement.style.fontSize = "115%";
+    });
+  });
+  await page.reload();
+  await whole(names.slice(0, 2), "at 320 px, set larger");
+  // Narrow or not, a screen reader hears the words.
+  await expect(page.getByRole("button", { name: "Agents 1 waiting for you" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Foreman · Working" })).toBeVisible();
 });

@@ -40,7 +40,7 @@ export function Presence({
         aria-hidden="true"
       />
       <span class="hidden">Foreman · </span>
-      {word}
+      <span class="presence-word">{word}</span>
     </>
   );
   if (!id) return <span class="presence">{said}</span>;

@@ -108,16 +108,28 @@
     white-space: nowrap;
   }
 
-  /* The channel's name comes first: the bar is narrow. */
+  /* The channel's name comes first: the toggle is its icon, with the number on a corner of it. */
   .channel-tools {
     gap: 0.5rem;
   }
 
   .agents-toggle {
-    padding: 0 0.5rem;
-    min-width: 2.75rem;
-    min-height: 2.75rem;
+    position: relative;
     justify-content: center;
+    width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+  }
+
+  .agents-toggle .unread {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+
+  /* The icon steps out from under the number. */
+  .agents-toggle:has(.unread) svg {
+    translate: -0.25rem 0.25rem;
   }
 
   /* The panel fills the screen, so it has its own way out. */
@@ -126,5 +138,23 @@
     display: grid;
     width: 2.75rem;
     height: 2.75rem;
+  }
+}
+
+/* Narrower still, the Foreman's state is its dot, and only a screen reader gets the word. */
+@media (max-width: 23.99rem) {
+  /* A dot alone is too small to tap, so the room around it counts, without moving anything. */
+  .channel-tools a.presence {
+    margin: -1rem -0.5rem;
+    padding: 1rem 0.5rem;
+  }
+
+  .channel-tools .presence-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
