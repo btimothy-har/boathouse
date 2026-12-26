@@ -1,0 +1,144 @@
+//! Starts an agent: its folder, its engine, its session and its terminal.
+
+use super::{Crew, lock, words};
+use crate::engines::{Runs, Work};
+use crate::{now, random, secret};
+use hopper_domain::fleet::terminal_name;
+use hopper_domain::{AgentId, SessionId, TokenId, printable_line};
+use hopper_engine::wire::{Key as SessionKey, Reference};
+use hopper_engine::{EngineError, Launch, Role};
+use hopper_host::terminals::Start;
+use hopper_protocol::Person;
+use hopper_store::{NewToken, Run, StoreError};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+impl Crew {
+    /// On a thread of its own, since a working copy can take minutes and nothing waits for it.
+    pub(super) fn launch_soon(self: &Arc<Self>, agent: &AgentId) {
+        let (crew, agent) = (Arc::clone(self), agent.clone());
+        std::thread::spawn(move || {
+            let mine = crew.lock_of(&agent);
+            let _held = lock(&mine);
+            crew.launch(&agent);
+        });
+    }
+
+    /// Starts an agent that is to run. The caller holds its lock.
+    pub(super) fn launch(&self, agent: &AgentId) {
+        if let Err(why) = self.try_launch(agent) {
+            // Also when the store fails now: the next start of the server finds an agent without a session.
+            let _ = self.store.agent_ended(agent, &printable_line(&why), now());
+        }
+    }
+
+    fn try_launch(&self, agent: &AgentId) -> Result<(), String> {
+        let store = |e: StoreError| words(&e);
+        let record = self.store.agent(agent).map_err(store)?;
+        if record.run != Run::Preparing {
+            return Ok(());
+        }
+        // Only the engine that had its conversation can go on with it, whatever was set since.
+        let last = self.store.last_talk(agent).map_err(store)?;
+        let work = match &record.person {
+            Person::Operator { .. } => Work::Operator,
+            _ => Work::Foreman,
+        };
+        let engine = match &last {
+            Some(last) => last.engine.clone(),
+            None => self.machine.engine_for(&record.worksite, work),
+        };
+        let ready = self.machine.engine(&engine)?.check()?;
+        let runs = match record.level {
+            Some(level) => Runs::Job(level),
+            None => Runs::Foreman,
+        };
+        // Read afresh at each start, so what the person set meanwhile counts from then on.
+        let models = self.models(&record.worksite, (&engine, ready.engine.as_ref()), runs)?;
+        let (role, cwd) = match &record.person {
+            Person::Operator { job, .. } => {
+                let copy = match record.copy {
+                    Some(copy) => copy,
+                    None => {
+                        let copy = self.machine.make_copy(&record.worksite)?;
+                        self.store.keep_copy(&job.id, &copy, now()).map_err(|e| {
+                            let gone = self.machine.remove_copy(&record.worksite, &copy);
+                            format!("{}. {gone}", words(&e))
+                        })?;
+                        self.note_copy(&record.worksite, &job.id, &copy);
+                        copy
+                    }
+                };
+                let path = PathBuf::from(copy.path);
+                (
+                    Role::Operator,
+                    copy.subfolder.map_or(path.clone(), |sub| path.join(sub)),
+                )
+            }
+            Person::Foreman { floor_id, .. } => (
+                Role::Foreman,
+                self.machine.floor_folder(&record.worksite, floor_id)?,
+            ),
+            Person::Human | Person::Program => return Err("Only an agent can be started".into()),
+        };
+        if !cwd.is_dir() {
+            return Err(format!("Its folder {} is not there", cwd.display()));
+        }
+        self.machine.wake()?;
+        let files = self.machine.unpack(ready.engine.as_ref())?;
+        let secret = secret();
+        let session = SessionId::mint(random());
+        let mut launch = Launch {
+            session: session.clone(),
+            role,
+            cwd: cwd.clone(),
+            files,
+            resume: last.as_ref().map(|last| Reference(last.reference.clone())),
+            server: self.address.clone(),
+            key: SessionKey::new(secret.clone()),
+            models,
+        };
+        let command = match ready.engine.command(&launch) {
+            // Its conversation is gone. What it was told is still in Hopper, so it starts a new one.
+            Err(EngineError::NoConversation) => {
+                launch.resume = None;
+                ready.engine.command(&launch)
+            }
+            other => other,
+        }
+        .map_err(|e| e.to_string())?;
+        let program: Vec<String> = std::iter::once(command.program)
+            .chain(command.args)
+            .collect();
+        let mut env: BTreeMap<String, String> = ready.env.into_iter().chain(command.env).collect();
+        let job = match &record.person {
+            Person::Operator { job, .. } => Some(job),
+            _ => None,
+        };
+        let count = env.get("GIT_CONFIG_COUNT").map(String::as_str);
+        let recording = self.recording(&record.worksite, job.map(|job| &job.id), &session, count);
+        env.extend(recording);
+        // Known to the store before it runs, so that no session is ever a stranger.
+        let token = NewToken {
+            id: TokenId::mint(random()),
+            secret: &secret,
+        };
+        self.store
+            .start_session(&session, agent, &engine, &token, now())
+            .map_err(store)?;
+        let name = terminal_name(&record.worksite, job.map(|job| job.name.as_str()));
+        let start = Start {
+            name: &name,
+            session: &session,
+            program: &program,
+            cwd: &cwd,
+            env: &env,
+        };
+        self.machine.start(&start).map_err(|e| {
+            // It may have started without saying so.
+            let _ = self.machine.end(&session);
+            e.to_string()
+        })
+    }
+}
