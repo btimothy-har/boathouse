@@ -15,6 +15,11 @@ export type Chosen = Pick<
   "engines" | "models" | "worksite_engines" | "worksite_models"
 >;
 
+/** What an area always has a row for. */
+export interface Row {
+  role: Role;
+  name: string;
+}
 /** Something in an area that uses the area's model until it is set apart. */
 export interface Part {
   role: Role;
@@ -26,7 +31,7 @@ export interface Area {
   name: AreaName;
   title: string;
   lead: string;
-  role: Role;
+  rows: Row[];
   parts: Part[];
 }
 
@@ -36,25 +41,25 @@ export const AREAS: Area[] = [
     name: "foreman",
     title: "Foreman",
     lead: "Talks with you, and hands out the tickets.",
-    role: "foreman",
+    rows: [{ role: "foreman", name: "Foreman" }],
     parts: [{ role: "summary", name: "Channel summaries", same: "Same as the Foreman" }, SUBAGENTS],
   },
   {
     name: "operator",
     title: "Jobs",
-    lead: "Do the work on the tickets. The Foreman may mark a Job as high or low, for hard or light work.",
-    role: "job_default",
-    parts: [
-      { role: "job_high", name: "High Jobs", same: "Same as other Jobs" },
-      { role: "job_low", name: "Low Jobs", same: "Same as other Jobs" },
-      SUBAGENTS,
+    lead: "Do the work on the tickets. The Foreman gives each Job a level: high for hard work, low for light work, and default for the rest.",
+    rows: [
+      { role: "job_high", name: "High" },
+      { role: "job_default", name: "Default" },
+      { role: "job_low", name: "Low" },
     ],
+    parts: [SUBAGENTS],
   },
   {
     name: "checker",
     title: "Checker",
     lead: "Checks what a Job did.",
-    role: "checker",
+    rows: [{ role: "checker", name: "Checker" }],
     parts: [],
   },
 ];
@@ -73,11 +78,11 @@ export const NOBODY: EngineChoice = { foreman: null, operator: null, checker: nu
 
 export const isSet = ({ model, effort }: ModelChoice) => model !== null || effort !== null;
 
-/** Whose model a part takes while it has none. Today the server has `job_low` here for a summary. */
-export const behind = (role: Role): Role | null => {
-  if (role === "job_high" || role === "job_low") return "job_default";
-  return role === "summary" ? "foreman" : null;
-};
+/**
+ * Whose model a role takes while it has none. A level of a Job takes nobody's. Today the server has `job_default` here
+ * for the high and the low one, and `job_low` for a summary.
+ */
+export const behind = (role: Role): Role | null => (role === "summary" ? "foreman" : null);
 
 export const engineOf = (
   set: Chosen,
@@ -116,7 +121,7 @@ export function isApart(set: Chosen, worksite: WorksiteKey, area: Area, first: s
   if (set.worksite_engines[worksite]?.[area.name]) return true;
   const here = set.worksite_models[worksite]?.[engineOf(set, worksite, area.name, first)];
   const { parts } = partsOf(set, worksite, area, first);
-  return !!here && [area, ...parts].some(({ role }) => isSet(here[role]));
+  return !!here && [...area.rows, ...parts].some(({ role }) => isSet(here[role]));
 }
 
 /** A choice in words, such as "Large, high effort". */
@@ -131,26 +136,23 @@ export function ownInWords(
   worksite: WorksiteKey,
   area: Area,
   engines: EngineState[],
-): { name: string; own: string; usual: string | null }[] {
+): { name: string; own: string }[] {
   const first = engines[0]?.name ?? "";
   if (!isApart(set, worksite, area, first)) return [];
   const name = engineOf(set, worksite, area.name, first);
   const engine = engines.find((one) => one.name === name);
   const here = set.worksite_models[worksite]?.[name] ?? NOTHING;
-  const own = areaInWords(set, worksite, area, engines);
-  const usual = areaInWords(set, null, area, engines);
   const parts = partsOf(set, worksite, area, first).parts.filter(({ role }) => isSet(here[role]));
   return [
-    ...(own === usual ? [] : [{ name: area.title, own, usual }]),
+    { name: area.title, own: areaInWords(set, worksite, area, engines) },
     ...parts.map((part) => ({
       name: part.name,
       own: inWords(engine, lookUp(set, worksite, name, part.role)),
-      usual: null,
     })),
   ];
 }
 
-/** All that an area comes to, such as "second, Deep, high effort". */
+/** All that an area comes to, such as "second: Deep, high effort", with each level where there are several. */
 export function areaInWords(
   set: Chosen,
   worksite: WorksiteKey | null,
@@ -159,22 +161,9 @@ export function areaInWords(
 ) {
   const name = engineOf(set, worksite, area.name, engines[0]?.name ?? "");
   const engine = engines.find((one) => one.name === name);
-  return [name, inWords(engine, lookUp(set, worksite, name, area.role))].filter(Boolean).join(", ");
-}
-
-/** Why a check may be weaker than it could be, or null when another model does it. */
-export function weakCheck(set: Chosen, worksite: WorksiteKey | null, first: string): string | null {
-  const engine = engineOf(set, worksite, "checker", first);
-  if (engine !== engineOf(set, worksite, "operator", first)) return null;
-  const checker = lookUp(set, worksite, engine, "checker").model;
-  const jobs = (["job_default", "job_high", "job_low"] as const).map(
-    (role) => [role, lookUp(set, worksite, engine, role).model] as const,
-  );
-  const same = jobs.find(([, model]) => model === checker)?.[0];
-  if (same) {
-    const who = { job_default: "Jobs", job_high: "High Jobs", job_low: "Low Jobs" }[same];
-    return `${who} use this model too. A model that checks its own work misses more, so choose another one here.`;
-  }
-  if (checker && jobs.every(([, model]) => model)) return null;
-  return "This may be the model that the Jobs use, since one of the two is not chosen. A model that checks its own work misses more.";
+  const said = area.rows.map((row) => {
+    const words = inWords(engine, lookUp(set, worksite, name, row.role)) || `as set in ${name}`;
+    return area.rows.length > 1 ? `${row.name}: ${words}` : words;
+  });
+  return `${name}. ${said.join(". ")}`;
 }

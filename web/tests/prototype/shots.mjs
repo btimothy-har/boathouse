@@ -60,48 +60,225 @@ async function whole(page, file, size) {
   await page.setViewportSize(SIZES[size]);
 }
 
+/** Says whether something holds, and fails the run when it does not. */
+const checker = (where) => (what, holds) => {
+  console.log(`${holds ? "ok" : "FAILED"}: ${where}: ${what}`);
+  if (!holds) process.exitCode = 1;
+};
+const tooWide = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll(".view,.page,.page-head,.page-body,.beside,.button,h1")]
+      .filter((part) => part.checkVisibility() && part.scrollWidth > part.clientWidth + 1)
+      .map((part) => part.className || part.textContent),
+  );
+const at = (hash) => `http://127.0.0.1:${port}/${hash}`;
+const names = async (field) => (await field.locator("option").allTextContents()).join("|");
+
 if (wants("settings")) {
-  const states = [
-    ["Nothing set", "nothing-set"],
-    ["One engine", "one-engine"],
-    ["Two engines", "two-engines"],
-    ["High set apart", "high-set-apart"],
-    ["A worksite differs", "worksite-differs"],
-  ];
+  const states = ["Nothing set", "One engine", "Two engines", "Low not set", "A worksite differs"];
+  const splits = {
+    "4 tabs": ["agents", "worksites", "look", "upkeep"],
+    "6 tabs": ["foreman", "jobs", "checker", "worksites", "look", "upkeep"],
+  };
   for (const size of Object.keys(SIZES)) {
     const page = await open(size);
-    await page.goto(`http://127.0.0.1:${port}/#/settings`);
-    const counts = [];
-    for (const [name, file] of states) {
-      await page.getByRole("button", { name, exact: true }).click();
-      await settle(page);
-      const mine = await pickers(page, ".settings");
-      await whole(page, `settings-${file}-${size}`, size);
-      const dialog = async (how) => {
-        await page.getByRole("button", { name: "Change Field notes" }).click();
-        await settle(page);
-        const folded = await pickers(page, ".dialog");
-        const all = await page.locator(".dialog select").count();
-        const { height } = await page.locator(".dialog").boundingBox();
-        console.log(
-          `  ${size} ${name}, ${how} dialog: ${folded} pickers, ${all} unfolded, ${height}px`,
-        );
-        if (file === "worksite-differs") {
-          await page.screenshot({ path: `${out}/settings-worksite-dialog-${how}-${size}.png` });
+    const check = checker(size);
+    await page.goto(at("#/settings"));
+    for (const [split, tabs] of Object.entries(splits)) {
+      await page.getByRole("button", { name: split }).click();
+      const short = split.replace(" ", "-");
+      for (const state of states) {
+        await page.getByRole("button", { name: state, exact: true }).click();
+        const counts = [];
+        for (const tab of tabs) {
+          await page.goto(at(`#/settings/${tab}`));
+          await settle(page);
+          counts.push(`${tab} ${await pickers(page, ".settings")}`);
+          const wide = await tooWide(page);
+          if (wide.length) check(`${split} ${tab}: too wide ${wide}`, false);
+          const shows =
+            state === "Two engines" ||
+            (split === "4 tabs" && tab === "agents") ||
+            (tab === "worksites" && state === "A worksite differs");
+          if (shows) {
+            await whole(
+              page,
+              `settings-${short}-${tab}-${state.replaceAll(" ", "-")}-${size}`,
+              size,
+            );
+          }
         }
-        await page.getByRole("button", { name: "Cancel" }).click();
-      };
-      await dialog("new");
-      const toggle = page.getByRole("button", { name: /^Show (today's|the new) page$/ });
-      await toggle.click();
-      await settle(page);
-      const today = await pickers(page, ".settings");
-      if (file === "two-engines") await whole(page, `settings-today-${size}`, size);
-      await dialog("today");
-      await toggle.click();
-      counts.push(`${size} ${name}: ${mine} pickers, today ${today}`);
+        console.log(`${size} ${split}, ${state}: ${counts.join(", ")} pickers`);
+      }
     }
-    console.log(counts.join("\n"));
+    await page.goto(at("#/settings/worksites"));
+    await page.getByRole("button", { name: "Change Field notes" }).click();
+    await settle(page);
+    console.log(`${size} dialog of a worksite: ${await pickers(page, ".dialog")} pickers`);
+    await page.screenshot({ path: `${out}/settings-worksite-dialog-${size}.png` });
+    await page.context().close();
+  }
+}
+
+if (wants("checks")) {
+  const page = await open("desktop");
+  const check = checker("settings");
+  const saveButton = page.getByRole("button", { name: "Save", exact: true });
+  const tab = (name) => page.locator(".settings-tabs").getByRole("link", { name });
+  await page.goto(at("#/settings"));
+  await page.getByRole("button", { name: "Two engines", exact: true }).click();
+  await settle(page);
+  const jobs = page.getByRole("group", { name: "Jobs", exact: true });
+  const low = jobs.getByLabel("Low model");
+  check("nothing to save at first", (await saveButton.count()) === 0);
+  await jobs.getByLabel("Default model").selectOption("swift");
+  check("a level leaves the others alone", (await low.inputValue()) === "swift");
+  await low.selectOption("");
+  const empty = await low.locator("option:checked").textContent();
+  check(`an unset level borrows from no other: ${empty}`, empty === "As set in second");
+  await jobs.getByLabel("Engine").selectOption("first");
+  check(
+    "another engine brings its own models",
+    (await names(low)) === "As set in first|Large|Small|Quick",
+  );
+  await jobs.getByLabel("Engine").selectOption("second");
+  await tab("Upkeep").click();
+  check(
+    "the tab has an address",
+    (await page.evaluate(() => location.hash)) === "#/settings/upkeep",
+  );
+  const backups = page.getByLabel("Daily backups to keep");
+  await backups.fill("");
+  await tab("Look").click();
+  await saveButton.click();
+  await page.getByRole("alert").waitFor();
+  await settle(page);
+  check("a wrong number is said, on its tab", await backups.isVisible());
+  await backups.fill("3");
+  check("the reason goes once it is put right", (await page.getByRole("alert").count()) === 0);
+  check("both tabs are marked", (await page.locator(".settings-dot").count()) === 2);
+  await page.screenshot({ path: `${out}/settings-not-saved-desktop.png` });
+  await saveButton.click();
+  await page.getByText("Saved.").waitFor();
+  await page.goto(at("#/settings/agents"));
+  await page.reload();
+  await settle(page);
+  check(
+    "what was set on one tab is saved from another",
+    (await jobs.getByLabel("Default model").inputValue()) === "swift",
+  );
+  await tab("Upkeep").click();
+  check("and so is the number", (await backups.inputValue()) === "3");
+  await tab("Agents").click();
+  await jobs.getByLabel("High effort").selectOption("low");
+  await page.getByRole("button", { name: "Discard" }).click();
+  check("discard gives it up", (await jobs.getByLabel("High effort").inputValue()) === "max");
+  const text = await page.locator("body").textContent();
+  check("the Checker's note is gone", !/checks its own work|use this model too/.test(text));
+  await page.getByRole("button", { name: "One engine", exact: true }).click();
+  await jobs.getByLabel("High model").selectOption("maker/small");
+  await page.getByRole("button", { name: "6 tabs" }).click();
+  await page.goto(at("#/settings/jobs"));
+  check("6 tabs: a role has a page", await jobs.isVisible());
+  await page.goto(at("#/settings/nowhere"));
+  await settle(page);
+  check(
+    "an address that is not there says so",
+    await page.getByText("There is no page").isVisible(),
+  );
+}
+
+if (wants("panel")) {
+  const wide = { ...SIZES, narrow: { width: 900, height: 800 } };
+  for (const size of Object.keys(wide)) {
+    const page = await open(size === "phone" ? "phone" : "desktop");
+    await page.setViewportSize(wide[size]);
+    const check = checker(size);
+    const shot = async (name) => {
+      await settle(page);
+      await page.screenshot({ path: `${out}/${name}-${size}.png` });
+      const over = await tooWide(page);
+      check(`${name}: nothing is too wide or cut ${over}`, over.length === 0);
+    };
+    const toggle = page.locator(".agents-toggle");
+    const list = page.locator(".dock-list");
+    const stuck = async () => (await toggle.locator(".unread").allTextContents()).join("");
+    const groups = () => list.locator(".worksite-name").allTextContents();
+    const seen = async () => (await groups()).join();
+    const close = () => page.getByRole("button", { name: "Close the agents" }).click();
+
+    await page.goto(at("#/channels"));
+    await page.locator(".split-list").getByRole("link", { name: "design" }).click();
+    await page.getByLabel("Write in #design").waitFor();
+    await shot("panel-closed");
+    check(
+      "the bar has no Archive",
+      (await page.getByRole("button", { name: "Archive", exact: true }).count()) === 0,
+    );
+    await toggle.click();
+    await shot("panel-open");
+    check("only the worksite of the channel", (await seen()) === "Tea shop");
+    check("no worksite is added there", (await list.getByText("Add a worksite").count()) === 0);
+    await list.getByRole("link", { name: /kestrel/ }).click();
+    await shot("panel-agent");
+    await page.locator(".beside .page-back").click();
+    await settle(page);
+    check("back leads to the list", (await list.count()) === 1);
+    await close();
+
+    const channel = page.locator(".split-list").getByRole("link", { name: "ideas" });
+    if (size === "phone") await page.locator(".page-back").click();
+    await channel.click();
+    await page.getByLabel("Write in #ideas").waitFor();
+    await settle(page);
+    check("a worksite without agents has no number", (await stuck()).trim() === "");
+    await toggle.click();
+    await settle(page);
+    check("the other worksite in the other's channel", (await seen()) === "Field notes");
+    await close();
+
+    await page.goto(at("#/board?worksite=%2Fwork%2Ftea-shop"));
+    await settle(page);
+    check("the board says how many are stuck", (await stuck()).includes("1"));
+    await shot("board-closed");
+    await toggle.click();
+    await shot("board-open");
+    check("only the worksite of the board", (await seen()) === "Tea shop");
+    await list.getByRole("link", { name: /swift/ }).click();
+    await shot("board-agent");
+    check("the board stays", (await page.evaluate(() => location.hash)).startsWith("#/board"));
+    if (size !== "phone") {
+      await page
+        .locator(".board-main")
+        .getByRole("link", { name: /Search by kind/ })
+        .click();
+      await shot("board-ticket");
+      check("a ticket has the place alone", (await page.locator(".beside").count()) === 1);
+      await page.locator(".beside .page-back").click();
+      await settle(page);
+      check("and gives it back", await page.locator(".beside .tabs").isVisible());
+    }
+    await page.locator(".beside .page-back").click();
+    await settle(page);
+    check("back leads to the list on the board", (await list.count()) === 1);
+    await close();
+    await page.goto(at("#/board"));
+    await settle(page);
+    await toggle.click();
+    await settle(page);
+    check("every worksite on a board of all", (await seen()) === "Tea shop,Field notes");
+    await close();
+
+    if (size === "phone") {
+      await page.goto(at("#/channels"));
+      check(
+        "a phone keeps its tab",
+        await page.locator(".sections").getByText("Agents").isVisible(),
+      );
+    }
+    await page.goto(at("#/channels"));
+    await page.getByRole("button", { name: "More for #design" }).click();
+    await shot("archive");
     await page.context().close();
   }
 }
@@ -146,215 +323,6 @@ if (wants("look")) {
       await page.context().close();
     }
   }
-}
-if (wants("panel")) {
-  const wide = { ...SIZES, narrow: { width: 900, height: 800 } };
-  for (const size of Object.keys(wide)) {
-    const page = await open(size === "phone" ? "phone" : "desktop");
-    await page.setViewportSize(wide[size]);
-    const check = (what, holds) => {
-      console.log(`${holds ? "ok" : "FAILED"}: ${size}: ${what}`);
-      if (!holds) process.exitCode = 1;
-    };
-    const shot = async (name) => {
-      await settle(page);
-      await page.screenshot({ path: `${out}/panel-${name}-${size}.png` });
-      const over = await page.evaluate(() =>
-        [...document.querySelectorAll(".view,.page,.page-head,.page-body,.beside,.button")]
-          .filter((part) => part.scrollWidth > part.clientWidth + 1)
-          .map((part) => part.className),
-      );
-      check(`${name}: nothing is too wide ${over}`, over.length === 0);
-    };
-    const toggle = page.locator(".agents-toggle");
-    const list = page.locator(".dock-list");
-    const hash = () => page.evaluate(() => location.hash);
-    await page.goto(`http://127.0.0.1:${port}/#/channels/1`);
-    await page.waitForTimeout(1200);
-    await shot("closed");
-    const composer = page.getByLabel("Write in #general");
-    await composer.fill("half a thought");
-    await toggle.click();
-    await shot("open");
-    const dock = await page.locator(".beside").boundingBox();
-    const writing = await composer.boundingBox();
-    if (size !== "phone") {
-      check("the panel is beside the channel", dock.y === 0 && dock.x >= writing.x + writing.width);
-    }
-    await list.getByRole("link", { name: /kestrel/ }).click();
-    await shot("agent");
-    check("the address stays at the channel", (await hash()).startsWith("#/channels/1"));
-    check("what was being written is kept", (await composer.inputValue()) === "half a thought");
-    await page.locator(".beside .page-back").click();
-    await settle(page);
-    check("back leads to the list", (await list.count()) === 1);
-    await list.getByRole("link", { name: /kestrel/ }).click();
-    if (size === "phone") {
-      await page.getByText("Tickets and working copy").click();
-      await page.locator(".beside").getByRole("link", { name: /#2/ }).first().click();
-    } else await page.locator(".posts").getByRole("link", { name: "#2" }).first().click();
-    await shot("ticket");
-    check("the ticket has the place alone", (await page.locator(".beside").count()) === 1);
-    await page.locator(".beside .page-back").click();
-    await settle(page);
-    check("closing the ticket leads back to the agent", (await hash()).includes("agent=ag_2"));
-    if (size === "desktop") {
-      await page.locator(".split-list").getByRole("link", { name: "design" }).click();
-      await settle(page);
-      check("another channel keeps the agent", /channels\/(?!1\?).*agent=ag_2/.test(await hash()));
-      await page.keyboard.press("Escape");
-      await page.reload();
-      await settle(page);
-      check("the panel is open after a reload", (await list.count()) === 1);
-      await toggle.click();
-      await page.reload();
-      await settle(page);
-      check("and closed after a reload", (await page.locator(".beside").count()) === 0);
-    }
-    if (size === "phone") {
-      await page.goto(`http://127.0.0.1:${port}/#/channels/1`);
-      await page.reload();
-      await settle(page);
-      check("a phone starts at the channel", (await page.locator(".beside").count()) === 0);
-    }
-    await page.context().close();
-  }
-}
-if (wants("archive")) {
-  const wide = { ...SIZES, narrow: { width: 900, height: 800 } };
-  for (const size of Object.keys(wide)) {
-    const page = await open(size === "phone" ? "phone" : "desktop");
-    await page.setViewportSize(wide[size]);
-    const check = (what, holds) => {
-      console.log(`${holds ? "ok" : "FAILED"}: ${size}: ${what}`);
-      if (!holds) process.exitCode = 1;
-    };
-    const shot = async (name) => {
-      await settle(page);
-      await page.screenshot({ path: `${out}/archive-${name}-${size}.png` });
-      const over = await page.evaluate(() =>
-        [...document.querySelectorAll(".view,.page,.page-head,.page-body,.split-list,.button,h1")]
-          .filter((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth + 1)
-          .map((part) => part.className || part.textContent),
-      );
-      check(`${name}: nothing is too wide or cut ${over}`, over.length === 0);
-    };
-    const named = async (when) => {
-      const name = page.locator(".split-detail h1");
-      const whole = await name.evaluate(
-        (one) => one.clientWidth > 0 && one.scrollWidth <= one.clientWidth,
-      );
-      check(`the channel's name is whole, ${when}`, whole);
-    };
-    const back = async () => size === "phone" && (await page.locator(".page-back").click());
-    const list = `http://127.0.0.1:${port}/#/channels`;
-    await page.goto(list);
-    await page.getByRole("link", { name: "design" }).click();
-    await page.getByLabel("Write in #design").waitFor();
-    await shot("in-bar-closed");
-    await named("panel closed");
-    const button = page.getByRole("button", { name: "Archive", exact: true });
-    const toggle = page.locator(".agents-toggle");
-    const [left, right] = [await button.boundingBox(), await toggle.boundingBox()];
-    check("the toggle is to the right of Archive", right.x >= left.x + left.width);
-    await toggle.click();
-    await shot("in-bar-open");
-    if (size !== "phone") await named("panel open");
-    if (size === "phone") await page.getByRole("button", { name: "Close the agents" }).click();
-    else await toggle.click();
-    await back();
-    await page.getByRole("button", { name: "in this list" }).click();
-    check("the bar has no Archive then", (await button.count()) === 0);
-    check(
-      "general has none",
-      (await page.getByRole("button", { name: "More for #general" }).count()) === 0,
-    );
-    await page.getByRole("button", { name: "More for #design" }).click();
-    await shot("in-list");
-    await page.getByRole("button", { name: "Archive #design" }).click();
-    await settle(page);
-    const row = page.locator(".split-list").getByRole("link", { name: "design" });
-    check("it leaves the list", (await row.count()) === 0);
-    await page.getByLabel("Show archived channels").check();
-    await row.click();
-    await page.getByRole("button", { name: "Open it again" }).waitFor();
-    await shot("archived");
-    await page.getByRole("button", { name: "Open it again" }).click();
-    await page.getByLabel("Write in #design").waitFor();
-    check("Open it again brings back the composer", true);
-    await page.context().close();
-  }
-}
-if (wants("checks")) {
-  const page = await open("desktop");
-  const engines = {
-    engines: [
-      { name: "first", version: "1", problem: null, offers: null },
-      { name: "second", version: null, problem: "second is signed out.", offers: null },
-    ],
-  };
-  const check = (what, holds) => {
-    console.log(`${holds ? "ok" : "FAILED"}: ${what}`);
-    if (!holds) process.exitCode = 1;
-  };
-  await page.goto(`http://127.0.0.1:${port}/#/settings`);
-  await page.getByRole("button", { name: "One engine", exact: true }).click();
-  await settle(page);
-  const jobs = page.getByRole("group", { name: "Jobs", exact: true });
-  const model = jobs.getByLabel("Model").first();
-  const words = async (field) => (await field.locator("option").allTextContents()).join("|");
-  await jobs.getByLabel("Engine").selectOption("second");
-  check(
-    "another engine brings its own models",
-    (await words(model)) === "As set in second|Deep|Swift",
-  );
-  check("the other engine's model is not carried over", (await model.inputValue()) === "");
-  await jobs.getByLabel("Engine").selectOption("first");
-  check("the first engine's model is still there", (await model.inputValue()) === "maker/small");
-  await model.selectOption("other/quick");
-  await jobs.getByRole("button", { name: "Low Jobs" }).click();
-  const low = page.getByRole("group", { name: "Low Jobs" }).getByLabel("Model");
-  check("a part says what it takes", (await words(low)).startsWith("Same as other Jobs: Quick|"));
-  await low.selectOption("maker/large");
-  const checker = page.getByRole("group", { name: "Checker", exact: true });
-  check(
-    "a Checker like Low Jobs is said",
-    /Low Jobs use this model too/.test(await checker.textContent()),
-  );
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByText("Saved.").waitFor();
-  await page.reload();
-  await settle(page);
-  check("what was saved is there after a reload", (await low.inputValue()) === "maker/large");
-  await page.getByRole("button", { name: "Low Jobs: Same as other Jobs" }).click();
-  check("a part is given up", (await low.count()) === 0);
-
-  const sizes = () =>
-    page.evaluate(() =>
-      ["h1", ".quiet", ".chip", ".field-label"].map((part) =>
-        Number.parseFloat(getComputedStyle(document.querySelector(`.mock-page ${part}`)).fontSize),
-      ),
-    );
-  const before = await sizes();
-  await page.getByRole("button", { name: "Larger", exact: true }).click();
-  const after = await sizes();
-  const shares = after.map((size, index) => size / before[index]);
-  check(
-    `all sizes grow alike, at once: ${shares.map((one) => one.toFixed(3))}`,
-    shares.every((one) => Math.abs(one - 1.4 / 1.1) < 0.01),
-  );
-  await page.reload();
-  await settle(page);
-  check("the size is there after a reload", (await sizes())[0] === after[0]);
-
-  await page.route("**/api/v1/engines", (route) => route.fulfill({ json: engines }));
-  await page.getByRole("button", { name: "Two engines", exact: true }).click();
-  await page.reload();
-  await settle(page);
-  check(
-    "an engine that is not ready is said in its area",
-    /Not ready: second is signed out/.test(await jobs.textContent()),
-  );
 }
 await browser.close();
 prototype.kill();

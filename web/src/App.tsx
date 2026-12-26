@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { checkSignIn, queries, useFeed, useFeedStatus, useQuery, useSignIn } from "./data";
+import { BoardMock } from "./mock/BoardMock";
 import { ChannelsMock } from "./mock/ChannelsMock";
 import { SettingsMock } from "./mock/SettingsMock";
 import { BOARD, hrefTo, type Route, sectionOf, useRoute } from "./route";
@@ -49,14 +50,12 @@ function Workspace() {
   const agents = useQuery(queries.agents({ worksite: null })).data?.agents ?? [];
 
   const stuck = agents.filter(isStuck).length;
-  // In the mock a wide screen has the agents in Channels, so what waits there counts there.
-  const moved = import.meta.env.VITE_MOCK && matchMedia("(min-width: 48rem)").matches;
 
   return (
     <Shell
       section={sectionOf(route)}
       counts={{
-        channels: channels.reduce((sum, { unread }) => sum + unread, moved ? stuck : 0),
+        channels: channels.reduce((sum, { unread }) => sum + unread, 0),
         agents: stuck,
       }}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
@@ -66,6 +65,8 @@ function Workspace() {
   );
 }
 
+const Board = import.meta.env.VITE_MOCK ? BoardMock : BoardView;
+
 function View({ route }: { route: Route }) {
   // A ticket opens beside the board that was there before, whatever that showed.
   const board = useRef(BOARD);
@@ -73,7 +74,7 @@ function View({ route }: { route: Route }) {
 
   switch (route.view) {
     case "board":
-      return <BoardView board={route} open={null} />;
+      return <Board board={route} open={null} />;
     case "channels":
       if (import.meta.env.VITE_MOCK) return <ChannelsMock {...route} />;
       return <ChannelsView conversation={route.conversation} ticket={route.ticket} />;
@@ -81,15 +82,12 @@ function View({ route }: { route: Route }) {
       return <FileTicketView worksite={route.worksite} />;
     case "ticket":
       return (
-        <BoardView
-          board={board.current}
-          open={{ worksite: route.worksite, number: route.number }}
-        />
+        <Board board={board.current} open={{ worksite: route.worksite, number: route.number }} />
       );
     case "agents":
       return <AgentsView agent={route.agent} />;
     case "settings":
-      return import.meta.env.VITE_MOCK ? <SettingsMock /> : <SettingsView />;
+      return import.meta.env.VITE_MOCK ? <SettingsMock tab={route.tab} /> : <SettingsView />;
     case "unknown":
       return (
         <Page title="Not found">

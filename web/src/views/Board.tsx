@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { queries, useQuery } from "../data";
 import { BOARD, type BoardRoute, go, hrefTo, type OpenTicket } from "../route";
 import { Progress } from "../ui/bits";
@@ -14,7 +15,19 @@ import { AddWorksite } from "./worksites";
 const ticketKey = (worksite: WorksiteKey, number: TicketNumber) => `${number} ${worksite}`;
 
 /** The board, with the open ticket beside it. A phone shows one of the two. */
-export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket | null }) {
+export function BoardView({
+  board,
+  open,
+  tools,
+  dock,
+}: {
+  board: BoardRoute;
+  open: OpenTicket | null;
+  /** More buttons beside the title. */
+  tools?: ComponentChildren;
+  /** What stands beside the board while no ticket does. */
+  dock?: ComponentChildren;
+}) {
   const worksites = useQuery(queries.worksites());
   const none = worksites.data?.worksites.length === 0;
   const back = hrefTo(board);
@@ -22,15 +35,18 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
   useEscape(open && back);
 
   return (
-    <div class={open ? "board-split open" : "board-split"}>
+    <div class={open || dock ? "board-split open" : "board-split"}>
       <div class="board-main">
         <Page
           title="Board"
           tools={
             !none && (
-              <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
-                File a ticket
-              </a>
+              <div class="board-tools">
+                <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
+                  File a ticket
+                </a>
+                {tools}
+              </div>
             )
           }
         >
@@ -48,7 +64,7 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
           </Loaded>
         </Page>
       </div>
-      {open && <TicketBeside ticket={open} back={back} />}
+      {open ? <TicketBeside ticket={open} back={back} /> : dock}
     </div>
   );
 }

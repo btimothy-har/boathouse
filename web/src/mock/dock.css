@@ -14,10 +14,6 @@
   flex-direction: column;
 }
 
-.dock-list .sidebar-title {
-  display: none;
-}
-
 .dock-list .worksite-group:first-of-type {
   border-top: 0;
 }
@@ -34,7 +30,7 @@
 }
 
 /* What lies on top of the agents leads back to them. */
-.with-agents > .beside .page-back {
+.with-agents .beside .page-back {
   display: grid;
   place-items: center;
   width: 2rem;
@@ -43,17 +39,17 @@
   color: var(--text);
 }
 
-.with-agents > .beside .page-head .worksite-name {
+.with-agents .beside .page-head .worksite-name {
   display: none;
 }
 
-.with-agents > .beside .page-tools,
-.with-agents > .beside .tabs {
+.with-agents .beside .page-tools,
+.with-agents .beside .tabs {
   display: flex;
   align-items: center;
 }
 
-.with-agents > .beside .tabs button {
+.with-agents .beside .tabs button {
   padding: 0 0.5rem;
 }
 
@@ -70,7 +66,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(20rem, 45%);
   }
 
-  .channels-split.with-agents > .beside {
+  .channels-split.with-agents .beside {
     position: static;
     width: auto;
   }
@@ -89,7 +85,7 @@
     display: none;
   }
 
-  .with-agents > .beside .page-back {
+  .with-agents .beside .page-back {
     width: 2.75rem;
     height: 2.75rem;
   }
@@ -102,19 +98,19 @@
 }
 
 /* The tabs of a session get a row of their own, or there is no room for the agent's name. */
-.with-agents > .beside .page-head:has(.tabs) {
+.with-agents .beside .page-head:has(.tabs) {
   flex-wrap: wrap;
 }
 
-.with-agents > .beside .page-head:has(.tabs) .page-tools {
+.with-agents .beside .page-head:has(.tabs) .page-tools {
   display: contents;
 }
 
-.with-agents > .beside .page-head:has(.tabs) h1 {
+.with-agents .beside .page-head:has(.tabs) h1 {
   flex: 1;
 }
 
-.with-agents > .beside .page-head .tabs {
+.with-agents .beside .page-head .tabs {
   order: 1;
   width: 100%;
 }
@@ -152,44 +148,22 @@
   }
 }
 
-.archive-switch {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-  width: 100%;
-  padding: 0.5rem;
-  border-radius: 0.5rem;
-  background: var(--warning);
-  color: var(--on-warning);
-}
-
 .channel-more-none {
   width: 1.75rem;
 }
 
-/* With Archive in the bar there is not always room for all of it. The channel's name goes last. */
-.split-detail {
-  container-type: inline-size;
+.board-mock {
+  height: 100%;
 }
 
-@container (max-width: 36rem) {
-  .page-head:has(.channel-tools > .button:not(.agents-toggle)) .worksite-name {
-    display: none;
-  }
+.board-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 @media (max-width: 47.99rem) {
   .channel-more-none {
     width: 2.75rem;
-  }
-
-  .channel-tools:has(> .button:not(.agents-toggle)) .presence {
-    overflow: hidden;
-    width: 0.5rem;
-  }
-
-  .channel-tools:has(> .button:not(.agents-toggle)) .presence-dot {
-    flex: none;
   }
 }

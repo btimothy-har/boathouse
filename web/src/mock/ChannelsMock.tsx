@@ -1,31 +1,13 @@
-import { useState } from "preact/hooks";
 import { queries, useQuery } from "../data";
 import { go, hrefTo, type OpenTicket, parseRoute } from "../route";
-import { Unread } from "../ui/bits";
 import { useEscape } from "../ui/escape";
-import { AgentsIcon } from "../ui/icons";
 import { Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
-import { Fleet } from "../views/Agents";
 import { OpenConversation, Sidebar } from "../views/Channels";
-import { SessionPage } from "../views/Session";
 import { TicketBeside } from "../views/Ticket";
 import type { AgentId } from "../wire";
-import { isStuck } from "../words";
-import { ArchiveSwitch, ChannelMore, useArchivePlace } from "./Archive";
-import "./dock.css";
-
-const KEY = "hopper:agents-panel";
-const isPhone = () => matchMedia("(max-width: 47.99rem)").matches;
-
-/** A phone starts at the channel: there the panel covers it, so to remember it would hide what was asked for. */
-function readOpen(): boolean {
-  try {
-    return !isPhone() && localStorage.getItem(KEY) !== null;
-  } catch {
-    return false;
-  }
-}
+import { AgentsDock, AgentsToggle, isPhone, usePanel } from "./AgentsDock";
+import { ChannelMore } from "./Archive";
 
 /** Channels with one place on the right, where the agents, the session of one and a ticket take turns. */
 export function ChannelsMock({
@@ -38,25 +20,18 @@ export function ChannelsMock({
   agent?: AgentId | null;
 }) {
   useTitle(conversation ? null : "Channels");
-  const [open, setOpen] = useState(readOpen);
-  const [place, setPlace] = useArchivePlace();
-  const remember = (next: boolean) => {
-    setOpen(next);
-    try {
-      if (next) localStorage.setItem(KEY, "1");
-      else localStorage.removeItem(KEY);
-    } catch {
-      // It stays as it is on this page.
-    }
-  };
+  const [open, setOpen] = usePanel("channels");
+  const all = useQuery(queries.conversations(true)).data?.conversations ?? [];
+  const worksiteOf = (id: number | null) => all.find((one) => one.id === id)?.worksite;
+  const worksite = worksiteOf(conversation);
   const channel = hrefTo({ view: "channels", conversation });
   const under = agent ? hrefTo({ view: "channels", conversation, agent }) : channel;
   useEscape(ticket ? under : agent && channel);
 
-  const panel = conversation !== null && (open || agent !== null);
+  const panel = worksite !== undefined && (open || agent !== null);
   const shown = panel && !ticket;
   const toggle = () => {
-    remember(!shown);
+    setOpen(!shown);
     location.hash = shown ? channel : under;
   };
 
@@ -72,20 +47,20 @@ export function ChannelsMock({
       const { worksite, number } = route;
       go({ view: "channels", conversation, ticket: { worksite, number }, ...held });
     } else if (route.view === "agents" && route.agent && conversation) {
+      // The Foreman of another worksite, in the list of channels, is not one of the agents here.
+      const group = link.closest(".split-list .worksite-group");
+      if (group && !group.querySelector("[aria-current]")) return;
       event.preventDefault();
-      remember(true);
+      setOpen(true);
       go({ view: "channels", conversation, agent: route.agent });
     } else if (link.closest(".split-list") && route.view === "channels" && agent && !isPhone()) {
+      // The panel is about the open worksite, so its agent goes when that changes.
+      if (worksiteOf(route.conversation) !== worksite) return;
       event.preventDefault();
       go({ ...route, agent });
     }
   };
 
-  const close = (
-    <button type="button" class="page-close" aria-label="Close the agents" onClick={toggle}>
-      ×
-    </button>
-  );
   const parts = ["channels-split", (ticket || panel) && "open", panel && "with-agents"];
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only changes where the links inside lead
@@ -93,75 +68,23 @@ export function ChannelsMock({
     <div class={parts.filter(Boolean).join(" ")} onClick={beside}>
       <Split
         name="Conversations"
-        list={
-          <Sidebar
-            open={conversation}
-            more={place === "list" ? (channel) => <ChannelMore channel={channel} /> : undefined}
-            foot={<ArchiveSwitch place={place} onChange={setPlace} />}
-          />
-        }
+        list={<Sidebar open={conversation} more={(channel) => <ChannelMore channel={channel} />} />}
       >
         {conversation && (
           <OpenConversation
             key={conversation}
             id={conversation}
-            archives={place === "bar"}
-            tools={<AgentsToggle on={shown} onToggle={toggle} />}
+            archives={false}
+            tools={
+              worksite !== undefined && (
+                <AgentsToggle worksite={worksite} on={shown} onToggle={toggle} />
+              )
+            }
           />
         )}
       </Split>
       {ticket && <TicketBeside ticket={ticket} back={under} />}
-      {shown && agent && (
-        <div class="beside">
-          <SessionPage
-            key={agent}
-            id={agent}
-            back={channel}
-            tools={
-              <>
-                <a
-                  class="page-close"
-                  href={hrefTo({ view: "agents", agent })}
-                  data-leaves="yes"
-                  aria-label="Open on a page of its own"
-                  title="Open on a page of its own"
-                >
-                  ↗
-                </a>
-                {close}
-              </>
-            }
-          />
-        </div>
-      )}
-      {shown && !agent && (
-        <section class="beside dock-list" aria-label="Agents">
-          <header class="page-head">
-            <h1>Agents</h1>
-            <div class="page-tools">{close}</div>
-          </header>
-          <div class="page-body">
-            <Fleet open={null} />
-          </div>
-        </section>
-      )}
+      {shown && <AgentsDock worksite={worksite} agent={agent} back={channel} onClose={toggle} />}
     </div>
-  );
-}
-
-function AgentsToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  const agents = useQuery(queries.agents({ worksite: null })).data?.agents ?? [];
-  return (
-    <button
-      type="button"
-      class="button agents-toggle"
-      aria-label="Agents"
-      aria-pressed={on}
-      onClick={onToggle}
-    >
-      <AgentsIcon />
-      <span>Agents</span>
-      <Unread count={agents.filter(isStuck).length} what="waiting for you" />
-    </button>
   );
 }

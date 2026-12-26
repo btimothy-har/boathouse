@@ -1,3 +1,4 @@
+import { Fragment } from "preact";
 import { useState } from "preact/hooks";
 import { Field } from "../ui/Dialog";
 import { EngineField } from "../views/Engines";
@@ -63,59 +64,69 @@ export function AreaFields({
     const word = field === "model" ? inWords(engine, { model: value, effort: null }) : value;
     let why = part?.same ?? `As set in ${name}`;
     if (usual) why = name === everywhere ? "As everywhere" : `Last chosen for ${name}`;
-    return word ? `${why}: ${word}` : why;
+    // The value first: where the picker is narrow, the rest is cut.
+    return word ? `${word} (${why.charAt(0).toLowerCase()}${why.slice(1)})` : why;
   };
 
-  const pickers = (role: Role, part?: Part) => {
+  const modelOf = (role: Role, label?: string, part?: Part) => {
     const { model, effort } = mine[role];
     const models = offers?.models ?? [];
+    return (
+      <select
+        aria-label={label}
+        value={model ?? ""}
+        onChange={(event) => setModel(role, { model: event.currentTarget.value || null, effort })}
+      >
+        <option value="">{blank(role, "model", part)}</option>
+        {model && !models.some((one) => one.name === model) && (
+          <option value={model}>{model} (not in the list)</option>
+        )}
+        <ModelOptions models={models} />
+      </select>
+    );
+  };
+  /** Nothing when the model cannot be told how hard to think. */
+  const effortOf = (role: Role, label?: string, part?: Part) => {
+    const { model, effort } = mine[role];
     const works = lookUp(set, worksite, name, role).model;
-    const efforts = models.find((one) => one.name === works)?.efforts ?? offers?.efforts ?? [];
+    const efforts =
+      offers?.models.find((one) => one.name === works)?.efforts ?? offers?.efforts ?? [];
+    if (efforts.length === 0 && !effort) return null;
+    return (
+      <select
+        aria-label={label}
+        value={effort ?? ""}
+        onChange={(event) => setModel(role, { model, effort: event.currentTarget.value || null })}
+      >
+        <option value="">{blank(role, "effort", part)}</option>
+        {effort && !efforts.includes(effort) && (
+          <option value={effort}>{effort} (not for this model)</option>
+        )}
+        {efforts.map((word) => (
+          <option key={word} value={word}>
+            {word}
+          </option>
+        ))}
+      </select>
+    );
+  };
+  const none = <p class="quiet area-none">This model has no effort to set.</p>;
+
+  const pickers = (role: Role, part?: Part) => {
     const isSubagents = role === "subagents";
+    const effort = effortOf(role, undefined, part);
     return (
       <>
         {(!isSubagents || offers?.subagent_model !== false) && (
-          <Field label="Model">
-            <select
-              value={model ?? ""}
-              onChange={(event) =>
-                setModel(role, { model: event.currentTarget.value || null, effort })
-              }
-            >
-              <option value="">{blank(role, "model", part)}</option>
-              {model && !models.some((one) => one.name === model) && (
-                <option value={model}>{model} (not in the list)</option>
-              )}
-              <ModelOptions models={models} />
-            </select>
-          </Field>
+          <Field label="Model">{modelOf(role, undefined, part)}</Field>
         )}
         {(!isSubagents || offers?.subagent_effort !== false) &&
-          (efforts.length > 0 || effort ? (
-            <Field label="Effort">
-              <select
-                value={effort ?? ""}
-                onChange={(event) =>
-                  setModel(role, { model, effort: event.currentTarget.value || null })
-                }
-              >
-                <option value="">{blank(role, "effort", part)}</option>
-                {effort && !efforts.includes(effort) && (
-                  <option value={effort}>{effort} (not for this model)</option>
-                )}
-                {efforts.map((word) => (
-                  <option key={word} value={word}>
-                    {word}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          ) : (
-            <p class="quiet area-none">This model has no effort to set.</p>
-          ))}
+          (effort ? <Field label="Effort">{effort}</Field> : none)}
       </>
     );
   };
+  const levels = area.rows.length > 1;
+  const unset = levels && area.rows.some(({ role }) => !lookUp(set, worksite, name, role).model);
 
   const isOpen = ({ role }: Part) => isSet(mine[role]) || opened.includes(role);
   const closed = parts.filter((part) => !isOpen(part));
@@ -130,8 +141,23 @@ export function AreaFields({
           onChange={setEngine}
           always={!worksite}
         />
-        {pickers(area.role)}
+        {!levels && area.rows.map(({ role }) => pickers(role))}
       </div>
+      {levels && (
+        <div class="levels">
+          <span class="field-label levels-level">Level</span>
+          <span class="field-label">Model</span>
+          <span class="field-label">Effort</span>
+          {area.rows.map(({ role, name: level }) => (
+            <Fragment key={role}>
+              <span class="levels-name">{level}</span>
+              <span class="field">{modelOf(role, `${level} model`)}</span>
+              <span class="field">{effortOf(role, `${level} effort`) ?? none}</span>
+            </Fragment>
+          ))}
+        </div>
+      )}
+      {unset && <p class="quiet">A level without a model uses the one that {name} is set to.</p>}
       {engine?.problem && <p class="failure">Not ready: {engine.problem}</p>}
       {offers?.models_problem && <p class="failure">{offers.models_problem}</p>}
       {parts.filter(isOpen).map((part) => (

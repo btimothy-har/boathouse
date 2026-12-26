@@ -11,6 +11,18 @@ export interface OpenTicket {
   number: TicketNumber;
 }
 
+export const SETTINGS_TABS = [
+  "agents",
+  "foreman",
+  "jobs",
+  "checker",
+  "worksites",
+  "look",
+  "upkeep",
+] as const;
+/** A part of the settings. Only in the mock. */
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
 export type Route =
   | {
       view: "channels";
@@ -32,7 +44,7 @@ export type Route =
   | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber }
   | { view: "file"; worksite: WorksiteKey | null }
   | { view: "agents"; agent: AgentId | null }
-  | { view: "settings" }
+  | { view: "settings"; tab?: SettingsTab }
   | { view: "unknown" };
 
 export type KnownRoute = Exclude<Route, { view: "unknown" }>;
@@ -80,6 +92,10 @@ export function parseRoute(hash: string): Route {
     const number = count(second);
     return number && worksite ? { view: "ticket", worksite, number } : UNKNOWN;
   }
+  if (first === "settings" && second) {
+    const tab = SETTINGS_TABS.find((one) => one === second);
+    return tab ? { view: "settings", tab } : UNKNOWN;
+  }
   if (second) return UNKNOWN;
   switch (first) {
     case "":
@@ -112,6 +128,7 @@ export function hrefTo(route: KnownRoute): string {
   }
   if (route.view === "channels" && route.agent) query.set("agent", route.agent);
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
+  if (route.view === "settings" && route.tab) path = `settings/${route.tab}`;
   if (route.view === "ticket") path = `tickets/${route.number}`;
   if (route.view === "board") {
     for (const label of route.labels) query.append("label", label);
