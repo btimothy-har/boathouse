@@ -1,71 +1,63 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { queries, saveSettings, useQuery } from "../data";
+import { saveSettings } from "../data";
 import { Field, FormDialog } from "../ui/Dialog";
-import { Loaded } from "../ui/Loaded";
-import type {
-  EngineChoice,
-  EnginesResponse,
-  OpenSettings,
-  SettingsResponse,
-  WorksiteKey,
-} from "../wire";
-import { EngineField, ROLES } from "./Engines";
-import { ModelFields, worksiteModels } from "./Models";
+import type { EnginesResponse, SettingsResponse, WorksiteKey, WorksitesResponse } from "../wire";
+import { AreaFields } from "./AreaFields";
+import { AREAS, areaInWords, type Chosen, giveUp, isApart, ownInWords } from "./areas";
 
-const NOBODY: EngineChoice = { foreman: null, operator: null, checker: null };
+export interface NamedWorksite {
+  key: WorksiteKey;
+  label: string;
+}
+
 const NO_COPIES = { folder: null, only: null };
 
-/** What is set for each worksite alone. */
-export function WorksiteSettings({
+/** Every worksite, also one that only the file names: Hopper may not have it, or not yet. */
+export function worksitesOf(
+  { worksite_engines, worksite_models, copies, setup }: SettingsResponse,
+  known: WorksitesResponse | undefined,
+): NamedWorksite[] {
+  const named = new Map((known?.worksites ?? []).map(({ key, label }) => [key, label]));
+  for (const map of [worksite_engines, worksite_models, copies, setup]) {
+    for (const key of Object.keys(map)) if (!named.has(key)) named.set(key, key);
+  }
+  return [...named].map(([key, label]) => ({ key, label }));
+}
+
+/** What each worksite has of its own. */
+export function WorksiteList({
   settings,
   engines,
+  worksites,
+  onOpen,
 }: {
   settings: SettingsResponse;
-  engines: EnginesResponse | undefined;
+  engines: EnginesResponse;
+  worksites: NamedWorksite[];
+  onOpen: (worksite: NamedWorksite) => void;
 }) {
-  const worksites = useQuery(queries.worksites());
-  const [open, setOpen] = useState<{ key: WorksiteKey; label: string } | null>(null);
   return (
     <section class="settings-group" aria-labelledby="settings-worksites">
       <h2 id="settings-worksites">Worksites</h2>
-      <p class="quiet">What is set for one worksite goes before what is set for all.</p>
-      <Loaded answer={worksites}>
-        {({ worksites }) => {
-          const named = new Map(worksites.map(({ key, label }) => [key, label]));
-          // The file may name a worksite that Hopper does not have, or not yet.
-          const { worksite_engines, worksite_models, copies, setup } = settings;
-          for (const map of [worksite_engines, worksite_models, copies, setup]) {
-            for (const key of Object.keys(map)) if (!named.has(key)) named.set(key, key);
-          }
-          if (named.size === 0) return <p class="quiet">There is no worksite yet.</p>;
-          return [...named].map(([key, label]) => (
-            <section key={key} class="settings-worksite" aria-label={label}>
-              <h3>{label}</h3>
-              {label !== key && <p class="quiet">{key}</p>}
-              <WorksiteFacts settings={settings} worksite={key} />
-              <button
-                type="button"
-                class="button small"
-                aria-label={`Change ${label}`}
-                disabled={settings.problem !== null}
-                onClick={() => setOpen({ key, label })}
-              >
-                Change
-              </button>
-            </section>
-          ));
-        }}
-      </Loaded>
-      {open && (
-        <WorksiteDialog
-          worksite={open.key}
-          label={open.label}
-          settings={settings}
-          engines={engines}
-          onClose={() => setOpen(null)}
-        />
-      )}
+      <p class="quiet">Each works as set for all, but for what it has of its own.</p>
+      {worksites.length === 0 && <p class="quiet">There is no worksite yet.</p>}
+      {worksites.map((one) => (
+        <section key={one.key} class="settings-worksite" aria-label={one.label}>
+          <h3>{one.label}</h3>
+          {one.label !== one.key && <p class="quiet">{one.key}</p>}
+          <WorksiteFacts settings={settings} worksite={one.key} engines={engines} />
+          <button
+            type="button"
+            class="button small"
+            aria-label={`Change ${one.label}`}
+            disabled={settings.problem !== null}
+            onClick={() => onOpen(one)}
+          >
+            Change
+          </button>
+        </section>
+      ))}
     </section>
   );
 }
@@ -73,23 +65,19 @@ export function WorksiteSettings({
 function WorksiteFacts({
   settings,
   worksite,
+  engines,
 }: {
   settings: SettingsResponse;
   worksite: WorksiteKey;
+  engines: EnginesResponse;
 }) {
-  const engines = settings.worksite_engines[worksite] ?? NOBODY;
   const { folder, only } = settings.copies[worksite] ?? NO_COPIES;
   const setup = settings.setup[worksite];
-  const facts: [string, ComponentChildren][] = [];
-  for (const [role, name] of ROLES) if (engines[role]) facts.push([name, engines[role]]);
-  facts.push(...worksiteModels(settings, worksite));
+  const facts: [string, ComponentChildren][] = ownInWords(settings, worksite, engines.engines);
   if (folder) facts.push(["Working copies in", <code>{folder}</code>]);
-  if (only) {
-    const folders = only.length > 0 ? `the worksite's own folder, ${only.join(", ")}` : "";
-    facts.push(["They have only", folders || "the worksite's own folder"]);
-  }
+  if (only) facts.push(["They have only", ["the worksite's own folder", ...only].join(", ")]);
   if (setup) facts.push(["Set up with", <code>{setup}</code>]);
-  if (facts.length === 0) return <p>Nothing is set for it alone.</p>;
+  if (facts.length === 0) return <p>The same as everywhere.</p>;
   return (
     <dl class="facts">
       {facts.map(([name, value]) => (
@@ -108,65 +96,87 @@ const readLines = (text: string) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-function WorksiteDialog({
-  worksite,
-  label,
+export function WorksiteDialog({
+  worksite: { key, label },
   settings: now,
   engines,
   onClose,
+  onSaved,
 }: {
-  worksite: WorksiteKey;
-  label: string;
+  worksite: NamedWorksite;
   settings: SettingsResponse;
-  engines: EnginesResponse | undefined;
+  engines: EnginesResponse;
   onClose: () => void;
+  /** With the version of the file that this was made from. */
+  onSaved: (from: string) => void;
 }) {
   // What the person looks at while they choose. A newer file is seen by opening this again.
   const [settings] = useState(now);
-  const copies = settings.copies[worksite] ?? NO_COPIES;
-  const [choice, setChoice] = useState(settings.worksite_engines[worksite] ?? NOBODY);
-  const [models, setModels] = useState(settings.worksite_models[worksite] ?? {});
+  const first = engines.engines[0]?.name ?? "";
+  const [set, setSet] = useState<Chosen>(settings);
+  const [open, setOpen] = useState(() =>
+    AREAS.filter((area) => isApart(settings, key, area, first)).map(({ name }) => name),
+  );
+  const copies = settings.copies[key] ?? NO_COPIES;
   const [folder, setFolder] = useState(copies.folder ?? "");
   const [some, setSome] = useState(copies.only !== null);
   const [only, setOnly] = useState((copies.only ?? []).join("\n"));
-
-  const change = (): Pick<OpenSettings, "worksite_engines" | "worksite_models" | "copies"> => ({
-    worksite_engines: { ...settings.worksite_engines, [worksite]: choice },
-    worksite_models: { ...settings.worksite_models, [worksite]: models },
-    copies: {
-      ...settings.copies,
-      [worksite]: { folder: folder.trim() || null, only: some ? readLines(only) : null },
-    },
-  });
-  const usual = (role: keyof EngineChoice) => settings.engines[role] ?? engines?.engines[0]?.name;
 
   return (
     <FormDialog
       title={label}
       submit="Save"
       onClose={onClose}
-      onSubmit={() => saveSettings({ version: settings.version, ...change() })}
+      onSubmit={async () => {
+        await saveSettings({
+          version: settings.version,
+          worksite_engines: set.worksite_engines,
+          worksite_models: set.worksite_models,
+          copies: {
+            ...settings.copies,
+            [key]: { folder: folder.trim() || null, only: some ? readLines(only) : null },
+          },
+        });
+        onSaved(settings.version);
+      }}
     >
-      {ROLES.map(([role, name]) => (
-        <EngineField
-          key={role}
-          label={name}
-          unset={usual(role) ? `As everywhere: ${usual(role)}` : "As everywhere"}
-          value={choice[role]}
-          engines={engines}
-          onChange={(engine) => setChoice({ ...choice, [role]: engine })}
-        />
-      ))}
-      {engines?.engines.map((engine) => (
-        <details key={engine.name} class="models">
-          <summary>Models for {engine.name}</summary>
-          <ModelFields
-            engine={engine}
-            choice={models[engine.name]}
-            everywhere={settings.models[engine.name]}
-            onChange={(choice) => setModels((held) => ({ ...held, [engine.name]: choice }))}
-          />
-        </details>
+      {AREAS.map((area) => (
+        <section key={area.name} class="area" aria-label={area.title}>
+          <h3>{area.title}</h3>
+          {open.includes(area.name) ? (
+            <>
+              <AreaFields
+                area={area}
+                set={set}
+                worksite={key}
+                engines={engines}
+                onChange={setSet}
+              />
+              <button
+                type="button"
+                class="link"
+                onClick={() => {
+                  setSet(giveUp(set, key, area, first));
+                  setOpen((held) => held.filter((name) => name !== area.name));
+                }}
+              >
+                Use the same as everywhere
+              </button>
+            </>
+          ) : (
+            <>
+              <p>As everywhere: {areaInWords(set, null, area, engines.engines)}</p>
+              <button
+                type="button"
+                class="button small"
+                aria-label={`Make it different here: ${area.title}`}
+                onClick={() => setOpen((held) => [...held, area.name])}
+              >
+                Make it different here
+              </button>
+            </>
+          )}
+        </section>
       ))}
       <Field
         label="Folder for working copies"

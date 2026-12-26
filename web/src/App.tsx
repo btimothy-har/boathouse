@@ -82,7 +82,7 @@ function View({ route }: { route: Route }) {
     case "agents":
       return <AgentsView agent={route.agent} />;
     case "settings":
-      return <SettingsView />;
+      return <SettingsView tab={route.tab ?? "agents"} />;
     case "unknown":
       return (
         <Page title="Not found">

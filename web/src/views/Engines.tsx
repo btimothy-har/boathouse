@@ -1,13 +1,7 @@
 import type { Answer } from "../data";
 import { Field } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
-import type { EngineChoice, EnginesResponse } from "../wire";
-
-export const ROLES: [keyof EngineChoice, string][] = [
-  ["foreman", "Foreman"],
-  ["operator", "Operator"],
-  ["checker", "Checker"],
-];
+import type { EnginesResponse } from "../wire";
 
 /** Which engine works in a role. */
 export function EngineField({
@@ -18,8 +12,8 @@ export function EngineField({
   onChange,
 }: {
   label: string;
-  /** What it means to choose none. */
-  unset: string;
+  /** What it means to choose none, or null where one is always chosen. */
+  unset: string | null;
   value: string | null;
   engines: EnginesResponse | undefined;
   onChange: (engine: string | null) => void;
@@ -29,7 +23,7 @@ export function EngineField({
   return (
     <Field label={label}>
       <select value={value ?? ""} onChange={(event) => onChange(event.currentTarget.value || null)}>
-        <option value="">{unset}</option>
+        {unset !== null && <option value="">{unset}</option>}
         {value && !isKnown && (
           <option value={value}>{engines ? `${value} (not in this Hopper)` : value}</option>
         )}

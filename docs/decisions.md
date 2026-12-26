@@ -704,7 +704,7 @@ effort, for each engine by itself, with an override per worksite. Hopper has no 
   one without anybody knowing. A fork in Claude Code keeps its agent's model, since it goes on with the same
   conversation, and gets the effort alone.
 - **Both engines can give subagents a model and an effort of their own.** An engine says in `Can` when it cannot, and
-  the settings page then says so and has no field for it.
+  the settings page then has no field for it.
 
 ## 83. Claude Code is in the binary, and works only where the settings name it
 
@@ -970,6 +970,26 @@ nothing from another level. This changes decisions 82 and 91.
   copy ahead of it, since the old settings may have come to this machine with it.
 - **When the file cannot be written, the server does not start** and says what to do. Agents would otherwise work with
   another model than the person chose, without a word.
+
+## 98. The settings page has four tabs, and what belongs to one kind of agent stands together
+
+The page had 31 pickers: the engine of each role, and then every role's model and effort for every engine. The owner
+found that too many, and chose this shape on a mock. With nothing set it shows 13.
+
+- **Agents, Worksites, Look and Upkeep,** each with an address. What only the file can change is under Upkeep, since
+  both are about the machine.
+- **The Foreman, the Jobs and the Checker each have their engine, model and effort in one place.** Only the models of
+  the engine that is chosen are shown. What was chosen for another engine stays in the file, and is there again when
+  somebody goes back to it.
+- **High, default and low are three rows that are always there,** under one engine for all Jobs (decision 97).
+- **Channel summaries and subagents have no picker until somebody wants one.** Subagents have one model for each engine,
+  so where the Foreman and the Jobs share an engine it stands with the Jobs, and the page says so.
+- **One Save for all tabs.** It shows once something differs from the file and names the tabs, and going to another tab
+  loses nothing. A worksite is saved in its own form.
+- **An empty picker says what holds then and where that comes from.** A phone has no room for that in the picker, so it
+  stands below.
+- **A worksite says in a sentence what it works with,** and has pickers only for what is made different there. Making it
+  the same again clears that area for every engine.
 
 ## Open
 
