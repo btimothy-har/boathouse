@@ -5,7 +5,13 @@ description: "Use when you open or update a GitHub pull request, when its build 
 
 # Pull requests
 
-Your instructions say when you publish, how you sign what you write, when to ask first and who merges. This is how to do it well. The repository's own rules and its template for pull requests come first.
+The repository's own rules and its template for pull requests come first.
+
+## In the person's name
+
+- What you publish needs no yes to its words. End it with "[posted by <Name>'s AI agent, without human review]", where the name is the person's.
+- Ask first when it commits the person to something, disagrees with a reviewer or may hold private data. An Operator asks its Foreman in the ticket, and a Foreman asks the person.
+- Only a Foreman merges, never an Operator.
 
 ## Before you write
 

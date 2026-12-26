@@ -20,7 +20,7 @@ interface Guard {
 }
 
 interface Brief {
-  rules: string;
+  rules: string | null;
   tools: Tool[];
   guards: Guard[];
   state: string | null;
@@ -540,7 +540,7 @@ export function register(on: On): void {
 
   on("prompt.compose", async (_, event, next) => {
     const { sections } = await next(event);
-    if (!brief) return { sections };
+    if (!brief?.rules) return { sections };
     const rules = { id: "hopper:rules", text: brief.rules, scope: "session" };
     return { sections: [...sections, rules] };
   });

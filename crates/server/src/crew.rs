@@ -15,6 +15,7 @@ use crate::machine::Machine;
 use crate::{now, random};
 use hopper_domain::fleet::{JobLevel, Looked};
 use hopper_domain::reminders::Reminders;
+use hopper_domain::tickets::HandIn;
 use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
 use hopper_engine::{Engine, Models};
 use hopper_host::terminals::{End, Key, Session, TerminalError};
@@ -257,6 +258,15 @@ impl Crew {
             session: session_of(&record).cloned(),
             agent: self.view(record),
             socket: self.machine.socket().display().to_string(),
+        })
+    }
+
+    /// How a job of this worksite hands its work in.
+    pub fn hand_in(&self, worksite: &WorksiteKey) -> Result<HandIn, ApiError> {
+        let has_remote = self.machine.has_remote(worksite);
+        Ok(match has_remote.map_err(ApiError::unavailable)? {
+            true => HandIn::PullRequest,
+            false => HandIn::Commit,
         })
     }
 

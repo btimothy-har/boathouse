@@ -270,6 +270,10 @@ impl Machine for Shared {
         Ok(worksite.to_string())
     }
 
+    fn has_remote(&self, _: &WorksiteKey) -> Result<bool, String> {
+        Ok(false)
+    }
+
     fn recording(
         &self,
         repository: &str,

@@ -91,6 +91,21 @@ pub fn check_not_struck(number: i64, struck: bool) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// Only what the person wants to hold may be given to a job as a rule.
+pub fn check_is_rule(number: i64, standing_rule: bool, struck: bool) -> Result<(), Refusal> {
+    if !standing_rule {
+        return Err(Refusal::invalid(format!(
+            "note {number} is no standing rule: say what matters of it in the note or as a limit"
+        )));
+    }
+    if struck {
+        return Err(Refusal::conflict(format!(
+            "standing rule {number} is struck and holds no longer: leave it out"
+        )));
+    }
+    Ok(())
+}
+
 /// Checks a search. Blank text means every entry.
 pub fn check_search(text: Option<&str>, limit: Option<usize>) -> Result<usize, Refusal> {
     if text.is_some_and(|t| t.chars().count() > MAX_QUERY) {

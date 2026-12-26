@@ -119,6 +119,9 @@ A new ticket starts as `new`. Everything that moves it is an action:
 | `return`, to `rank` or where it stood | done | ready | |
 | `close`, with a `reason` | anything but closed | closed | |
 
+Hopper writes a Job's first message about a ticket from what `AssignTicket` holds, and posts it in the ticket. A Job that
+had the ticket before gets `text` alone (decision 93).
+
 `text`, `branch` and `pull` go with any action. Each action becomes an entry in the ticket's conversation. To talk
 about a ticket without moving it, post in its conversation.
 

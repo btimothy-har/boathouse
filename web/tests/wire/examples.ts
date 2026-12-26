@@ -784,7 +784,14 @@ export const seenHoldersForms = {
 
 export const assignTicket = {
   "job_id": "jb_0000000000000001",
-  "text": null,
+  "text": "Start in list.rs.",
+  "rules": [
+    12
+  ],
+  "limits": [
+    "Leave the API as it is."
+  ],
+  "blueprint": "needed",
   "seen_holder": {
     "kind": "human"
   },

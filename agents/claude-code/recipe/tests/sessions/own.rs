@@ -57,6 +57,26 @@ fn tools(request: &Value) -> BTreeSet<&str> {
 }
 
 #[test]
+fn a_role_without_rules_adds_nothing_to_the_system_prompt() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let server = StandIn::start();
+    server.has_no_rules();
+    let mut run = rig.run(server, None);
+    let post = run.server.post(&Script::say("Done.").words());
+    assert_eq!(run.end_of(&post).how, Ending::Finished);
+    let system = &model.requests()[0]["system"];
+    let parts = system.as_array().expect("a system prompt");
+    assert!(!words(&json!({"content": system})).contains(RULES));
+    assert!(
+        parts
+            .iter()
+            .all(|part| part["text"] != "null" && part["text"] != "")
+    );
+}
+
+#[test]
 fn an_agent_has_the_tools_it_works_with_and_no_others() {
     let Some((rig, model)) = support::set_up(&json!({})) else {
         return;

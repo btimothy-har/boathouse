@@ -81,6 +81,30 @@ pub(crate) fn open_of(db: &Connection, job: &JobId) -> Result<Option<Row>> {
     Ok(select(db, open, [job.as_str()])?.pop())
 }
 
+/// The newest blueprint of a job that is over, or 0.
+pub(crate) fn newest_over(db: &Connection, job: &JobId) -> Result<i64> {
+    Ok(db
+        .prepare_cached(
+            "SELECT COALESCE(MAX(id), 0) FROM blueprints WHERE job_id = ?1 AND stage IN ('finished', 'stopped')",
+        )?
+        .query_row([job.as_str()], |r| r.get(0))?)
+}
+
+/// Whether a job filed a blueprint for this ticket after the one with that number.
+pub(crate) fn filed_since(
+    db: &Connection,
+    job: &JobId,
+    ticket: TicketNumber,
+    after: i64,
+) -> Result<bool> {
+    Ok(db
+        .prepare_cached(
+            "SELECT EXISTS (SELECT 1 FROM blueprints b JOIN json_each(b.body, '$.tickets') t
+                 WHERE b.job_id = ?1 AND b.id > ?2 AND t.value = ?3)",
+        )?
+        .query_row(params![job.as_str(), after, ticket.0], |r| r.get(0))?)
+}
+
 fn own_job(caller: &Caller) -> Result<&JobId> {
     let job = caller.job();
     Ok(job.ok_or_else(|| Refusal::forbidden("only an operator has a blueprint"))?)

@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
 use hopper_domain::fleet::JobLevel;
-use hopper_domain::tickets::TicketState;
+use hopper_domain::tickets::{HandIn, TicketState};
 use hopper_domain::{AgentId, Caller::Human, FloorId, JobId, SessionId, TokenId};
 use hopper_protocol::*;
 use hopper_store::{AgentRecord, CopyRecord, NewToken, Run, Store, StoreError};
@@ -181,12 +181,15 @@ fn closing_gives_back_what_a_job_had_and_a_floor_goes_last() {
     let to = AssignTicket {
         job_id: JobId::mint(1),
         text: None,
+        rules: vec![],
+        limits: vec![],
+        blueprint: None,
         seen_holder: None,
         key: None,
     };
     for number in [held, assigned] {
         store
-            .assign_ticket(&Human, &repo(), number, &to, 25)
+            .assign_ticket(&Human, &repo(), number, &to, HandIn::Commit, 25)
             .expect("assign");
     }
     start(&store, 1, &id);

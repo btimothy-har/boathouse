@@ -67,8 +67,8 @@ pub struct Opened {
 /// Everything the session needs to play its role. The adapter keeps none of it for another session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Brief {
-    /// The role's rules, for the system prompt.
-    pub rules: String,
+    /// For the system prompt. Absent when the role has none, and then the adapter adds nothing to it.
+    pub rules: Option<String>,
     pub tools: Vec<Tool>,
     pub guards: Vec<Guard>,
     /// Where the agent stands, when it goes on from an earlier session. It is put before the next turn and starts none.

@@ -1,7 +1,7 @@
 //! Agents on the built server. The fake engine runs as it would for real, except that a pipe stands in for its
 //! terminal.
 
-use crate::machine::{Answer, Home, Server, example, send, until};
+use crate::machine::{Answer, Home, Server, empty_repository, example, in_address, send, until};
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::{
     AgentId, AttachmentId, Caller, FloorId, JobId, SessionId, TokenId, WorksiteKey,
@@ -17,8 +17,6 @@ use std::io::Write;
 use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
-
-const ACT: &str = "/api/v1/tickets/1/act?worksite=%2Fwork%2Frepo";
 
 /// A worksite with a floor, a job named swift, and ticket 1 in the queue.
 struct Crew {
@@ -67,15 +65,16 @@ impl Crew {
             .port();
         let home = Home::with(&format!(r#"{{"port": {port}}}"#));
         let server = home.serve();
-        server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
-        let ticket = json!({"worksite": "/work/repo", "title": "Work", "body": "Do it."});
+        let repository = empty_repository(&home);
+        server.post("/api/v1/worksites", &json!({"key": repository}));
+        let ticket = json!({"worksite": repository, "title": "Work", "body": "Do it."});
         server.post("/api/v1/tickets", &ticket);
-        server.post(ACT, &json!({"action": "promote"}));
+        server.post(&ticket_one(&server, "/act"), &json!({"action": "promote"}));
         assert!(server.stop());
 
         let crew = Self { home, runs: 0 };
         let store = crew.store();
-        let worksite = WorksiteKey::parse("/work/repo").expect("a worksite");
+        let worksite = WorksiteKey::parse(&repository).expect("a worksite");
         let (floor, job) = (FloorId::mint(1), JobId::mint(3));
         store
             .record_floor(&floor, &worksite, &foreman(), 1)
@@ -192,8 +191,15 @@ fn line_of(server: &Server, agent: &AgentId) -> i64 {
         .expect("an id")
 }
 
+/// The address of ticket 1, in the only worksite there is.
+fn ticket_one(server: &Server, rest: &str) -> String {
+    let worksites = server.get("/api/v1/worksites");
+    let key = worksites["worksites"][0]["key"].as_str().expect("a key");
+    format!("/api/v1/tickets/1{rest}?worksite={}", in_address(key))
+}
+
 fn ticket_line(server: &Server) -> i64 {
-    let ticket = server.get("/api/v1/tickets/1?worksite=%2Fwork%2Frepo");
+    let ticket = server.get(&ticket_one(server, ""));
     ticket["conversation_id"].as_i64().expect("an id")
 }
 
@@ -327,7 +333,7 @@ fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
     let line = line(&server);
     let start = say(&server, line, &Script::then_say([claim], "claimed"));
     progress(&server, line, start, "answered");
-    let ticket = server.get("/api/v1/tickets/1?worksite=%2Fwork%2Frepo");
+    let ticket = server.get(&ticket_one(&server, ""));
     assert_eq!(
         (&ticket["state"], &ticket["holder"]["kind"]),
         (&json!("claimed"), &json!("operator"))
@@ -406,7 +412,7 @@ fn a_call_that_comes_again_does_nothing_twice() {
     let next = crew
         .ask(&server, "/agent/v1/session", &json!({"conversation": "x"}))
         .json();
-    assert!(next["rules"].as_str().expect("rules").contains("Operator"));
+    assert_eq!(next["rules"], Value::Null);
     assert_eq!(next["tools"].as_array().expect("tools").len(), 12);
 }
 
@@ -437,7 +443,7 @@ fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
         let (worked, text) = crew.tool(&server, name, name, arguments);
         assert!(!worked && text.contains(word), "{name}: {text}");
     }
-    let ticket = server.get("/api/v1/tickets/1?worksite=%2Fwork%2Frepo");
+    let ticket = server.get(&ticket_one(&server, ""));
     assert_eq!(ticket["state"], "ready");
 }
 
@@ -648,7 +654,11 @@ fn a_foreman_sends_a_job_out_and_keeps_notes() {
     let guard = &brief["guards"][0];
     assert_eq!(guard["kind"], "writes_only_in");
     let folders = guard["folders"].as_array().expect("folders");
-    assert!(folders.iter().all(|folder| folder != "/work/repo"));
+    assert!(
+        folders
+            .iter()
+            .all(|folder| folder != &json!(crew.home.path("repo")))
+    );
 
     let tool = |call: &str, name: &str, arguments: Value| {
         let done = crew.tool(&server, call, name, arguments.clone());
@@ -687,12 +697,17 @@ fn a_foreman_sends_a_job_out_and_keeps_notes() {
         ["JOB LEVEL", "heron default", "swift default", "tern low"]
     );
 
-    let work = json!({"number": 1, "job": "Swift", "text": "This one first."});
+    let work =
+        json!({"number": 1, "job": "Swift", "note": "This one first.", "blueprint": "not_needed"});
     assert!(tool("a", "assign_ticket", work).0);
     let said = posts(&server, ticket_line(&server));
     let told: Vec<_> = said
         .iter()
-        .filter(|p| p["text"] == "This one first.")
+        .filter(|p| {
+            p["text"]
+                .as_str()
+                .is_some_and(|text| text.contains("This one first."))
+        })
         .collect();
     assert_eq!(told.len(), 1);
     assert_eq!(

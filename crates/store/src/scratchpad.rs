@@ -4,8 +4,8 @@ use crate::conversations::key_taken;
 use crate::{Result, Store, changes, fleet, stored};
 use hopper_domain::conversations;
 use hopper_domain::scratchpad::{
-    NewEntry, check_not_struck, check_room, check_search, entries_to_read, may_read_all, may_use,
-    strike_reason,
+    NewEntry, check_is_rule, check_not_struck, check_room, check_search, entries_to_read,
+    may_read_all, may_use, strike_reason,
 };
 use hopper_domain::{Caller, FloorId, Refusal, WorksiteKey};
 use hopper_protocol::{ChangeBody, EntriesResponse, Entry};
@@ -83,6 +83,20 @@ fn one(db: &Connection, worksite: &WorksiteKey, id: i64) -> Result<Entry> {
     )?
     .pop()
     .ok_or_else(|| Refusal::not_found(format!("there is no entry S{id} in this worksite")).into())
+}
+
+/// The words of standing rules, by number and in that order.
+pub(crate) fn rules_by_number(
+    db: &Connection,
+    worksite: &WorksiteKey,
+    numbers: &[i64],
+) -> Result<Vec<String>> {
+    let rule = |id: &i64| {
+        let entry = one(db, worksite, *id)?;
+        check_is_rule(*id, entry.standing_rule, entry.struck_at.is_some())?;
+        Ok(entry.text)
+    };
+    numbers.iter().map(rule).collect()
 }
 
 impl Store {

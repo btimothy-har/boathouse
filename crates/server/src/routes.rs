@@ -267,8 +267,11 @@ async fn assign_ticket(
     Asked(asked): Asked<InWorksite>,
     Body(wanted): Body<AssignTicket>,
 ) -> Answer<AssignResponse> {
-    app.store(move |store| {
-        store.assign_ticket(&who.caller, &asked.worksite, number, &wanted, now())
+    let crew = std::sync::Arc::clone(&app.crew);
+    app.work(move |store| {
+        let hand_in = crew.hand_in(&asked.worksite)?;
+        let worksite = &asked.worksite;
+        Ok(store.assign_ticket(&who.caller, worksite, number, &wanted, hand_in, now())?)
     })
     .await
     .map(|assigned| Json(assigned.response))

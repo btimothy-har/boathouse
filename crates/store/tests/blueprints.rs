@@ -8,10 +8,10 @@ use hopper_domain::blueprints::{
     Change, Check, Evidence, Finding, ItemAnswer, ItemId, ItemState, Outcome, Report, Seen, Stage,
     StepKind,
 };
-use hopper_domain::tickets::{TicketNumber, TicketState};
+use hopper_domain::tickets::{BlueprintChoice, HandIn, TicketNumber, TicketState};
 use hopper_domain::{AgentId, Caller::Human, JobId, WorksiteKey};
 use hopper_protocol::*;
-use hopper_store::{CopyRecord, Store};
+use hopper_store::{Assigned, CopyRecord, Store, WriteEntry};
 
 /// Job 1 holds a ticket and has a working copy.
 fn start(store: &Store) -> TicketNumber {
@@ -364,4 +364,129 @@ fn a_blueprint_that_was_stored_before_findings_had_evidence_still_opens_and_goes
         end(&store, "again").blueprint.stage,
         Stage::Checking { .. }
     ));
+}
+
+fn assign(store: &Store, number: TicketNumber, wanted: &AssignTicket) -> Assigned {
+    let done = store.assign_ticket(&foreman(1), &repo(), number, wanted, HandIn::Commit, 45);
+    done.expect("assign")
+}
+
+fn to_job_one(note: &str, blueprint: BlueprintChoice) -> AssignTicket {
+    AssignTicket {
+        job_id: JobId::mint(1),
+        text: Some(note.into()),
+        rules: vec![],
+        limits: vec![],
+        blueprint: Some(blueprint),
+        seen_holder: None,
+        key: None,
+    }
+}
+
+fn newest_post(store: &Store, assigned: &Assigned) -> String {
+    let conversation = assigned.response.ticket.conversation_id;
+    let page = store
+        .posts(&Human, conversation, None, None)
+        .expect("posts");
+    page.posts.last().expect("a post").text.clone()
+}
+
+#[test]
+fn a_blueprint_that_is_needed_has_to_be_filed_before_the_ticket_is_finished() {
+    let folder = Folder::new();
+    let store = folder.open();
+    start(&store);
+    let number = ready(&store, "more");
+    let finish = || {
+        let finish = act(TicketAction::Finish, "done");
+        store.act_on_ticket(&operator(1), &repo(), number, &finish, 60)
+    };
+    let needed = to_job_one("Start here.", BlueprintChoice::Needed);
+    for round in 1..=2 {
+        // The blueprint of the first round does not do for the second.
+        assign(&store, number, &needed);
+        moved(&store, &operator(1), number, TicketAction::Claim);
+        assert_eq!(refused(finish()), Conflict, "round {round}");
+        file_blueprint(&store, 1, &[number], &[StepKind::Build], 46).expect("a blueprint");
+        assert_eq!(refused(finish()), Conflict, "round {round}: it is open");
+        let ended = end(&store, &format!("end {round}"));
+        checked(&store, &ended, Report::default(), &format!("end {round}"));
+        assert_eq!(finish().expect("finishes").state, TicketState::Done);
+    }
+    let without = to_job_one("A typo.", BlueprintChoice::NotNeeded);
+    assign(&store, number, &without);
+    moved(&store, &operator(1), number, TicketAction::Claim);
+    assert_eq!(finish().expect("finishes").state, TicketState::Done);
+}
+
+#[test]
+fn a_job_gets_the_whole_message_once_and_then_only_the_note() {
+    let folder = Folder::new();
+    let store = folder.open();
+    start(&store);
+    let number = ready(&store, "more");
+    let note = |text: &str, standing_rule: bool| {
+        let note = WriteEntry {
+            text: text.into(),
+            evidence: None,
+            standing_rule,
+            key: None,
+        };
+        let floor = hopper_domain::FloorId::mint(1);
+        let written = store.write_entry(&foreman(1), &floor, &note, 40);
+        written.expect("a note").id
+    };
+    let (rule, other, no_rule) = (
+        note("Tests first.", true),
+        note("Never on Fridays.", true),
+        note("It is slow.", false),
+    );
+    let mut wanted = to_job_one("Start here.", BlueprintChoice::NotNeeded);
+    wanted.rules = vec![no_rule];
+    let try_it = |wanted: &AssignTicket| {
+        store.assign_ticket(&foreman(1), &repo(), number, wanted, HandIn::Commit, 45)
+    };
+    assert_eq!(
+        refused(try_it(&wanted)),
+        hopper_domain::RefusalKind::Invalid
+    );
+    wanted.rules = vec![999];
+    assert_eq!(refused(try_it(&wanted)), NotFound);
+
+    wanted.rules = vec![rule];
+    wanted.limits = vec!["Leave the API alone.".into()];
+    // Until the job has taken the ticket, a new assignment tells it everything again.
+    for _ in 1..=2 {
+        let first = assign(&store, number, &wanted);
+        assert!(!first.sent_back);
+        let said = newest_post(&store, &first);
+        assert!(said.starts_with(&format!("Please take ticket {number}, \"more\".")));
+        assert!(said.contains("on branch job/1.\n\n## Where to start\nStart here.\n\n"));
+        assert!(
+            said.contains("- Tests first.\n- Leave the API alone.\n\n"),
+            "{said}"
+        );
+        assert!(!said.contains("Fridays"));
+    }
+    let struck = store.strike_entry(
+        &foreman(1),
+        &hopper_domain::FloorId::mint(1),
+        other,
+        "over",
+        46,
+    );
+    struck.expect("strikes");
+    wanted.rules = vec![other];
+    assert_eq!(refused(try_it(&wanted)), Conflict);
+
+    moved(&store, &operator(1), number, TicketAction::Claim);
+    moved(&store, &operator(1), number, TicketAction::Finish);
+    let again = to_job_one("The test is missing.", BlueprintChoice::NotNeeded);
+    let again = assign(&store, number, &again);
+    assert!(again.sent_back);
+    assert_eq!(newest_post(&store, &again), "The test is missing.");
+    // To another job the same ticket is new.
+    let mut elsewhere = to_job_one("Go on from job 1.", BlueprintChoice::NotNeeded);
+    elsewhere.job_id = JobId::mint(2);
+    assert!(newest_post(&store, &assign(&store, number, &elsewhere)).starts_with("Please take"));
 }

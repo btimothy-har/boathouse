@@ -4,6 +4,21 @@ use crate::run::CommandOutput;
 
 type Env<'a> = [(&'a str, String)];
 
+/// Whether the repository has the remote that work is pushed to.
+pub fn has_remote(ctx: &Context<'_>, repository: &Repository) -> Result<bool, GitError> {
+    let git = Git {
+        ctx,
+        dir: &repository.main,
+    };
+    let remote = git.run(&["remote", "get-url", "origin"]);
+    match remote.code {
+        0 => Ok(true),
+        // git's own code for "no such remote". Any other failure is a real one.
+        2 => Ok(false),
+        _ => Err(failed("git remote get-url origin", &remote)),
+    }
+}
+
 /// The ref that new work starts from: the remote's default branch, fetched now, or local `main` or `master` when the
 /// repository has no remote called `origin`.
 pub(super) fn start_point(ctx: &Context<'_>, repository: &Repository) -> Result<String, GitError> {
@@ -12,12 +27,9 @@ pub(super) fn start_point(ctx: &Context<'_>, repository: &Repository) -> Result<
             ctx,
             dir: &repository.main,
         };
-        let remote = git.run(&["remote", "get-url", "origin"]);
-        match remote.code {
-            0 => fetched_default_branch(&git),
-            // git's own code for "no such remote". Any other failure is a real one.
-            2 => local_default_branch(&git, repository),
-            _ => Err(failed("git remote get-url origin", &remote)),
+        match has_remote(ctx, repository)? {
+            true => fetched_default_branch(&git),
+            false => local_default_branch(&git, repository),
         }
     })
 }

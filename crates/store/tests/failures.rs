@@ -9,7 +9,7 @@ use hopper_domain::blueprints::{Outcome, Stage, StepKind};
 use hopper_domain::deliveries::Ending;
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::fleet::Trouble;
-use hopper_domain::tickets::CloseReason;
+use hopper_domain::tickets::{CloseReason, HandIn};
 use hopper_domain::{AgentId, FloorId, JobId, SessionId};
 use hopper_protocol::*;
 use hopper_store::{Ended, NewToken, Store, StoreError, WriteEntry};
@@ -87,10 +87,13 @@ const WRITES: &[Work] = &[
         let to = AssignTicket {
             job_id: JobId::mint(1),
             text: Some("please".into()),
+            rules: vec![],
+            limits: vec![],
+            blueprint: None,
             seen_holder: None,
             key: None,
         };
-        s.assign_ticket(&Human, &repo(), number(2), &to, 50)
+        s.assign_ticket(&Human, &repo(), number(2), &to, HandIn::Commit, 50)
             .map(drop)
     }),
     ("withdraw", |s| {
@@ -222,11 +225,14 @@ fn fill(store: &Store) {
     let to = AssignTicket {
         job_id: JobId::mint(1),
         text: None,
+        rules: vec![],
+        limits: vec![],
+        blueprint: None,
         seen_holder: None,
         key: None,
     };
     store
-        .assign_ticket(&Human, &repo(), number(3), &to, 40)
+        .assign_ticket(&Human, &repo(), number(3), &to, HandIn::Commit, 40)
         .expect("assign");
     file_blueprint(store, 2, &[number(5), number(6)], &[StepKind::Build], 40).expect("a blueprint");
     for (job, title) in [(3, "g"), (1, "h")] {

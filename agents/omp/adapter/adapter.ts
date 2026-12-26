@@ -25,7 +25,7 @@ interface Guard {
 }
 
 interface Brief {
-  rules: string;
+  rules: string | null;
   tools: Tool[];
   guards: Guard[];
   state: string | null;
@@ -407,8 +407,9 @@ export default function hopper(omp: Omp): void {
   omp.on("session_branch", (_event, ctx) => open(ctx));
 
   omp.on("before_agent_start", (event, ctx) => {
-    if (ctx.agent.kind !== "main" || !known.brief) return undefined;
-    return { systemPrompt: [...event.systemPrompt, known.brief.rules] };
+    const rules = known.brief?.rules;
+    if (ctx.agent.kind !== "main" || !rules) return undefined;
+    return { systemPrompt: [...event.systemPrompt, rules] };
   });
 
   omp.on("agent_start", (_event, ctx) => {

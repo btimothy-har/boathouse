@@ -2,7 +2,7 @@ use super::*;
 use crate::Random;
 use crate::git::NETWORK_TIMEOUT;
 use crate::git::test_support::*;
-use crate::git::{Checkout, remove_copy};
+use crate::git::{Checkout, has_remote, remove_copy};
 use crate::run::{CommandRunner, RunOptions};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
@@ -74,6 +74,18 @@ fn full_copy_fetches_origin_tip_preserves_ssh_command_and_handles_nested_subfold
         s.make(&SandboxRunner, &untracked_sub).unwrap().subfolder,
         None
     );
+}
+
+#[test]
+fn a_repository_with_an_origin_has_a_remote_and_a_broken_answer_is_no_no() {
+    let s = Scratch::new("remote");
+    let repository = s.repository("r");
+    let git = Intercept::new(|_, _, _| None);
+    assert_eq!(has_remote(&s.ctx(&git), &repository), Ok(true));
+    let broken = Intercept::new(|_, _, _| Some(cmd_out(128, "", "fatal: bad config\n")));
+    assert!(has_remote(&s.ctx(&broken), &repository).is_err());
+    run_git(&s.main_dir, &["remote", "remove", "origin"]);
+    assert_eq!(has_remote(&s.ctx(&git), &repository), Ok(false));
 }
 
 #[test]

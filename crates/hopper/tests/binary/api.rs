@@ -1,6 +1,6 @@
 //! Every route, and the shape of its refusals. What the rules allow is tested in the domain and the store.
 
-use crate::machine::{Home, Server, send};
+use crate::machine::{Home, Server, empty_repository, in_address, send};
 use hopper_domain::{AgentId, FloorId, JobId, WorksiteKey};
 use hopper_store::Store;
 use serde_json::{Value, json};
@@ -163,15 +163,21 @@ fn conversations_and_posts() {
 fn a_ticket_is_handed_to_a_job_and_taken_back() {
     let home = Home::new();
     let server = home.serve();
-    add_worksite(&server);
-    file(&server, "work");
-    server.post(&one(1, "/act"), &json!({"action": "promote"}));
+    let repository = empty_repository(&home);
+    let one = |rest: &str| {
+        let worksite = in_address(&repository);
+        format!("{TICKETS}/1{rest}?worksite={worksite}")
+    };
+    server.post("/api/v1/worksites", &json!({"key": repository}));
+    let ticket = json!({"worksite": repository, "title": "work", "body": "Do it."});
+    server.post(TICKETS, &ticket);
+    server.post(&one("/act"), &json!({"action": "promote"}));
     assert!(server.stop());
 
     // Nothing starts jobs yet, so one is written down by hand.
     let job = JobId::mint(3);
     let store = Store::open(&home.path("state/hopper.db")).expect("open");
-    let worksite = WorksiteKey::parse("/work/repo").expect("a worksite");
+    let worksite = WorksiteKey::parse(&repository).expect("a worksite");
     let floor = FloorId::mint(1);
     store
         .record_floor(&floor, &worksite, &AgentId::mint(2), 1)
@@ -183,10 +189,26 @@ fn a_ticket_is_handed_to_a_job_and_taken_back() {
 
     let server = home.serve();
     let wanted = json!({"job_id": job.as_str()});
-    let done = server.post(&one(1, "/assign"), &wanted);
+    let done = server.post(&one("/assign"), &wanted);
     assert_eq!(done["assigned"], true);
     assert_eq!(done["ticket"]["assigned_to"]["name"], "swift");
-    let back = server.good("POST", &one(1, "/withdraw"), None);
+    // The job is told what to do also when the person says nothing with it.
+    let posts = done["ticket"]["conversation_id"].clone();
+    let posts = server.get(&format!("/api/v1/conversations/{posts}/posts"));
+    let told = posts["posts"]
+        .as_array()
+        .and_then(|all| all.last())
+        .expect("a post");
+    let told = told["text"].as_str().expect("words");
+    assert!(
+        told.contains("finish the ticket with the commit. Your foreman will look"),
+        "{told}"
+    );
+    assert!(
+        !told.contains("Where to start") && !told.contains("## Blueprint"),
+        "{told}"
+    );
+    let back = server.good("POST", &one("/withdraw"), None);
     assert_eq!(back["assigned_to"], Value::Null);
 }
 

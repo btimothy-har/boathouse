@@ -9,7 +9,7 @@ use crate::Role;
 use crate::wire::{Tool, ToolCall};
 use hopper_domain::blueprints::{Change, ItemId, NewStep};
 use hopper_domain::fleet::JobLevel;
-use hopper_domain::tickets::{TicketNumber, TicketState};
+use hopper_domain::tickets::{BlueprintChoice, TicketNumber, TicketState};
 use hopper_protocol::{ActOnTicket, EditTicket};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -107,7 +107,12 @@ pub struct StopBlueprint {
 pub struct AssignTicket {
     pub number: TicketNumber,
     pub job: String,
-    pub text: String,
+    pub note: String,
+    #[serde(default)]
+    pub rules: Vec<i64>,
+    #[serde(default)]
+    pub limits: Vec<String>,
+    pub blueprint: BlueprintChoice,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -232,7 +237,12 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         OPEN_JOB => fits(arguments).map(Call::OpenJob),
         RESTART_JOB => fits(arguments).map(|OneJob { job }| Call::RestartJob(job)),
         CLOSE_JOB => fits(arguments).map(|OneJob { job }| Call::CloseJob(job)),
-        ASSIGN_TICKET => fits(arguments).map(Call::AssignTicket),
+        ASSIGN_TICKET => fits(arguments).and_then(|wanted: AssignTicket| {
+            if wanted.note.trim().is_empty() {
+                return Err("the note is empty: say where to start".to_owned());
+            }
+            Ok(Call::AssignTicket(wanted))
+        }),
         WITHDRAW_ASSIGNMENT => {
             numbered::<Nothing>(arguments).map(|(number, _)| Call::WithdrawAssignment(number))
         }
