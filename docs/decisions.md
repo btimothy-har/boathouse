@@ -177,7 +177,7 @@ set-up. The command runs in `/bin/sh` with the environment of the person's login
 ## 32. Two agents cannot remind each other for ever
 
 What Hopper tells an agent in its own words wakes that agent alone, and nobody hears of the answer unless the agent
-posts it. The message about a post left without a word (decision 98) comes once for each post, and only for one that the
+posts it. The message about a post left without a word (decision 100) comes once for each post, and only for one that the
 person or a Foreman wrote. With Operators that write to each other it could go round for ever.
 
 A Foreman hears of everything in its tickets, as a count (decision 59). In the first run on a real model the Operator
@@ -203,7 +203,7 @@ whole values, so the second one changes nothing.
 
 ## 36. The last words of a turn are kept in the session alone
 
-A turn's report has them whole, and the server posts them nowhere (decision 98). So nothing cuts them, and a megabyte of
+A turn's report has them whole, and the server posts them nowhere (decision 100). So nothing cuts them, and a megabyte of
 them is in no conversation. The engines' tests read them from the report.
 
 ## 37. The Foreman's prompt is one file for every engine
@@ -355,7 +355,7 @@ and reads five at a time with `read_posts`.
 - Without anything new there is no second line. The next session of a Foreman hears of what the last one left.
 - A post in a finished ticket still reaches the Operator that finished it, until the ticket or its Job is closed.
 - It tells the person only when something was decided, finishes, goes wrong or needs them, and does so in a channel
-  (decision 97). A turn over any other news ends with whatever the model says in its own chat (decision 98).
+  (decision 99). A turn over any other news ends with whatever the model says in its own chat (decision 100).
 
 ## 60. What a person types at a terminal stays there
 
@@ -739,7 +739,7 @@ The owner tried a prototype and settled this design, one change after another.
 
 - **There is no page of what waits for the person.** What the Foreman asks is a message in a channel
   like any other, so nothing marks a question or keeps it open. Agents that are blocked or have failed are counted under
-  Agents.
+  Agents, and on the Agents toggle of a channel and of the Board (decision 97).
 - **Tickets are where agents talk to each other.** The person reads them, and can file, edit, assign, close and drag
   them. A line under the posts opens into a composer, for a word from the person now and then. It wakes the Operator
   that holds the ticket, and the Foreman counts it among its updates. It starts nobody, and nothing on a ticket counts
@@ -756,7 +756,8 @@ The owner tried a prototype and settled this design, one change after another.
 - **The Board shows the tickets that are under no other one.** A card says how many of its own are closed and leads to a
   board of those. A label finds tickets at every depth. Dragging a card names the action that leads to that state, asks
   for words where the action needs them, and never takes work from an agent. A phone and the keyboard have buttons.
-- **A ticket opens beside what it was opened from,** the Board or a channel, which stays as it was.
+- **A ticket opens beside what it was opened from,** the Board or a channel, which stays as it was. It takes turns
+  there with the panel of agents (decision 97).
 - **An agent's state is in the words of Herdr,** with those that Hopper adds. Jobs are opened by the Foreman, so the app
   has no button for it.
 - **Each worksite has a tile** in a colour of its own wherever it is named.
@@ -950,7 +951,48 @@ checked, and how it knows. Then it lists what else the change breaks. By the own
 - **The form is explained in the form.** The message says what to check and how, and is the same for every kind of step.
 - **Suggestions in a stored blueprint stay readable,** and nobody has to answer them.
 
-## 97. Every essential update for the person is in a channel, wherever the talk was
+## 97. The agents of the open worksite can stand beside a channel or the Board
+
+The owner wants to see how the agents are doing without leaving the channel they read.
+
+- **A toggle "Agents"** at the right end of the top bar of a channel and of the Board opens a panel on the right. It
+  counts the agents there that are blocked or have failed.
+- **The panel shows the open worksite alone,** that of the channel or of the Board. A Board of every worksite shows all.
+  An agent's session opens in the panel in place of the list, and can be opened on a page of its own.
+- **The open agent is in the address.** A wide screen also remembers that the panel is open, for Channels and for the
+  Board each. A phone starts without it, since there it covers the page, and the browser's back button closes it.
+- **A ticket and the panel take turns** on the right. A narrow window gives up the list of channels for the panel.
+- **On a phone, what is covered is not read.** Nothing in a channel counts as seen while the panel or a ticket lies over
+  it, and none of it can be tapped or reached by keyboard.
+- **The Agents section stays** in the side bar as it was, by the owner's word. The number on Channels counts unread posts
+  only.
+- **Archive is on the channel's row** in the list, behind "⋯", and no longer in the top bar. An archived channel can be
+  opened again from its row and from its foot. #general has neither.
+
+## 98. A code of six digits signs a browser in where a link cannot reach it
+
+A link opens in whichever browser the phone picks, and inside another app that is the wrong one. So `hopper code` prints
+six digits to type or paste into the sign-in page that is already open. Six digits and five minutes are the owner's
+choice.
+
+- **The fifth wrong try ends a code,** whoever made the tries: behind a proxy everybody looks the same. At most one code
+  is open, since a new one ends the last, and only the person's key makes one. So guessing has at most 5 chances in
+  1,000,000 for each code made, which is 1 in 200,000. Slowing the tries as well would not change that number.
+- **What that costs:** who can reach the page can end a code by guessing. They cannot end a link, so the person still
+  gets in.
+- **A code is a short name for a link's row.** Both are used up by the same write, in one transaction. The code's row
+  has only its hash and its wrong tries. The hash keeps the digits out of sight, and no more: a million are soon tried
+  by whoever can read the store.
+- **A command of its own,** because it needs no address, and `hopper web` would otherwise open a code that nobody sees
+  and end the one that somebody is typing.
+- **Links keep their ten minutes.** Nobody guesses 256 random bits, so a shorter life would only be a nuisance.
+- **A page from elsewhere** in a browser cannot try a code. The request has to come from Hopper's own page, like every
+  write of a browser, and that is checked before a try is counted. So such a page cannot end a code either. A program on
+  the machine can send what it likes, and has the same five tries.
+- **A try that does not work always gets the same answer,** whether the code is wrong, used, too old or was never made.
+  What cannot be a code, such as five digits, is said to be that and is no try.
+
+## 99. Every essential update for the person is in a channel, wherever the talk was
 
 The owner's rule. The person reads the channels, so the record of what was decided and finished has to be there. It adds
 to decision 67, which says where a Foreman answers. Two things reached no channel: what was settled at the Foreman's
@@ -964,9 +1006,9 @@ terminal, and what an Operator's update brought, such as a merge.
 - **`general` is named first,** and another channel only when it fits better. With "in the channel of the subject,
   otherwise general", 5 of 60 Foremen took the ticket for that channel.
 
-The tries are in decision 98.
+The tries are in decision 100.
 
-## 98. Nothing that an agent says is posted for it
+## 100. Nothing that an agent says is posted for it
 
 The owner's word: messages never post themselves. The last message of a turn used to be posted where the turn began,
 unless the agent had posted there itself. For a Foreman that held in tickets and never in channels. So the prompt and
@@ -1009,6 +1051,8 @@ posted it when they were told. In the last round all ten posted it at once.
 | A Foreman written to in a ticket | 0 of 10 | 1 of 10 |
 | Settled at the terminal, with a channel for the subject | 0 of 5 | 1 of 5 |
 | The four other kinds of run | 0 of 40 | 0 of 40 |
+
+||||||| e8478ed
 
 ## Open
 

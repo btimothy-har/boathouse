@@ -1,16 +1,20 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
 import { useFolded } from "../folded";
-import { go, hrefTo, type OpenTicket, parseRoute } from "../route";
+import { go, hrefTo, type OpenAgents, type OpenTicket, parseRoute, swap } from "../route";
 import { Unread } from "../ui/bits";
 import { Failure, Field, FormDialog, Toggle, useSending } from "../ui/Dialog";
 import { useEscape } from "../ui/escape";
 import { FoldIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
+import { usePhone } from "../ui/phone";
 import { Page, Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
-import type { Conversation, Worksite, WorksiteKey } from "../wire";
-import { agentId, channelsIn, GENERAL } from "../words";
+import type { AgentId, Conversation, Worksite, WorksiteKey } from "../wire";
+import { agentId, channelsIn } from "../words";
+import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
+import { ChannelMore } from "./ChannelMore";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
 import { bringOnline, isOffline, Presence, useForeman } from "./Foreman";
 import { SessionPage } from "./Session";
@@ -22,13 +26,33 @@ const LIST = hrefTo({ view: "channels", conversation: null });
 export function ChannelsView({
   conversation,
   ticket = null,
+  agents,
 }: {
   conversation: number | null;
   ticket?: OpenTicket | null;
+  /** What the address says the panel of agents shows. */
+  agents?: OpenAgents | undefined;
 }) {
   useTitle(conversation ? null : "Channels");
-  const back = hrefTo({ view: "channels", conversation });
-  useEscape(ticket && back);
+  const all = useQuery(queries.conversations(true)).data?.conversations ?? [];
+  const channelOf = (id: number | null) =>
+    all.find((one) => one.id === id && one.kind === "channel");
+  // The panel is about the worksite of a channel, so there is none without one.
+  const worksite = channelOf(conversation)?.worksite;
+  const hrefWith = (shows?: OpenAgents, id = conversation) =>
+    hrefTo({ view: "channels", conversation: id, ...(shows && { agents: shows }) });
+  const panel = useAgentsPanel({
+    page: "channels",
+    shows: agents,
+    covered: ticket !== null,
+    hrefWith,
+  });
+  const open = worksite !== undefined && panel.open;
+  // A phone shows one thing at a time. The address says so before the channel's worksite is known.
+  const phone = usePhone();
+  const covered = phone && (ticket !== null || agents !== undefined);
+  const back = hrefWith(agents);
+  useEscape(ticket ? back : open && panel.agent ? panel.listHref : null);
 
   /** A link to a ticket opens it beside the conversation, which stays as it is. In a new tab it is on the board. */
   const beside = (event: MouseEvent) => {
@@ -41,22 +65,63 @@ export function ChannelsView({
     if (route.view !== "ticket" || link.origin !== location.origin) return;
     event.preventDefault();
     const { worksite, number } = route;
-    go({ view: "channels", conversation, ticket: { worksite, number } });
+    go({
+      view: "channels",
+      conversation,
+      ticket: { worksite, number },
+      ...(agents && { agents }),
+    });
   };
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only changes where the links inside lead
     // biome-ignore lint/a11y/useKeyWithClickEvents: a key on a link is a click
-    <div class={ticket ? "channels-split open" : "channels-split"} onClick={beside}>
-      <Split name="Conversations" list={<Sidebar open={conversation} />}>
-        {conversation && <OpenConversation key={conversation} id={conversation} />}
+    <div
+      class={["channels-split", (ticket || open) && "open", open && "with-agents"]
+        .filter(Boolean)
+        .join(" ")}
+      onClick={beside}
+    >
+      <Split
+        name="Conversations"
+        list={
+          <Sidebar
+            open={conversation}
+            // The panel stays on what it shows for as long as the worksite stays.
+            hrefOf={(one) =>
+              hrefWith(channelOf(one.id)?.worksite === worksite ? agents : undefined, one.id)
+            }
+            agentHref={worksite === undefined ? undefined : panel.agentHref}
+          />
+        }
+      >
+        {conversation && (
+          <OpenConversation
+            key={conversation}
+            id={conversation}
+            agentHref={panel.agentHref}
+            covered={covered}
+            tools={worksite !== undefined && <AgentsToggle worksite={worksite} panel={panel} />}
+          />
+        )}
       </Split>
       {ticket && <TicketBeside ticket={ticket} back={back} />}
+      {open && <AgentsPanel worksite={worksite} panel={panel} />}
     </div>
   );
 }
 
-function Sidebar({ open }: { open: number | null }) {
+function Sidebar({
+  open,
+  hrefOf,
+  agentHref,
+}: {
+  open: number | null;
+  /** Where the row of a channel leads. */
+  hrefOf: (channel: Conversation) => string;
+  /** Where the Foreman of the open worksite leads. */
+  agentHref: ((agent: AgentId) => string) | undefined;
+}) {
   const [archived, setArchived] = useState(false);
   const conversations = useQuery(queries.conversations(archived));
   const leaving = useSending(signOut);
@@ -73,6 +138,8 @@ function Sidebar({ open }: { open: number | null }) {
             key={worksite.key}
             worksite={worksite}
             open={open}
+            hrefOf={hrefOf}
+            agentHref={agentHref}
             conversations={all.conversations.filter((one) => one.worksite === worksite.key)}
           />
         )}
@@ -94,10 +161,14 @@ function WorksiteGroup({
   worksite,
   conversations,
   open,
+  hrefOf,
+  agentHref,
 }: {
   worksite: Worksite;
   conversations: Conversation[];
   open: number | null;
+  hrefOf: (channel: Conversation) => string;
+  agentHref: ((agent: AgentId) => string) | undefined;
 }) {
   const [opening, setOpening] = useState(false);
   const [folded, setFolded] = useFolded(worksite.key);
@@ -121,7 +192,12 @@ function WorksiteGroup({
             <WorksiteMark worksite={worksite.key} size="large" />
           </button>
         </h2>
-        {foreman !== undefined && <Presence foreman={foreman} />}
+        {foreman !== undefined && (
+          <Presence
+            foreman={foreman}
+            hrefOf={conversations.some((one) => one.id === open) ? agentHref : undefined}
+          />
+        )}
         <button
           type="button"
           class="icon-button"
@@ -135,7 +211,7 @@ function WorksiteGroup({
         {shown.map((one) => (
           <li key={one.id}>
             <a
-              href={hrefTo({ view: "channels", conversation: one.id })}
+              href={hrefOf(one)}
               class={one.unread > 0 ? "row has-unread" : "row"}
               aria-current={one.id === open ? "page" : undefined}
             >
@@ -144,6 +220,7 @@ function WorksiteGroup({
               {one.archived_at !== null && <span class="quiet">archived</span>}
               <Unread count={one.unread} />
             </a>
+            {one.kind === "channel" && <ChannelMore channel={one} />}
           </li>
         ))}
       </ul>
@@ -176,13 +253,28 @@ function OpenChannelDialog({ worksite, onClose }: { worksite: Worksite; onClose:
   );
 }
 
-function OpenConversation({ id }: { id: number }) {
+function OpenConversation({
+  id,
+  agentHref,
+  tools,
+  covered,
+}: {
+  id: number;
+  agentHref: (agent: AgentId) => string;
+  tools: ComponentChildren;
+  /** Something lies on top of all of it, so nobody sees its posts. */
+  covered: boolean;
+}) {
   const answer = useQuery(queries.posts(id));
   const conversation = answer.data?.conversation;
   if (conversation?.kind === "ticket") {
     return <ToTicket worksite={conversation.worksite} number={conversation.number} />;
   }
-  if (conversation?.kind === "channel") return <Channel conversation={conversation} />;
+  if (conversation?.kind === "channel") {
+    return (
+      <Channel conversation={conversation} agentHref={agentHref} tools={tools} covered={covered} />
+    );
+  }
   if (conversation?.kind === "direct") return <AgentOf conversation={conversation} />;
   return (
     <Page title="Conversation" back={LIST}>
@@ -194,7 +286,7 @@ function OpenConversation({ id }: { id: number }) {
 /** A ticket is talked about on its own page, whatever address led here. */
 function ToTicket({ worksite, number }: { worksite: WorksiteKey; number: number }) {
   useEffect(() => {
-    location.replace(hrefTo({ view: "ticket", worksite, number }));
+    swap(hrefTo({ view: "ticket", worksite, number }));
   }, [worksite, number]);
   return null;
 }
@@ -205,11 +297,22 @@ function AgentOf({ conversation }: { conversation: Extract<Conversation, { kind:
   return id && <SessionPage id={id} />;
 }
 
-function Channel({ conversation }: { conversation: Extract<Conversation, { kind: "channel" }> }) {
+function Channel({
+  conversation,
+  agentHref,
+  tools,
+  covered,
+}: {
+  conversation: Extract<Conversation, { kind: "channel" }>;
+  covered: boolean;
+  agentHref: (agent: AgentId) => string;
+  /** Stands at the right end of the bar. */
+  tools: ComponentChildren;
+}) {
   const { id, name } = conversation;
   const archived = conversation.archived_at !== null;
-  const archiving = useSending(async () => {
-    await api.editChannel(id, { archived: !archived });
+  const opening = useSending(async () => {
+    await api.editChannel(id, { archived: false });
     cache.again(queries.posts(id).path);
   });
 
@@ -219,14 +322,14 @@ function Channel({ conversation }: { conversation: Extract<Conversation, { kind:
       await bringOnline(conversation.worksite, foreman);
   });
 
-  const button = (words: string) => (
+  const reopen = (
     <button
       type="button"
       class="button"
-      disabled={archiving.sending}
-      onClick={() => void archiving.send()}
+      disabled={opening.sending}
+      onClick={() => void opening.send()}
     >
-      {words}
+      Open it again
     </button>
   );
 
@@ -235,21 +338,18 @@ function Channel({ conversation }: { conversation: Extract<Conversation, { kind:
       title={`#${name}`}
       lead={<WorksiteMark worksite={conversation.worksite} />}
       back={LIST}
-      // Every worksite keeps its general channel.
       tools={
         <div class="channel-tools">
-          {foreman !== undefined && <Presence foreman={foreman} />}
-          {!archived && name !== GENERAL && button("Archive")}
+          {foreman !== undefined && <Presence foreman={foreman} hrefOf={agentHref} />}
+          {tools}
         </div>
       }
       scrolls={false}
       foot={
         <>
-          <Failure message={archiving.failure} />
+          <Failure message={opening.failure} />
           {archived ? (
-            <p class="archived">
-              This channel is archived and takes no posts. {button("Open it again")}
-            </p>
+            <p class="archived">This channel is archived and takes no posts. {reopen}</p>
           ) : (
             <>
               <PostComposer
@@ -269,7 +369,7 @@ function Channel({ conversation }: { conversation: Extract<Conversation, { kind:
       }
     >
       <FromTheEnd>
-        <Posts id={id} />
+        <Posts id={id} covered={covered} />
       </FromTheEnd>
     </Page>
   );

@@ -1,0 +1,73 @@
+/*
+ * The named values. Every size and distance in the other style files hangs on one of them, which
+ * `tests/styles.test.ts` checks. Lengths are written out here alone.
+ *
+ * --text-scale    text, and what is as large as the text in it: icons, avatars, badges, reading widths
+ * --room          distances
+ * --line          the height of a line of text
+ * --control-room  the smallest heights of buttons, fields and rows
+ *
+ * A browser picks them in Settings. The smallest text and the tightest spacing have every factor at 1.
+ */
+:root {
+  --text-scale: 1.1;
+  --line: 1.5;
+  --room: 1.35;
+  --control-room: 1.12;
+
+  /* The side bars hold words side by side, so they grow with the text, if not as fast. */
+  --sections-width: calc(4.75rem * var(--text-scale) + 1rem * (var(--room) - 1));
+  /* A narrow window keeps most of its width for what lies beside the list. */
+  --list-width: min(36vw, 17rem * (1 + (var(--text-scale) - 1) * 0.7));
+  /* Five of these fit beside the side bar in a window 1280px wide, at this spacing and every text size. */
+  --column-least: 12.75rem;
+  /* What lies beside takes its width from the conversation or the board, so it does not grow. */
+  --beside-board: clamp(24rem, 40%, 38rem);
+  --beside-channels: clamp(22rem, 34%, 36rem);
+  --beside-over: 26rem;
+  /* The agents' panel where the list of channels gives way to it. */
+  --beside-docked: minmax(20rem, 45%);
+}
+
+:root[data-text="small"] {
+  --text-scale: 1;
+}
+
+:root[data-text="large"] {
+  --text-scale: 1.25;
+}
+
+:root[data-text="larger"] {
+  --text-scale: 1.4;
+}
+
+:root[data-spacing="tight"] {
+  --line: 1.47;
+  --room: 1;
+  --control-room: 1;
+}
+
+:root[data-spacing="roomy"] {
+  --line: 1.6;
+  --room: 1.75;
+  --control-room: 1.25;
+  --column-least: 12rem;
+}
+
+/* Today's columns are wider. With any more of either setting, five of them no longer fit. */
+:root[data-text="small"][data-spacing="tight"] {
+  --column-least: 13.5rem;
+}
+
+/* A phone has less width to give away, and its controls are as tall as a finger already. */
+@media (max-width: 47.99rem) {
+  :root {
+    --room: 1.2;
+    --control-room: 1;
+  }
+
+  :root[data-spacing="roomy"] {
+    --room: 1.45;
+    --control-room: 1.1;
+  }
+}

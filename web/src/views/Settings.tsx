@@ -5,6 +5,7 @@ import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type { EditSettings, EngineChoice, EnginesResponse, SettingsResponse } from "../wire";
 import { EngineField, EngineList, ROLES } from "./Engines";
+import { Look } from "./Look";
 import { ModelFields, type ModelsByEngine } from "./Models";
 import { WorksiteSettings } from "./WorksiteSettings";
 
@@ -55,6 +56,7 @@ export function SettingsView() {
             <Notices settings={held} />
             <General settings={held} engines={engines} />
             <WorksiteSettings settings={held} engines={engines.data} />
+            <Look />
             <OnlyInTheFile settings={held} />
           </div>
         )}

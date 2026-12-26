@@ -49,10 +49,15 @@ The person's own key is in a file that only they can read. The command line send
 gets a link that works once and for ten minutes. The browser follows the link and gets the cookie `hopper_session`,
 which scripts cannot read. With that cookie, a write must come from the same origin: the browser says so by itself.
 
+Where a link cannot reach the browser, the command line gets a code of six digits instead, and the sign-in page sends
+it. A code works once and for five minutes. The fifth wrong try ends it, and so does a newer code.
+
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `POST /api/v1/sign-in-links` | Nothing. Only with the person's key, never in a browser | `LinkResponse` |
 | `GET /sign-in?t=…` | | Uses the link up, sets the cookie and redirects to `/`. A bad link redirects to `/?sign-in=failed` |
+| `POST /api/v1/sign-in-codes` | Nothing. Only with the person's key, never in a browser | `CodeResponse` |
+| `POST /api/v1/sign-in` | `SignIn`. Needs no sign-in, and must come from the same origin | `204`, and sets the cookie. `403` for every code that does not work, with one message for all |
 | `GET /api/v1/me` | | `Me` |
 | `POST /api/v1/sign-out` | Nothing | `204`. Ends this browser's sign-in and its live feeds |
 | `GET /api/v1/health` | Needs no sign-in | `204` once the server can answer |
