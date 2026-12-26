@@ -732,3 +732,19 @@ fn the_devils_advocate_only_reads_and_works_with_what_is_set_for_subagents() {
         assert!(worked.iter().any(|one| *one == expected), "{worked:?}");
     }
 }
+
+#[test]
+fn a_post_wakes_an_agent_whose_turn_failed() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let mut run = rig.start();
+    model.refuse(Some(400));
+    let post = run.server.post(&Script::say("Done.").words());
+    assert_eq!(run.end_of(&post).how, Ending::Failed);
+    model.refuse(None);
+    let post = run.server.post(&Script::say("Done again.").words());
+    let end = run.end_of(&post);
+    assert_eq!(end.how, Ending::Finished);
+    assert_eq!(end.answer.as_deref(), Some("Done again."));
+}

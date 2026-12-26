@@ -231,8 +231,8 @@ it shows as ended with open work. Closing it releases what it holds and takes ba
 
 After a restart of the machine nobody should have to start ten agents by hand, and none of them did anything wrong. An
 agent whose own program ended or was killed stays ended until a person restarts it: it could end again at once, for
-ever. Both go on with the same conversation. When the engine no longer has it, the agent starts a new one, because what
-it was told is still in Hopper.
+ever. Its Foreman can too (decision 95). Both go on with the same conversation. When the engine no longer has it, the
+agent starts a new one, because what it was told is still in Hopper.
 
 ## 43. Set-up commands for working copies are in `settings.json`
 
@@ -247,7 +247,7 @@ The tickets are the forum, by the owner's decision, and nobody has to remember a
 ## 46. Tool calls that start or end programs wait for each other
 
 A session sends a call again when the answer got lost, also while the first one is still at work. Writes to the store
-carry a key made of the call. Opening, restarting and closing a Job cannot be undone with a transaction, so the server
+carry a key made of the call. Opening, reopening and closing a Job cannot be undone with a transaction, so the server
 keeps their last 200 answers in memory, and a call that comes again waits for the first. After a restart of the server
 the rules have to do: the name is taken, or the Job is closed.
 
@@ -919,6 +919,21 @@ replaces it, the same on every engine. Operators keep their engine's prompt.
   `--system-prompt-file` 2.1.355 never runs that hook, which also adds the standing rules, and they would be lost.
 - **The server sends only what it alone knows:** the standing rules, and that a checkout has only some folders.
 - **How to merge and how to publish are skills,** read when they are needed.
+
+## 95. A Foreman reaches an Operator with a message, and never cuts it off
+
+A Foreman could restart a Job at any time. In a trial it wrote to an idle Operator and then restarted it, twice, which
+cut off the turn that its message had begun. The Operator was then idle, and nobody heard of it. By the owner's decision
+that tool is gone, since a message does most of what it was for.
+
+- **A message steers an Operator that works and wakes one that is idle or whose turn failed.** Tests on both real
+  engines hold it to that.
+- **`reopen_job` starts one whose program ended,** in the same conversation and working copy. It is refused while the
+  Operator runs.
+- **One that hangs** is given up: closing the Job saves what was not committed as a patch, and the ticket goes to
+  another one.
+- **The person keeps Stop and Restart in the app.** Only a restart helps an Operator of omp that found no model. Claude
+  Code takes no message after a Stop until somebody has typed (decision 77), so the person who stopped one starts it.
 
 ## Open
 

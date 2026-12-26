@@ -4,10 +4,13 @@ use hopper_fake_engine::real::Requests;
 use hopper_fake_engine::{Script, Step, http};
 use serde_json::{Value, json};
 use std::net::TcpStream;
+use std::sync::{Arc, Mutex, PoisonError};
 
 #[derive(Clone, Default)]
 pub struct Model {
     requests: Requests,
+    /// What it answers instead of playing a script.
+    refusal: Arc<Mutex<Option<u16>>>,
 }
 
 impl Model {
@@ -17,6 +20,11 @@ impl Model {
         let serving = model.clone();
         let address = http::listen(move |stream| serving.serve(stream));
         (model, address.port())
+    }
+
+    /// Refuses everybody with this status from now on, or no longer.
+    pub fn refuse(&self, status: Option<u16>) {
+        *self.refusal.lock().unwrap_or_else(PoisonError::into_inner) = status;
     }
 
     /// Everything it was asked, oldest first.
@@ -34,6 +42,13 @@ impl Model {
             return;
         }
         let number = self.requests.add(&body);
+        let refusal = *self.refusal.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(status) = refusal {
+            let error = json!({"type": "invalid_request_error", "message": "no"});
+            let error = json!({"type": "error", "error": error});
+            let _ = http::answer(stream, status, "application/json", &error.to_string());
+            return;
+        }
         let (block, reason) = match play(&body) {
             Play::Call(name, input) => (
                 json!({"type": "tool_use", "id": format!("toolu_{number}"), "name": name, "input": input}),

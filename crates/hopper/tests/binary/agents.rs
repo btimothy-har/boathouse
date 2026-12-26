@@ -715,9 +715,8 @@ fn a_foreman_sends_a_job_out_and_keeps_notes() {
         operator().as_str()
     );
     let word = json!({"ticket": 1, "text": "Look here.", "mentions": ["swift"]});
-    // It may be in the middle of a turn, and the foreman must not think that a post has stopped it.
-    let (posted, answer) = tool("p", "post", word);
-    assert!(posted && answer.contains("does not stop"), "{answer}");
+    // A foreman that hears of more than that does more than that.
+    assert_eq!(tool("p", "post", word), (true, "Posted.".to_owned()));
     let last = posts(&server, ticket_line(&server)).pop().expect("a post");
     assert_eq!(
         last["receipts"][0]["agent"]["agent_id"],

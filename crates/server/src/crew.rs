@@ -289,13 +289,34 @@ impl Crew {
         }
     }
 
-    pub fn restart(self: &Arc<Self>, who: &Caller, agent: &AgentId) -> Result<Agent, ApiError> {
-        let record = self.alone(agent, || {
-            if matches!(self.store.agent(agent)?.run, Run::Closed { .. }) {
-                return Ok(self.store.run_again(who, agent, now())?);
-            }
+    fn run_again(&self, who: &Caller, agent: &AgentId) -> Result<AgentRecord, ApiError> {
+        // The store refuses a closed one.
+        if !matches!(self.store.agent(agent)?.run, Run::Closed { .. }) {
             self.end_last(agent)?;
-            Ok(self.store.run_again(who, agent, now())?)
+        }
+        Ok(self.store.run_again(who, agent, now())?)
+    }
+
+    pub fn restart(self: &Arc<Self>, who: &Caller, agent: &AgentId) -> Result<Agent, ApiError> {
+        let record = self.alone(agent, || self.run_again(who, agent))?;
+        self.launch_soon(agent);
+        Ok(self.view(record))
+    }
+
+    /// Starts an agent again whose program ended. One that still runs is reached with a post, and keeps its turn.
+    pub fn reopen(self: &Arc<Self>, who: &Caller, agent: &AgentId) -> Result<Agent, ApiError> {
+        let record = self.alone(agent, || {
+            if matches!(
+                self.store.agent(agent)?.run,
+                Run::Preparing | Run::Running { .. }
+            ) {
+                return Err(Refusal::conflict(
+                    "that operator still runs: write to it in its ticket. If it hangs, close the job and assign the \
+                     ticket to another one",
+                )
+                .into());
+            }
+            self.run_again(who, agent)
         })?;
         self.launch_soon(agent);
         Ok(self.view(record))

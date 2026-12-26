@@ -28,7 +28,7 @@ pub enum Call {
     ListJobs,
     ReadScreen(String),
     OpenJob(OpenJob),
-    RestartJob(String),
+    ReopenJob(String),
     CloseJob(String),
     AssignTicket(AssignTicket),
     WithdrawAssignment(TicketNumber),
@@ -235,7 +235,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         LIST_JOBS => fits::<Nothing>(arguments).map(|_| Call::ListJobs),
         READ_SCREEN => fits(arguments).map(|OneJob { job }| Call::ReadScreen(job)),
         OPEN_JOB => fits(arguments).map(Call::OpenJob),
-        RESTART_JOB => fits(arguments).map(|OneJob { job }| Call::RestartJob(job)),
+        REOPEN_JOB => fits(arguments).map(|OneJob { job }| Call::ReopenJob(job)),
         CLOSE_JOB => fits(arguments).map(|OneJob { job }| Call::CloseJob(job)),
         ASSIGN_TICKET => fits(arguments).and_then(|wanted: AssignTicket| {
             if wanted.note.trim().is_empty() {
@@ -363,7 +363,7 @@ const POST: &str = "post";
 const LIST_JOBS: &str = "list_jobs";
 const READ_SCREEN: &str = "read_screen";
 const OPEN_JOB: &str = "open_job";
-const RESTART_JOB: &str = "restart_job";
+const REOPEN_JOB: &str = "reopen_job";
 const CLOSE_JOB: &str = "close_job";
 const ASSIGN_TICKET: &str = "assign_ticket";
 const WITHDRAW_ASSIGNMENT: &str = "withdraw_assignment";
