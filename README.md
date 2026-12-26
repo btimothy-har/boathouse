@@ -17,7 +17,15 @@ curl -fsSL https://raw.githubusercontent.com/btimothy-har/hopper/main/scripts/in
 
 On macOS with Apple silicon and on Linux, this checks the download, puts `hopper` in `~/.local/bin` and starts its server,
 now and at every login. `hopper upgrade` brings it up to date. It needs git, Herdr's core, and omp or Claude Code signed
-in.
+in. Herdr's core is the program that keeps the agents' terminals, and has an installer of its own:
+
+```sh
+curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+```
+
+Hopper starts with omp. To use Claude Code, choose it under Settings in the web app. It asks once whether you trust a
+repository, and its agents wait at their terminals until you answer. To answer beforehand, open the repository in Claude
+Code yourself.
 
 ### From source
 
@@ -33,7 +41,7 @@ hopper serve
 
 ## Quick start
 
-From the repository to work on, after a build from source in a second terminal with the same `PATH`:
+From the repository to work on. After a build from source, use a second terminal with the same `PATH`:
 
 ```sh
 hopper web     # opens the web app, signed in

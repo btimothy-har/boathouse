@@ -50,8 +50,16 @@ impl Script {
 
     /// The first script in a text. Whatever stands before it on its line does not matter.
     pub fn find(text: &str) -> Option<Self> {
-        text.lines()
-            .filter_map(|line| line.split_once(PLAY))
-            .find_map(|(_, script)| serde_json::from_str(script.trim()).ok())
+        text.lines().find_map(Self::in_line)
+    }
+
+    /// The last one. A checker reads what was said since the last look after the criteria.
+    pub fn find_last(text: &str) -> Option<Self> {
+        text.lines().rev().find_map(Self::in_line)
+    }
+
+    fn in_line(line: &str) -> Option<Self> {
+        let (_, script) = line.split_once(PLAY)?;
+        serde_json::from_str(script.trim()).ok()
     }
 }

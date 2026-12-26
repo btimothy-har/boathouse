@@ -1475,6 +1475,7 @@ export const waiting = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -1485,6 +1486,7 @@ export const waiting = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -1496,6 +1498,7 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -1503,6 +1506,7 @@ export const waiting = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -1511,6 +1515,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -1638,6 +1643,7 @@ export const waiting = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -1648,6 +1654,7 @@ export const waiting = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -1659,6 +1666,7 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -1666,6 +1674,7 @@ export const waiting = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -1674,6 +1683,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -1801,6 +1811,7 @@ export const waiting = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -1811,6 +1822,7 @@ export const waiting = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -1822,6 +1834,7 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -1829,6 +1842,7 @@ export const waiting = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -1837,6 +1851,7 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -1965,6 +1980,7 @@ export const waiting = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -1975,6 +1991,7 @@ export const waiting = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -1986,6 +2003,7 @@ export const waiting = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -1993,6 +2011,7 @@ export const waiting = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -2001,6 +2020,181 @@ export const waiting = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": null,
+              "remark": "It still does",
+              "state": "accepted"
+            }
+          ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
+          "ended": null
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": null
+        }
+      ],
+      "stage": "held",
+      "hold": 3,
+      "because": {
+        "kind": "not_checked",
+        "what": [
+          {
+            "criterion": "It prints on paper",
+            "missing": "A printer"
+          }
+        ]
+      },
+      "count": 3,
+      "created_at": 1800000000000,
+      "updated_at": 1800000060000
+    },
+    {
+      "id": 6,
+      "worksite": "/work/repo",
+      "operator": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "goals": [
+        "The board shows what comes next"
+      ],
+      "tickets": [
+        4
+      ],
+      "steps": [
+        {
+          "kind": "research",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "unchecked"
+          }
+        },
+        {
+          "kind": "design",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "passed"
+          }
+        },
+        {
+          "kind": "spec",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "approved",
+            "by": "person",
+            "text": "Good enough"
+          }
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": "The board reads the ranks",
+          "looks": 2,
+          "look_due": false,
+          "items": [
+            {
+              "id": "B1",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
+              "remark": "It still does",
+              "state": "open"
+            },
+            {
+              "id": "B2",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
+              "remark": "It still does",
+              "state": "fixed",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "B3",
+              "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
+              "evidence": null,
+              "remark": "It still does",
+              "state": "resolved"
+            },
+            {
+              "id": "S1",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": null,
+              "remark": "It still does",
+              "state": "declined",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "S2",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -2178,6 +2372,7 @@ export const blueprints = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2188,6 +2383,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2199,6 +2395,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2206,6 +2403,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2214,6 +2412,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2341,6 +2540,7 @@ export const blueprints = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2351,6 +2551,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2362,6 +2563,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2369,6 +2571,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2377,6 +2580,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2500,6 +2704,7 @@ export const blueprints = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2510,6 +2715,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2521,6 +2727,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2528,6 +2735,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2536,6 +2744,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2660,6 +2869,7 @@ export const blueprints = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2670,6 +2880,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2681,6 +2892,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2688,6 +2900,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2696,6 +2909,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2819,6 +3033,7 @@ export const blueprints = [
           {
             "id": "B1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "reproduced",
               "how": "`cargo test empty_queue`"
@@ -2829,6 +3044,7 @@ export const blueprints = [
           {
             "id": "B2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": {
               "seen": "read",
               "how": "`cargo test empty_queue`"
@@ -2840,6 +3056,7 @@ export const blueprints = [
           {
             "id": "B3",
             "text": "It breaks on an empty queue.",
+            "criterion": "An empty queue shows nothing",
             "evidence": null,
             "remark": "It still does",
             "state": "resolved"
@@ -2847,6 +3064,7 @@ export const blueprints = [
           {
             "id": "S1",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "declined",
@@ -2855,6 +3073,7 @@ export const blueprints = [
           {
             "id": "S2",
             "text": "It breaks on an empty queue.",
+            "criterion": null,
             "evidence": null,
             "remark": "It still does",
             "state": "accepted"
@@ -2991,6 +3210,7 @@ export const heldBlueprints = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -3001,6 +3221,7 @@ export const heldBlueprints = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -3012,6 +3233,7 @@ export const heldBlueprints = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -3019,6 +3241,7 @@ export const heldBlueprints = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -3027,6 +3250,7 @@ export const heldBlueprints = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -3154,6 +3378,7 @@ export const heldBlueprints = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -3164,6 +3389,7 @@ export const heldBlueprints = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -3175,6 +3401,7 @@ export const heldBlueprints = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -3182,6 +3409,7 @@ export const heldBlueprints = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -3190,6 +3418,7 @@ export const heldBlueprints = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -3317,6 +3546,7 @@ export const heldBlueprints = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -3327,6 +3557,7 @@ export const heldBlueprints = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -3338,6 +3569,7 @@ export const heldBlueprints = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -3345,6 +3577,7 @@ export const heldBlueprints = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -3353,6 +3586,7 @@ export const heldBlueprints = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"
@@ -3481,6 +3715,7 @@ export const heldBlueprints = {
             {
               "id": "B1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "reproduced",
                 "how": "`cargo test empty_queue`"
@@ -3491,6 +3726,7 @@ export const heldBlueprints = {
             {
               "id": "B2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": {
                 "seen": "read",
                 "how": "`cargo test empty_queue`"
@@ -3502,6 +3738,7 @@ export const heldBlueprints = {
             {
               "id": "B3",
               "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
               "evidence": null,
               "remark": "It still does",
               "state": "resolved"
@@ -3509,6 +3746,7 @@ export const heldBlueprints = {
             {
               "id": "S1",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "declined",
@@ -3517,6 +3755,181 @@ export const heldBlueprints = {
             {
               "id": "S2",
               "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": null,
+              "remark": "It still does",
+              "state": "accepted"
+            }
+          ],
+          "checks": [
+            {
+              "number": 1,
+              "used": []
+            },
+            {
+              "number": 2,
+              "used": [
+                {
+                  "model": "a-model",
+                  "input": 12000,
+                  "output": 1300,
+                  "cache_read": 240000,
+                  "cache_write": 8000
+                }
+              ]
+            }
+          ],
+          "ended": null
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": null
+        }
+      ],
+      "stage": "held",
+      "hold": 3,
+      "because": {
+        "kind": "not_checked",
+        "what": [
+          {
+            "criterion": "It prints on paper",
+            "missing": "A printer"
+          }
+        ]
+      },
+      "count": 3,
+      "created_at": 1800000000000,
+      "updated_at": 1800000060000
+    },
+    {
+      "id": 6,
+      "worksite": "/work/repo",
+      "operator": {
+        "kind": "operator",
+        "agent_id": "ag_0000000000000002",
+        "floor_id": "fl_0000000000000001",
+        "job": {
+          "id": "jb_0000000000000001",
+          "name": "kestrel"
+        }
+      },
+      "goals": [
+        "The board shows what comes next"
+      ],
+      "tickets": [
+        4
+      ],
+      "steps": [
+        {
+          "kind": "research",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "unchecked"
+          }
+        },
+        {
+          "kind": "design",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "passed"
+          }
+        },
+        {
+          "kind": "spec",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": null,
+          "looks": 0,
+          "look_due": true,
+          "items": [],
+          "checks": [],
+          "ended": {
+            "how": "approved",
+            "by": "person",
+            "text": "Good enough"
+          }
+        },
+        {
+          "kind": "build",
+          "goal": "Show the queue in order",
+          "criteria": [
+            "The first ticket is on top"
+          ],
+          "result": "The board reads the ranks",
+          "looks": 2,
+          "look_due": false,
+          "items": [
+            {
+              "id": "B1",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": {
+                "seen": "reproduced",
+                "how": "`cargo test empty_queue`"
+              },
+              "remark": "It still does",
+              "state": "open"
+            },
+            {
+              "id": "B2",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": {
+                "seen": "read",
+                "how": "`cargo test empty_queue`"
+              },
+              "remark": "It still does",
+              "state": "fixed",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "B3",
+              "text": "It breaks on an empty queue.",
+              "criterion": "An empty queue shows nothing",
+              "evidence": null,
+              "remark": "It still does",
+              "state": "resolved"
+            },
+            {
+              "id": "S1",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
+              "evidence": null,
+              "remark": "It still does",
+              "state": "declined",
+              "answer": "It breaks on an empty queue."
+            },
+            {
+              "id": "S2",
+              "text": "It breaks on an empty queue.",
+              "criterion": null,
               "evidence": null,
               "remark": "It still does",
               "state": "accepted"

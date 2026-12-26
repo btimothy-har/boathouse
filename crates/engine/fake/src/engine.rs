@@ -103,7 +103,7 @@ impl Engine for Fake {
     }
 
     fn run_once(&self, once: &Once) -> Answered {
-        let script = Script::find(&once.prompt).unwrap_or_default();
+        let script = Script::find_last(&once.prompt).unwrap_or_default();
         let busy: u64 = script
             .steps
             .iter()

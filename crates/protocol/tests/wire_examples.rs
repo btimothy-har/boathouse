@@ -6,7 +6,7 @@
 use hopper_domain::attachments::AttachmentType;
 use hopper_domain::blueprints::{
     self, Check, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage,
-    Step, StepKind, Used,
+    Step, StepKind, Unchecked, Used,
 };
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::tickets::{
@@ -390,10 +390,11 @@ fn blueprint(stage: Stage) -> Blueprint {
                         .map(|(id, state)| Item {
                             id,
                             text: text(),
+                            criterion: (id == ItemId::Blocking(3))
+                                .then(|| "An empty queue shows nothing".into()),
                             evidence: match id {
                                 ItemId::Blocking(1) => evidence(Seen::Reproduced),
                                 ItemId::Blocking(2) => evidence(Seen::Read),
-                                // As it was found before checkers said how they know.
                                 ItemId::Blocking(_) | ItemId::Suggestion(_) => None,
                             },
                             remark: Some("It still does".into()),
@@ -428,6 +429,12 @@ fn held() -> Vec<Blueprint> {
         Reason::NotSettled,
         Reason::CheckFailed {
             why: "The engine did not answer in time".into(),
+        },
+        Reason::NotChecked {
+            what: vec![Unchecked {
+                criterion: "It prints on paper".into(),
+                missing: "A printer".into(),
+            }],
         },
         Reason::ChangeAsked { change },
     ]

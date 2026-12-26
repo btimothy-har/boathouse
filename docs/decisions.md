@@ -266,14 +266,13 @@ ended, and is never written down.
 
 ## 50. Only a report ends a step as passed
 
-A checker that fails, takes too long, says nothing about a fix or finds something without saying what leaves no report,
-and the blueprint is held. Whoever lets a step go on without a pass is written on it as `approved`. A Foreman may
-approve what an Operator declined and what three looks did not settle. By the owner's decision it may also let a step
-pass that no checker could check. It has to say why, and the reason stays on the blueprint.
+A checker that fails, takes too long, says nothing about a criterion or a fix, or finds something without saying what
+leaves no report, and the blueprint is held. Whoever lets a step go on without a pass is written on it as `approved`. A
+Foreman may approve what an Operator declined and what three looks did not settle. By the owner's decision it may also
+let a step pass that no checker could check. It has to say why, and the reason stays on the blueprint.
 
-The same goes for files. When an Operator takes up a suggestion after a look and ends the step with other files than the
-checker saw, it is checked again. On a real model one rewrote a parser that way, and the step had passed unseen. Later
-looks make no suggestions, so this comes to an end.
+The same goes for files. When an Operator ends a step with other files than the checker saw, it is checked again. On a
+real model one rewrote a parser that way, and the step had passed unseen.
 
 What the last build step is checked against, the whole change, is settled when the blueprint is filed. Asked at the
 check, git would find no change left in a branch that was merged by then. A Job's first blueprint counts from the commit
@@ -298,7 +297,7 @@ were when the step was ended, and the verdict counts. A server that was killed i
 again. If they cannot be put back, the blueprint is held.
 
 Git can do that for the files it would show, and for nothing else. Ignored files, commits and what is outside the copy
-stay as the checker left them, so its prompt asks it to leave those alone. What an Operator changes during a check is
+stay as the checker left them, so its message asks it to leave those alone. What an Operator changes during a check is
 undone too, because nobody can tell whose change it was, and `end_step` says so.
 
 ## 54. A blueprint's tickets are finished after the blueprint
@@ -523,8 +522,8 @@ carries what is wrong, how to see it, and whether the Checker reproduced it or o
 to run it where that is possible.
 
 - **It is no gate.** A fault that was only read must be fixed too, since some cannot be run.
-- **Only the Checker says which it is,** and nothing verifies it. Its instructions tell it what the word means.
-- A blueprint that was stored before has findings without this, and shows them as they were.
+- **Only the Checker says which it is,** and nothing verifies it. The form of its answer says what the word means.
+- **A criterion that fails has no such mark.** The Checker says how it knows (decision 96).
 
 ## 73. What agents leave in a repository goes 30 days after somebody last used it
 
@@ -934,6 +933,23 @@ that tool is gone, since a message does most of what it was for.
   another one.
 - **The person keeps Stop and Restart in the app.** Only a restart helps an Operator of omp that found no model. Claude
   Code takes no message after a Stop until somebody has typed (decision 77), so the person who stopped one starts it.
+
+## 96. A Checker answers for every criterion, and makes no suggestions
+
+A Checker used to list what must be fixed and what could be better. A criterion that it had not looked at went by in
+silence. It now says of each one, and at the last build step of each goal, whether it holds, fails or could not be
+checked, and how it knows. Then it lists what else the change breaks. By the owner's decision there are no suggestions.
+
+- **What could not be checked holds the blueprint** when nothing is wrong, and the Foreman is told which criterion and
+  what was missing. When something is wrong too, the Operator fixes that first, and the step is checked again.
+- **A criterion that fails is one item, however often it fails.** The item keeps the criterion's words. While it is
+  open the criterion adds no second one, and once somebody let it pass, it counts as let pass for that step.
+- **A break is what worked before and no longer does.** Without that line in the form, DeepSeek put its small remarks
+  there, and three good steps out of three went back to the Operator. With it three out of four passed.
+- **What was let pass is named in the form of the answer,** where the Checker says what the change breaks, and not in
+  the message.
+- **The form is explained in the form.** The message says what to check and how, and is the same for every kind of step.
+- **Suggestions in a stored blueprint stay readable,** and nobody has to answer them.
 
 ## Open
 

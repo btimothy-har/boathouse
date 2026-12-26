@@ -24,6 +24,7 @@ main() {
     arm64 | aarch64) arch=aarch64 ;;
     *) fail "there is no Hopper for $(uname -m)" ;;
   esac
+  [ "$os-$arch" != macos-x86_64 ] || fail "there is no Hopper for a Mac with an Intel processor"
   file=hopper-$os-$arch.tar.gz
   folder=$(mktemp -d)
   trap 'rm -rf "$folder"' EXIT

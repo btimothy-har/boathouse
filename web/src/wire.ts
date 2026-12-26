@@ -578,6 +578,8 @@ export type HoldReason =
   | { kind: "not_settled" }
   /** There is no result. `why` is for the person. */
   | { kind: "check_failed"; why: string }
+  /** The Checker found nothing wrong, and could not check these. `missing` is what it would have needed. */
+  | { kind: "not_checked"; what: { criterion: string; missing: string }[] }
   /** The Operator wants to change what it is measured by. */
   | { kind: "change_asked"; change: BlueprintChange };
 
@@ -644,11 +646,13 @@ export interface Evidence {
   how: string;
 }
 
-/** Something a Checker found. `B1` must be fixed, `S1` is a suggestion. */
+/** Something a Checker found, such as `B1`. It must be fixed. Only older blueprints have suggestions, such as `S1`. */
 export type BlueprintItem = BlueprintItemState & {
   id: string;
   text: string;
-  /** Suggestions have none, and neither have findings from before Checkers were asked for it. */
+  /** The criterion or goal that does not hold, in its own words. `text` is then how the Checker knows. */
+  criterion: string | null;
+  /** How to see what the change breaks. Nothing else has any. */
   evidence: Evidence | null;
   /** What a later look said about the fix. */
   remark: string | null;
