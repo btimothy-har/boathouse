@@ -1,12 +1,12 @@
 import { useCallback, useLayoutEffect, useState } from "preact/hooks";
 import { newKey } from "../drafts";
-import type { AgentId, WorksiteKey } from "../wire";
-import { createApi, createRequest, type Query } from "./api";
+import type { AgentId, EditSettings, WorksiteKey } from "../wire";
+import { ApiError, createApi, createRequest, type Query, queries } from "./api";
 import { Cache, type Held } from "./cache";
 import { Connection, type FeedStatus } from "./connection";
 import { SharedFeed, type TabChannel } from "./feed";
 
-export { ApiError, mayBeLost, queries } from "./api";
+export { mayBeLost, queries } from "./api";
 export type { FeedStatus } from "./connection";
 
 /** A value that components can follow. */
@@ -95,6 +95,19 @@ export async function signOut(): Promise<void> {
   await api.signOut();
   signIn.set("out");
 }
+
+/** Saves, and shows what the server then has. When somebody else was faster, it reads what they left. */
+export async function saveSettings(change: EditSettings): Promise<void> {
+  try {
+    cache.put(queries.settings(), await api.editSettings(change));
+  } catch (error) {
+    if (isLate(error)) cache.again(queries.settings().path);
+    throw error;
+  }
+}
+
+/** Whether something was changed by somebody else in the meantime. */
+export const isLate = (error: unknown) => error instanceof ApiError && error.kind === "conflict";
 
 /** Follows the server for as long as the caller is on the page. */
 export function useFeed(): void {
