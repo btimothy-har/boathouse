@@ -74,15 +74,16 @@ export const Time = ({ at, children }: { at: number; children: string }) => (
   </time>
 );
 
-const HUES = 6;
+/** The class of one of the six colours that things are told apart by. */
+export const hue = (number: number) => `hue-${number % 6}`;
 
 /** The first letter of a name, in a colour that stays with it. The name itself stands beside it. */
 export function Avatar({ person, small = false }: { person: Person; small?: boolean }) {
   const name = personName(person);
   const sum = [...name].reduce((all, letter) => all + letter.charCodeAt(0), 0);
-  const hue = person.kind === "operator" ? `hue-${sum % HUES}` : `avatar-${person.kind}`;
+  const colour = person.kind === "operator" ? hue(sum) : `avatar-${person.kind}`;
   return (
-    <span class={small ? `avatar small ${hue}` : `avatar ${hue}`} aria-hidden="true">
+    <span class={small ? `avatar small ${colour}` : `avatar ${colour}`} aria-hidden="true">
       {name.charAt(0).toUpperCase()}
     </span>
   );

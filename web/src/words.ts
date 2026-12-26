@@ -25,22 +25,14 @@ export function personName(person: Person): string {
   }
 }
 
+/** Why something did not work, in words for the person. */
+export const whyOf = (error: unknown, otherwise = "That did not work. Try again."): string =>
+  error instanceof Error ? error.message : otherwise;
+
 /** Two entries by the same one can stand under one name. */
 export function samePerson(one: Person, other: Person): boolean {
   if (one.kind === "human" || one.kind === "program") return one.kind === other.kind;
   return "agent_id" in other && one.agent_id === other.agent_id;
-}
-
-/** What a conversation is called where it is named in a sentence or a title. */
-export function conversationName(conversation: Conversation): string {
-  switch (conversation.kind) {
-    case "channel":
-      return `#${conversation.name}`;
-    case "ticket":
-      return `#${conversation.number} ${conversation.title}`;
-    case "direct":
-      return personName(conversation.agent);
-  }
 }
 
 /** The channel that every worksite has and keeps. */

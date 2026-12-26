@@ -1,7 +1,7 @@
 import { Field } from "../ui/Dialog";
 import { readNumbers } from "../words";
 
-export interface TicketText {
+interface TicketText {
   title: string;
   body: string;
   labels: string;

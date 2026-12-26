@@ -5,12 +5,18 @@ import type { AgentId, TicketNumber, WorksiteKey } from "./wire";
 
 export type Section = "channels" | "board" | "agents" | "settings";
 
+/** Which ticket is open beside something else. */
+export interface OpenTicket {
+  worksite: WorksiteKey;
+  number: TicketNumber;
+}
+
 export type Route =
   | {
       view: "channels";
       conversation: number | null;
       /** A ticket that is open beside the conversation. */
-      ticket?: { worksite: WorksiteKey; number: TicketNumber };
+      ticket?: OpenTicket;
     }
   | {
       view: "board";

@@ -3,6 +3,7 @@ import { api } from "../data";
 import { POLL, usePolling } from "../polling";
 import { Failure } from "../ui/Dialog";
 import type { AgentId, TerminalKey } from "../wire";
+import { whyOf } from "../words";
 
 const KEYS: [TerminalKey, string, string][] = [
   ["enter", "Enter", "Enter"],
@@ -33,7 +34,7 @@ export function Terminal({ id }: { id: AgentId }) {
       await api.pressKey(id, { key: wanted });
       setText((await api.screen(id)).text);
     } catch (error) {
-      setRefused(error instanceof Error ? error.message : "That key was not pressed.");
+      setRefused(whyOf(error, "That key was not pressed."));
     }
   }
 

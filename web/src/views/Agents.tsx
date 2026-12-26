@@ -2,12 +2,13 @@ import { useState } from "preact/hooks";
 import { queries, useQuery } from "../data";
 import { hrefTo } from "../route";
 import { AgentBadge } from "../ui/bits";
+import { Toggle } from "../ui/Dialog";
 import { Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
 import type { Agent, AgentId, Worksite } from "../wire";
 import { agentId, personName } from "../words";
 import { SessionPage } from "./Session";
-import { AddPlaceDialog, ByWorksite, WorksiteMark } from "./worksites";
+import { AddWorksite, ByWorksite, WorksiteMark } from "./worksites";
 
 export function AgentsView({ agent }: { agent: AgentId | null }) {
   useTitle(agent ? null : "Agents");
@@ -20,13 +21,12 @@ export function AgentsView({ agent }: { agent: AgentId | null }) {
 
 function Fleet({ open }: { open: AgentId | null }) {
   const [closed, setClosed] = useState(false);
-  const [adding, setAdding] = useState(false);
   const agents = useQuery(queries.agents({ worksite: null, closed }));
 
   return (
     <div class="sidebar">
       <h1 class="sidebar-title">Agents</h1>
-      <ByWorksite answer={agents} none="Add a worksite to start: a repository, or a folder in one.">
+      <ByWorksite answer={agents}>
         {(worksite, all) => (
           <WorksiteAgents
             key={worksite.key}
@@ -37,19 +37,11 @@ function Fleet({ open }: { open: AgentId | null }) {
         )}
       </ByWorksite>
       <div class="sidebar-foot">
-        <button type="button" class="link" onClick={() => setAdding(true)}>
-          Add a worksite
-        </button>
-        <label>
-          <input
-            type="checkbox"
-            checked={closed}
-            onChange={(event) => setClosed(event.currentTarget.checked)}
-          />{" "}
+        <AddWorksite look="link" />
+        <Toggle on={closed} onChange={setClosed}>
           Show closed agents
-        </label>
+        </Toggle>
       </div>
-      {adding && <AddPlaceDialog onClose={() => setAdding(false)} />}
     </div>
   );
 }

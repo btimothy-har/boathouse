@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { type Answer, api, cache, queries, useQuery } from "../data";
+import { hue } from "../ui/bits";
 import { Field, FormDialog } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import type { Worksite, WorksiteKey } from "../wire";
@@ -8,12 +9,9 @@ import type { Worksite, WorksiteKey } from "../wire";
 /** Something from every worksite, in a group for each. */
 export function ByWorksite<T>({
   answer,
-  none,
   children,
 }: {
   answer: Answer<T>;
-  /** What to say while there is no worksite. */
-  none: string;
   children: (worksite: Worksite, data: T) => ComponentChildren;
 }) {
   const worksites = useQuery(queries.worksites());
@@ -23,7 +21,9 @@ export function ByWorksite<T>({
         <Loaded answer={answer}>
           {(data) => (
             <>
-              {held.worksites.length === 0 && <p class="quiet">{none}</p>}
+              {held.worksites.length === 0 && (
+                <p class="quiet">Add a worksite to start: a repository, or a folder in one.</p>
+              )}
               {held.worksites.map((worksite) => children(worksite, data))}
             </>
           )}
@@ -32,8 +32,6 @@ export function ByWorksite<T>({
     </Loaded>
   );
 }
-
-const HUES = 6;
 
 /** The mark of a worksite and its name, the same wherever it is shown. */
 export function WorksiteMark({
@@ -50,7 +48,7 @@ export function WorksiteMark({
   if (!label) return null;
   return (
     <span class={`worksite ${size}`} title={worksite}>
-      <span class={`worksite-tile hue-${index % HUES}`} aria-hidden="true">
+      <span class={`worksite-tile ${hue(index)}`} aria-hidden="true">
         {label.charAt(0).toUpperCase()}
       </span>
       <span class="worksite-name">{label}</span>
@@ -58,7 +56,20 @@ export function WorksiteMark({
   );
 }
 
-export function AddPlaceDialog({ onClose }: { onClose: () => void }) {
+/** The button that adds one, with its form. */
+export function AddWorksite({ look }: { look: "button small" | "button strong" | "link" }) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      <button type="button" class={look} onClick={() => setAdding(true)}>
+        Add a worksite
+      </button>
+      {adding && <AddDialog onClose={() => setAdding(false)} />}
+    </>
+  );
+}
+
+function AddDialog({ onClose }: { onClose: () => void }) {
   const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
   return (

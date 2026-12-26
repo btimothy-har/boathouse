@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { api, queries, ticketsMoved, useQuery } from "../data";
 import { Markdown, safeHref } from "../markdown";
-import { BOARD, hrefTo } from "../route";
+import { BOARD, hrefTo, type OpenTicket } from "../route";
 import { Fact, Labels, Progress, StateBadge, TicketLink, Time } from "../ui/bits";
 import { ActionButton } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
@@ -11,14 +11,21 @@ import { fullTime, offersFor, personName, reasonNames, type TicketOffer } from "
 import { Comment, Posts } from "./Conversation";
 import { ActionDialog, AssignDialog, EditDialog } from "./ticket-dialogs";
 
-export function TicketPage({
+/** A ticket beside the board or a channel. On a phone it takes the whole screen. */
+export const TicketBeside = ({ ticket, back }: { ticket: OpenTicket; back: string }) => (
+  <div class="beside">
+    <TicketPage key={`${ticket.number} ${ticket.worksite}`} {...ticket} back={back} />
+  </div>
+);
+
+function TicketPage({
   worksite,
   number,
   back,
 }: {
   worksite: WorksiteKey;
   number: TicketNumber;
-  /** The board without it. */
+  /** The same page without it. */
   back: string;
 }) {
   const answer = useQuery(queries.ticket(worksite, number));

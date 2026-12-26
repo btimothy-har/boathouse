@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { whyOf } from "../words";
 
 /** A form over the page. It closes when it was sent, and stays with the reason when that did not work. */
 export function FormDialog({
@@ -61,7 +62,7 @@ export function useSending(action: () => Promise<void>, onDone?: () => void) {
       await action();
       onDone?.();
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : "That did not work. Try again.");
+      setFailure(whyOf(error));
     } finally {
       busy.current = false;
       setSending(false);
@@ -106,6 +107,28 @@ export function Failure({ message }: { message: string | null }) {
     <p class="failure" role="alert">
       {message}
     </p>
+  );
+}
+
+/** A box to tick, with its words behind it. */
+export function Toggle({
+  on,
+  onChange,
+  children,
+}: {
+  on: boolean;
+  onChange: (on: boolean) => void;
+  children: string;
+}) {
+  return (
+    <label>
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(event) => onChange(event.currentTarget.checked)}
+      />{" "}
+      {children}
+    </label>
   );
 }
 

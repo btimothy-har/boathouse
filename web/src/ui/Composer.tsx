@@ -3,6 +3,7 @@ import { api } from "../data";
 import { type Draft, isEmpty, newKey, useDraft } from "../drafts";
 import { whyNot } from "../files";
 import type { Attachment, AttachmentId } from "../wire";
+import { whyOf } from "../words";
 import { Attachments } from "./Attachments";
 import { AttachIcon, SendIcon } from "./icons";
 
@@ -66,8 +67,7 @@ function DraftComposer({ draft: name, label, focused = false, onSend }: Composer
         const kept: Attachment = await api.sendFile(file);
         change({ files: [...(latest.current.files ?? []), kept] });
       } catch (error) {
-        const why = error instanceof Error ? error.message : "Try again.";
-        setFailure(`${file.name} was not sent. ${why}`);
+        setFailure(`${file.name} was not sent. ${whyOf(error)}`);
       }
       setComing((now) => now.toSpliced(now.indexOf(file.name), 1));
     }
@@ -89,7 +89,7 @@ function DraftComposer({ draft: name, label, focused = false, onSend }: Composer
       );
       setDraft({ text: "" });
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : "That could not be sent. Try again.");
+      setFailure(whyOf(error, "That could not be sent. Try again."));
     } finally {
       busy.current = false;
       setSending(false);

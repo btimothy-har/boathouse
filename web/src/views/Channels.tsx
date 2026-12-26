@@ -1,9 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
 import { useFolded } from "../folded";
-import { go, hrefTo, parseRoute, type Route } from "../route";
+import { go, hrefTo, type OpenTicket, parseRoute } from "../route";
 import { Unread } from "../ui/bits";
-import { Failure, Field, FormDialog, useSending } from "../ui/Dialog";
+import { Failure, Field, FormDialog, Toggle, useSending } from "../ui/Dialog";
 import { useEscape } from "../ui/escape";
 import { FoldIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
@@ -14,12 +14,10 @@ import { agentId, channelsIn, GENERAL } from "../words";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
 import { bringOnline, isOffline, Presence, useForeman } from "./Foreman";
 import { SessionPage } from "./Session";
-import { TicketPage } from "./Ticket";
-import { AddPlaceDialog, ByWorksite, WorksiteMark } from "./worksites";
+import { TicketBeside } from "./Ticket";
+import { AddWorksite, ByWorksite, WorksiteMark } from "./worksites";
 
 const LIST = hrefTo({ view: "channels", conversation: null });
-
-type OpenTicket = NonNullable<Extract<Route, { view: "channels" }>["ticket"]>;
 
 export function ChannelsView({
   conversation,
@@ -53,18 +51,13 @@ export function ChannelsView({
       <Split name="Conversations" list={<Sidebar open={conversation} />}>
         {conversation && <OpenConversation key={conversation} id={conversation} />}
       </Split>
-      {ticket && (
-        <div class="board-ticket">
-          <TicketPage key={`${ticket.number} ${ticket.worksite}`} {...ticket} back={back} />
-        </div>
-      )}
+      {ticket && <TicketBeside ticket={ticket} back={back} />}
     </div>
   );
 }
 
 function Sidebar({ open }: { open: number | null }) {
   const [archived, setArchived] = useState(false);
-  const [adding, setAdding] = useState(false);
   const conversations = useQuery(queries.conversations(archived));
   const leaving = useSending(signOut);
 
@@ -72,14 +65,9 @@ function Sidebar({ open }: { open: number | null }) {
     <div class="sidebar">
       <div class="sidebar-head">
         <h1 class="sidebar-title">Channels</h1>
-        <button type="button" class="button small" onClick={() => setAdding(true)}>
-          Add a worksite
-        </button>
+        <AddWorksite look="button small" />
       </div>
-      <ByWorksite
-        answer={conversations}
-        none="Add a worksite to start: a repository, or a folder in one."
-      >
+      <ByWorksite answer={conversations}>
         {(worksite, all) => (
           <WorksiteGroup
             key={worksite.key}
@@ -90,20 +78,14 @@ function Sidebar({ open }: { open: number | null }) {
         )}
       </ByWorksite>
       <div class="sidebar-foot">
-        <label>
-          <input
-            type="checkbox"
-            checked={archived}
-            onChange={(event) => setArchived(event.currentTarget.checked)}
-          />{" "}
+        <Toggle on={archived} onChange={setArchived}>
           Show archived channels
-        </label>
+        </Toggle>
         <button type="button" class="link" onClick={() => void leaving.send()}>
           Sign out
         </button>
         <Failure message={leaving.failure} />
       </div>
-      {adding && <AddPlaceDialog onClose={() => setAdding(false)} />}
     </div>
   );
 }
