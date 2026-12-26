@@ -6,7 +6,7 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 ## Where it stands
 
 Phases 1 to 5 are built, and so are install, upgrade and uninstall. Phase 6, acceptance, is under way.
-[README.md](../README.md) lists what each folder holds.
+[AGENTS.md](../AGENTS.md) says what goes in each folder.
 
 | Tried | Where |
 | --- | --- |
