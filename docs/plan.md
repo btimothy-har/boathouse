@@ -63,8 +63,8 @@ branch prefix (`job/`). One repository belongs to one of the two at a time, sinc
 
 ## The Herdr boundary
 
-Herdr is a module in `crates/host`, `terminals`. It starts, ends, lists and watches sessions, types a line, presses
-keys, reads the screen and attaches a person. Nothing else names Herdr, and agents and adapters never know it is there.
+Herdr is a module in `crates/host`, `terminals`. It starts, ends, lists and watches sessions, presses keys, reads the
+screen and attaches a person. Nothing else names Herdr, and agents and adapters never know it is there.
 It speaks to `herdr-core` alone, and nothing may need the Herdr app. The app shows no terminal that was started this
 way, so `hopper open` attaches to it, in a tab of the app when it runs in one (decision 62).
 
@@ -74,7 +74,7 @@ way, so `hopper open` attaches to it, in a tab of the app when it runs in one (d
 | Report state: working, blocked, done, idle, error, gone | Confirm that a post was picked up |
 | Stop a turn, by pressing Escape | Hand over the final answer |
 | Show the terminal's screen, and press keys | Offer the tools and enforce the guards |
-| Type a short line, as a fallback | Put the rules back after compaction |
+| | Put the rules back after compaction |
 
 Sessions outlive the server. When it restarts, it lists the core's terminals and takes back those with its labels. A
 reboot ends them. The server then starts the core if nobody else has, and resumes each conversation in a new session. It
@@ -96,25 +96,24 @@ one mechanism then covers every engine, and a person can still look inside.
 
 ## The engine contract
 
-omp is the first engine, a scripted fake engine is the second, and Claude Code can follow after launch.
+omp is the first engine and Claude Code the second (decision 77). A scripted fake engine is for the tests.
 
 | Call or event | Where it runs | What it carries |
 | --- | --- | --- |
 | `command` | Engine recipe in the server | The program, settings and files that start or resume a session. Herdr runs it |
-| `run_once` | Engine recipe in the server | A prompt and a JSON schema, for the checker. Answers with a result that fits, or an error |
+| `run_once` | Engine recipe in the server | A prompt and a JSON schema, for a check or the summary of a channel. Answers with a result that fits, or an error |
 | `transcript` | Engine recipe in the server | Entries in Hopper's own format, for the session view |
 | `session` | Adapter to server | The session reference, at the start and whenever the conversation changes. The server answers with the role's tools, guards and prompt text |
 | `deliver` | Server to adapter | One post, for an idle or a busy agent |
 | `taken` | Adapter to server | Which post entered a turn. The only proof that a post landed |
 | `turn_ended` | Adapter to server | Which posts the agent read in the turn, and the final answer |
 | `compacted` | Adapter to server | The conversation was shortened, so say where the agent stands |
-| `can` | Declared once | Delivery while busy, tool guards, telling subagents apart |
+| `can` | Declared once | Delivery while busy, tool guards, telling subagents apart, its words for efforts, and whether subagents can have a model or an effort of their own |
 
 - There is no call for state or for stopping a turn: Herdr does both.
 - The session reference is opaque. The server stores it and never reads it.
 - The contract's tests ask of an engine only what its `can` offers. An engine that lacks something needs a fallback in
-  the server, such as a short line typed by Herdr that tells the agent to read its posts. None is built, since omp
-  offers everything.
+  the server. None is built, since both engines offer all that is needed.
 - Tool names, schemas, texts and handlers live once, in the server. An adapter registers that list the native way of its
   engine. MCP stays a spare door for an engine with no extension system, and nobody builds it before one turns up.
 - Whatever must hold is enforced in the server. A guard inside a session only catches mistakes early.
@@ -171,6 +170,9 @@ anew. Left out on purpose:
 - **Conversation:** a channel, a ticket's own, or the direct line to one agent. Everything anybody says is a post in
   one of these, and a ticket's changes are entries in the same timeline.
 - **Change:** what the live feed sends. It names what to read again and carries nobody's words.
+- **File:** what the person sends with a post. Its bytes are beside the store and go when nobody used them for a while
+  (decision 88).
+- **Summary:** what the older posts of a channel come to, for its Foremen. The posts stay (decision 91).
 - **Scratchpad:** private to the Foreman. The person can read it from that agent's page.
 - **Checker:** has no credential at all. It answers the server, which posts the verdict, and no agent's credential ever
   can.

@@ -185,11 +185,10 @@ conversation.
 
 `GET /api/v1/waiting` answers with `WaitingResponse`: the Plans that are held, and the agents that do not go on without
 the person, in every worksite. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle`
-or
-`done` while they hold tickets.
-One whose plan is held shows only as that plan, and one whose plan is being checked waits for nobody. Held Plans and
-stopped Operators are the Foreman's to deal with, and it is told of them again until it does (decision 84). Read it
-again on every change that says `posted`, `agent_changed` or `plan_changed`, or that a ticket moved.
+or `done` while they hold tickets. One whose plan is held shows only as that plan, and one whose plan is being checked
+waits for nobody. Held Plans and stopped Operators are the Foreman's to deal with, and it is told of them again until it
+does (decision 84). Read it again on every change that says `posted`, `agent_changed` or `plan_changed`, or that a
+ticket moved.
 
 ## Agents
 
