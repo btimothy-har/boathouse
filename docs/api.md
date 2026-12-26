@@ -218,8 +218,8 @@ them again until it does (decision 84). Read it again on every change that says 
   wrong, the agent is `ended` and says why, and it can be restarted or closed.
 - `stop` presses Escape. The state shows whether the turn ended.
 - Closing a Job ends the session, releases its tickets to the queue and removes the working copy. What was not
-  committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. The
-  branch always stays. This can take a while.
+  committed is saved as a patch first, and the copy stays when it cannot be saved. The agent's `note` says which. Its
+  branch goes too when its work has landed on the default branch, and stays otherwise. This can take a while.
 - Without an answer from the terminals, `stop`, `keys`, `screen`, `restart` and `close` are refused with `503` and
   change nothing. While an agent is just being started or closed, the last two are refused with `409`.
 - An agent whose terminal was lost, for example with a restart of the machine, starts again by itself. One whose program
