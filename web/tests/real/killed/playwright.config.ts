@@ -8,11 +8,11 @@ if (!process.send) {
   process.stdin.once("close", () => process.kill(-process.pid, "SIGKILL")).resume();
 }
 
-/** The run that `killed.spec.ts` starts and kills. */
+/** The runs that `killed.spec.ts` starts and kills, a file each. */
 export default defineConfig({
   ...shared,
   testDir: ".",
-  testMatch: "run.ts",
+  testMatch: ["run.ts", "browser.ts"],
   outputDir: "../../../node_modules/.cache/playwright-killed",
   // One, where the shared ones would make a run in each.
   projects: [{ name: "killed" }],

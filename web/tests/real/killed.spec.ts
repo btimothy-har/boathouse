@@ -1,12 +1,10 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { CORE, withDescendants } from "./hopper";
-
-test.skip(!CORE, "HOPPER_TEST_CORE does not name a program that keeps terminals");
 
 function runs(pid: number): boolean {
   try {
@@ -20,22 +18,30 @@ function kill(pids: number[]): void {
   for (const pid of pids.filter(runs)) process.kill(pid, "SIGKILL");
 }
 
-/** pnpm does this to the other checks as soon as one has failed, and some time limits do it too. */
-test("a run that is killed leaves no process and no folder", async () => {
-  const folder = await mkdtemp(join(tmpdir(), "hopper-killed-"));
+/** Starts a run of the tests in this file of `killed`, in a process group of its own. */
+function start(file: string, folder: string, env: NodeJS.ProcessEnv = {}): ChildProcess {
   const playwright = join(import.meta.dirname, "../../node_modules/@playwright/test/cli.js");
   const config = join(import.meta.dirname, "killed/playwright.config.ts");
-  const run = spawn(process.execPath, [playwright, "test", "--config", config], {
-    env: { ...process.env, HOPPER_TEST_FOLDER: folder },
+  return spawn(process.execPath, [playwright, "test", "--config", config, file], {
+    env: { ...process.env, HOPPER_TEST_FOLDER: folder, ...env },
     // The run ends when its input closes, so nothing is written to it.
     stdio: ["pipe", "ignore", "inherit"],
     detached: true,
   });
+}
+
+/** pnpm does this to the other checks as soon as one has failed, and some time limits do it too. */
+test("a run that is killed leaves no process and no folder", async () => {
+  test.skip(!CORE, "HOPPER_TEST_CORE does not name a program that keeps terminals");
+  // A whole run has to start in it, beside all the others.
+  test.setTimeout(120_000);
+  const folder = await mkdtemp(join(tmpdir(), "hopper-killed-"));
+  const run = start("run.ts", folder);
   const ended = new Promise((done) => run.once("exit", done));
   let pids: number[] = [];
   try {
     const started = join(folder, "started");
-    await expect.poll(() => existsSync(started), { timeout: 40_000 }).toBe(true);
+    await expect.poll(() => existsSync(started), { timeout: 90_000 }).toBe(true);
     const own: { folders: string[]; pids: number[] } = JSON.parse(await readFile(started, "utf8"));
     pids = own.pids;
     // The core, what holds its terminals, the agent's program in one of them, its engine, and the server.
@@ -50,6 +56,29 @@ test("a run that is killed leaves no process and no folder", async () => {
     await expect.poll(left, { timeout: 15_000 }).toEqual({ pids: [], folders: [] });
   } finally {
     // A failure leaves nothing behind either.
+    if (run.exitCode === null && run.signalCode === null) process.kill(-(run.pid ?? 0), "SIGKILL");
+    kill(pids);
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("a run that is killed leaves no browser, not even one that would go on", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "hopper-killed-"));
+  const browser = join(folder, "browser");
+  const started = join(folder, "started");
+  // It never reads what the test says, and so does not notice that nobody is there.
+  const script = `#!/bin/sh\necho $$ >"${started}.new"\nmv "${started}.new" "${started}"\nexec sleep 300\n`;
+  await writeFile(browser, script, { mode: 0o755 });
+  const run = start("browser.ts", folder, { HOPPER_TEST_BROWSER: browser });
+  let pids: number[] = [];
+  try {
+    await expect.poll(() => existsSync(started), { timeout: 40_000 }).toBe(true);
+    pids = [Number(await readFile(started, "utf8"))];
+    expect(pids.filter(runs)).toEqual(pids);
+
+    process.kill(-(run.pid ?? 0), "SIGKILL");
+    await expect.poll(() => pids.filter(runs), { timeout: 15_000 }).toEqual([]);
+  } finally {
     if (run.exitCode === null && run.signalCode === null) process.kill(-(run.pid ?? 0), "SIGKILL");
     kill(pids);
     await rm(folder, { recursive: true, force: true });
