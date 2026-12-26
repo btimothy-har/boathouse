@@ -64,27 +64,39 @@ macro_rules! id {
 
 id!(
     /// A floor: one workspace's foreman and jobs.
-    FloorId, "fl_", "a floor"
+    FloorId,
+    "fl_",
+    "a floor"
 );
 id!(
     /// A job: one scope of work with its own working copy.
-    JobId, "jb_", "a job"
+    JobId,
+    "jb_",
+    "a job"
 );
 id!(
     /// An agent keeps this id across restarts. A job's operator is the same agent in every session.
-    AgentId, "ag_", "an agent"
+    AgentId,
+    "ag_",
+    "an agent"
 );
 id!(
     /// One run of an agent's process.
-    SessionId, "run_", "a session"
+    SessionId,
+    "run_",
+    "a session"
 );
 id!(
     /// Names a credential without being one.
-    TokenId, "tok_", "a token"
+    TokenId,
+    "tok_",
+    "a token"
 );
 id!(
     /// A file that came with a post.
-    AttachmentId, "at_", "a file"
+    AttachmentId,
+    "at_",
+    "a file"
 );
 
 #[cfg(test)]

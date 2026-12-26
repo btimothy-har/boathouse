@@ -44,6 +44,19 @@ pub enum Binary {
     },
 }
 
+/// `target/debug` or `target/release`. How deep a test's own program lies below it differs between versions of cargo.
+fn profile_folder() -> PathBuf {
+    let own = std::env::current_exe().expect("this test's path");
+    let name = if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    };
+    let mut above = own.ancestors();
+    let found = above.find(|folder| folder.file_name().is_some_and(|its| its == name));
+    found.expect("the profile's folder").to_owned()
+}
+
 impl Binary {
     /// Built once for all tests of a process. Cargo puts the file there anew each time, and a test that starts it just
     /// then would find none.
@@ -59,9 +72,7 @@ impl Binary {
         if let (Self::WithItsEngine, Some(ready)) = (self, std::env::var_os("HOPPER_TEST_BINARY")) {
             return ready.into();
         }
-        let own = std::env::current_exe().expect("this test's path");
-        // target/<profile>/deps/<test>
-        let profile = own.ancestors().nth(2).expect("the profile's folder");
+        let profile = profile_folder();
         let (package, what, path): (_, &[&str], _) = match self {
             Self::WithItsEngine => ("hopper", &["--bin", "hopper"], "hopper".into()),
             Self::WithTheFake => ("hopper", &["--examples"], "examples/fake-hopper".into()),
@@ -154,9 +165,9 @@ impl Rig {
             .port();
         let settings = format!("{{\"port\": {port}}}");
         // Not in a temporary folder, where every agent may write.
-        let own = std::env::current_exe().expect("this test's path");
-        let target = own.ancestors().nth(3).expect("the target folder");
-        let lasting = target.join("tmp").join(folder.file_name().expect("a name"));
+        let lasting = profile_folder()
+            .with_file_name("tmp")
+            .join(folder.file_name().expect("a name"));
         let [home, repository] = ["home", "repository"].map(|name| {
             let path = lasting.join(name);
             std::fs::create_dir_all(&path).expect("a folder");
