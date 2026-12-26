@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: trial-${{ github.ref }}
+  group: trial-${{ github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -21,8 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         runner: [macos-15, macos-26, ubuntu-latest, ubuntu-24.04-arm]
+        group: [check, core, engines]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,70 +35,23 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
-      - name: What this machine is
-        run: |
-          uname -a; id
-          if [[ $RUNNER_OS == macOS ]]; then
-            sw_vers; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
-            launchctl managername || true
-            launchctl print "gui/$(id -u)" | head -n 20 || true
-          else
-            nproc; free -h; systemctl --user show-environment || true
-          fi
-          df -h .
-          ls -d /Applications/*Chrom* /usr/bin/*chrom* 2>/dev/null || true
-          git --version; rustc --version || true
-          command -v herdr-core || echo "no herdr-core"
-
-      # `make check`, in its parts, so that one that fails does not hide the next.
-      - name: check - layout, fmt, lint
-        run: make layout fmt lint
-      - name: check - test
-        if: '!cancelled()'
-        run: make test
-      - name: check - web
-        if: '!cancelled()'
-        run: make web
-      - name: check - adapter
-        if: '!cancelled()'
-        run: make adapter
-
       - name: Let the user have services
-        if: '!cancelled() && runner.os == ''Linux'''
+        if: runner.os == 'Linux'
         run: |
           sudo loginctl enable-linger "$USER"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
-      - name: service - the login service is required
-        if: '!cancelled()'
-        run: HOPPER_REQUIRE_SERVICE=1 cargo test --locked -p hopper --all-features install -- --nocapture
-
       - name: Install the core
-        if: '!cancelled()'
+        if: matrix.group != 'check'
         run: |
           crates/host/pinned/install.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: core - the core and the service are required
-        if: '!cancelled()'
-        run: HOPPER_REQUIRE_CORE=1 HOPPER_REQUIRE_SERVICE=1 cargo test --locked --workspace --all-features --no-fail-fast
-      - name: core in a browser
-        if: '!cancelled()'
-        run: cd web && HOPPER_TEST_CORE=$(command -v herdr-core) pnpm check:real
-
       - name: Install the pinned engines
-        if: '!cancelled()'
+        if: matrix.group == 'engines'
         run: |
           for each in agents/*/pinned; do
             npm ci --prefix "$each"
             echo "$PWD/$each/node_modules/.bin" >> "$GITHUB_PATH"
           done
-      - name: engines
-        if: '!cancelled()'
-        run: make engines
+      - run: crates/host/pinned/trial.sh ${{ matrix.group }}
         env:
-          RUST_TEST_THREADS: 2
-      - name: What is left
-        if: always()
-        run: |
-          df -h .; du -sh target || true
-          ps -axo pid,ppid,etime,command | grep -E 'herdr|hopper' | grep -v grep || echo "no process left"
-          if [[ $RUNNER_OS == macOS ]]; then launchctl list | grep -i hopper || echo "no service left"; fi
+          RUST_TEST_THREADS: ${{ matrix.group == 'engines' && '2' || '' }}
