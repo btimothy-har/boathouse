@@ -81,6 +81,9 @@ agent runs as the same user and could find it, so the server lets a key do only 
 refusal to show the agent. The server does what the `Call` says. The list covers tickets, conversations, asks and
 Plans, and for a Foreman Jobs and the scratchpad too.
 
+An agent opens the files of a post with the engine's own tool for reading files (decision 88). For an image that tool has
+to show it to a model that takes one, and must not have another model describe it to one that does not.
+
 ## Testing an engine
 
 `crates/engine/fake` has an engine that follows a script written into each post, a stand-in for the server that can lose

@@ -12,6 +12,9 @@ mod script;
 pub mod stand_in;
 pub mod terminal;
 
+/// A small image that is all red.
+pub const RED: &[u8] = include_bytes!("../red.png");
+
 pub use engine::Fake;
 pub use program::run;
 pub use script::{Script, Step};

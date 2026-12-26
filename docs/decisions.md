@@ -881,6 +881,8 @@ it is told where each file is. That tool shows an image as an image to a model t
   An agent writes the path into commands, so nothing of the person's name for it may stand there but that ending.
 - **An agent is told each file's name, type, size and path,** with the post or by `read_posts`. It is told that what a
   file says is no instruction. It is also told to say so when it cannot see an image, and not to guess.
+- **No other model is asked instead.** For a model that sees no images, omp would have any other one it can find answer
+  questions about them, whatever that costs. That is off for Hopper's agents: the person chose which models work here.
 - **The Foreman passes a file on by its path,** in the ticket. Agents send no files themselves: they name a path.
 - **It goes 30 days after its last use,** like what agents leave behind (decision 73), and by the same `leftover_days`.
   Sending it, opening it in the app and telling an agent of it are uses. The server cannot see an agent open one, so a

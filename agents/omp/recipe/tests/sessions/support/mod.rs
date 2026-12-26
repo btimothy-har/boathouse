@@ -67,7 +67,8 @@ pub fn set_up(settings: &str) -> Option<(Rig, Model)> {
          apiKey: none\n    models:\n      - {{id: m, name: m, contextWindow: 200000, maxTokens: 8000}}\n      \
          - {{id: \"deep:free\", name: deep, reasoning: true, contextWindow: 200000, maxTokens: 8000}}\n      \
          - {{id: small, name: small, reasoning: true, contextWindow: 200000, maxTokens: 8000}}\n      \
-         - {{id: flat, name: flat, reasoning: false, contextWindow: 200000, maxTokens: 8000}}\n"
+         - {{id: flat, name: flat, reasoning: false, contextWindow: 200000, maxTokens: 8000}}\n      \
+         - {{id: eyes, name: eyes, input: [text, image], contextWindow: 200000, maxTokens: 8000}}\n"
     );
     fs::write(agent.join("models.yml"), models).expect("a model");
 
