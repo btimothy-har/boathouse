@@ -822,6 +822,9 @@ The owner tried a prototype and settled this design, one change after another.
 - **A message brings a Foreman online.** Each worksite shows how its Foreman is. When none runs, sending a message opens
   a Floor, or restarts the Foreman that is there. It then hears of the message, since it gets what nobody has read
   (decision 67). The message is kept when the start fails, and the page says so.
+- **A channel opens at the first unread post,** with a button that leads to the newest one, and at the newest one when
+  nothing is unread. It counts as read once its end was on the screen. Folding changes, cutting long posts and a summary
+  were tried for long threads and left out.
 - **One tick is sent, two are seen.** The receipts say no more than that, and an answer is just the next message.
 - **The Board shows the tickets that are under no other one.** A card says how many of its own are closed and leads to a
   board of those. A label finds tickets at every depth. Dragging a card names the action that leads to that state, asks
