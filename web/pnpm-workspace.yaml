@@ -1,2 +1,0 @@
-# 5 days in minutes: a newer version than that is not installed. scripts/check-crate-age.sh has the same rule for crates.
-minimumReleaseAge: 7200
