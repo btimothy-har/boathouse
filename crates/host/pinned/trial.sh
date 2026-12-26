@@ -21,9 +21,12 @@ beside() {
   run binary --test binary & pids+=($!)
   run units --lib --bins & pids+=($!)
   run core --test fake --test real_core & pids+=($!)
-  run rest --test contract --test sessions --test ends_with_us --test hold --test record --test tickets --test tickets_model \
-    --test board --test wire_examples --test agents --test attachments --test backup --test blueprints --test conversations \
-    --test failures --test leftovers --test model --test scratchpad --test store --test tokens & pids+=($!)
+  # Every other test program there is, asked of cargo so that a new one is never left out.
+  local rest
+  rest=()
+  while read -r n; do rest+=(--test "$n"); done < <(cargo metadata --no-deps --locked --format-version 1 |
+    jq -r '.packages[].targets[]|select(.kind[0]=="test").name' | sort -u | grep -vxE 'binary|fake|real_core')
+  run rest "${rest[@]}" & pids+=($!)
   for n in "${pids[@]}"; do wait "$n" || bad=1; done
   grep -hE 'FAILED|panicked|^error' /tmp/beside-* || true
   grep -hE '^test result' /tmp/beside-* | awk '{p+=$4; f+=$6} END {print "TIMED   beside passed=" p " failed=" f}'
@@ -33,6 +36,7 @@ case $1 in
   seed) part seed seed ;;
   whole) part whole make check ;;
   rust) part lint make layout fmt lint; part test make test ;;
+  rustb) part lint make layout fmt lint; part build seed; part test beside ;;
   web) part web make web; part adapter make adapter ;;
   only) part build seed; part test "${ct[@]}" --exclude hopper-store --no-fail-fast; part install install; part real real --project desktop ;;
   beside) part build seed; part test beside ;;

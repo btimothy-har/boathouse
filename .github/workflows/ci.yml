@@ -62,9 +62,7 @@ jobs:
           - {runner: macos-26, build: lean, variant: beside}
           - {runner: macos-26, build: lean, variant: browser3}
           - {runner: ubuntu-latest, build: main, variant: whole}
-          - {runner: ubuntu-latest, build: main, variant: rust}
-          - {runner: ubuntu-latest, build: main, variant: web}
-          - {runner: ubuntu-latest, build: lean, variant: rust}
+          - {runner: ubuntu-latest, build: lean, variant: rustb}
           - {runner: ubuntu-latest, build: lean, variant: web}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
