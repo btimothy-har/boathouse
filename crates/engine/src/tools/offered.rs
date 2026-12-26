@@ -2,9 +2,9 @@
 
 use super::{
     ACT_ON_TICKET, ANSWER_HOLD, ANSWER_ITEMS, ASSIGN_TICKET, CHANGE_BLUEPRINT, CLOSE_JOB,
-    EDIT_TICKET, END_STEP, FILE_BLUEPRINT, FILE_TICKET, LIST_JOBS, LIST_TICKETS, OPEN_JOB, POST,
-    READ_BLUEPRINT, READ_NOTES, READ_POSTS, READ_SCREEN, READ_TICKET, REOPEN_JOB, SEARCH_NOTES,
-    STOP_BLUEPRINT, STRIKE_NOTE, WITHDRAW_ASSIGNMENT, WRITE_NOTE,
+    EDIT_TICKET, END_STEP, FILE_BLUEPRINT, FILE_TICKET, LIST_CHANNELS, LIST_JOBS, LIST_TICKETS,
+    OPEN_JOB, POST, READ_BLUEPRINT, READ_NOTES, READ_POSTS, READ_SCREEN, READ_TICKET, REOPEN_JOB,
+    SEARCH_NOTES, STOP_BLUEPRINT, STRIKE_NOTE, WITHDRAW_ASSIGNMENT, WRITE_NOTE,
 };
 use crate::Role;
 use crate::wire::Tool;
@@ -177,6 +177,14 @@ pub fn of(role: Role) -> Vec<Tool> {
         ),
     ];
     if runs_the_board {
+        tools.push(tool(
+            LIST_CHANNELS,
+            "Lists this worksite's channels by name. Call it before each post in a channel, to find the one whose name \
+             fits: general is for what fits no other.",
+            json!({}),
+            &[],
+            true,
+        ));
         tools.extend(jobs());
         tools.extend(scratchpad());
         tools.extend(blueprints_of_jobs());

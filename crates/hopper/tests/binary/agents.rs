@@ -446,6 +446,7 @@ fn a_refused_call_is_told_to_the_agent_and_changes_nothing() {
             json!({"channel": "general", "text": "hi"}),
             "operator",
         ),
+        ("list_channels", json!({}), "no such tool"),
         ("rm", json!({}), "no such tool"),
         ("read_ticket", json!({}), "number"),
     ] {
@@ -587,6 +588,33 @@ fn a_foreman_asks_the_person_with_a_post_and_the_answer_starts_its_next_turn() {
     until("the foreman hears of it", || {
         (crew.heard("1 from the person") == 1).then_some(())
     });
+}
+
+#[test]
+fn a_foreman_finds_the_channel_to_post_in() {
+    let mut crew = Crew::new();
+    crew.enlist(&foreman());
+    let server = crew.home.serve();
+    let general = server.get("/api/v1/conversations")["conversations"][0].clone();
+    for name in ["formats", "old"] {
+        let wanted = json!({"worksite": general["worksite"], "name": name});
+        let id = server.post("/api/v1/channels", &wanted)["id"].clone();
+        if name == "old" {
+            let path = format!("/api/v1/channels/{id}");
+            let archived = server.ask("PATCH", &path, Some(&json!({"archived": true})));
+            assert_eq!(archived.status, 200);
+        }
+    }
+    let post = |call: &str, channel: &str| {
+        let words = json!({"channel": channel, "text": "CSV it is."});
+        crew.tool(&server, call, "post", words)
+    };
+    let (worked, why) = post("p1", "format");
+    assert!(!worked && why.contains("list_channels"), "{why}");
+    let (worked, names) = crew.tool(&server, "l", "list_channels", json!({}));
+    assert!(worked, "{names}");
+    assert_eq!(names, r#"["formats","general"]"#);
+    assert!(post("p2", "formats").0);
 }
 
 #[test]
