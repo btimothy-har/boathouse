@@ -177,8 +177,8 @@ set-up. The command runs in `/bin/sh` with the environment of the person's login
 ## 32. Two agents cannot remind each other for ever
 
 What Hopper tells an agent in its own words wakes that agent alone, and nobody hears of the answer unless the agent
-posts it. The message about a post left without a word (decision 100) comes once for each post, and only for one that the
-person or a Foreman wrote. With Operators that write to each other it could go round for ever.
+posts it. The message about a post left without a word (decision 100) comes once for each post, and only for one that
+the person or a Foreman wrote. With Operators that write to each other it could go round for ever.
 
 A Foreman hears of everything in its tickets, as a count (decision 59). In the first run on a real model the Operator
 merged, said so, and the Foreman waited for ever.
@@ -203,8 +203,8 @@ whole values, so the second one changes nothing.
 
 ## 36. The last words of a turn are kept in the session alone
 
-A turn's report has them whole, and the server posts them nowhere (decision 100). So nothing cuts them, and a megabyte of
-them is in no conversation. The engines' tests read them from the report.
+A turn's report has them whole, and the server posts them nowhere (decision 100). So nothing cuts them, and a megabyte
+of them is in no conversation. The engines' tests read them from the report.
 
 ## 37. The Foreman's prompt is one file for every engine
 
