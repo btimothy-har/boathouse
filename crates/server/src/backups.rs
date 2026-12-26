@@ -1,6 +1,7 @@
 //! The daily backup and the other upkeep. It looks every hour, so a machine that slept through midnight or a disk that
 //! was full is caught up with soon after.
 
+use crate::attachments::Attachments;
 use crate::clock::{DAY, day, is_day, now};
 use crate::folders::make_folder;
 use crate::log::Log;
@@ -68,13 +69,14 @@ fn back_up(store: &Store, folder: &Path, most: u32, at: i64) -> Result<(), Strin
 pub(crate) async fn keep_up(
     store: Arc<Store>,
     folder: PathBuf,
+    attachments: Arc<Attachments>,
     settings: Arc<SettingsFile>,
     log: Arc<Log>,
     mut stopping: watch::Receiver<bool>,
 ) {
     loop {
         let (store, folder) = (Arc::clone(&store), folder.clone());
-        let settings = Arc::clone(&settings);
+        let (settings, attachments) = (Arc::clone(&settings), Arc::clone(&attachments));
         let done = tokio::task::spawn_blocking(move || {
             let at = now();
             [
@@ -88,6 +90,10 @@ pub(crate) async fn keep_up(
                         .prune_tokens(at)
                         .and_then(|()| store.prune_changes(at - CHANGES_KEPT))
                         .map_err(|e| e.to_string()),
+                ),
+                (
+                    "clearing files away",
+                    attachments.clear(&store, settings.now().leftover_days, at),
                 ),
             ]
         })

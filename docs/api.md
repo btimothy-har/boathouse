@@ -159,9 +159,6 @@ conversation.
 
 ## Files
 
-The shapes are fixed. The server does not take files yet: these routes answer `404`, and a post with `attachments` is
-refused.
-
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `POST /api/v1/attachments?name=` | The bytes of one file as the body, with any `Content-Type` or none | `Attachment` |
@@ -176,8 +173,10 @@ refused.
   with the route as its `src`. A browser saves everything else and never opens it as a page.
 - A file belongs to one post. A post that names a file of another post, or one that is gone, is refused with `409`, and
   the person has to choose it again. One that no post named goes after a day.
-- A file goes 30 days after its last use. The post keeps it with `removed_at` set, and the route answers `404`. Show the
-  name without a link.
+- A file goes 30 days after its last use, or after `leftover_days` in `settings.json`. Opening it is a use, and so is
+  telling an agent of it. It stays while a ticket that is not closed has it or names it (decision 88). When it goes, the
+  post keeps it with `removed_at` set, a `receipt` change says so, and the route answers `404`. Show the name without a
+  link.
 - When the answer to a file is lost, send it again. The first one goes by itself.
 
 ## Waiting on you

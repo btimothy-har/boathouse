@@ -426,7 +426,7 @@ pub fn uninstall(stop_agents: bool) -> Result<(), String> {
     let settings = place.folders.settings_file();
     println!("Hopper is gone from this machine. What stays is yours:");
     println!(
-        "  {}  tickets, conversations, backups and working copies",
+        "  {}  tickets, conversations and their files, backups and working copies",
         state.display()
     );
     println!(

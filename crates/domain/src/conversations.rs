@@ -21,7 +21,13 @@ pub enum Topic<'a> {
     Direct(&'a AgentId),
 }
 
-pub fn post(raw: &str) -> Result<String, Refusal> {
+/// The words of a post. It may have none when a file comes with it.
+pub fn post(raw: &str, has_files: bool) -> Result<String, Refusal> {
+    if has_files {
+        return length::at_most(raw, MAX_POST, || {
+            format!("a post has a text of at most {MAX_POST} characters")
+        });
+    }
     length::filled(raw, MAX_POST, || {
         format!("a post needs a text of 1 to {MAX_POST} characters")
     })
@@ -171,8 +177,10 @@ mod tests {
     fn keys_posts_and_pages_are_bounded() {
         assert!(key("a-B_9").is_ok());
         assert!(key("").is_err() && key("a b").is_err() && key(&"a".repeat(65)).is_err());
-        assert_eq!(post(" hi\nthere "), Ok("hi\nthere".into()));
-        assert!(post(" ").is_err() && post(&"a".repeat(8001)).is_err());
+        assert_eq!(post(" hi\nthere ", false), Ok("hi\nthere".into()));
+        assert!(post(" ", false).is_err() && post(&"a".repeat(8001), false).is_err());
+        assert_eq!(post(" ", true), Ok(String::new()));
+        assert!(post(&"a".repeat(8001), true).is_err());
         assert_eq!(page(None), Ok(50));
         assert!(page(Some(0)).is_err() && page(Some(201)).is_err());
     }

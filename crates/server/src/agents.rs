@@ -10,7 +10,7 @@ pub(crate) use tools::Calls;
 
 use crate::answer::{ApiError, Body};
 use crate::sign_in::SignedIn;
-use crate::{App, now, random};
+use crate::{App, attachments, now, random};
 use axum::Json;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, State};
 use axum::http::request::Parts;
@@ -208,7 +208,9 @@ async fn next(
             .await?
             .ok_or_else(|| ApiError::unauthorized("this session was ended"))?;
         let look_again = match found {
-            Due::Post(handed) => return delivery(&handed).map(|post| Json(Next::Post(post))),
+            Due::Post(handed) => {
+                return delivery(&app, &handed).map(|post| Json(Next::Post(post)));
+            }
             Due::Waiting { mark, about } => {
                 let mark = Mark::try_from(mark).map_err(ApiError::internal)?;
                 let mut line = deliveries::count_line(&about);
@@ -250,9 +252,16 @@ async fn jobs_line(app: App, caller: Caller) -> Result<Option<String>, ApiError>
     .map_err(|_| ApiError::internal("a request panicked"))?
 }
 
-fn delivery(handed: &Handed) -> Result<Delivery, ApiError> {
+fn delivery(app: &App, handed: &Handed) -> Result<Delivery, ApiError> {
     let mark = Mark::try_from(handed.mark.clone()).map_err(ApiError::internal)?;
-    Ok(Delivery::new(mark, &heading(handed), &handed.text))
+    let words = with_files(app, handed);
+    Ok(Delivery::new(mark, &heading(handed), &words))
+}
+
+/// The words of a post, and after them what files came with it.
+fn with_files(app: &App, handed: &Handed) -> String {
+    let files = attachments::told(&app.attachments, &handed.attachments);
+    format!("{}{files}", handed.text)
 }
 
 /// Who wrote a post and where, on one line and in our own words.

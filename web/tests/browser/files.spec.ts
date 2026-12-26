@@ -11,6 +11,8 @@ const choose = (page: Page, ...files: (typeof picture)[]) =>
   page.getByLabel("Files to attach").setInputFiles(files);
 const posts = (page: Page) => page.getByRole("list", { name: "Posts" }).locator(".post");
 const written = (page: Page) => page.locator(".composer").getByRole("list", { name: "Files" });
+/** Those that the server has. One on its way cannot be taken out. */
+const arrived = (page: Page) => page.getByRole("button", { name: /^Take out/ });
 const send = (page: Page) => page.getByRole("button", { name: "Send" });
 
 test.beforeEach(async ({ page, server }) => {
@@ -23,9 +25,9 @@ test("files go with a message, also without words, and stay in the draft until t
   server,
 }) => {
   await choose(page, picture, notes);
-  await expect(written(page).getByRole("listitem")).toHaveCount(2);
+  await expect(arrived(page)).toHaveCount(2);
   await page.reload();
-  await expect(written(page).getByRole("listitem")).toHaveCount(2);
+  await expect(arrived(page)).toHaveCount(2);
   await send(page).click();
   await expect(posts(page)).toHaveCount(1);
   await expect(written(page)).toHaveCount(0);
@@ -43,7 +45,7 @@ test("files go with a message, also without words, and stay in the draft until t
 test("a file can be taken out, pasted and dropped", async ({ page }) => {
   await choose(page, picture, notes);
   await page.getByRole("button", { name: "Take out the board.png" }).click();
-  await expect(written(page).getByRole("listitem")).toHaveCount(1);
+  await expect(arrived(page)).toHaveCount(1);
   for (const kind of ["paste", "drop"]) {
     await page.getByRole("textbox", { name: "Write in #general" }).evaluate((box, kind) => {
       const data = new DataTransfer();
@@ -64,7 +66,7 @@ test("a file can be taken out, pasted and dropped", async ({ page }) => {
 test("a file that cannot go is named, and the others still go", async ({ page, server }) => {
   await choose(page, { ...notes, name: "empty.txt", buffer: Buffer.alloc(0) }, notes);
   await expect(page.getByRole("alert")).toHaveText("empty.txt is empty, or a folder.");
-  await expect(written(page).getByRole("listitem")).toHaveCount(1);
+  await expect(arrived(page)).toHaveCount(1);
   // The server kept it for a day only.
   server.workspace.files.clear();
   await send(page).click();

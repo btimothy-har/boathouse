@@ -3,10 +3,14 @@
 use crate::{Result, unreadable};
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::tickets::TicketState;
-use hopper_domain::{AgentId, FloorId, JobId, SessionId, WorksiteKey};
+use hopper_domain::{AgentId, AttachmentId, FloorId, JobId, SessionId, WorksiteKey};
 
 pub(crate) fn agent_id(raw: &str) -> Result<AgentId> {
     AgentId::parse(raw).map_err(|_| unreadable("an agent"))
+}
+
+pub(crate) fn attachment_id(raw: &str) -> Result<AttachmentId> {
+    AttachmentId::parse(raw).map_err(|_| unreadable("a file"))
 }
 
 pub(crate) fn job_id(raw: &str) -> Result<JobId> {

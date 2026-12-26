@@ -4,11 +4,11 @@
 use crate::conversations::{self, Audience, NewPost};
 use crate::people::{Named, People};
 use crate::sessions::agent_of;
-use crate::{Result, Store, changes, news, stored, unreadable};
+use crate::{Result, Store, attachments, changes, news, stored, unreadable};
 use hopper_domain::deliveries::{Answer, Ending, News, Origin, READ_AT_ONCE, answer};
 use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Actor, AgentId, SessionId, WorksiteKey};
-use hopper_protocol::{ChangeBody, ConversationKind, Person};
+use hopper_protocol::{Attachment, ChangeBody, ConversationKind, Person};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use std::borrow::Cow;
 
@@ -23,6 +23,7 @@ pub struct Handed {
     /// What the post did to its ticket, if anything. Then its text may be empty.
     pub change: Option<UpdateKind>,
     pub text: String,
+    pub attachments: Vec<Attachment>,
 }
 
 /// What a session gets next.
@@ -134,7 +135,7 @@ impl Store {
                 ])?;
                 found = find(tx)?;
                 for post in &found {
-                    announce(tx, *post, now)?;
+                    has_taken(tx, *post, now)?;
                 }
             }
             let left = tx
@@ -169,7 +170,7 @@ impl Store {
                 })?
                 .collect::<rusqlite::Result<_>>()?;
             for post in &found {
-                announce(tx, *post, now)?;
+                has_taken(tx, *post, now)?;
             }
             Ok(found)
         })
@@ -191,7 +192,7 @@ impl Store {
                 })
                 .optional()?;
             match taken {
-                Some(post) => announce(tx, post, now),
+                Some(post) => has_taken(tx, post, now),
                 None => news::seen(tx, session, mark, now),
             }
         })
@@ -299,10 +300,19 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
             .map(conversations::update_kind)
             .transpose()?,
         text,
+        attachments: attachments::of_posts(db, &[post])?
+            .remove(&post)
+            .unwrap_or_default(),
     })
 }
 
-/// Tells the feed that a post's receipts changed.
+/// An agent has the post now, and was told of its files.
+fn has_taken(tx: &Transaction<'_>, post: i64, now: i64) -> Result<()> {
+    attachments::used(tx, post, now)?;
+    announce(tx, post, now)
+}
+
+/// Tells the feed that a post's receipts or files changed.
 pub(crate) fn announce(tx: &Transaction<'_>, post_id: i64, now: i64) -> Result<()> {
     let (conversation_id, worksite): (i64, String) = tx
         .prepare_cached(
