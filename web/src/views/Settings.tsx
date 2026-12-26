@@ -163,22 +163,18 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
               <Notices settings={held} />
               {tab === "agents" && (
                 <>
-                  <Loaded answer={engines}>
-                    {(known) => (
-                      <Agents
-                        set={{ ...held, ...draft }}
-                        saved={held}
-                        engines={known}
-                        worksites={all}
-                        locked={locked}
-                        onOpen={setWorksite}
-                        onChange={({ engines, models }) => {
-                          touched(held);
-                          setDraft({ engines, models });
-                        }}
-                      />
-                    )}
-                  </Loaded>
+                  <Agents
+                    set={{ ...held, ...draft }}
+                    saved={held}
+                    engines={engines.data}
+                    worksites={all}
+                    locked={locked}
+                    onOpen={setWorksite}
+                    onChange={({ engines, models }) => {
+                      touched(held);
+                      setDraft({ engines, models });
+                    }}
+                  />
                   <EngineList engines={engines} />
                 </>
               )}
@@ -236,17 +232,21 @@ function Agents({
 }: {
   set: Chosen;
   saved: Chosen;
-  engines: EnginesResponse;
+  /** Not there until they have answered. What the file says does not wait for that. */
+  engines: EnginesResponse | undefined;
   worksites: NamedWorksite[];
   locked: boolean;
   onOpen: (worksite: NamedWorksite) => void;
   onChange: (set: Chosen) => void;
 }) {
-  const first = engines.engines[0]?.name ?? "";
+  const first = engines?.engines[0]?.name ?? "";
   return (
     <>
       {AREAS.map((area) => {
-        const others = worksites.filter(({ key }) => isApart(saved, key, area, first));
+        // Which models of a worksite count can hang on the engine that works while none is set.
+        const others = engines
+          ? worksites.filter(({ key }) => isApart(saved, key, area, first))
+          : [];
         return (
           <fieldset key={area.name} class="settings-group area" disabled={locked}>
             <legend>{area.title}</legend>

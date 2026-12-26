@@ -1,26 +1,15 @@
 //! What has to be done once to the person's settings after an upgrade. The settings themselves are not in here.
 
-use crate::{Result, Store};
-use rusqlite::{Connection, OpenFlags};
-use std::path::Path;
+use crate::{Result, Store, StoreError};
+use rusqlite::Connection;
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
-fn job_levels_are(db: &Connection, state: &str) -> rusqlite::Result<bool> {
-    db.query_row(
-        "SELECT EXISTS (SELECT 1 FROM settings_upgrades WHERE what = 'job_levels' AND state = ?1)",
-        [state],
-        |r| r.get(0),
-    )
-}
-
-/// Whether what is set for a job of the default level still has to be copied to the levels without their own.
+/// Whether the store is from before each level of a job had a model of its own.
 pub(crate) fn job_levels_due(db: &Connection) -> rusqlite::Result<bool> {
-    job_levels_are(db, "due")
-}
-
-pub(crate) fn job_levels_done(db: &Connection) -> rusqlite::Result<()> {
-    let done =
-        "INSERT OR REPLACE INTO settings_upgrades (what, state) VALUES ('job_levels', 'done')";
-    db.execute(done, []).map(drop)
+    let row = "SELECT EXISTS (SELECT 1 FROM settings_upgrades WHERE what = 'job_levels')";
+    db.query_row(row, [], |r| r.get(0))
 }
 
 /// For a new store: there are no older settings that it knows of.
@@ -28,22 +17,34 @@ pub(crate) fn none(db: &Connection) -> rusqlite::Result<()> {
     db.execute("DELETE FROM settings_upgrades", []).map(drop)
 }
 
-/// Whether it was done with the store at `path`. It was not with one that began new, or that cannot say.
-pub(crate) fn job_levels_done_in(path: &Path) -> bool {
-    Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)
-        .and_then(|db| job_levels_are(&db, "done"))
-        .unwrap_or(false)
+/// Says that it was done to the settings of this machine. It is a file of its own, since the settings stay when the
+/// store is replaced by an old copy, also when the store was broken or gone by then.
+fn job_levels_done_file(store: &Path) -> PathBuf {
+    store.with_file_name("job-levels-copied")
+}
+
+fn write_done(path: &Path) -> std::io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(
+        b"Hopper has copied the model of job_default to the other levels of a Job in settings.json.\n\
+          As long as this file is here, it does not do so again.\n",
+    )?;
+    file.sync_all()
 }
 
 impl Store {
     /// Whether the settings are still from a version in which a job of level high or low took what was set for the
     /// default one.
     pub fn job_levels_due(&self) -> Result<bool> {
-        self.read(|db| Ok(job_levels_due(db)?))
+        let is_done = job_levels_done_file(&self.path).exists();
+        Ok(!is_done && self.read(|db| Ok(job_levels_due(db)?))?)
     }
 
     /// The levels have their own by now, and are never filled again.
     pub fn job_levels_done(&self) -> Result<()> {
-        self.write(|tx| Ok(job_levels_done(tx)?))
+        let path = job_levels_done_file(&self.path);
+        write_done(&path)
+            .map_err(|e| StoreError::Broken(format!("write {}: {e}", path.display())))?;
+        self.write(|tx| Ok(none(tx)?))
     }
 }

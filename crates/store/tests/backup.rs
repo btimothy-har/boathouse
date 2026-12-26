@@ -77,7 +77,7 @@ fn what_was_done_to_the_settings_stays_done_when_an_older_copy_comes_back() {
     assert_eq!(store.job_levels_due(), Ok(false), "a new store");
     // As one from before this version is, once it was brought up to it.
     let db = rusqlite::Connection::open(folder.db()).expect("open");
-    let due = "INSERT INTO settings_upgrades (what, state) VALUES ('job_levels', 'due')";
+    let due = "INSERT INTO settings_upgrades (what) VALUES ('job_levels')";
     db.execute(due, []).expect("insert");
     drop(db);
     assert_eq!(store.job_levels_due(), Ok(true));
@@ -93,6 +93,10 @@ fn what_was_done_to_the_settings_stays_done_when_an_older_copy_comes_back() {
     store.job_levels_done().expect("done");
     drop(store);
     restore(&copy, &folder.db(), LATER + 1).expect("restore");
+    assert_eq!(folder.open().job_levels_due(), Ok(false));
+    // Also when the store cannot say so any more.
+    std::fs::write(folder.db(), "no database").expect("write");
+    restore(&copy, &folder.db(), LATER + 2).expect("restore");
     assert_eq!(folder.open().job_levels_due(), Ok(false));
 
     // A store that began new never did it, so the old copy may have come here with settings that need it.

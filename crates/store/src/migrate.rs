@@ -19,6 +19,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0009_no_questions.sql"),
     include_str!("../migrations/0010_blueprints.sql"),
     include_str!("../migrations/0011_briefings.sql"),
+    include_str!("../migrations/0012_sign_in_code.sql"),
     include_str!("../migrations/0013_settings_upgrades.sql"),
 ];
 
@@ -263,12 +264,9 @@ mod tests {
         assert_eq!(settings_upgrades::job_levels_due(&db), Ok(false));
 
         let mut db = Connection::open_in_memory().expect("open");
-        migrate_with(&mut db, &MIGRATIONS[..11]).expect("the older store");
+        migrate_with(&mut db, &MIGRATIONS[..12]).expect("the older store");
         migrate(&mut db).expect("upgrade");
         assert_eq!(settings_upgrades::job_levels_due(&db), Ok(true));
-        settings_upgrades::job_levels_done(&db).expect("done");
-        migrate(&mut db).expect("the next start");
-        assert_eq!(settings_upgrades::job_levels_due(&db), Ok(false));
     }
 
     #[test]

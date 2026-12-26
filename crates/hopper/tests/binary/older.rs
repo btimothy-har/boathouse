@@ -44,9 +44,16 @@ fn the_levels_of_a_job_are_filled_once_and_never_again() {
     assert!(home.serve().stop());
     assert_eq!(settings(&home), only_default());
     assert!(Path::new(OLD).is_file());
-    home.say(&["restore", OLD]);
-    assert!(home.serve().stop());
-    assert_eq!(settings(&home), only_default());
+    let store = home.path("state/hopper.db");
+    let as_it_is = || {};
+    let broken = || std::fs::write(&store, "no database").expect("write");
+    let gone = || std::fs::remove_file(&store).expect("remove");
+    for happens in [&as_it_is as &dyn Fn(), &broken, &gone] {
+        happens();
+        home.say(&["restore", OLD]);
+        assert!(home.serve().stop());
+        assert_eq!(settings(&home), only_default());
+    }
 }
 
 #[test]

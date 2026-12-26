@@ -49,10 +49,15 @@ The person's own key is in a file that only they can read. The command line send
 gets a link that works once and for ten minutes. The browser follows the link and gets the cookie `hopper_session`,
 which scripts cannot read. With that cookie, a write must come from the same origin: the browser says so by itself.
 
+Where a link cannot reach the browser, the command line gets a code of six digits instead, and the sign-in page sends
+it. A code works once and for five minutes. The fifth wrong try ends it, and so does a newer code.
+
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `POST /api/v1/sign-in-links` | Nothing. Only with the person's key, never in a browser | `LinkResponse` |
 | `GET /sign-in?t=…` | | Uses the link up, sets the cookie and redirects to `/`. A bad link redirects to `/?sign-in=failed` |
+| `POST /api/v1/sign-in-codes` | Nothing. Only with the person's key, never in a browser | `CodeResponse` |
+| `POST /api/v1/sign-in` | `SignIn`. Needs no sign-in, and must come from the same origin | `204`, and sets the cookie. `403` for every code that does not work, with one message for all |
 | `GET /api/v1/me` | | `Me` |
 | `POST /api/v1/sign-out` | Nothing | `204`. Ends this browser's sign-in and its live feeds |
 | `GET /api/v1/health` | Needs no sign-in | `204` once the server can answer |
@@ -81,7 +86,7 @@ A worksite starts with one channel, `general`, which cannot be archived.
 - `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
   `job_default`, `job_low`, `checker`, `summary` and `subagents`. `worksite_models` has the same for a worksite, and
   what is `null` there comes from `models`. What is `null` in both leaves it to the engine, but `summary` then takes
-  what `foreman` has. No level of a job takes anything from another one (decision 97).
+  what `foreman` has. No level of a job takes anything from another one (decision 99).
 - `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
   when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an
   effort of their own.

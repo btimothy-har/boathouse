@@ -54,6 +54,16 @@ export interface LinkResponse {
   path: string;
 }
 
+export interface CodeResponse {
+  /** Six digits. */
+  code: string;
+}
+
+export interface SignIn {
+  /** As it was typed. Spaces and hyphens do not count. */
+  code: string;
+}
+
 // Settings
 
 /** Which engine does what, by name. Whatever is null is decided elsewhere. */

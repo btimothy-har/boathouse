@@ -414,6 +414,95 @@ test("what waits in the tabs outlasts a worksite's own change, and hides no othe
   expect(workspace.settings.backups).toBe(9);
 });
 
+test("the agents' settings do not wait for the engines, whether they are slow or fail", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.engines = TWO;
+  workspace.setSettings({
+    engines: { foreman: "two", operator: "one", checker: null },
+    models: {
+      one: { ...NONE, job_high: X },
+      two: { ...NONE, foreman: { model: "m", effort: null } },
+    },
+  });
+  let answer = "wait";
+  let go = () => {};
+  const asked = new Promise<void>((done) => {
+    go = done;
+  });
+  await page.route("**/api/v1/engines", async (route) => {
+    await asked;
+    if (answer === "fail") {
+      await route.fulfill({ status: 500, json: { error: "internal", message: "no engines" } });
+    } else await route.fallback();
+  });
+  await page.goto("/#/settings");
+  const engine = (name: string) =>
+    area(page, name).getByRole("combobox", { name: "Engine", exact: true });
+  const jobs = area(page, "Jobs");
+  await expect(engine("Foreman")).toHaveValue("two");
+  await expect(
+    area(page, "Foreman").getByRole("combobox", { name: "Model", exact: true }),
+  ).toHaveValue("m");
+  await expect(jobs.getByRole("combobox", { name: "High model", exact: true })).toHaveValue(
+    "a/model:x",
+  );
+  await expect(jobs).not.toContainText("No effort to set");
+  await expect(engine("Checker")).toHaveValue("");
+  await expect(area(page, "Checker")).toContainText("once the engines have answered");
+
+  // Slow: the engine goes back to none.
+  await engine("Foreman").selectOption("");
+  await save(page).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(workspace.settings.engines.foreman).toBeNull();
+
+  // Failed: the reason stands there once, and what is set can still be changed.
+  answer = "fail";
+  go();
+  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(1);
+  await jobs.getByRole("combobox", { name: "High model", exact: true }).selectOption("");
+  await save(page).click();
+  await expect.poll(() => workspace.settings.models.one?.job_high.model).toBeNull();
+
+  // Answered: the engine that works while none is set is named, with its models, and that is no change.
+  answer = "";
+  // The page asks once more by itself when its feed connects, and that may be after the failure or before it.
+  const again = page.getByRole("button", { name: "Try again" });
+  await expect(async () => {
+    if (await again.isVisible()) await again.click({ timeout: 500 });
+    await expect(engine("Checker")).toHaveValue("one", { timeout: 500 });
+  }).toPass({ timeout: 10_000 });
+  await expect(
+    area(page, "Checker").getByRole("combobox", { name: "Model", exact: true }),
+  ).toBeVisible();
+  await expect(save(page)).toHaveCount(0);
+});
+
+test("back goes through the tabs, and out to where the panel of agents was open", async ({
+  page,
+  server,
+}) => {
+  server.workspace.addWorksite(REPO);
+  await page.goto("/#/board?agents=list");
+  const panel = page.locator(".agents-panel");
+  await expect(panel).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "#/settings";
+  });
+  await tab(page, "Look").click();
+  await tab(page, "Upkeep").click();
+  for (const name of ["Look", "Agents"]) {
+    await page.goBack();
+    await expect(tab(page, name)).toHaveAttribute("aria-current", "page");
+  }
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/board\?agents=list$/);
+  await expect(panel).toBeVisible();
+});
+
 test("Enter in a number saves", async ({ page, server }) => {
   await page.goto("/#/settings/upkeep");
   const backups = page.getByLabel("Daily backups to keep");

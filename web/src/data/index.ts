@@ -91,6 +91,12 @@ export async function checkSignIn(): Promise<void> {
   }
 }
 
+/** Signs this browser in with a code from a terminal. */
+export async function signInWith(code: string): Promise<void> {
+  await api.signIn({ code });
+  signIn.set("in");
+}
+
 export async function signOut(): Promise<void> {
   await api.signOut();
   signIn.set("out");

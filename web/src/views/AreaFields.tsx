@@ -37,14 +37,16 @@ export function AreaFields({
   set: Chosen;
   /** The worksite that this is for alone, or null for all of them. */
   worksite: WorksiteKey | null;
-  engines: EnginesResponse;
+  /** Not there until they have answered. */
+  engines: EnginesResponse | undefined;
   onChange: (set: Chosen) => void;
 }) {
   const [opened, setOpened] = useState<Role[]>([]);
-  const first = engines.engines[0]?.name ?? "";
+  const first = engines?.engines[0]?.name ?? "";
+  /** Empty while none is set and nobody knows yet which is the first. */
   const name = engineOf(set, worksite, area.name, first);
   const everywhere = engineOf(set, null, area.name, first);
-  const engine = engines.engines.find((one) => one.name === name);
+  const engine = engines?.engines.find((one) => one.name === name);
   const offers = engine?.offers;
   const all = set.models[name] ?? NOTHING;
   const mine = worksite ? (set.worksite_models[worksite]?.[name] ?? NOTHING) : all;
@@ -82,7 +84,7 @@ export function AreaFields({
     const works = lookUp(set, worksite, name, role).model;
     const known = offers?.models ?? [];
     const efforts = known.find((one) => one.name === works)?.efforts ?? offers?.efforts ?? [];
-    if (field === "effort" && efforts.length === 0 && !value) return null;
+    if (engines && field === "effort" && efforts.length === 0 && !value) return null;
     const isListed =
       field === "model" ? known.some((one) => one.name === value) : efforts.includes(value ?? "");
     const missing = field === "model" ? "not in the list" : "not for this model";
@@ -135,6 +137,28 @@ export function AreaFields({
     );
   };
 
+  const own = worksite
+    ? (set.worksite_engines[worksite]?.[area.name] ?? null)
+    : set.engines[area.name];
+  const everywhereElse = worksite ? `As everywhere: ${everywhere}` : null;
+  const engineField = (
+    <EngineField
+      label="Engine"
+      unset={engines ? everywhereElse : "The first engine here"}
+      value={own ?? (worksite || !engines ? null : name)}
+      engines={engines}
+      onChange={setEngine}
+    />
+  );
+  if (!name) {
+    return (
+      <>
+        <div class="area-fields">{engineField}</div>
+        <p class="quiet">Its models can be chosen once the engines have answered.</p>
+      </>
+    );
+  }
+
   const hasLevels = area.rows.length > 1;
   const isBare = area.rows.some(({ role }) => !lookUp(set, worksite, name, role).model);
   const parts = partsOf(set, worksite, area, first);
@@ -144,13 +168,7 @@ export function AreaFields({
   return (
     <>
       <div class="area-fields">
-        <EngineField
-          label="Engine"
-          unset={worksite ? `As everywhere: ${everywhere}` : null}
-          value={worksite ? (set.worksite_engines[worksite]?.[area.name] ?? null) : name}
-          engines={engines}
-          onChange={setEngine}
-        />
+        {engineField}
         {!hasLevels && area.rows.map(({ role }) => <Fragment key={role}>{pair(role)}</Fragment>)}
       </div>
       {hasLevels && (
