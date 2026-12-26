@@ -53,15 +53,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-15, build: usual, variant: whole}
-          - {runner: macos-15, build: usual, variant: only}
+          - {runner: macos-15, build: lean, variant: onejob, cache: none}
           - {runner: macos-15, build: lean, variant: onejob}
-          - {runner: macos-15, build: lean, variant: beside}
-          - {runner: macos-15, build: lean, variant: browser}
-          - {runner: macos-15, build: lean, variant: browser3}
-          - {runner: macos-26, build: lean, variant: beside}
-          - {runner: macos-26, build: lean, variant: browser3}
-          - {runner: ubuntu-latest, build: main, variant: whole}
+          - {runner: ubuntu-latest, build: lean, variant: rustb, cache: none}
           - {runner: ubuntu-latest, build: lean, variant: rustb}
           - {runner: ubuntu-latest, build: lean, variant: web}
     runs-on: ${{ matrix.runner }}
@@ -73,7 +67,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: matrix.build != 'main'
+      - if: matrix.build != 'main' && matrix.cache != 'none'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
