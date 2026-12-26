@@ -3,6 +3,7 @@
 //!
 //! `make wire` writes the file. Without it, this test fails when the file is out of date.
 
+use hopper_domain::attachments::AttachmentType;
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::plans::{
     self, Check, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage,
@@ -11,7 +12,7 @@ use hopper_domain::plans::{
 use hopper_domain::tickets::{
     CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
-use hopper_domain::{AgentId, FloorId, JobId, SessionId, WorksiteKey};
+use hopper_domain::{AgentId, AttachmentId, FloorId, JobId, SessionId, WorksiteKey};
 use hopper_protocol::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -85,7 +86,7 @@ impl Examples {
         let words: BTreeSet<String> = words.into_iter().collect();
         writeln!(self.text, "\nexport const {name} = {{").expect("a string");
         for word in words {
-            writeln!(self.text, "  {word}: true,").expect("a string");
+            writeln!(self.text, "  {}: true,", property(&word)).expect("a string");
         }
         writeln!(self.text, "}} satisfies Record<{kind}{field}, true>;").expect("a string");
     }
@@ -97,6 +98,16 @@ impl Examples {
              import type {{\n{types}}} from \"../../src/wire\";\n{}",
             self.text
         )
+    }
+}
+
+/// A word as TypeScript writes the name of a property.
+fn property(word: &str) -> String {
+    let is_plain = word.chars().all(|c| c.is_alphanumeric() || c == '_');
+    if is_plain {
+        word.to_owned()
+    } else {
+        format!("\"{word}\"")
     }
 }
 
@@ -195,6 +206,16 @@ fn other_ticket() -> TicketRef {
         title: "Store the queue".into(),
         state: TicketState::Closed,
         closed_as: Some(CloseReason::Merged),
+    }
+}
+
+fn attachment(removed_at: Option<i64>) -> Attachment {
+    Attachment {
+        id: AttachmentId::mint(1),
+        name: "the board.png".into(),
+        kind: AttachmentType::Png,
+        size: 34_512,
+        removed_at,
     }
 }
 
@@ -783,6 +804,7 @@ fn examples() -> String {
                     text: String::new(),
                     change: Some(UpdateKind::Filed),
                     receipts: vec![],
+                    attachments: vec![],
                 },
                 Post {
                     id: 21,
@@ -805,6 +827,7 @@ fn examples() -> String {
                         progress,
                     })
                     .into(),
+                    attachments: vec![attachment(None), attachment(Some(1_800_000_030_000))],
                 },
             ],
             older: false,
@@ -826,7 +849,15 @@ fn examples() -> String {
             text: "By rank.".into(),
             key: Some("a-key-of-its-own".into()),
             mentions: vec![AgentId::mint(2)],
+            attachments: vec![AttachmentId::mint(1)],
         },
+    );
+    out.one("attachment", "Attachment", attachment(None));
+    out.words(
+        "attachmentTypes",
+        "AttachmentType",
+        "",
+        words(&AttachmentType::ALL),
     );
     out.one("markRead", "MarkRead", MarkRead { through: 21 });
 

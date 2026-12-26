@@ -1,6 +1,7 @@
 use crate::Person;
+use hopper_domain::attachments::AttachmentType;
 use hopper_domain::tickets::{TicketNumber, TicketState, UpdateKind};
-use hopper_domain::{AgentId, WorksiteKey};
+use hopper_domain::{AgentId, AttachmentId, WorksiteKey};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +51,22 @@ pub struct Post {
     pub change: Option<UpdateKind>,
     /// The agents it is for, and how far it got with each.
     pub receipts: Vec<Receipt>,
+    /// The files that came with it, in the order they were given.
+    pub attachments: Vec<Attachment>,
+}
+
+/// A file. It is sent before its post, and belongs to one post for good.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attachment {
+    pub id: AttachmentId,
+    /// One line, to show and to save it under. It is no path.
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: AttachmentType,
+    /// In bytes.
+    pub size: u64,
+    /// When the file itself was cleared away. Its name stays.
+    pub removed_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +112,7 @@ pub struct EditChannel {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WritePost {
+    /// May be empty when a file comes with it.
     pub text: String,
     /// Chosen by the sender. Posting again with the same key answers with the first post and writes nothing, so a
     /// client that lost the answer can always send again.
@@ -103,6 +121,9 @@ pub struct WritePost {
     /// Agents that shall hear of it besides those who do anyway. Each has to be able to read it.
     #[serde(default)]
     pub mentions: Vec<AgentId>,
+    /// Files that were sent before and are in no post yet.
+    #[serde(default)]
+    pub attachments: Vec<AttachmentId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -82,6 +82,10 @@ id!(
     /// Names a credential without being one.
     TokenId, "tok_", "a token"
 );
+id!(
+    /// A file that came with a post.
+    AttachmentId, "at_", "a file"
+);
 
 #[cfg(test)]
 mod tests {

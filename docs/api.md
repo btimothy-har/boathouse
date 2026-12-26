@@ -7,7 +7,8 @@ These routes are for the person. What a session calls, under `/agent/v1/`, is in
 
 ## Rules for every route
 
-- Bodies are JSON in UTF-8, and a request with a body says `Content-Type: application/json`. At most 256 KiB.
+- Bodies are JSON in UTF-8, and a request with a body says `Content-Type: application/json`. At most 256 KiB. Only a
+  [file](#files) goes as it is.
 - An unknown field in a request is refused, except beside an action on a ticket, where it is ignored.
 - Times are milliseconds since the epoch. Ids are opaque.
 - A worksite is a path, so it goes in the query, percent-encoded: `?worksite=%2Fwork%2Frepo`.
@@ -155,6 +156,29 @@ conversation.
   those that no Foreman has had yet too.
 - A question is a post like any other: a Foreman asks the person in a channel, and an Operator asks its Foreman in the
   ticket.
+
+## Files
+
+The shapes are fixed. The server does not take files yet: these routes answer `404`, and a post with `attachments` is
+refused.
+
+| Route | Takes | Answers with |
+| --- | --- | --- |
+| `POST /api/v1/attachments?name=` | The bytes of one file as the body, with any `Content-Type` or none | `Attachment` |
+| `GET /api/v1/attachments/{id}` | | The bytes |
+
+- Send each file first, and then the post with their ids in `attachments`. The text may then be empty. Only the person
+  sends files, in any conversation.
+- A file has 1 byte to 10 MiB (10,485,760 bytes), and a post at most 10 files. A larger file answers `413`.
+- `name` is the file's own name, percent-encoded, with at most 200 characters. Of a path only the last part is kept,
+  and characters that would break or turn the line are replaced, so show the name from the answer.
+- `type` comes from the content and not from the name or the sender. The four image types can be shown in an `<img>`
+  with the route as its `src`. A browser saves everything else and never opens it as a page.
+- A file belongs to one post. A post that names a file of another post, or one that is gone, is refused with `409`, and
+  the person has to choose it again. One that no post named goes after a day.
+- A file goes 30 days after its last use. The post keeps it with `removed_at` set, and the route answers `404`. Show the
+  name without a link.
+- When the answer to a file is lost, send it again. The first one goes by itself.
 
 ## Waiting on you
 

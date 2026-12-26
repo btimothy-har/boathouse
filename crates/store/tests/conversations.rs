@@ -15,6 +15,7 @@ fn say(text: &str, key: Option<&str>) -> WritePost {
         text: text.into(),
         key: key.map(str::to_owned),
         mentions: vec![],
+        attachments: vec![],
     }
 }
 

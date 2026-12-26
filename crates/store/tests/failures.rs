@@ -102,6 +102,7 @@ const WRITES: &[Work] = &[
             text: "hi".into(),
             key: None,
             mentions: vec![AgentId::mint(0xd1)],
+            attachments: vec![],
         };
         s.write_post(&Human, 1, &post, 50).map(drop)
     }),
@@ -257,6 +258,7 @@ fn fill(store: &Store) {
             text: mark.into(),
             key: None,
             mentions: vec![],
+            attachments: vec![],
         };
         store
             .write_post(&Human, about.ticket.conversation_id, &post, 40)

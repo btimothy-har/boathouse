@@ -11,6 +11,7 @@ export type TicketNumber = number;
 export type FloorId = `fl_${string}`;
 export type JobId = `jb_${string}`;
 export type AgentId = `ag_${string}`;
+export type AttachmentId = `at_${string}`;
 
 // Errors
 
@@ -358,7 +359,31 @@ export interface Post {
   change: UpdateKind | null;
   /** The agents it is for, and how far it got with each. */
   receipts: Receipt[];
+  /** The files that came with it, in the order they were given. */
+  attachments: Attachment[];
 }
+
+/** A file. It is sent before its post, and belongs to one post for good. */
+export interface Attachment {
+  id: AttachmentId;
+  /** One line, to show and to save it under. It is no path. */
+  name: string;
+  type: AttachmentType;
+  /** In bytes. */
+  size: number;
+  /** When the file itself was cleared away. Its name stays. */
+  removed_at: Millis | null;
+}
+
+/** What a file is, by its content alone. Text is any in UTF-8, so also a web page, a script or an SVG. */
+export type AttachmentType =
+  | "image/png"
+  | "image/jpeg"
+  | "image/gif"
+  | "image/webp"
+  | "application/pdf"
+  | "text/plain"
+  | "application/octet-stream";
 
 export type Receipt = { agent: Person } & (
   | { progress: "posted" }
@@ -386,11 +411,14 @@ export interface EditChannel {
 }
 
 export interface WritePost {
+  /** May be empty when a file comes with it. */
   text: string;
   /** Chosen by the sender. Posting again with the same key answers with the first post and writes nothing. */
   key?: string | null;
   /** Agents that shall hear of it besides those who do anyway. */
   mentions?: AgentId[];
+  /** Files that were sent before and are in no post yet. */
+  attachments?: AttachmentId[];
 }
 
 export interface MarkRead {
