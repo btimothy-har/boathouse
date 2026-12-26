@@ -6,7 +6,7 @@ mod transcript;
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
     Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, OfferedModel, Once,
-    Page, Position, Used, skill_files, skills,
+    Page, Position, Role, Used, skill_files, skills,
 };
 use hopper_host::PrivateFolder;
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
@@ -17,6 +17,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 const ADAPTER: &str = "claude-code/adapter";
+const FOREMAN_PROMPT: &str = "claude-code/foreman-prompt.md";
 
 /// Hopper's subagent. It works with what is set for subagents, or with its agent's model.
 static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
@@ -26,8 +27,8 @@ static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
 const OLDEST: [u32; 3] = [2, 1, 355];
 
-/// Kept out of the way of anything that would ask a person, or change it while it runs. Its terminal title stays on: with
-/// `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` it does not tell the terminal either whether it works or waits.
+/// Kept out of the way of anything that would ask a person, or change it while it runs. Its terminal title stays on:
+/// with `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` it does not tell the terminal either whether it works or waits.
 const QUIET: [(&str, &str); 6] = [
     // An agent runs on the person's plan. With a key it would be billed for every request instead.
     ("ANTHROPIC_API_KEY", ""),
@@ -124,7 +125,8 @@ impl Recipe {
         })
     }
 
-    /// Only when it says so itself: an answer that cannot be read is left to the session, which then says what is wrong.
+    /// Only when it says so itself: an answer that cannot be read is left to the session, which then says what is
+    /// wrong.
     fn is_signed_out(&self) -> bool {
         let said = self.run(&["auth", "status", "--json"], RunOptions::default());
         let said: Option<Value> = serde_json::from_str(&said.stdout).ok();
@@ -220,7 +222,8 @@ impl Engine for Recipe {
         Ok(dotted(found))
     }
 
-    /// Claude Code has no command for it, but it tells a program that starts it which models there are. No prompt is sent.
+    /// Claude Code has no command for it, but it tells a program that starts it which models there are. No prompt is
+    /// sent.
     fn models(&self) -> Result<Vec<OfferedModel>, EngineError> {
         let ask = json!({
             "type": "control_request",
@@ -276,6 +279,10 @@ impl Engine for Recipe {
                 contents: include_bytes!("../../adapter/hooks/adapter.ts"),
             },
             File {
+                path: FOREMAN_PROMPT,
+                contents: hopper_engine::FOREMAN_PROMPT.as_bytes(),
+            },
+            File {
                 path: "claude-code/adapter/agents/devils-advocate.md",
                 contents: DEVILS_ADVOCATE.as_bytes(),
             },
@@ -299,6 +306,16 @@ impl Engine for Recipe {
             "--strict-mcp-config".to_owned(),
             "--no-chrome".to_owned(),
         ];
+        // After its own prompt: with `--system-prompt-file` the adapter's standing rules never reach the model.
+        match launch.role {
+            Role::Foreman => {
+                args.extend([
+                    "--append-system-prompt-file".to_owned(),
+                    file(FOREMAN_PROMPT),
+                ]);
+            }
+            Role::Operator => {}
+        }
         args.extend(flags(&launch.models.own));
         if let Some(conversation) = &launch.resume {
             let path = Path::new(&conversation.0);

@@ -42,7 +42,10 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
         .filter(|message| message["role"] == "system")
         .map(words)
         .collect();
-    assert!(system.contains(RULES));
+    let own = system.find("You are the Foreman of this worksite");
+    // In the place of omp's own prompt, with the skills it can read and the server's rules after it.
+    assert_eq!(own, Some(0), "{system}");
+    assert!(system.contains("\n- merging: ") && system.contains(RULES));
     let probe = "What is 17 times 23?";
     let others: Vec<_> = model
         .requests()
@@ -733,8 +736,8 @@ fn an_agent_has_one_skill_of_each_name() {
     let (_run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
     let turns = turns(&model);
     let prompt = words(&turns[0]["messages"][0]);
-    let (_, skills) = prompt.split_once("<skills>").expect("skills");
-    let (skills, _) = skills.split_once("</skills>").expect("skills");
+    let (_, skills) = prompt.split_once("\n# Skills\n").expect("skills");
+    let (skills, _) = skills.split_once("\n# ").expect("what follows");
     let offered = |name: &str| -> Vec<&str> {
         let lines = skills.lines().filter_map(|line| line.strip_prefix("- "));
         let named = lines.filter_map(|line| line.split_once(": "));

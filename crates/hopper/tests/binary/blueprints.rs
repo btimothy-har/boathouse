@@ -424,8 +424,6 @@ fn a_foreman_starts_with_the_standing_rules_and_is_told_to_look_at_finished_work
         let note = json!({"text": text, "standing_rule": holds});
         job.good("foreman", "write_note", note);
     };
-    note("Merge on Fridays only.", true);
-    note("Swift is fast.", false);
     let rules = |who: &str| {
         let key = format!("Authorization: Bearer {who}");
         let opened = json!({"conversation": "x"});
@@ -434,8 +432,15 @@ fn a_foreman_starts_with_the_standing_rules_and_is_told_to_look_at_finished_work
         let brief = brief.expect("an answer").json();
         brief["rules"].clone()
     };
+    assert_eq!(rules("foreman"), Value::Null);
+    note("Merge on Fridays only.", true);
+    note("Swift is fast.", false);
     let said = rules("foreman");
     let said = said.as_str().expect("rules");
+    assert!(
+        said.starts_with("The standing rules of this worksite"),
+        "{said}"
+    );
     assert!(said.ends_with("] Merge on Fridays only.\n") && !said.contains("Swift is fast"));
     assert_eq!(rules("operator"), Value::Null);
 
@@ -455,7 +460,7 @@ fn what_a_foreman_read_in_the_ticket_is_news_no_longer() {
     job.good("operator", "act_on_ticket", finish);
     let there = job.good("foreman", "read_posts", json!({"ticket": 1}));
     assert!(
-        there.contains("All done.") && there.ends_with("not only at this report.)"),
+        there.contains("All done.") && there.ends_with("same job again and say what.)"),
         "{there}"
     );
     let news = job.good("foreman", "read_posts", json!({}));

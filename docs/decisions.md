@@ -206,10 +206,10 @@ whole values, so the second one changes nothing.
 At 32,000 characters, with a line that says so. A post of a megabyte would be in every page of its conversation, and
 refusing it would make the session send it for ever. The session's transcript has the rest.
 
-## 37. The roles' rules are files in the server
+## 37. The Foreman's prompt is one file for every engine
 
-`crates/server/prompts` has them, and every engine gets the same words. They say what the server cannot enforce. What it
-can, it refuses, with words that say what to do instead. An Operator has no such file (decision 93).
+`crates/engine/prompts` has it, and every engine gets the same words (decision 94). It says what the server cannot
+enforce. What it can, it refuses, with words that say what to do instead. An Operator has no such file (decision 93).
 
 ## 38. A worksite has one open Floor
 
@@ -403,13 +403,14 @@ whatever is missing before. The command that signs a browser in is `hopper web` 
 
 ## 63. What a rule can say where it is needed stays out of the prompts
 
-The prompts of all roles together are about 9 KB. Hopper says a rule at the moment it is for: with the number of
-updates that wait, with the news that a ticket is finished or an Operator ended, and as a refusal. `close_job` refuses
-once when the Job holds a ticket, has an open blueprint or files that are not committed, and does it at the second call.
-The standing rules in the scratchpad follow the Foreman's rules at every turn.
+The Foreman's prompt is about 5 KB, and an Operator has none. Hopper says a rule at the moment it is for: with the
+number of updates that wait, with the news that a ticket is finished or an Operator ended, and as a refusal. `close_job`
+refuses once when the Job holds a ticket, has an open blueprint or files that are not committed, and does it at the
+second call. The standing rules in the scratchpad follow the Foreman's rules at every turn.
 
-Text that an agent publishes in the person's name needs no yes to its words, by the owner's decision. It carries a
-footer that says so.
+Most text that an agent publishes in the person's name needs no yes to its words, by the owner's decision. Its last line
+says whether the person has seen it. The skill `publishing` has the wording and when to ask, and nothing else repeats
+it.
 
 ## 64. After a compaction the server says where an agent stands
 
@@ -494,13 +495,14 @@ Leaving it to the Foreman would not do: a reset discards what is there, and a mo
 - Nothing is ever discarded, not even a file that git ignores.
 - A remote that cannot be reached is asked again the next time, and nobody is told. Opening a Job says why it fails.
 
-## 71. Only the Foreman merges, and it needs no yes
+## 71. The Foreman or the person merges, and the Foreman needs no yes
 
 By the owner's decision, so that work goes on while they are away. An exception for Operators where there is no remote
 did not hold: on a cheap model they merged everywhere.
 
-- **Only the Foreman merges,** with git where there is no remote. Where the person has the default branch checked out
-  with files that are not committed, it waits and tells them.
+- **The Foreman or the person merges, never an Operator.** Without a remote the Foreman merges with git. Where the
+  person has the default branch checked out with files that are not committed, it waits and tells them.
+- **The person may merge at any time,** without the checks below. The Foreman carries on from there.
 - **Ready** means that the ticket is finished, the build is green on that very commit, the Checker passed it and no
   question is open. What the Checker could not check is the Foreman's to decide, and a trivial change needs only its own
   look.
@@ -511,8 +513,8 @@ did not hold: on a cheap model they merged everywhere.
   a ticket or repository marked "ask me first". A repository where a merge deploys counts as a deployment.
 - **The repository's own rules win.** It never goes around a protected branch or a required review.
 
-These are words in the prompts, and nothing in the server enforces them. An agent has a shell, so only the remote can
-refuse a merge for certain.
+These are words in the Foreman's prompt and in the skill `merging`, and nothing in the server enforces them. An agent
+has a shell, so only the remote can refuse a merge for certain.
 
 ## 72. A finding says whether the Checker saw the fault
 
@@ -597,8 +599,8 @@ makes and removes every checkout.
   repository.
 - **git writes `extensions.worktreeConfig` into the repository for this,** the only thing here that touches the person's
   own configuration. It happens only for a worksite that sets `only`. Their own checkout keeps all its files.
-- **The agent is told** that folders may be missing and how to bring one in, or it would take them for deleted. A Foreman
-  reads it in its rules, and an Operator in the answer when it claims a ticket.
+- **The agent is told** that folders may be missing and how to bring one in, or it would take them for deleted. A
+  Foreman reads it in its rules, and an Operator in the answer when it claims a ticket.
 - What an agent writes outside those folders is saved and put back like everything else.
 
 ## 77. How Claude Code runs as an engine
@@ -903,7 +905,20 @@ any engine. Its Foreman's first message is what starts it, as one person would b
   ticket and the Job, because claiming uses the assignment up.
 - **When the person assigns a ticket in the app** they choose nothing about a blueprint. The part is left out, and the
   claim reminds the Operator to file one when it changes how something behaves.
-- **Every other rule is where it is used:** in the words of the tool, in its answer, or in the pull request skill.
+- **Every other rule is where it is used:** in the words of the tool, in its answer, or in a skill.
+
+## 94. A Foreman has a prompt of its own, in the place of the engine's
+
+An engine's own prompt is for somebody who writes code, and a Foreman does not. By the owner's decision Hopper's text
+replaces it, the same on every engine. Operators keep their engine's prompt.
+
+- **omp** takes it as `--system-prompt-template`. A tail in omp's own folder brings back what omp's prompt lists: the
+  skills, the repository's rules, the addresses that its tools open and the commands. omp adds a few lines at the end
+  that nothing takes out, such as "each response must advance the task".
+- **Claude Code** still has its own prompt before ours. With `--system-prompt-file` 2.1.355 never runs the hook that
+  adds the standing rules, and they would be lost. The owner decides how it goes on.
+- **The server sends only what it alone knows:** the standing rules, and that a checkout has only some folders.
+- **How to merge and how to publish are skills,** read when they are needed.
 
 ## Open
 

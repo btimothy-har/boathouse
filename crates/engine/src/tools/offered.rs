@@ -86,18 +86,16 @@ pub fn of(role: Role) -> Vec<Tool> {
          would take, and end your turn. The answer starts the next one."
     };
     let act_says = if runs_the_board {
-        "Moves a ticket: promote a new one into the queue, rerank it there, claim it, block it, finish it, release \
-         it back to the queue, return a finished one to the queue, or close it."
+        "Moves a ticket: promote a new one into the queue once the person wants it worked on, rerank it there, claim \
+         it, block it, finish it, release it back to the queue, return a finished one to the queue, or close it when \
+         its work is merged or dropped."
     } else {
         "Moves a ticket you work on: claim it before you start, block it when you cannot go on, finish it when the \
          work is ready to be looked at, or release it back to the queue. Say why each time: your foreman hears of it.\n\
          To finish, commit on your branch and name the commit that is ready. With a remote, push the branch first, open \
-         a pull request and link it. Your foreman merges into the default branch, never you, also without a remote. \
-         When it asks you to catch up, merge the default branch into yours, settle conflicts, run the tests again and \
-         post the new commit in the ticket, which stays finished.\n\
-         End text that you publish in the person's name, such as a pull request or a comment, with \"[posted by \
-         <Name>'s AI agent, without human review]\". It needs no yes to its words, but ask your foreman first when it \
-         commits the person to something, disagrees with a reviewer or may hold private data."
+         a pull request and link it. Your foreman or the person merges into the default branch, never you, also \
+         without a remote. When you are asked to catch up, merge the default branch into yours, settle conflicts, run \
+         the tests again and post the new commit in the ticket, which stays finished."
     };
 
     let mut tools = vec![
@@ -216,9 +214,9 @@ fn jobs() -> [Tool; 7] {
         ),
         tool(
             OPEN_JOB,
-            "Opens a job: an operator with a working copy of its own, from the newest state of the default branch. It \
-             starts by itself and waits for work, so assign it a ticket right away. Give it a short name that no open \
-             job has.",
+            "Opens a job: an operator with a working copy of its own, from the newest state of the default branch. \
+             Take a job that has nothing left to do first. A new one starts by itself and waits for work, so assign it \
+             a ticket right away. Give it a short name that no open job has.",
             json!({"job": job, "level": {
                 "type": "string", "enum": JobLevel::ALL,
                 "description": "The model it gets: high for hard or risky work, low for small and clear work.",
@@ -236,8 +234,9 @@ fn jobs() -> [Tool; 7] {
         ),
         tool(
             CLOSE_JOB,
-            "Closes a job for good. Its tickets go back to the queue and its working copy is removed, after what was \
-             not committed is saved as a patch. Its branch stays until its work has landed.",
+            "Closes a job for good, when it has nothing left to do. Its tickets go back to the queue and its working \
+             copy is removed, after what was not committed is saved as a patch. Its branch stays until its work has \
+             landed.",
             json!({"job": job}),
             &["job"],
             false,
@@ -261,7 +260,8 @@ fn jobs() -> [Tool; 7] {
                 },
                 "limits": {
                     "type": "array", "items": {"type": "string"},
-                    "description": "What holds for this job only, such as what to leave alone.",
+                    "description": "What holds for this job only, such as what to leave alone. Leave out what the \
+                                    message says anyway, such as opening a pull request.",
                 },
                 "blueprint": {
                     "type": "string", "enum": BlueprintChoice::ALL,

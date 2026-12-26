@@ -73,7 +73,8 @@ impl FirstMessage<'_> {
         section("Blueprint", blueprint);
         let hand_in = match self.hand_in {
             HandIn::PullRequest => {
-                "Push your branch, open a pull request and finish the ticket with it."
+                "Read the pull-request and publishing skills, push your branch, open a pull request and finish the \
+                 ticket with it."
             }
             HandIn::Commit => "Commit your work and finish the ticket with the commit.",
         };
@@ -137,8 +138,8 @@ mod tests {
              ## Rules for this job\n- Tests first.\n  Always.\n- Leave the API alone.\n\n\
              ## Blueprint\nFile a blueprint before you change any code. Start its criteria from what the ticket says \
              has to be shown to work.\n\n\
-             ## When it's ready\nPush your branch, open a pull request and finish the ticket with it. I'll look at it \
-             and merge. If you need a decision, ask me in the ticket."
+             ## When it's ready\nRead the pull-request and publishing skills, push your branch, open a pull request \
+             and finish the ticket with it. I'll look at it and merge. If you need a decision, ask me in the ticket."
         );
     }
 
