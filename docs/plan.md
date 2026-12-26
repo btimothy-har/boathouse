@@ -165,8 +165,8 @@ keys.
 - **Who is woken:** the agent holding the ticket, anyone mentioned, and the worksite's Foreman, which gets a line with a
   count (decision 59). Everyone else sees it as unread.
 - **Receipts:** each post shows posted, taken by the session, then answered.
-- **Answers come back by themselves:** when a post starts a turn and the agent posts nothing, its final answer is added
-  to that conversation.
+- **Answers are posted by the agent:** what it says in its own chat goes nowhere. One that was written to in a ticket and
+  ends its turn without a word there is told so (decision 98).
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
 - **A question is a post:** a Foreman asks the person in a channel, and an Operator asks its Foreman in the ticket
   (decision 86). Held blueprints and stopped Operators are the Foreman's too (decision 84).

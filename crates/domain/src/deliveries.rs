@@ -254,7 +254,7 @@ pub enum Ending {
 pub fn left_unanswered(ticket: TicketNumber) -> String {
     format!(
         "You ended your turn without a word in ticket {ticket}, where you were written to. Nobody there sees what you \
-         say here. If they wait for an answer, write it there with post. Otherwise there is nothing to do."
+         say here. If you were asked something, answer there with post. If not, do nothing."
     )
 }
 

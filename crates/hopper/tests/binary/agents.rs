@@ -586,6 +586,34 @@ fn a_foreman_asks_the_person_with_a_post_and_the_answer_starts_its_next_turn() {
     });
 }
 
+#[test]
+fn a_foreman_written_to_in_a_ticket_is_told_to_answer_there() {
+    let mut crew = Crew::new();
+    let run = crew.enlist(&foreman());
+    let server = crew.home.serve();
+    let _agent = crew.launch(&server, &run);
+    let post = |conversation: i64, words: &str| {
+        let path = format!("/api/v1/conversations/{conversation}/posts");
+        let post = server.post(
+            &path,
+            &json!({"text": words, "mentions": [foreman().as_str()]}),
+        );
+        progress(
+            &server,
+            conversation,
+            post["id"].as_i64().expect("an id"),
+            "taken",
+        );
+        assert_eq!(crew.heard(words), 1);
+    };
+    let hint = "The person reads your answer there, not in this chat: write it with post.";
+    // Its direct line is that chat.
+    post(line_of(&server, &foreman()), "in the line");
+    assert_eq!(crew.heard(hint), 0);
+    post(ticket_line(&server), "in the ticket");
+    assert_eq!(crew.heard(hint), 1);
+}
+
 /// Writes a file down as if it had been sent. That it can be is tested in `files.rs`.
 fn file(crew: &Crew, n: u64, name: &str, kind: AttachmentType) -> String {
     let file = Attachment {

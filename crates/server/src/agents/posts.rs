@@ -9,22 +9,36 @@ use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Caller, WorksiteKey};
 use hopper_engine::tools::{ReadPosts, Where};
 use hopper_protocol::{ConversationKind, Person, Post};
-use hopper_store::Store;
+use hopper_store::{Handed, Store};
 use serde_json::{Map, Value, json};
 
 /// Added to the news that a ticket is finished. A report is what somebody else says about their own work.
 const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this report. When something is \
                              missing, assign the ticket to the same job again and say what.)";
 
-/// Added to what the person wrote. A foreman talks to them in its own chat, and answered there in a real run.
+/// Added to what the person wrote to a foreman. It talks to them in its own chat, and answered there in a real run.
 const ANSWER_THERE: &str =
     "\n(The person reads your answer there, not in this chat: write it with post.)";
+
+/// The same for what it reads and was not named in. In a ticket, its operator has the post too, and both answered.
+const ANSWER_IF_YOURS: &str = "\n(The person reads your answer there, not in this chat: write it with post. An Operator \
+                               that holds the ticket has it too, and answers it without you.)";
 
 /// What a foreman is told with a post that it has just read, where it is needed.
 fn reminder(caller: &Caller, author: &Person, change: Option<UpdateKind>) -> &'static str {
     match (caller, author, change) {
         (Caller::Foreman { .. }, _, Some(UpdateKind::Done)) => LOOK_YOURSELF,
-        (Caller::Foreman { .. }, Person::Human, None) => ANSWER_THERE,
+        (Caller::Foreman { .. }, Person::Human, None) => ANSWER_IF_YOURS,
+        _ => "",
+    }
+}
+
+/// What a foreman is told with a post that is handed to it whole.
+pub(super) fn with_handed(caller: &Caller, handed: &Handed) -> &'static str {
+    match (caller, &handed.author, &handed.about) {
+        // Its direct line is that chat.
+        (_, _, ConversationKind::Direct { .. }) => "",
+        (Caller::Foreman { .. }, Person::Human, _) => ANSWER_THERE,
         _ => "",
     }
 }

@@ -478,7 +478,8 @@ fn what_a_foreman_read_in_the_ticket_is_news_no_longer() {
 #[test]
 fn a_foreman_is_told_to_answer_the_person_where_they_wrote() {
     let job = Job::new();
-    let hint = "\n(The person reads your answer there, not in this chat: write it with post.)";
+    let hint = "\n(The person reads your answer there, not in this chat: write it with post. An Operator that \
+                holds the ticket has it too, and answers it without you.)";
     let ask = |text: &str| {
         let general = job.server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
         let path = format!("/api/v1/conversations/{general}/posts");

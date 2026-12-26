@@ -79,9 +79,8 @@ pub fn of(role: Role) -> Vec<Tool> {
         ),
     });
     let asks = if runs_the_board {
-        "What the person has to know goes into a channel and not into a ticket, since they look nowhere else: general \
-         unless another fits better. With a question, say which ticket it is about, what the choices are and which one \
-         you would take."
+        "What the person has to know goes into a channel, general unless another fits better, and not into a ticket. \
+         With a question, say which ticket it is about, what the choices are and which one you would take."
     } else {
         "A question for your foreman goes into the ticket: mention it, say what the choices are and which one you \
          would take, and end your turn. The answer starts the next one."

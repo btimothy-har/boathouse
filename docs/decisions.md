@@ -174,14 +174,14 @@ A copy is checked out on no branch, the repository's set-up command runs in it, 
 branch that nobody works on stays for 30 days (decision 73), so one made earlier would stay behind after every failed
 set-up. The command runs in `/bin/sh` with the environment of the person's login shell, and has ten minutes.
 
-## 32. Last words wake nobody
+## 32. Two agents cannot remind each other for ever
 
-What an agent says at the end of a turn joins the conversation by itself. If that woke whoever had asked, two agents
-could answer each other for ever. An agent that wants another to act says so in a post. Entries that Hopper writes
-itself wake nobody either.
+What Hopper tells an agent in its own words wakes that agent alone, and nobody hears of the answer unless the agent
+posts it. The message about a post left without a word (decision 98) comes once for each post, and only for one that the
+person or a Foreman wrote. With Operators that write to each other it could go round for ever.
 
-A Foreman is the exception, and it goes one way only: it hears of everything in its tickets, last words too (decision
-59). In the first run on a real model the Operator merged, said so, and the Foreman waited for ever.
+A Foreman hears of everything in its tickets, as a count (decision 59). In the first run on a real model the Operator
+merged, said so, and the Foreman waited for ever.
 
 ## 33. A mark that nobody knows is passed over
 
@@ -201,10 +201,10 @@ is kept with a key made of the session and the call's id, and the same key again
 `read_posts` hands out are kept with the call too, so a lost answer loses none of them. An edit has no key: it sets
 whole values, so the second one changes nothing.
 
-## 36. Very long last words are cut
+## 36. The last words of a turn are kept in the session alone
 
-At 32,000 characters, with a line that says so. A post of a megabyte would be in every page of its conversation, and
-refusing it would make the session send it for ever. The session's transcript has the rest.
+A turn's report has them whole, and the server posts them nowhere (decision 98). So nothing cuts them, and a megabyte of
+them is in no conversation. The engines' tests read them from the report.
 
 ## 37. The Foreman's prompt is one file for every engine
 
@@ -355,14 +355,13 @@ and reads five at a time with `read_posts`.
 - Without anything new there is no second line. The next session of a Foreman hears of what the last one left.
 - A post in a finished ticket still reaches the Operator that finished it, until the ticket or its Job is closed.
 - It tells the person only when something was decided, finishes, goes wrong or needs them, and does so in a channel
-  (decision 97). A turn over any other news ends with the one word "Noted.", in its own chat. omp 19.8.11 takes no turn
-  that ends without a word: it asks for an answer up to three times, and an extension cannot turn that off.
+  (decision 97). A turn over any other news ends with whatever the model says in its own chat (decision 98).
 
 ## 60. What a person types at a terminal stays there
 
 Copying it would fill the conversations with half sentences.
 
-- A turn answers every post that the agent read in it, so one that joined a typed turn is answered as well.
+- What the agent posts in a turn answers what it had read there, so a post that joined a typed turn is answered as well.
 - Escape starts nothing. A post that waited then is read in the next turn, whoever starts it.
 
 ## 61. A Foreman hears of an Operator that does not go on
@@ -962,24 +961,51 @@ terminal, and what an Operator's update brought, such as a merge.
 - **The channel** is the one that the subject has, otherwise `general`. Only the person makes channels, and a ticket is
   none: Foremen that were not told so posted the news in the ticket.
 - **Once.** An answer that the Foreman gave in that channel is the record.
-- **A Foreman's last message never gets into a channel by itself.** What the person writes in a channel and what
-  Operators do reach it as a count (decision 59), and nothing answers a count. The prompt and the `post` tool used to
-  say that the last message is posted where the turn began, and four of ten Foremen relied on that after a merge.
+- **`general` is named first,** and another channel only when it fits better. With "in the channel of the subject,
+  otherwise general", 5 of 60 Foremen took the ticket for that channel.
 
-Tried on 26 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11. Each run had a store, a Herdr
-core and a repository of its own. The middle column has the new words beside that old sentence about the last message.
+The tries are in decision 98.
 
-| Runs that did the right thing | Old words | Old sentence kept | Final words |
-| --- | --- | --- | --- |
-| Settled at the terminal: posted in a channel, once | 0 of 4 | 9 of 10 | 10 of 10 |
-| Asked in a channel, answered at the terminal: the outcome posted in the channel | 0 of 3 | 3 of 5 | 5 of 5 |
-| An Operator finished a ticket: the merge posted in a channel | 0 of 3 | 5 of 10 | 10 of 10 |
-| Settled in a channel: answered there, and not a second time | 3 of 3 | 10 of 10 | 9 of 10 |
-| Settled at the terminal, with a channel for the subject: posted in that one | 3 of 3 | 5 of 5 | 4 of 5 |
+## 98. Nothing that an agent says is posted for it
 
-With the final words one Foreman posted its answer again to add the signature line of the skill `publishing`, and one
-took `general` because it no longer knew the name of the other channel. Two more did the right thing and also posted
-something nobody needed: that a ticket was claimed, and the answer to a question asked at the terminal.
+The owner's word: messages never post themselves. The last message of a turn used to be posted where the turn began,
+unless the agent had posted there itself. For a Foreman that held in tickets and never in channels. So the prompt and
+the `post` tool had to explain when it happens, and four of ten Foremen got it wrong after a merge. Now what reaches a
+conversation was written with a tool, for a Foreman and an Operator, and there is nothing to explain.
+
+- **What was lost by it is asked for.** An agent that read a post of the person or a Foreman in an open ticket, and
+  finished its turn without a word there, is told so once, in its direct line. It then posts its answer, or does nothing
+  when nobody asked. A turn that was stopped or failed brings no such message.
+- **A Foreman is told with the post that the answer belongs there,** also when the post reaches it whole. A ticket's
+  Operator gets the same post. So a Foreman that was not named in it is told that the Operator answers. Without that
+  both did, in 6 of 10 runs.
+- **The end of a turn over news that needs nothing** has no prescribed word any more. omp 19.8.11 takes no turn that
+  ends without a word: it asks for an answer up to three times, and an extension cannot turn that off. So the model says
+  something, in its own chat, where it disturbs nobody. The adapter for Claude Code takes an end without a word as a
+  finished turn. Nobody has tried whether Claude Code itself lets a turn end so.
+
+Tried on 27 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11, and with no other model. Each run
+had a store, a Herdr core and a repository of its own. "Old" is the behaviour and the words before this decision.
+
+| Runs that did the right thing | Old | New |
+| --- | --- | --- |
+| An Operator asked a question in its ticket: answered there | 10 of 10 | 10 of 10 |
+| An Operator that finishes: the ticket finished, with a report | 10 of 10 | 10 of 10 |
+| The news of that ticket: the merge posted in a channel | 0 of 10 | 10 of 10 |
+| A Foreman written to in a ticket: answered there | 10 of 10 | 10 of 10 |
+| A Foreman written to in a channel: answered there, once | 10 of 10 | 10 of 10 |
+| Asked in a channel, answered at the terminal: the outcome posted in the channel | 0 of 10 | 10 of 10 |
+| Settled at the Foreman's terminal: posted in a channel, once | 0 of 10 | 10 of 10 |
+| The same, with a channel for the subject: posted in that one | 4 of 5 | 5 of 5 |
+
+Two of the ten Operators that were asked a question answered in their own chat first, and posted it when they were told.
+
+| Runs with a repeat or a post that nobody needed | Old | New |
+| --- | --- | --- |
+| An Operator asked a question | 2 of 10 | 1 of 10 |
+| A Foreman written to in a ticket | 0 of 10 | 1 of 10 |
+| Settled at the terminal, with a channel for the subject | 0 of 5 | 1 of 5 |
+| The four other kinds of run | 0 of 40 | 0 of 40 |
 
 ## Open
 
