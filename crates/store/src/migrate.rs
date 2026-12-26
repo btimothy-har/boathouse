@@ -16,6 +16,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0006_worksites.sql"),
     include_str!("../migrations/0007_attachments.sql"),
     include_str!("../migrations/0008_summaries.sql"),
+    include_str!("../migrations/0009_no_questions.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -177,6 +178,50 @@ mod tests {
             db.execute("UPDATE sqlite_schema SET sql = sql", [])
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_store_with_old_questions_keeps_every_post() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", true).expect("set");
+        migrate_with(&mut db, &MIGRATIONS[..4]).expect("the older store");
+        db.execute_batch(
+            "INSERT INTO places (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+             INSERT INTO floors (id, place, created_at) VALUES ('fl_1', '/work/repo', 1);
+             INSERT INTO agents (id, kind, floor_id, created_at) VALUES ('ag_1', 'foreman', 'fl_1', 1);
+             INSERT INTO conversations (id, place, channel, created_at) VALUES (1, '/work/repo', 'general', 1);
+             INSERT INTO posts (id, conversation_id, author_kind, at, text, key) VALUES (2, 1, 'human', 3, 'blue', 'k');
+             INSERT INTO posts (id, conversation_id, author_kind, author_agent, at, text, asks, answered_by)
+             VALUES (1, 1, 'agent', 'ag_1', 2, 'which colour?', 1, 2);
+             INSERT INTO deliveries (post_id, agent_id, news) VALUES (2, 'ag_1', 'message');",
+        )
+        .expect("what it had");
+        migrate(&mut db).expect("upgrade");
+
+        let one = |sql: &str| db.query_row(sql, [], |r| r.get::<_, String>(0));
+        let posts = "SELECT group_concat(concat_ws(' ', id, author_kind, author_agent, at, text, key), '; ' ORDER BY id)
+                     FROM posts";
+        assert_eq!(
+            one(posts).expect("the posts"),
+            "1 agent ag_1 2 which colour?; 2 human 3 blue k"
+        );
+        let columns = one("SELECT group_concat(name) FROM pragma_table_info('posts')");
+        assert_eq!(
+            columns.expect("the columns"),
+            "id,conversation_id,author_kind,author_agent,at,text,change,key"
+        );
+        assert_eq!(one("PRAGMA integrity_check").expect("a check"), "ok");
+        let broken = "SELECT COUNT(*) FROM pragma_foreign_key_check";
+        assert_eq!(db.query_row(broken, [], |r| r.get(0)), Ok(0_i64));
+        // The other checks of the table still hold.
+        for wrong in [
+            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, 'agent', 1, 'x')",
+            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, 'program', 1, '')",
+            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (9, 'human', 1, 'x')",
+            "INSERT INTO posts (conversation_id, author_kind, at, text, key) VALUES (1, 'human', 1, 'x', 'k')",
+        ] {
+            assert!(db.execute(wrong, []).is_err(), "{wrong}");
+        }
     }
 
     #[test]
