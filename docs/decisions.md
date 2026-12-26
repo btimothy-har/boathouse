@@ -956,11 +956,11 @@ checked, and how it knows. Then it lists what else the change breaks. By the own
 The owner wants high, default and low "set specifically". So a level that is not set uses what its engine is set to, and
 nothing from another level. This changes decisions 82 and 91.
 
-- **A summary without a model of its own takes the Foreman's,** field by field like the rest. The Foreman's engine writes
-  it. The low Job's model, which it took before, may be one for an engine that no Job works on.
+- **A summary without a model of its own takes the Foreman's,** field by field like the rest. The Foreman's engine
+  writes it. The low Job's model, which it took before, may be one for an engine that no Job works on.
 - **Nobody's Job changes its model with the upgrade.** What is set for Job default is copied once into the levels that
-  took it, for each worksite and for all. A level of a worksite that is set for all stays empty there, since that counted
-  before the worksite's own default. Summaries do change, where no model is set for them.
+  took it, for each worksite and for all. A level of a worksite that is set for all stays empty there, since that
+  counted before the worksite's own default. Summaries do change, where no model is set for them.
 - **It happens when the server first starts on a store from before,** ahead of any agent. A new store has nothing to
   copy. A level that somebody empties afterwards stays empty.
 - **The store remembers that it is due, and not the file.** 0.1.0 refuses a file with a field that it does not know, so
