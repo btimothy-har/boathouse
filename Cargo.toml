@@ -21,14 +21,14 @@ publish = false
 
 [workspace.dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+hopper-claude-code = { path = "agents/claude-code/recipe" }
 hopper-domain = { path = "crates/domain" }
 hopper-engine = { path = "crates/engine" }
 hopper-fake-engine = { path = "crates/engine/fake" }
 hopper-host = { path = "crates/host" }
+hopper-omp = { path = "agents/omp/recipe" }
 hopper-protocol = { path = "crates/protocol" }
-hopper-recipe = { path = "agents/omp/recipe" }
 hopper-rig = { path = "crates/host/rig" }
-hopper-second-recipe = { package = "hopper-claude-code", path = "agents/claude-code/recipe" }
 hopper-server = { path = "crates/server" }
 hopper-store = { path = "crates/store" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }

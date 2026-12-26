@@ -48,8 +48,9 @@ make wire    # after changing crates/protocol: the examples the web app's types 
 
 ## Boundaries that `make layout` checks
 
-- Only `agents/omp/` names omp, its flags, file paths or session ids. If the server needs to know something about an
-  engine, the seam is missing a word: add the word, not the engine.
+- Only an engine's own folder in `agents` names it, its flags, file paths or session ids. The binary links the engines,
+  and says no more than the names of their crates. If the server needs to know something about an engine, the seam is
+  missing a word: add the word, not the engine. No engine's folder uses another's.
 - Only `crates/host` names Herdr, and it speaks to Herdr's core alone. Nothing may need the Herdr app.
 - Only `crates/store` uses SQLite.
 - `crates/domain` builds with no dependency.

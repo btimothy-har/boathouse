@@ -21,8 +21,8 @@ fn two_engines_answer_at_the_same_time() {
     assert!(written.expect("a shell").success());
     let program = program.display().to_string();
     let env = vec![("PATH".to_owned(), "/usr/bin:/bin".to_owned())];
-    let first = hopper_recipe::Recipe::new(program.clone(), env.clone());
-    let second = hopper_second_recipe::Recipe::new(program, env);
+    let first = hopper_omp::Recipe::new(program.clone(), env.clone());
+    let second = hopper_claude_code::Recipe::new(program, env);
     let ask = |engine: &dyn Engine| {
         let once = Once {
             prompt: "Does it work?".to_owned(),

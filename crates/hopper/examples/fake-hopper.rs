@@ -1,10 +1,10 @@
 //! The whole binary with the fake engine in it, for tests that let the server start agents. An example never ships.
 //!
-//! It has the engine that Hopper ships too, under its own name and with the fake as the second one. Which of the two
-//! comes first is in `HOPPER_FIRST`: nothing for the fake, and anything for the other.
+//! It has one of the engines that Hopper ships too, each under its own name. Which of the two comes
+//! first is in `HOPPER_FIRST`: nothing for the fake, and anything for the other.
 
 use hopper_fake_engine::Fake;
-use hopper_recipe::Recipe;
+use hopper_omp::Recipe;
 use hopper_server::{Engines, MakeEngine};
 use std::path::PathBuf;
 use std::process::ExitCode;

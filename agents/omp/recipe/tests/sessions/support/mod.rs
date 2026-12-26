@@ -4,7 +4,7 @@ pub mod model;
 
 use hopper_fake_engine::contract::Rig;
 use hopper_fake_engine::real;
-use hopper_recipe::Recipe;
+use hopper_omp::Recipe;
 use model::Model;
 use std::fs;
 use std::path::PathBuf;
