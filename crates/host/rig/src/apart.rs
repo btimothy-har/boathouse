@@ -7,8 +7,9 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
+use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Output, Stdio};
 
 /// All that a test's programs have from the person who runs it. Linux adds `XDG_RUNTIME_DIR`, through which systemd is
 /// reached.
@@ -24,13 +25,18 @@ pub struct Apart {
 }
 
 impl Apart {
-    /// Makes the folders that belong to it below `folder`, which should have a short path that no other test has: a
-    /// socket's may have 103 bytes on macOS. `home` is where Hopper keeps its files. `env` is laid over the rest, and
-    /// may lead into `folder` or one of `more`.
+    /// The first of the folders gets what belongs to a home, and should have a short path: a socket's may have 103 bytes
+    /// on macOS. `home` is where Hopper keeps its files. `env` is laid over the rest. All of it has to be in the folders,
+    /// and the places that it names are made.
     ///
-    /// Panics when `env` leads anywhere else.
-    pub fn new(folder: &Path, home: &Path, more: &[&Path], env: &[(String, String)]) -> Self {
-        std::fs::create_dir_all(home).expect("a folder");
+    /// Panics when something leads out of them, or when one is not where tests have their folders.
+    pub fn new(folders: &[&Path], home: &Path, env: &[(String, String)]) -> Self {
+        for folder in folders {
+            assert!(
+                is_a_tests(folder),
+                "a test's folder has to be in the folder for temporary files or in the build's `tmp`"
+            );
+        }
         let mut vars = BTreeMap::new();
         for name in INHERITED {
             vars.extend(std::env::var(name).map(|value| (name.to_owned(), value)));
@@ -44,22 +50,19 @@ impl Apart {
             ("XDG_CACHE_HOME", "e"),
             ("XDG_RUNTIME_DIR", "r"),
         ] {
-            let sub = folder.join(sub);
-            std::fs::create_dir_all(&sub).expect("a folder");
-            vars.insert(name.to_owned(), sub.display().to_string());
+            vars.insert(name.to_owned(), folders[0].join(sub).display().to_string());
         }
+        let temporary = vars["TMPDIR"].clone();
         vars.insert("SHELL".to_owned(), "/bin/sh".to_owned());
         vars.insert("HOPPER_HOME".to_owned(), home.display().to_string());
         vars.insert("HC_SESSION".to_owned(), "t".to_owned());
         vars.extend(env.iter().cloned());
         // An engine's folder for temporary files is not where a test's agents may write.
-        let temporary = folder.join("t").display().to_string();
         vars.insert("TMPDIR".to_owned(), temporary);
-        let mut folders = vec![folder.to_owned(), home.to_owned()];
-        folders.extend(more.iter().map(|&one| one.to_owned()));
+        let folders = folders.iter().map(|&folder| folder.to_owned()).collect();
         let apart = Self { folders, vars }.checked();
         for (name, place) in &apart.vars {
-            if name == "HOME" || (name.starts_with("XDG_") && name.ends_with("_HOME")) {
+            if (is_place(name) && name != "HC_SOCKET") || name == "TMPDIR" {
                 std::fs::create_dir_all(place).expect("a folder");
             }
         }
@@ -69,14 +72,15 @@ impl Apart {
     /// For a test that needs the login service. On Linux that is reached in the person's own folder for sockets, where
     /// only its name keeps a core apart from theirs.
     pub fn with_services(self) -> Self {
-        let runtime = std::env::var("XDG_RUNTIME_DIR").ok();
-        match runtime.filter(|_| cfg!(target_os = "linux")) {
-            Some(runtime) => {
-                let session = name(&self.folders[0]);
-                self.with(&[("XDG_RUNTIME_DIR", &runtime), ("HC_SESSION", &session)])
-            }
-            None => self,
-        }
+        self.beside(std::env::var("XDG_RUNTIME_DIR").ok())
+    }
+
+    /// With the person's own folder for sockets, if there is one.
+    pub(crate) fn beside(self, runtime: Option<String>) -> Self {
+        let runtime = runtime.filter(|path| cfg!(target_os = "linux") && !path.is_empty());
+        let Some(runtime) = runtime else { return self };
+        let session = name(&self.folders[0]);
+        self.with(&[("XDG_RUNTIME_DIR", &runtime), ("HC_SESSION", &session)])
     }
 
     /// The same with these variables. Panics when one of them leads out of the test's folders.
@@ -97,22 +101,105 @@ impl Apart {
         &self.vars
     }
 
-    /// Any program but Hopper. It works in the test's folder.
-    pub fn command(&self, program: impl AsRef<OsStr>) -> Command {
+    /// It works in the first of the test's folders. One of the system's, and the core, go by their name. What is
+    /// somewhere else is Hopper.
+    pub fn command(&self, program: impl AsRef<OsStr>) -> Program {
+        let program = program.as_ref();
+        let path = program.to_string_lossy();
+        let is_the_systems = ["/bin/", "/usr/bin/"].iter().any(|at| path.starts_with(at));
         let mut command = Command::new(program);
-        command
-            .env_clear()
-            .envs(&self.vars)
-            .current_dir(&self.folders[0]);
-        command
+        command.current_dir(&self.folders[0]);
+        Program {
+            command,
+            is_hopper: path.contains('/') && !is_the_systems,
+            apart: self.clone(),
+        }
+    }
+}
+
+/// A program of a test that has not started. It has no more of a [`Command`] than this, because that one could still lose
+/// its environment, or get another one that nobody checked.
+#[derive(Debug)]
+pub struct Program {
+    command: Command,
+    is_hopper: bool,
+    apart: Apart,
+}
+
+impl Program {
+    pub fn arg(&mut self, arg: impl AsRef<OsStr>) -> &mut Self {
+        self.command.arg(arg);
+        self
     }
 
-    /// Hopper itself. Panics when its settings name no port, since a server would then take the person's.
-    pub fn hopper(&self, program: impl AsRef<OsStr>) -> Command {
-        if let Err(why) = check_port(Path::new(&self.vars["HOPPER_HOME"])) {
+    pub fn args(&mut self, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> &mut Self {
+        self.command.args(args);
+        self
+    }
+
+    /// Panics when it leads out of the test's folders.
+    pub fn env(&mut self, name: &str, value: impl AsRef<str>) -> &mut Self {
+        self.apart = self.apart.clone().with(&[(name, value.as_ref())]);
+        self
+    }
+
+    pub fn current_dir(&mut self, folder: impl AsRef<Path>) -> &mut Self {
+        self.command.current_dir(folder);
+        self
+    }
+
+    pub fn stdin(&mut self, from: Stdio) -> &mut Self {
+        self.command.stdin(from);
+        self
+    }
+
+    pub fn stdout(&mut self, to: Stdio) -> &mut Self {
+        self.command.stdout(to);
+        self
+    }
+
+    pub fn stderr(&mut self, to: Stdio) -> &mut Self {
+        self.command.stderr(to);
+        self
+    }
+
+    /// In a process group of its own.
+    pub fn alone(&mut self) -> &mut Self {
+        self.command.process_group(0);
+        self
+    }
+
+    /// This shell script, which has the program and its arguments as `$0` and `$@`.
+    pub fn behind(&self, script: &str) -> Self {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", script]).arg(self.command.get_program());
+        command.args(self.command.get_args());
+        if let Some(folder) = self.command.get_current_dir() {
+            command.current_dir(folder);
+        }
+        Self {
+            command,
+            is_hopper: self.is_hopper,
+            apart: self.apart.clone(),
+        }
+    }
+
+    /// Panics when Hopper's settings name no port, since a server would then take the person's.
+    fn ready(&mut self) -> &mut Command {
+        if self.is_hopper
+            && let Err(why) = check_port(Path::new(&self.apart.vars["HOPPER_HOME"]))
+        {
             panic!("{why}");
         }
-        self.command(program)
+        self.command.env_clear().envs(&self.apart.vars)
+    }
+
+    pub fn spawn(&mut self) -> std::io::Result<Child> {
+        self.ready().spawn()
+    }
+
+    pub fn output(&mut self) -> std::io::Result<Output> {
+        self.ready().output()
     }
 }
 
@@ -123,6 +210,30 @@ pub fn has_core_program() -> bool {
     asked.arg("--version").env_clear().env("PATH", path);
     asked.env("HOME", "/nonexistent");
     asked.output().is_ok_and(|out| out.status.success())
+}
+
+/// Whether tests may have this folder: it is below the one for temporary files, or below the `tmp` that cargo keeps
+/// beside the folder of this test's program.
+fn is_a_tests(folder: &Path) -> bool {
+    let own = std::env::current_exe().expect("this test's path");
+    let profiles = own
+        .ancestors()
+        .filter(|above| above.ends_with("debug") || above.ends_with("release"));
+    let mut all: Vec<_> = profiles
+        .map(|profile| profile.with_file_name("tmp"))
+        .collect();
+    all.push(std::env::temp_dir());
+    let Some(folder) = real(folder) else {
+        return false;
+    };
+    let mut all = all.iter().filter_map(|one| real(one));
+    all.any(|one| folder != one && folder.starts_with(one))
+}
+
+/// Whether a variable says where Hopper, the core or an engine keeps something.
+fn is_place(name: &str) -> bool {
+    let places = ["HOME", "HOPPER_HOME", "HC_SOCKET", "XDG_RUNTIME_DIR"];
+    places.contains(&name) || (name.starts_with("XDG_") && name.ends_with("_HOME"))
 }
 
 fn name(folder: &Path) -> String {
@@ -177,12 +288,8 @@ pub fn check(vars: &BTreeMap<String, String>, folders: &[PathBuf]) -> Result<(),
         .is_some_and(|own| session.starts_with(&name(own)));
     let may_share = cfg!(target_os = "linux") && has_own_name;
     for (name, value) in vars {
-        let is_place = name == "HOME"
-            || name == "HOPPER_HOME"
-            || name == "HC_SOCKET"
-            || (name.starts_with("XDG_") && name.ends_with("_HOME"))
-            || (name == "XDG_RUNTIME_DIR" && !may_share);
-        if is_place && !is_own(value) {
+        let is_shared = name == "XDG_RUNTIME_DIR" && may_share;
+        if is_place(name) && !is_shared && !is_own(value) {
             return refuse(format!("{name} is outside of the test's folders"));
         }
         if name.starts_with("HC_") && !["HC_SESSION", "HC_SOCKET"].contains(&name.as_str()) {

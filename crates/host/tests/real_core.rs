@@ -40,9 +40,9 @@ impl Core {
         let folder = std::env::temp_dir().join(format!("{name}{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         // No test here has a server.
-        let env = Apart::new(&folder, &folder.join("hopper"), &[], &[]);
+        let env = Apart::new(&[&folder], &folder.join("hopper"), &[]);
         let env = env.with(&[("FROM_THE_CORE", "1")]);
-        let keeper = Keeper::start(&env, &[&folder]);
+        let keeper = Keeper::start(&env, &[&folder], &[]);
         Some(Self {
             folder,
             env,
@@ -84,13 +84,11 @@ impl Core {
 /// Runs a command as this core's person, and never as the one who runs the tests: that would be about their core.
 impl CommandRunner for Core {
     fn run(&self, program: &str, args: &[&str], options: RunOptions<'_>) -> CommandOutput {
-        let out = self
-            .env
-            .command(program)
-            .envs(options.env.iter().map(|(name, value)| (name, value)))
-            .args(args)
-            .output()
-            .unwrap();
+        let mut command = self.env.command(program);
+        for (name, value) in options.env {
+            command.env(name, value);
+        }
+        let out = command.args(args).output().unwrap();
         CommandOutput {
             code: out.status.code().unwrap(),
             stdout: String::from_utf8(out.stdout).unwrap(),
@@ -259,13 +257,9 @@ fn a_core_is_started_once_and_one_that_runs_is_left_alone() {
     let terminals = core.terminals("us");
     let wake = || terminals.wake(&core, || Ok(vec![("THEIRS".into(), "1".into())]));
     let pid = || {
-        let out = CommandRunner::run(
-            &core,
-            "herdr-core",
-            &["server", "status", "--json"],
-            RunOptions::default(),
-        );
-        let status: serde_json::Value = serde_json::from_str(&out.stdout).unwrap();
+        let mut asks = core.env.command("herdr-core");
+        let out = asks.args(["server", "status", "--json"]).output().unwrap();
+        let status: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
         status["pid"].as_u64().unwrap()
     };
     let first = pid();

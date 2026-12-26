@@ -133,10 +133,11 @@ impl Crew {
         };
         let command = self.engine().command(&launch).expect("a command");
         let args: Vec<&str> = command.args.iter().map(String::as_str).collect();
-        let child = self
-            .home
-            .command_of(command.program.as_ref(), &args)
-            .envs(command.env)
+        let mut engine = self.home.command_of(command.program.as_ref(), &args);
+        for (name, value) in &command.env {
+            engine.env(name, value);
+        }
+        let child = engine
             .current_dir(launch.cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())

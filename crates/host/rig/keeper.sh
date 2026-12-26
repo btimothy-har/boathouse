@@ -2,7 +2,7 @@
 # Ends what a test started once the test is over, however that came about: a core goes on without the one who started
 # it, and a test that is killed has no time to stop it.
 #
-#   keeper.sh CORE FOLDER...
+#   keeper.sh CORE FOLDER... [-- FOLDER...]
 #
 # CORE is the program that keeps terminals, or empty for a test without one. It is started and stopped in this
 # script's environment. The FOLDERs are removed at the end.
@@ -10,6 +10,7 @@
 # It says `ready`, and then reads what the test says, a line each:
 #
 #   server PID   this server of the test runs now
+#   program PID  this command of Hopper runs now, such as `hopper install`. Without a PID, none does
 #   done         the test has stopped its servers
 #
 # When the test ends without `done`, the pipe closes. At the end it says `stopped`, unless the core did not stop.
@@ -63,8 +64,16 @@ finish() {
       *" serve") kill -s KILL "$server" ;;
     esac
   fi
+  # An install goes on without its test, and only once it has ended is all there that has to go. Each of its own waits
+  # has an end, and this one is longer.
+  if [ -n "$program" ]; then
+    for _ in $(seq 600); do
+      kill -s 0 "$program" 2>/dev/null || break
+      sleep 0.2
+    done
+  fi
   # One that was installed is the login service's, which would start it again.
-  if [ -n "$HOPPER_HOME" ] && [ -x "$HOPPER_HOME/bin/hopper" ]; then
+  if [ -x "$HOPPER_HOME/bin/hopper" ]; then
     "$HOPPER_HOME/bin/hopper" uninstall --stop-agents >/dev/null
   fi
   stopped=stopped
@@ -83,6 +92,7 @@ keep() {
   core=$1
   shift
   server=
+  program=
   if [ -n "$core" ] && ! "$core" server start </dev/null >/dev/null; then
     finish "$@" >/dev/null
     return
@@ -91,8 +101,10 @@ keep() {
   while read -r what pid; do
     case $what in
       server) server=$pid ;;
+      program) program=$pid ;;
       done)
         server=
+        program=
         break
         ;;
     esac
@@ -112,6 +124,7 @@ inside() {
   path=$(cd "$1" 2>/dev/null && pwd -P) || return 1
   shift
   for own; do
+    [ "$own" != -- ] || continue
     own=$(cd "$own" 2>/dev/null && pwd -P) || continue
     case $path/ in "${own%/}"/*) return 0 ;; esac
   done
@@ -123,9 +136,7 @@ apart() {
   core=$1
   shift
   [ $# -gt 0 ] || refuse 'it was given no folder of the test'
-  if [ -n "$HOPPER_HOME" ]; then
-    inside "$HOPPER_HOME" "$@" || refuse "HOPPER_HOME is outside of the test's folders"
-  fi
+  inside "$HOPPER_HOME" "$@" || refuse "HOPPER_HOME is missing or outside of the test's folders"
   [ -n "$core" ] || return 0
   inside "$HOME" "$@" || refuse "HOME is missing or outside of the test's folders"
   inside "$XDG_STATE_HOME" "$@" || refuse "XDG_STATE_HOME is missing or outside of the test's folders"
@@ -138,6 +149,14 @@ apart() {
 }
 
 apart "$@"
+
+# What comes after `--` is the test's too, but not removed here.
+kept=
+for each; do
+  shift
+  [ "$each" != -- ] || kept=yes
+  [ -n "$kept" ] || set -- "$@" "$each"
+done
 
 # A shell gives what it puts in the background no input, unless it is told which.
 exec 3<&0

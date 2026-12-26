@@ -1,10 +1,9 @@
 //! What ends a test's core when the test cannot. `keeper.sh` says how.
 
-use crate::apart::Apart;
+use crate::apart::{Apart, Program};
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{ChildStdin, ChildStdout, Stdio};
+use std::process::{ChildStdin, ChildStdout, Output, Stdio};
 
 pub struct Keeper {
     tells: ChildStdin,
@@ -12,15 +11,17 @@ pub struct Keeper {
 }
 
 impl Keeper {
-    /// Starts the core that `apart` is about. All of the folders go at the end.
-    pub fn start(apart: &Apart, folders: &[&Path]) -> Self {
+    /// Starts the core that `apart` is about. The folders go at the end, except for those that somebody else `keeps`.
+    pub fn start(apart: &Apart, folders: &[&Path], keeps: &[&Path]) -> Self {
         let mut script = apart
             .command("/bin/sh")
             .args(["-c", include_str!("../keeper.sh"), "keeper", "herdr-core"])
             .args(folders)
+            .arg("--")
+            .args(keeps)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .process_group(0)
+            .alone()
             .spawn()
             .expect("start the keeper");
         let mut keeper = Self {
@@ -45,6 +46,20 @@ impl Keeper {
     #[allow(dead_code, reason = "not every test with a core has a server")]
     pub fn minds(&self, server: u32) {
         writeln!(&self.tells, "server {server}").expect("tell the keeper");
+    }
+
+    /// Runs a command of Hopper to its end. It starts only once the keeper knows of it, which then waits for it.
+    #[allow(dead_code, reason = "not every test with a core runs one")]
+    pub fn runs(&self, program: &Program) -> Output {
+        let mut waits = program.behind("read -r _ && exec \"$0\" \"$@\" </dev/null");
+        waits.stdin(Stdio::piped()).stdout(Stdio::piped());
+        let mut child = waits.stderr(Stdio::piped()).spawn().expect("run hopper");
+        writeln!(&self.tells, "program {}", child.id()).expect("tell the keeper");
+        let mut go = child.stdin.take().expect("its input");
+        go.write_all(b"go\n").expect("start it");
+        let out = child.wait_with_output().expect("wait for hopper");
+        writeln!(&self.tells, "program").expect("tell the keeper");
+        out
     }
 
     /// Stops the core, removes the folders, and says whether the core stopped. The test has ended its servers.

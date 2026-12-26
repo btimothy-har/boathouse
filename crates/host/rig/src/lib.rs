@@ -20,7 +20,7 @@ mod server;
 mod two_engines;
 mod upgrade;
 
-pub use apart::Apart;
+pub use apart::{Apart, Program};
 pub use by_hand::{by_hand, in_a_workspace};
 pub use comes_back::comes_back;
 pub use guards::guards;
@@ -129,8 +129,8 @@ impl Binary {
     }
 }
 
-/// The folder below the one for temporary files that this is in. Panics when it is somewhere else, since the end of a
-/// test removes it.
+/// The folder below the one for temporary files that this is in. Panics when it is somewhere else, since that is no
+/// folder of a test.
 fn temporary_folder_of(path: &Path) -> PathBuf {
     let all = std::env::temp_dir().canonicalize().expect("a real path");
     let first = path
@@ -208,14 +208,15 @@ impl Rig {
             .filter(|(name, _)| name == "HOME")
             .map(|(_, home)| temporary_folder_of(Path::new(home)))
             .collect();
-        let engines: Vec<&Path> = engines.iter().map(PathBuf::as_path).collect();
-        let env = Apart::new(&folder, &home, &engines, env).with_services();
+        let both = home.parent().expect("the folder of both");
+        let mut folders = vec![folder.as_path(), both];
+        folders.extend(engines.iter().map(PathBuf::as_path));
+        let env = Apart::new(&folders, &home, env).with_services();
         // The files of a login shell may set `PATH` afresh, and the server starts the core with what that shell knows.
         let login = Path::new(&env.vars()["HOME"]);
         let profile = login.join(".profile");
         std::fs::write(profile, format!("PATH='{}'\n", env.vars()["PATH"])).expect("a file");
-        let both = home.parent().expect("the folder of both");
-        let keeper = Keeper::start(&env, &[&[&folder, both], &engines[..]].concat());
+        let keeper = Keeper::start(&env, &folders[..2], &folders[2..]);
         let rig = Self {
             folder,
             home,
@@ -257,12 +258,8 @@ impl Rig {
         found.into_iter().next()
     }
 
-    fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
-        // The system's programs and the core are found by name, and Hopper is built at a path.
-        match program.as_ref().to_string_lossy().contains('/') {
-            true => self.env.hopper(program),
-            false => self.env.command(program),
-        }
+    fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Program {
+        self.env.command(program)
     }
 
     fn core(&self, what: &str) -> serde_json::Value {

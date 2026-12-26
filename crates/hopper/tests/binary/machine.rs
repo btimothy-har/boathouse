@@ -1,6 +1,6 @@
 //! A Hopper of its own in a temporary folder, and a client that sends exactly what a test says.
 
-use hopper_rig::Apart;
+use hopper_rig::{Apart, Program};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -47,9 +47,25 @@ pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
     }
 }
 
+/// Where a program is that the person finds by its name.
+fn on_the_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    let mut all = std::env::split_paths(&path).map(|folder| folder.join(name));
+    all.find(|program| program.is_file())
+}
+
+/// Goes when the test does, also when something of the test's own is refused.
+struct Folder(PathBuf);
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Where one Hopper keeps its files. Outlives the servers started on it.
 pub struct Home {
-    folder: PathBuf,
+    folder: Folder,
     program: PathBuf,
     apart: Apart,
 }
@@ -62,6 +78,7 @@ impl Home {
     pub fn with(settings: &str) -> Self {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!("hopper-run-{}-{n}", std::process::id()));
+        let folder = Folder(path.clone());
         std::fs::create_dir_all(path.join("config")).expect("make a folder");
         std::fs::write(path.join("config/settings.json"), settings).expect("write settings");
         // Found before any other, so that no test ever starts a core.
@@ -75,7 +92,10 @@ impl Home {
         let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
         std::fs::set_permissions(&core, mode).expect("make it run");
         // Not the person's engines either: one that the server asks something may outlive it, and then writes into a
-        // home that is gone.
+        // home that is gone. Their git may be anywhere.
+        if let Some(git) = on_the_path("git") {
+            std::os::unix::fs::symlink(git, path.join("tools/git")).expect("a link");
+        }
         let tools = format!("{}/tools:/usr/bin:/bin", path.display());
         std::fs::write(path.join(".profile"), format!("PATH='{tools}'\n")).expect("write");
         let inside = |name: &str| path.join(name).display().to_string();
@@ -85,9 +105,9 @@ impl Home {
             ("HC_SOCKET".to_owned(), inside("no-core.sock")),
         ];
         Self {
-            apart: Apart::new(&path, &path, &[], &env).with_services(),
+            apart: Apart::new(&[&path], &path, &env).with_services(),
             program: env!("CARGO_BIN_EXE_hopper").into(),
-            folder: path,
+            folder,
         }
     }
 
@@ -99,22 +119,22 @@ impl Home {
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
-        self.folder.join(name)
+        self.folder.0.join(name)
     }
 
-    pub fn command(&self, args: &[&str]) -> Command {
+    pub fn command(&self, args: &[&str]) -> Program {
         self.command_of(&self.program, args)
     }
 
     /// The same of another program, such as a newer Hopper.
-    pub fn command_of(&self, program: &Path, args: &[&str]) -> Command {
-        let mut command = self.apart.hopper(program);
+    pub fn command_of(&self, program: &Path, args: &[&str]) -> Program {
+        let mut command = self.apart.command(program);
         command.args(args);
         command
     }
 
     /// One of the system's programs, which it finds by its name.
-    pub fn system(&self, program: &str) -> Command {
+    pub fn system(&self, program: &str) -> Program {
         self.apart.command(program)
     }
 
@@ -169,12 +189,6 @@ impl Home {
             host,
             key: self.key(),
         }
-    }
-}
-
-impl Drop for Home {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.folder);
     }
 }
 
