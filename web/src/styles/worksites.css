@@ -51,8 +51,9 @@
   font-size: calc(0.6875rem * var(--text-scale));
 }
 
-/* Which worksite a page is in, before what is open in it. */
+/* Which worksite a page is in, before what is open in it. Its name gives way to the title. */
 .page-head > .worksite {
+  flex: 0 1 auto;
   padding-right: calc(0.75rem * var(--room));
   border-right: 1px solid var(--border);
   margin-right: calc(0.25rem * var(--room));

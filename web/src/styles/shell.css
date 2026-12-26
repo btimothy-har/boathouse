@@ -115,10 +115,23 @@
 
 .page-head h1 {
   overflow: hidden;
+  min-width: 4em;
   margin: 0;
   font-size: calc(1.0625rem * var(--text-scale));
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/*
+ * Tools with words in them move under the title once it would get too narrow, and do not push the page
+ * wider than its room.
+ */
+.page-head:has(.tabs, .button) {
+  flex-wrap: wrap;
+}
+
+.page-head:has(.tabs, .button) h1 {
+  flex: 1 1 6em;
 }
 
 .page-back {
@@ -127,6 +140,7 @@
 
 .page-tools {
   flex: none;
+  max-width: 100%;
   margin-left: auto;
 }
 

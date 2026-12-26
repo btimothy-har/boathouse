@@ -147,3 +147,52 @@ for (const spacing of ["tight", "normal", "roomy"]) {
     await expectToFit(page, "settings");
   });
 }
+
+const LARGEST: Record<string, string> = { "hopper:text": "larger", "hopper:spacing": "roomy" };
+
+// Between a phone and a desktop the side bars leave a page the least room, so widths in between are tried.
+for (const [what, chosen] of [
+  ["nothing chosen", {} as Record<string, string>],
+  ["the largest of both", LARGEST],
+] as const) {
+  test(`no page is wider than its window with ${what}`, async ({ page, server }, { project }) => {
+    test.skip(project.name === "phone", "the widths are set here");
+    fill(server.workspace);
+    await page.addInitScript((held) => {
+      for (const [name, value] of Object.entries(held)) localStorage.setItem(name, value);
+    }, chosen);
+    const shop = encodeURIComponent(SHOP);
+    for (const hash of [
+      "channels",
+      "channels/1",
+      "board",
+      `tickets/2?worksite=${shop}`,
+      "settings",
+      "agents",
+      "agents/ag_1",
+      "agents/ag_2",
+    ]) {
+      await page.goto(`/#/${hash}`);
+      await expect(page.locator(".page-head h1, .sidebar-title").first()).toBeAttached();
+      await expect(page.locator(".loading")).toHaveCount(0);
+      for (const width of [320, 393, 768, 800, 900, 1089, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        const at = `${hash} at ${width}px`;
+        await expectToFit(page, at);
+        const found = await page.evaluate(() => {
+          const root = document.documentElement;
+          const title = [...document.querySelectorAll(".page-head h1")].find(
+            (one) => one.getClientRects().length > 0,
+          );
+          return {
+            over: root.scrollWidth - root.clientWidth,
+            // A short title is whole, and a long one keeps enough to tell it by.
+            cut: title ? Math.min(title.scrollWidth, 80) - title.clientWidth : 0,
+          };
+        });
+        expect(found.over, `${at} scrolls sideways`).toBeLessThanOrEqual(0);
+        expect(found.cut, `${at}: the title is squeezed`).toBeLessThanOrEqual(0);
+      }
+    }
+  });
+}
