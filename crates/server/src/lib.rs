@@ -96,13 +96,13 @@ async fn blocking<T: Send + 'static>(
 /// 32 random bytes in hex.
 fn secret() -> String {
     let mut bytes = [0_u8; 32];
-    getrandom::getrandom(&mut bytes).expect("the operating system has random bits");
+    getrandom::fill(&mut bytes).expect("the operating system has random bits");
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn random() -> u64 {
     let mut bytes = [0_u8; 8];
-    getrandom::getrandom(&mut bytes).expect("the operating system has random bits");
+    getrandom::fill(&mut bytes).expect("the operating system has random bits");
     u64::from_ne_bytes(bytes)
 }
 
