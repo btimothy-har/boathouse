@@ -427,8 +427,7 @@ pub fn uninstall(stop_agents: bool) -> Result<(), String> {
             _ => {}
         }
     }
-    drop(running);
-    remove_file(&state.join("server.lock"))?;
+    running.end_for_good();
     remove_file(&place.program)?;
     let settings = place.folders.settings_file();
     println!("Hopper is gone from this machine. What stays is yours:");

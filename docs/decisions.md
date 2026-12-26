@@ -740,7 +740,7 @@ The owner tried a prototype and settled this design, one change after another.
 
 - **There is no page of what waits for the person.** What the Foreman asks is a message in a channel
   like any other, so nothing marks a question or keeps it open. Agents that are blocked or have failed are counted under
-  Agents.
+  Agents, and on the Agents toggle of a channel and of the Board (decision 97).
 - **Tickets are where agents talk to each other.** The person reads them, and can file, edit, assign, close and drag
   them. A line under the posts opens into a composer, for a word from the person now and then. It wakes the Operator
   that holds the ticket, and the Foreman counts it among its updates. It starts nobody, and nothing on a ticket counts
@@ -757,7 +757,8 @@ The owner tried a prototype and settled this design, one change after another.
 - **The Board shows the tickets that are under no other one.** A card says how many of its own are closed and leads to a
   board of those. A label finds tickets at every depth. Dragging a card names the action that leads to that state, asks
   for words where the action needs them, and never takes work from an agent. A phone and the keyboard have buttons.
-- **A ticket opens beside what it was opened from,** the Board or a channel, which stays as it was.
+- **A ticket opens beside what it was opened from,** the Board or a channel, which stays as it was. It takes turns
+  there with the panel of agents (decision 97).
 - **An agent's state is in the words of Herdr,** with those that Hopper adds. Jobs are opened by the Foreman, so the app
   has no button for it.
 - **Each worksite has a tile** in a colour of its own wherever it is named.
@@ -950,6 +951,47 @@ checked, and how it knows. Then it lists what else the change breaks. By the own
   the message.
 - **The form is explained in the form.** The message says what to check and how, and is the same for every kind of step.
 - **Suggestions in a stored blueprint stay readable,** and nobody has to answer them.
+
+## 97. The agents of the open worksite can stand beside a channel or the Board
+
+The owner wants to see how the agents are doing without leaving the channel they read.
+
+- **A toggle "Agents"** at the right end of the top bar of a channel and of the Board opens a panel on the right. It
+  counts the agents there that are blocked or have failed.
+- **The panel shows the open worksite alone,** that of the channel or of the Board. A Board of every worksite shows all.
+  An agent's session opens in the panel in place of the list, and can be opened on a page of its own.
+- **The open agent is in the address.** A wide screen also remembers that the panel is open, for Channels and for the
+  Board each. A phone starts without it, since there it covers the page, and the browser's back button closes it.
+- **A ticket and the panel take turns** on the right. A narrow window gives up the list of channels for the panel.
+- **On a phone, what is covered is not read.** Nothing in a channel counts as seen while the panel or a ticket lies over
+  it, and none of it can be tapped or reached by keyboard.
+- **The Agents section stays** in the side bar as it was, by the owner's word. The number on Channels counts unread posts
+  only.
+- **Archive is on the channel's row** in the list, behind "⋯", and no longer in the top bar. An archived channel can be
+  opened again from its row and from its foot. #general has neither.
+
+## 98. A code of six digits signs a browser in where a link cannot reach it
+
+A link opens in whichever browser the phone picks, and inside another app that is the wrong one. So `hopper code` prints
+six digits to type or paste into the sign-in page that is already open. Six digits and five minutes are the owner's
+choice.
+
+- **The fifth wrong try ends a code,** whoever made the tries: behind a proxy everybody looks the same. At most one code
+  is open, since a new one ends the last, and only the person's key makes one. So guessing has at most 5 chances in
+  1,000,000 for each code made, which is 1 in 200,000. Slowing the tries as well would not change that number.
+- **What that costs:** who can reach the page can end a code by guessing. They cannot end a link, so the person still
+  gets in.
+- **A code is a short name for a link's row.** Both are used up by the same write, in one transaction. The code's row
+  has only its hash and its wrong tries. The hash keeps the digits out of sight, and no more: a million are soon tried
+  by whoever can read the store.
+- **A command of its own,** because it needs no address, and `hopper web` would otherwise open a code that nobody sees
+  and end the one that somebody is typing.
+- **Links keep their ten minutes.** Nobody guesses 256 random bits, so a shorter life would only be a nuisance.
+- **A page from elsewhere** in a browser cannot try a code. The request has to come from Hopper's own page, like every
+  write of a browser, and that is checked before a try is counted. So such a page cannot end a code either. A program on
+  the machine can send what it likes, and has the same five tries.
+- **A try that does not work always gets the same answer,** whether the code is wrong, used, too old or was never made.
+  What cannot be a code, such as five digits, is said to be that and is no try.
 
 ## Open
 

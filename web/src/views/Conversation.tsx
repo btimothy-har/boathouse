@@ -38,12 +38,14 @@ function useSeen(target: RefObject<Element | null>, from: boolean): boolean | nu
 }
 
 /** Everything said in one conversation, oldest first. What reaches the screen is marked as read. */
-export function Posts({ id }: { id: number }) {
+export function Posts({ id, covered = false }: { id: number; covered?: boolean }) {
   const answer = useQuery(queries.posts(id));
-  return <Loaded answer={answer}>{(page) => <PostList key={id} page={page} />}</Loaded>;
+  return (
+    <Loaded answer={answer}>{(page) => <PostList key={id} page={page} covered={covered} />}</Loaded>
+  );
 }
 
-function PostList({ page }: { page: PostsResponse }) {
+function PostList({ page, covered }: { page: PostsResponse; covered: boolean }) {
   const { conversation } = page;
   const [held, setHeld] = useState<Timeline>(() => withNewest(null, page));
   // Where the person had read to when this was opened. The line stays there while they read on.
@@ -85,13 +87,14 @@ function PostList({ page }: { page: PostsResponse }) {
   const newest = held.posts.at(-1)?.id ?? 0;
   const { id, unread } = conversation;
   useEffect(() => {
-    if (!atEnd || unread === 0 || marked.current >= newest) return;
+    // Being at the end is not having seen it: something may lie on top of all of it.
+    if (!atEnd || covered || unread === 0 || marked.current >= newest) return;
     marked.current = newest;
     api.markRead(id, newest).catch(() => {
       // Nothing is lost: it stays unread, and the next post or visit tries again.
       marked.current = 0;
     });
-  }, [atEnd, unread, newest, id]);
+  }, [atEnd, covered, unread, newest, id]);
 
   const older = useSending(async () => {
     const before = held.posts[0]?.id;
