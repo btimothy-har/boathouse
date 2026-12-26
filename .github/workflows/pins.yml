@@ -24,6 +24,7 @@ jobs:
           PR: ${{ github.event.pull_request.html_url }}
         run: |
           files=$(gh pr diff "$PR" --name-only)
+          # The same pattern as in ci.yml, which runs the engines' tests by it.
           if grep -vE '^(agents/[^/]+|crates/host)/pinned/' <<< "$files"; then
             echo "It changes more than a pin, so somebody has to merge it."
           else

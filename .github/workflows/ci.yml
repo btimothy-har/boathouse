@@ -46,8 +46,12 @@ jobs:
         id: pins
         if: github.event_name != 'push'
         run: |
-          moved=$(git diff --name-only HEAD^1 -- 'agents/*/pinned/' crates/host/pinned/)
-          if [[ -n $moved || $GITHUB_EVENT_NAME == workflow_dispatch ]]; then echo "run=yes" >> "$GITHUB_OUTPUT"; fi
+          changed=$(git diff --name-only HEAD^1)
+          # The same pattern as in pins.yml, so that nothing merges itself without these tests.
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]] ||
+            grep -E '^(agents/[^/]+|crates/host)/pinned/' <<< "$changed"; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          fi
       - name: Install the pinned programs
         if: steps.pins.outputs.run
         run: |
