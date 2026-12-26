@@ -1,75 +1,103 @@
+# TRIAL. Lives on a branch named trial/ and never merges. Started by hand, to see what passes on which platform.
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: trial-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  check:
-    runs-on: ubuntu-latest
+  platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The merge of a pull request, and main below it.
-          fetch-depth: 2
           persist-credentials: false
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          cache: pnpm
-          cache-dependency-path: |
-            web/pnpm-lock.yaml
-            agents/*/adapter/pnpm-lock.yaml
-      - run: make check
-
-      # The engines' tests with the real programs, when a pull request moves a pin or somebody starts this by hand.
-      - name: See whether a pin moved
-        id: pins
-        if: github.event_name != 'push'
+          package-manager-cache: false
+      - name: What this machine is
         run: |
-          changed=$(git diff --name-only HEAD^1)
-          # The same pattern as in pins.yml, so that nothing merges itself without these tests.
-          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]] ||
-            grep -E '^(agents/[^/]+|crates/host)/pinned/' <<< "$changed"; then
-            echo "run=yes" >> "$GITHUB_OUTPUT"
+          uname -a; id
+          if [[ $RUNNER_OS == macOS ]]; then
+            sw_vers; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+            launchctl managername || true
+            launchctl print "gui/$(id -u)" | head -n 20 || true
+          else
+            nproc; free -h; systemctl --user show-environment || true
           fi
-      - name: Install the pinned programs
-        if: steps.pins.outputs.run
-        run: |
-          for each in agents/*/pinned; do
-            npm ci --prefix "$each"
-            npm ls --prefix "$each"
-            echo "$PWD/$each/node_modules/.bin" >> "$GITHUB_PATH"
-          done
-          crates/host/pinned/install.sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      # One of the tests installs Hopper as a service of the user.
+          df -h .
+          ls -d /Applications/*Chrom* /usr/bin/*chrom* 2>/dev/null || true
+          git --version; rustc --version || true
+          command -v herdr-core || echo "no herdr-core"
+
+      # `make check`, in its parts, so that one that fails does not hide the next.
+      - name: check - layout, fmt, lint
+        run: make layout fmt lint
+      - name: check - test
+        if: '!cancelled()'
+        run: make test
+      - name: check - web
+        if: '!cancelled()'
+        run: make web
+      - name: check - adapter
+        if: '!cancelled()'
+        run: make adapter
+
       - name: Let the user have services
-        if: steps.pins.outputs.run
+        if: '!cancelled() && runner.os == ''Linux'''
         run: |
           sudo loginctl enable-linger "$USER"
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
-      - run: make engines
-        if: steps.pins.outputs.run
+      - name: service - the login service is required
+        if: '!cancelled()'
+        run: HOPPER_REQUIRE_SERVICE=1 cargo test --locked -p hopper --all-features install -- --nocapture
+
+      - name: Install the core
+        if: '!cancelled()'
+        run: |
+          crates/host/pinned/install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: core - the core and the service are required
+        if: '!cancelled()'
+        run: HOPPER_REQUIRE_CORE=1 HOPPER_REQUIRE_SERVICE=1 cargo test --locked --workspace --all-features --no-fail-fast
+      - name: core in a browser
+        if: '!cancelled()'
+        run: cd web && HOPPER_TEST_CORE=$(command -v herdr-core) pnpm check:real
+
+      - name: Install the pinned engines
+        if: '!cancelled()'
+        run: |
+          for each in agents/*/pinned; do
+            npm ci --prefix "$each"
+            echo "$PWD/$each/node_modules/.bin" >> "$GITHUB_PATH"
+          done
+      - name: engines
+        if: '!cancelled()'
+        run: make engines
         env:
-          # Some engines need a lot of memory for every agent.
           RUST_TEST_THREADS: 2
+      - name: What is left
+        if: always()
+        run: |
+          df -h .; du -sh target || true
+          ps -axo pid,ppid,etime,command | grep -E 'herdr|hopper' | grep -v grep || echo "no process left"
+          if [[ $RUNNER_OS == macOS ]]; then launchctl list | grep -i hopper || echo "no service left"; fi
