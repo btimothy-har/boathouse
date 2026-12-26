@@ -24,6 +24,7 @@ import type {
   PressKey,
   Screen,
   SettingsResponse,
+  SignIn,
   StartForeman,
   Ticket,
   TicketDetail,
@@ -211,6 +212,7 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     withQuery(`/api/v1/tickets/${number}${rest}`, { worksite });
 
   return {
+    signIn: (body: SignIn) => request<void>("POST", "/api/v1/sign-in", body),
     signOut: () => request<void>("POST", "/api/v1/sign-out"),
     addWorksite: (body: AddWorksite) => request<Worksite>("POST", "/api/v1/worksites", body),
     editSettings: (body: EditSettings) =>

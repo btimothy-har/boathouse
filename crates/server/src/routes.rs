@@ -37,6 +37,8 @@ pub(crate) fn router(app: App) -> Router {
         ("/health", get(health)),
         ("/me", get(sign_in::me)),
         ("/sign-in-links", post(sign_in::make_link)),
+        ("/sign-in-codes", post(sign_in::make_code)),
+        ("/sign-in", post(sign_in::use_code)),
         ("/sign-out", post(sign_in::sign_out)),
         ("/worksites", get(worksites).post(add_worksite)),
         ("/tickets", get(tickets).post(file_ticket)),

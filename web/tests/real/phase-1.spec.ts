@@ -172,6 +172,19 @@ test("channels are opened, written in and archived, and refusals are shown", asy
   await expect(composer(page)).toBeVisible();
 });
 
+test("a code from a terminal is typed on the page and signs that browser in", async ({
+  page,
+  hopper,
+}) => {
+  await page.goto("/");
+  await expect(heading(page)).toHaveText("Sign in to Hopper");
+  await page.getByLabel("Code").pressSequentially(await hopper.run("code"));
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(heading(page)).toHaveText("Board");
+  await page.reload();
+  await expect(heading(page)).toHaveText("Board");
+});
+
 test("signing out ends the sign-in in every tab, and a link works once", async ({
   page,
   context,
