@@ -895,6 +895,29 @@ it is told where each file is. That tool shows an image as an image to a model t
 - **A post keeps the name of a file that went.** A file that no post took goes after a day.
 - **A post of files alone is possible,** for the person only. An agent's post always has words.
 
+## 89. Every agent is reminded of the same code rules
+
+Airport had 47 rules for code that omp follows. The owner wanted them carried over as they are, followed in Claude Code
+too, and joined by some for Rust.
+
+- **One set of files for every engine,** in `crates/engine/rules` and in omp's form, which omp reads by itself.
+  [engines.md](engines.md#code-rules) says how the engines differ.
+- **A remark and never a refusal.** A rule can be wrong about the code at hand.
+- **Claude Code follows them through its own prompt hooks,** which the owner chose over a matcher and a judge of ours in
+  the adapter. That leaves nothing of ours to maintain but the prompt. The price is that the agent waits for each answer,
+  that a rule may be told of again, and that the request has the whole file in it as it was before the edit.
+- **The hook names Haiku.** With no model named, Claude Code took the agent's own in our tests.
+- **Measured with DeepSeek V4.1 Flash in Haiku's place:** the hook's prompt found 23 of 24 broken rules that were
+  planted, and spoke up at 2 of 160 real edits of Hopper, one of them wrongly. A request has about 7,600 tokens, most of
+  them the file's.
+- **Airport's rules are unchanged,** but for `test-cannot-fail`, which is for Rust's tests now as well.
+- **Five rules for Rust, each measured on Hopper's own code.** DeepSeek V4.1 Flash judged about 46,000 lines in pieces of
+  80, and said yes this often: a discarded error 24, a bool that switches behaviour 11 (8 in another run), a sleep in a
+  test 3, a lossy cast 2 (4 in another run), an unwrap that can fail 1. `test-cannot-fail` had 21. All of them need a
+  judge, since a pattern alone was wrong most of the time.
+- **Left out as noisy:** needless clones (24, mostly wrong), generic names (146) and repeated blocks (36) in Rust, and
+  errors as strings, which Hopper uses on purpose.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed, as in airport: an assignment is guidance, not a

@@ -84,6 +84,30 @@ Plans, and for a Foreman Jobs and the scratchpad too.
 An agent opens the files of a post with the engine's own tool for reading files (decision 88). For an image that tool has
 to show it to a model that takes one, and must not have another model describe it to one that does not.
 
+## Code rules
+
+`crates/engine/rules` has rules for code in Python, Ruby, SQL, TypeScript and Rust, one file each. An agent that breaks
+one is told after the edit, and so is a subagent. The edit stands (decision 89).
+
+A file is in the form that omp reads. `scope` says which files a rule is for, and `condition` is a pattern that has to be
+in what the edit wrote. A rule without a `question` speaks up at once. One with a `question` needs a judge, a small model
+that answers it.
+
+| | omp | Claude Code |
+| --- | --- | --- |
+| How | Reads the files itself, from the folder in `--plugin-dir` | A prompt hook for each language, in the adapter's `hooks.json`. `code_rules.rs` writes it from the files |
+| Finds a broken rule | By its pattern, or by its judge | Haiku reads every edit, also for the rules that have a pattern |
+| Judge | What the person's omp has: `ttsr.judge`. **Without one it skips the rules with a question and says nothing** | Always on, on the plan that Claude Code is signed in to |
+| Waits for the judge | No | Yes, for 30 seconds at most |
+| Tells of the same rule again | No, once in a session | Yes |
+| The person's rule of the same name | Counts instead of ours. A plugin's does not | Is not loaded: their plugins are off |
+
+Claude Code puts a hook's whole prompt into the conversation when the hook finds something. The adapter cuts it down to
+what was found.
+
+To add a rule, put its file in the folder and its name in `crates/engine/src/rules.rs`. Leave out what clippy or a
+linter finds. Try it on real code first: one that is wrong half the time teaches agents to ignore the others.
+
 ## Testing an engine
 
 `crates/engine/fake` has an engine that follows a script written into each post, a stand-in for the server that can lose

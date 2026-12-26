@@ -1,7 +1,7 @@
 //! What only Claude Code can get wrong. Everything that any engine has to do is in the contract.
 
 use crate::support;
-use crate::support::model::{Model, words};
+use crate::support::model::{BROKEN, Model, is_judge, words};
 use hopper_claude_code::Recipe;
 use hopper_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
 use hopper_engine::{Engine, Entry, EntryKind, ModelChoice, Models, Once, Position, Role};
@@ -572,4 +572,82 @@ fn the_models_are_listed_without_asking_one() {
     }
     assert!(listed.iter().any(|one| !one.efforts.is_empty()));
     assert_eq!(model.requests().len(), 0);
+}
+
+fn write(path: &Path, content: &str) -> Step {
+    call(
+        "Write",
+        json!({"file_path": path.display().to_string(), "content": content}),
+    )
+}
+
+const DROPPED: &str = "fn main() {\n    let _ = save();\n}\n";
+
+/// The requests of an agent, or of the hook, and how often each has these words in it.
+fn with(requests: &[Value], judge: bool, needle: &str) -> Vec<usize> {
+    let of_kind = requests.iter().filter(|request| is_judge(request) == judge);
+    of_kind
+        .map(|request| {
+            words(&json!({"content": request["messages"]}))
+                .matches(needle)
+                .count()
+        })
+        .collect()
+}
+
+#[test]
+fn an_edit_against_a_code_rule_stands_and_the_agent_is_told() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    let path = |name: &str| work.join(name).display().to_string();
+    let edit = json!({"file_path": path("a.rs"), "old_string": "save", "new_string": "keep"});
+    let steps = [
+        write(&work.join("a.rs"), DROPPED),
+        call("Edit", edit),
+        write(&work.join("b.tsx"), "const a = 1;\n"),
+        write(&work.join("c.md"), "let _ = no code\n"),
+    ];
+    let (_run, end, _) = play(rig, &Script::then_say(steps, "Done."));
+    // A broken rule ends no turn, and all four files are as the agent wrote them.
+    assert_eq!(end.how, Ending::Finished);
+    assert_eq!(end.answer.as_deref(), Some("Done."));
+    let requests = model.requests();
+    let judged: Vec<&Value> = requests
+        .iter()
+        .filter(|request| is_judge(request))
+        .collect();
+    assert_eq!(judged.len(), 3, "one for each edit of code: {judged:#?}");
+    for request in &judged {
+        let name = request["model"].as_str().expect("a model");
+        assert!(name.contains("haiku"), "{name}");
+    }
+    let asks = |at: usize, rule: &str| words(&judged[at]["messages"][0]).contains(rule);
+    assert!(asks(0, "- rs-lossy-cast:") && !asks(0, "- ts-no-empty-catch:"));
+    assert!(asks(2, "- ts-no-empty-catch:") && !asks(2, "- rs-lossy-cast:"));
+    // After the first edit, after the second, and no more after the others.
+    assert_eq!(with(&requests, false, BROKEN), [0, 1, 2, 2, 2]);
+    // Only what was found, without the rules that were asked about.
+    assert_eq!(with(&requests, false, "- rs-lossy-cast:"), [0; 5]);
+}
+
+#[test]
+fn a_subagent_is_told_of_its_own_edits() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let work = rig.folder.join("work");
+    git(&work, &["commit", "-q", "--allow-empty", "-m", "Start"]);
+    let step = call("Write", json!({"file_path": "a.rs", "content": DROPPED}));
+    let task = json!({
+        "description": "A test",
+        "prompt": Script::then_say([step], "Changed it.").words(),
+        "subagent_type": "general-purpose",
+        "isolation": "worktree",
+    });
+    let (_run, end, _) = play(rig, &Script::then_say([call("Agent", task)], "Done."));
+    assert_eq!(end.how, Ending::Finished);
+    // The agent asks, the subagent writes and reads what came of it, and the agent ends.
+    assert_eq!(with(&model.requests(), false, BROKEN), [0, 0, 1, 0]);
 }

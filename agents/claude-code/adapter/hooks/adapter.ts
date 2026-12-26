@@ -66,6 +66,7 @@ interface Events {
     unknown,
   ];
   "prompt.compose": [object, { sections: readonly { id: string; text: string; scope: string }[] }];
+  "prompt.attachment": [{ text: string; origin: { kind: string } }, { text: string | null }];
   "turn.start": [Loop & { turnId: string }, unknown];
   "turn.complete": [Loop & { turnId: string; answer: string; reason: string }, unknown];
   "tool.call": [
@@ -372,6 +373,10 @@ async function realPath($: Claude, path: string): Promise<string> {
 const isInside = (path: string, parent: string): boolean =>
   path === parent || path.startsWith(parent.endsWith("/") ? parent : `${parent}/`);
 
+const ABOUT_RULES =
+  "The code rules have something to say about this edit. It stands. Put it right if you agree. If a rule does not fit " +
+  "here, leave the code and go on.";
+
 const HOW_TO_DELEGATE =
   'A subagent that changes files needs isolation "worktree". Its copy starts from your last commit, so commit first ' +
   "what it has to know of, and have it commit its work. You are told which branch has its changes, and they reach yours " +
@@ -538,6 +543,13 @@ export function register(on: On): void {
     if (!brief) return { sections };
     const rules = { id: "hopper:rules", text: brief.rules, scope: "session" };
     return { sections: [...sections, rules] };
+  });
+
+  // Claude Code puts the whole prompt of a hook before what the hook found, twice. The code rules are in that prompt.
+  on("prompt.attachment", (_, event, next) => {
+    const found = event.text.split("\n</call>]: ")[1];
+    if (event.origin.kind !== "hook" || found === undefined) return next(event);
+    return next({ ...event, text: `${ABOUT_RULES}\n\n${found}` });
   });
 
   on("prompt.submit", (_, event, next) => {

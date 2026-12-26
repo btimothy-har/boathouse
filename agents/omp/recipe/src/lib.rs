@@ -6,7 +6,7 @@ mod used;
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
     Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Models, OfferedModel,
-    Once, Page, Position, Role,
+    Once, Page, Position, Role, rules,
 };
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
 use serde_json::Value;
@@ -257,7 +257,7 @@ impl Engine for Recipe {
     }
 
     fn files(&self) -> Vec<File> {
-        vec![
+        let own = [
             File {
                 path: ADAPTER,
                 contents: include_bytes!("../../adapter/adapter.ts"),
@@ -278,7 +278,8 @@ impl Engine for Recipe {
                 path: SUBAGENT_EFFORT,
                 contents: SUBAGENT_EFFORT_SETTINGS.as_bytes(),
             },
-        ]
+        ];
+        own.into_iter().chain(rules::files()).collect()
     }
 
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
@@ -290,6 +291,10 @@ impl Engine for Recipe {
             "--no-extensions".to_owned(),
             "--extension".to_owned(),
             file(ADAPTER),
+            // Only for the rules in it. Of two with one name omp follows one: the person's own, or this one before a
+            // plugin's.
+            "--plugin-dir".to_owned(),
+            file(rules::PARENT),
             // A title costs a request, and nobody sees it.
             "--no-title".to_owned(),
             // It would move to a temporary folder when the worksite is the person's home.

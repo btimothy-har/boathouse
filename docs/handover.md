@@ -24,6 +24,10 @@ Nobody has seen an agent merge a real pull request yet, with a build and a prote
 The web app has the design that the owner settled on a prototype (decision 85): the person talks to Foremen in channels,
 and reads the rest.
 
+Agents of both engines are told of the code rules in `crates/engine/rules` (decision 89). Claude Code's hook has not run
+on a real Haiku yet, so how long an edit waits for it is not known. Next in lane 3: three of airport's skills and its
+devil's advocate, for both engines. Its system prompt waits for the talk about prompts.
+
 ## Next step
 
 The acceptance checklist in [plan.md](plan.md), on local builds. Still open there: a planted bug on a real model (2),
