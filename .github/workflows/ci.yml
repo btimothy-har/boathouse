@@ -16,87 +16,21 @@ defaults:
     shell: bash
 
 jobs:
-  # Fills the caches once. main would do that in real life.
-  seed:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runner: macos-15, build: usual}
-          - {runner: macos-15, build: lean}
-          - {runner: macos-26, build: lean}
-          - {runner: ubuntu-latest, build: lean}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    env:
-      CARGO_INCREMENTAL: ${{ matrix.build == 'lean' && '0' || '1' }}
-      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.build == 'lean' && '0' || '2' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: trial-${{ matrix.runner }}-${{ matrix.build }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          lookup-only: true
-      - if: '!steps.cache.outputs.cache-hit'
-        run: mkdir -p web/dist && crates/host/pinned/trial.sh seed && cargo clippy --locked --workspace --all-targets --all-features && du -sh target
-
   try:
-    needs: seed
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-latest]
-        build: [lean]
-        variant: [rust, rustb, rustb2]
-        n: [1, 2, 3, 4, 5, 6, 7, 8]
-        include:
-          - {runner: macos-15, build: lean, variant: onejob, n: 11}
-          - {runner: macos-15, build: lean, variant: onejob, n: 12}
-          - {runner: macos-15, build: lean, variant: onejob, n: 13}
-          - {runner: macos-15, build: lean, variant: onejob, n: 14}
-          - {runner: macos-15, build: lean, variant: onejob, n: 15}
-          - {runner: macos-15, build: lean, variant: onejob, n: 16}
-          - {runner: macos-15, build: lean, variant: onejob, n: 17}
-          - {runner: macos-15, build: lean, variant: onejob, n: 18}
-          - {runner: macos-15, build: lean, variant: onejob2, n: 21}
-          - {runner: macos-15, build: lean, variant: onejob2, n: 22}
-          - {runner: macos-15, build: lean, variant: onejob2, n: 23}
-          - {runner: macos-15, build: lean, variant: onejob2, n: 24}
+        runner: [macos-15, ubuntu-latest]
+        what: [race-old, race-new, install, spec]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
-      CARGO_INCREMENTAL: ${{ matrix.build == 'lean' && '0' || '1' }}
-      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.build == 'lean' && '0' || '2' }}
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: matrix.build != 'main' && matrix.cache != 'none'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: trial-${{ matrix.runner }}-${{ matrix.build }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          fail-on-cache-miss: true
-      # The cache that main keeps today.
-      - if: matrix.build == 'main'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
-          fail-on-cache-miss: true
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
@@ -116,4 +50,12 @@ jobs:
         run: |
           crates/host/pinned/install.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: mkdir -p web/dist && crates/host/pinned/trial.sh ${{ matrix.variant }}
+      - run: mkdir -p web/dist
+      - if: matrix.what == 'race-old'
+        run: cp crates/host/pinned/old/folders.txt crates/server/src/folders.rs && cp crates/host/pinned/old/install.txt crates/hopper/src/install.rs
+      - if: startsWith(matrix.what, 'race')
+        run: cargo build --locked -p hopper --bin hopper && crates/host/pinned/race.sh
+      - if: matrix.what == 'install'
+        run: HOPPER_REQUIRE_CORE=1 HOPPER_REQUIRE_SERVICE=1 cargo test --locked --workspace --all-features --no-fail-fast
+      - if: matrix.what == 'spec'
+        run: cd web && pnpm install --frozen-lockfile && pnpm check:real --grep "killed in the middle of a write" --repeat-each 15
