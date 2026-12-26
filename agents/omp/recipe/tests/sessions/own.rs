@@ -224,7 +224,7 @@ fn an_agent_works_in_the_home_folder_when_its_worksite_is_there() {
         .iter()
         .map(|(name, value)| (text(name), text(value)));
     let program = support::program().expect("omp").display().to_string();
-    rig.engine = Box::new(hopper_recipe::Recipe::new(program, env.collect()));
+    rig.engine = Box::new(hopper_omp::Recipe::new(program, env.collect()));
 
     let asked = rig.engine.run_once(&Once {
         prompt: Script::then_say([shell("touch asked")], "{}").words(),

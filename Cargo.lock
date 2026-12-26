@@ -235,8 +235,8 @@ dependencies = [
  "hopper-engine",
  "hopper-fake-engine",
  "hopper-host",
+ "hopper-omp",
  "hopper-protocol",
- "hopper-recipe",
  "hopper-server",
  "hopper-store",
  "libc",
@@ -299,16 +299,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "hopper-protocol"
-version = "0.1.0"
-dependencies = [
- "hopper-domain",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "hopper-recipe"
+name = "hopper-omp"
 version = "0.1.0"
 dependencies = [
  "hopper-domain",
@@ -316,6 +307,15 @@ dependencies = [
  "hopper-fake-engine",
  "hopper-host",
  "hopper-rig",
+ "serde_json",
+]
+
+[[package]]
+name = "hopper-protocol"
+version = "0.1.0"
+dependencies = [
+ "hopper-domain",
+ "serde",
  "serde_json",
 ]
 

@@ -1,6 +1,6 @@
 //! A Hopper that cannot be installed, in the way that `HOPPER_BROKEN` says. For the tests of an upgrade.
 
-use hopper_recipe::Recipe;
+use hopper_omp::Recipe;
 use hopper_server::Engines;
 use std::io::Write;
 use std::path::Path;

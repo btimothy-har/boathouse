@@ -88,7 +88,7 @@ one mechanism then covers every engine, and a person can still look inside.
 
 ## The engine contract
 
-omp is the first engine and Claude Code the second (decision 77). A scripted fake engine is for the tests.
+Hopper supports Claude Code and omp alike. A scripted fake engine is for the tests.
 
 | Call or event | Where it runs | What it carries |
 | --- | --- | --- |
@@ -112,8 +112,8 @@ omp is the first engine and Claude Code the second (decision 77). A scripted fak
 - The adapter keeps no state. A restarted session asks the server for everything.
 - A check that takes minutes answers at once and arrives later as a post.
 
-The server knows only the trait. The recipe is a small crate in the engine's own folder that the binary links, so that
-only this folder names the engine. [engines.md](engines.md) has what a session says to the server.
+The server knows only the trait. The recipe is a small crate in the engine's own folder that the binary links. Outside
+this folder only the crate's name says which engine it is. [engines.md](engines.md) has what a session says to the server.
 
 ## Where an agent can stop for a person
 

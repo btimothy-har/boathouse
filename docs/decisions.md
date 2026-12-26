@@ -710,8 +710,8 @@ The owner wants it as a choice in the settings, after a trial in which it took a
 model.
 
 - **omp stays first,** so nothing changes for a person who sets nothing (decision 74).
-- **The binary calls the crate `hopper-second-recipe`.** So `main.rs` names no engine, as with omp, and the root
-  `Cargo.toml` has the one line that says which it is. `make layout` holds that line to its exact words.
+- **Each engine's crate has the engine's name,** `hopper-omp` and `hopper-claude-code`. What links them says that name
+  and nothing else about an engine, and `make layout` checks it.
 
 ## 84. The Foreman carries what the web app does not show
 
