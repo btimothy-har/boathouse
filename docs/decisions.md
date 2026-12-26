@@ -1131,8 +1131,8 @@ and named no channel. The last column is ten more runs, on the program with all 
 | Of both: guessed a name | 0 of 20 | 0 of 40 | 0 of 10 |
 | Settled a subject without a channel: posted in `general`, once | not tried | 10 of 10 | not tried |
 
-The seven in `general` had seen the list. The prompt and the `post` tool name `general` first, and some Foremen gave that
-as their reason. One of the two that posted in no channel posted in a ticket.
+The seven in `general` had seen the list. The prompt and the `post` tool name `general` first, and some Foremen gave
+that as their reason. One of the two that posted in no channel posted in a ticket.
 
 ## Open
 
