@@ -14,10 +14,14 @@ import type { PostsResponse, Receipt, WorksiteKey } from "../wire";
 import { changeWords, clock, dayName, personName } from "../words";
 
 /**
- * Whether an element is on the screen of a page that is being looked at. `null` until that is known, which is never
- * before `from`.
+ * Whether an element is on the screen of a page that is being looked at, with nothing on top of it. `null` until that
+ * is known, which is never before `from`.
  */
-function useSeen(target: RefObject<Element | null>, from: boolean): boolean | null {
+function useSeen(
+  target: RefObject<Element | null>,
+  from: boolean,
+  covered: boolean,
+): boolean | null {
   const [seen, setSeen] = useState<boolean | null>(null);
   useEffect(() => {
     if (!target.current || !from) return;
@@ -34,16 +38,18 @@ function useSeen(target: RefObject<Element | null>, from: boolean): boolean | nu
       document.removeEventListener("visibilitychange", update);
     };
   }, [target, from]);
-  return seen;
+  return seen === null ? null : seen && !covered;
 }
 
 /** Everything said in one conversation, oldest first. What reaches the screen is marked as read. */
-export function Posts({ id }: { id: number }) {
+export function Posts({ id, covered = false }: { id: number; covered?: boolean }) {
   const answer = useQuery(queries.posts(id));
-  return <Loaded answer={answer}>{(page) => <PostList key={id} page={page} />}</Loaded>;
+  return (
+    <Loaded answer={answer}>{(page) => <PostList key={id} page={page} covered={covered} />}</Loaded>
+  );
 }
 
-function PostList({ page }: { page: PostsResponse }) {
+function PostList({ page, covered }: { page: PostsResponse; covered: boolean }) {
   const { conversation } = page;
   const [held, setHeld] = useState<Timeline>(() => withNewest(null, page));
   // Where the person had read to when this was opened. The line stays there while they read on.
@@ -54,7 +60,7 @@ function PostList({ page }: { page: PostsResponse }) {
   const end = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(false);
   // While older posts are fetched the end is on the screen, and nobody has read what comes before it.
-  const atEnd = useSeen(end, opened);
+  const atEnd = useSeen(end, opened, covered);
   const marked = useRef(0);
 
   useLayoutEffect(() => setHeld((before) => withNewest(before, page)), [page]);

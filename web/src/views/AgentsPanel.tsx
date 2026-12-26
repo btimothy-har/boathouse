@@ -6,24 +6,12 @@ import { Unread } from "../ui/bits";
 import { Toggle } from "../ui/Dialog";
 import { AgentsIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
+import { usePhone } from "../ui/phone";
 import { Page } from "../ui/Shell";
 import type { AgentId, WorksiteKey } from "../wire";
 import { isStuck } from "../words";
 import { WorksiteAgents } from "./Agents";
 import { SessionPage } from "./Session";
-
-const PHONE = "(max-width: 47.99rem)";
-
-function usePhone(): boolean {
-  const [phone, setPhone] = useState(() => matchMedia(PHONE).matches);
-  useEffect(() => {
-    const media = matchMedia(PHONE);
-    const read = () => setPhone(media.matches);
-    media.addEventListener("change", read);
-    return () => media.removeEventListener("change", read);
-  }, []);
-  return phone;
-}
 
 /** Whether this browser keeps the panel of a page open, unless it refuses storage. */
 function useKept(page: "channels" | "board"): [boolean, (open: boolean) => void] {

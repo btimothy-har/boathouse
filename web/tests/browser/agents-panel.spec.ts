@@ -376,3 +376,69 @@ test("on a phone the channel's name stays whole beside the toggle", async ({ pag
   await expect(page.getByRole("button", { name: "Agents 1 waiting for you" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Foreman · Working" })).toBeVisible();
 });
+
+const unreadOnChannels = (page: Page) =>
+  page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: /^Channels/ });
+
+/** A post that arrives in #general, with the time that it takes to be marked as read if it were. */
+async function arrives(page: Page, server: StandIn, text: string) {
+  server.workspace.post(1, text, FOREMAN);
+  await expect(page.getByRole("list", { name: "Posts" }).first()).toContainText(text);
+  await page.waitForTimeout(500);
+}
+
+const read = (server: StandIn) => {
+  const general = server.workspace.conversations.find(({ id }) => id === 1);
+  return general?.read_through === general?.posts.at(-1)?.id;
+};
+
+test("what arrives under the panel or a ticket on a phone is not read until it is seen", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name !== "phone", "a wider screen shows the channel beside them");
+  fill(server);
+  await page.goto("/#/channels/1");
+  await expect.poll(() => server.feeds.size).toBe(1);
+
+  await page
+    .getByRole("link", { name: /^Foreman · / })
+    .filter({ visible: true })
+    .click();
+  await expect(about(page)).toBeVisible();
+  await arrives(page, server, "News under the panel.");
+  await expect(unreadOnChannels(page)).toContainText("1");
+  expect(read(server)).toBe(false);
+  await close(page).click();
+  await expect(unreadOnChannels(page)).toHaveText("Channels");
+  await expect.poll(() => read(server)).toBe(true);
+
+  await page.goto("/#/channels/1?ticket=1&worksite=%2Fwork%2Frepo");
+  await expect(page.getByRole("region", { name: "#1 Keep the basket" })).toBeVisible();
+  await arrives(page, server, "News under the ticket.");
+  await expect(unreadOnChannels(page)).toContainText("1");
+  expect(read(server)).toBe(false);
+  await closeTicket(page, true);
+  await expect.poll(() => read(server)).toBe(true);
+
+  // Also when the panel is there from the start, before the worksite of the channel is known.
+  server.workspace.post(1, "News before a visit.", FOREMAN);
+  await page.goto("/#/channels/1?agents=list");
+  await page.reload();
+  await expect(row(page, "kestrel")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(read(server)).toBe(false);
+});
+
+test("beside the panel on a wide screen, what arrives is read", async ({ page, server }, {
+  project,
+}) => {
+  test.skip(project.name === "phone", "there the panel covers the channel");
+  fill(server);
+  await page.goto("/#/channels/1");
+  await expect.poll(() => server.feeds.size).toBe(1);
+  await toggle(page).click();
+  await row(page, "kestrel").click();
+  await arrives(page, server, "News beside the panel.");
+  await expect.poll(() => read(server)).toBe(true);
+});

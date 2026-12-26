@@ -8,6 +8,7 @@ import { Failure, Field, FormDialog, Toggle, useSending } from "../ui/Dialog";
 import { useEscape } from "../ui/escape";
 import { FoldIcon } from "../ui/icons";
 import { Loaded } from "../ui/Loaded";
+import { usePhone } from "../ui/phone";
 import { Page, Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
 import type { AgentId, Conversation, Worksite, WorksiteKey } from "../wire";
@@ -47,6 +48,9 @@ export function ChannelsView({
     hrefWith,
   });
   const open = worksite !== undefined && panel.open;
+  // A phone shows one thing at a time. The address says so before the channel's worksite is known.
+  const phone = usePhone();
+  const covered = phone && (ticket !== null || agents !== undefined);
   const back = hrefWith(agents);
   useEscape(ticket ? back : open && panel.agent ? panel.listHref : null);
 
@@ -96,6 +100,7 @@ export function ChannelsView({
             key={conversation}
             id={conversation}
             agentHref={panel.agentHref}
+            covered={covered}
             tools={worksite !== undefined && <AgentsToggle worksite={worksite} panel={panel} />}
           />
         )}
@@ -252,10 +257,13 @@ function OpenConversation({
   id,
   agentHref,
   tools,
+  covered,
 }: {
   id: number;
   agentHref: (agent: AgentId) => string;
   tools: ComponentChildren;
+  /** Something lies on top of all of it, so nobody sees its posts. */
+  covered: boolean;
 }) {
   const answer = useQuery(queries.posts(id));
   const conversation = answer.data?.conversation;
@@ -263,7 +271,9 @@ function OpenConversation({
     return <ToTicket worksite={conversation.worksite} number={conversation.number} />;
   }
   if (conversation?.kind === "channel") {
-    return <Channel conversation={conversation} agentHref={agentHref} tools={tools} />;
+    return (
+      <Channel conversation={conversation} agentHref={agentHref} tools={tools} covered={covered} />
+    );
   }
   if (conversation?.kind === "direct") return <AgentOf conversation={conversation} />;
   return (
@@ -291,8 +301,10 @@ function Channel({
   conversation,
   agentHref,
   tools,
+  covered,
 }: {
   conversation: Extract<Conversation, { kind: "channel" }>;
+  covered: boolean;
   agentHref: (agent: AgentId) => string;
   /** Stands at the right end of the bar. */
   tools: ComponentChildren;
@@ -357,7 +369,7 @@ function Channel({
       }
     >
       <FromTheEnd>
-        <Posts id={id} />
+        <Posts id={id} covered={covered} />
       </FromTheEnd>
     </Page>
   );
