@@ -921,6 +921,21 @@ too, and joined by some for Rust.
 - **Left out as noisy:** needless clones (24, mostly wrong), generic names (146) and repeated blocks (36) in Rust, and
   errors as strings, which Hopper uses on purpose.
 
+## 90. Three skills and a devil's advocate come from airport
+
+Airport had skills and subagents beside its prompts. The owner chose three skills and one subagent.
+
+- **Writing tests** is airport's, almost word for word.
+- **Pull requests** is about a third of airport's length. Asking the person first, drafts and marking ready are out: the
+  prompts say when an agent publishes, and the Foreman merges.
+- **Browser checks** is one text for every engine. How to work the browser is a part for each, since Claude Code has no
+  browser tool here.
+- **The devil's advocate is a subagent,** so that it argues without the agent's own reasons in its head. It only reads.
+  Airport gave it a model and an effort of its own. Here it works with what the person set for subagents.
+- **An agent gets one skill of a name.** Otherwise it would have two that disagree on who asks and who merges.
+- **Left out:** code review, since the Checker and its prompt do that. The rules on findings, on engineering and on
+  thinking with the person wait for the talk about prompts.
+
 ## Open
 
 - **Claiming a ticket that is assigned to another Job.** Allowed, as in airport: an assignment is guidance, not a

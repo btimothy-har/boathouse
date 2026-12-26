@@ -6,7 +6,7 @@ mod used;
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
     Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Models, OfferedModel,
-    Once, Page, Position, Role, rules,
+    Once, Page, Position, Role, rules, skill_files, skills,
 };
 use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
 use serde_json::Value;
@@ -14,6 +14,7 @@ use std::fs::DirBuilder;
 use std::io::{self, BufRead, BufReader};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -24,6 +25,10 @@ const SUBAGENTS: &str = "omp/subagents.ts";
 const SUBAGENTS_CODE: &str = include_str!("../../adapter/subagents.ts");
 const SUBAGENT_EFFORT: &str = "omp/subagent-effort.yml";
 const SUBAGENT_EFFORT_SETTINGS: &str = include_str!("../subagent-effort.yml");
+/// Hopper's subagent. It works with what is set for subagents, or with its agent's model.
+static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
+    include_str!("../devils-advocate-head.md").to_owned() + skills::DEVILS_ADVOCATE
+});
 /// omp's words for how hard a model thinks.
 const EFFORTS: &[&str] = &[
     "off",
@@ -278,8 +283,16 @@ impl Engine for Recipe {
                 path: SUBAGENT_EFFORT,
                 contents: SUBAGENT_EFFORT_SETTINGS.as_bytes(),
             },
+            File {
+                path: "code/agents/devils-advocate.md",
+                contents: DEVILS_ADVOCATE.as_bytes(),
+            },
         ];
-        own.into_iter().chain(rules::files()).collect()
+        let skills = skill_files!("code", include_bytes!("../driving.md"));
+        own.into_iter()
+            .chain(skills)
+            .chain(rules::files())
+            .collect()
     }
 
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
@@ -291,8 +304,8 @@ impl Engine for Recipe {
             "--no-extensions".to_owned(),
             "--extension".to_owned(),
             file(ADAPTER),
-            // Only for the rules in it. Of two with one name omp follows one: the person's own, or this one before a
-            // plugin's.
+            // Only for the rules, the skills and the subagent in it. Of two rules or skills with one name the agent has
+            // one: the person's own, or this one before a plugin's. For skills session.yml sees to it.
             "--plugin-dir".to_owned(),
             file(rules::PARENT),
             // A title costs a request, and nobody sees it.

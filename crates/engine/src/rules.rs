@@ -6,7 +6,7 @@
 
 use crate::File;
 
-/// The folder that has `rules` in it, and nothing else, where a recipe ships the files.
+/// The folder that has `rules` in it, where a recipe ships the files.
 pub const PARENT: &str = "code";
 
 macro_rules! rules {

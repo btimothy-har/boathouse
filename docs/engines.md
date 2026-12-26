@@ -108,6 +108,27 @@ what was found.
 To add a rule, put its file in the folder and its name in `crates/engine/src/rules.rs`. Leave out what clippy or a
 linter finds. Try it on real code first: one that is wrong half the time teaches agents to ignore the others.
 
+## Skills and the devil's advocate
+
+`crates/engine/skills` has what every agent can look up: writing tests, pull requests and browser checks. A skill costs a
+line of the prompt until an agent reads it. `crates/engine/subagents` has the brief of the devil's advocate, a subagent
+that argues against a plan or a diagnosis. It reads and changes nothing (decision 90).
+
+These texts name no engine. An engine's own words are in its recipe: `driving.md`, how to work a browser, which is put
+beside the browser skill, and `devils-advocate-head.md`, which goes before the brief.
+
+| | omp | Claude Code |
+| --- | --- | --- |
+| Where they are | In the folder in `--plugin-dir`, with the code rules | In the adapter's plugin, so their names start with `hopper:` |
+| The person's skill of the same name | Counts instead of ours, as does the repository's. A plugin's is hidden by `skills.ignoredSkills` in `session.yml` | A plugin's is not loaded. One in the person's or the repository's own folder is offered beside ours |
+| Working a browser | omp's own browser | Playwright in a script, since there is no browser tool: the repository's, or one in a temporary folder, with a Chromium that is on the machine |
+| What the devil's advocate works with | What is set for subagents, or its agent's model | The same |
+
+omp takes the last list of `ignoredSkills` alone, so the person's own list does not count in Hopper.
+
+To add a skill, put it in the folder and in `crates/engine/src/skills.rs`, and its name in `session.yml`. A skill must
+not contradict what the prompts say about publishing, asking and merging.
+
 ## Testing an engine
 
 `crates/engine/fake` has an engine that follows a script written into each post, a stand-in for the server that can lose

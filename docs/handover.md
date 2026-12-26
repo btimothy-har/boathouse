@@ -25,8 +25,8 @@ The web app has the design that the owner settled on a prototype (decision 85): 
 and reads the rest.
 
 Agents of both engines are told of the code rules in `crates/engine/rules` (decision 89). Claude Code's hook has not run
-on a real Haiku yet, so how long an edit waits for it is not known. Next in lane 3: three of airport's skills and its
-devil's advocate, for both engines. Its system prompt waits for the talk about prompts.
+on a real Haiku yet, so how long an edit waits for it is not known. They have three skills and a devil's advocate as
+well (decision 90). No real model has used those here yet. Airport's system prompt waits for the talk about prompts.
 
 ## Next step
 
@@ -45,7 +45,7 @@ What a decision records is in [decisions.md](decisions.md). These hold beside it
 - **Runs on a real model use DeepSeek through OpenRouter,** and no dearer model without asking.
 - **MCP servers and omp extensions are not loaded** for Hopper's agents, for now. They are meant to be allowed
   later, and how is still open: both can open a dialog that waits for ever, and no setting limits it. Skills, rules,
-  sign-ins and models stay the person's.
+  sign-ins and models stay the person's, beside Hopper's own skills and rules.
 
 ## Lanes
 
