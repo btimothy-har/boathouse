@@ -443,7 +443,7 @@ pub fn file(
     for ticket in tickets {
         if !held.contains(ticket) {
             return Err(Refusal::conflict(format!(
-                "you do not hold ticket {ticket}: claim it before you blueprint for it"
+                "you do not hold ticket {ticket}: claim it before you file a blueprint for it"
             )));
         }
         if !own.contains(ticket) {
