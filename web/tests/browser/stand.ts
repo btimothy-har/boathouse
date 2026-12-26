@@ -1,10 +1,38 @@
-import { type BrowserContext, test as base } from "@playwright/test";
+import { type BrowserContext, test as base, expect, type Page } from "@playwright/test";
 import { StandIn } from "./stand-in";
 
 export { expect, type Page } from "@playwright/test";
 
 const signIn = (context: BrowserContext, server: StandIn) =>
   context.addCookies([{ name: "hopper_session", value: server.newSession(), url: server.url }]);
+
+/** What keeps to the width it is given. Longer things in it wrap, or scroll by themselves. */
+const FRAMES = [
+  ".view",
+  ".page",
+  ".page-head",
+  ".page-body",
+  ".split-list",
+  ".session",
+  ".session-about",
+  ".from-the-end",
+  ".posts",
+  ".button",
+].join();
+
+/** Checks that nothing on the page is wider than there is room for. */
+export async function expectToFit(page: Page, what: string): Promise<void> {
+  // A class that is renamed must not turn this into a check of nothing.
+  await expect.poll(() => page.locator(FRAMES).count()).toBeGreaterThan(1);
+  const wide = await page.evaluate(
+    (frames) =>
+      [...document.querySelectorAll(frames)]
+        .filter((part) => part.scrollWidth > part.clientWidth + 1)
+        .map((part) => part.className),
+    FRAMES,
+  );
+  expect(wide, what).toEqual([]);
+}
 
 /** Each test gets a server of its own, and a browser that is signed in to it unless the test says otherwise. */
 export const test = base.extend<{ server: StandIn; signedIn: boolean }>({

@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "./stand";
+import { expect, expectToFit, type Page, test } from "./stand";
 import { FOREMAN, OPERATOR } from "./workspace";
 
 const REPO = "/work/repo";
@@ -37,11 +37,6 @@ test("a long message is no wider than its screen", async ({ page, server }) => {
   ] as const) {
     await page.goto(`/#/${path}`);
     await expect(page.getByText(text).first()).toBeVisible();
-    const wide = await page.evaluate(() =>
-      [...document.querySelectorAll(".page, .page-head, .page-body, .posts, .session-about")]
-        .filter((part) => part.scrollWidth > part.clientWidth + 1)
-        .map((part) => part.className),
-    );
-    expect(wide, path).toEqual([]);
+    await expectToFit(page, path);
   }
 });

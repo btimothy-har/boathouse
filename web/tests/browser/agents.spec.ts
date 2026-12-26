@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "./stand";
+import { expect, expectToFit, type Page, test } from "./stand";
 import { FOREMAN, OPERATOR } from "./workspace";
 
 const REPO = "/work/repo";
@@ -255,11 +255,6 @@ test("no page of an agent is wider than its screen", async ({ page, server }) =>
   await expect(entries(page)).toHaveCount(3);
   for (const name of ["Session", "Terminal"]) {
     await page.getByRole("button", { name, exact: true }).click();
-    const wide = await page.evaluate(() =>
-      [...document.querySelectorAll(".page, .session, .session-about, .from-the-end, .view")]
-        .filter((part) => part.scrollWidth > part.clientWidth + 1)
-        .map((part) => part.className),
-    );
-    expect(wide, name).toEqual([]);
+    await expectToFit(page, name);
   }
 });
