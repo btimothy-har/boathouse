@@ -2,6 +2,11 @@ import { fill } from "../prototype/sample";
 import { expect, expectToFit, type Page, test } from "./stand";
 
 const SHOP = "/work/tea-shop";
+/**
+ * The app takes the machine's own font, and Linux's is wider than a Mac's. What is about room is tried with
+ * a wide one, so that it holds on both: Verdana and DejaVu Sans are about as wide as each other.
+ */
+const WIDE_FONT = 'body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }';
 const TEXT = { Small: 1, Normal: 1.1, Large: 1.25, Larger: 1.4 };
 const SPACING = {
   desktop: { Tight: 1, Normal: 1.35, Roomy: 1.75 },
@@ -97,6 +102,7 @@ for (const spacing of ["tight", "normal", "roomy"]) {
     }, spacing);
 
     await page.goto("/#/channels");
+    await page.addStyleTag({ content: WIDE_FONT });
     // A count stays on the corner of its icon: no taller than it, and clear of most of it.
     const badged = page.locator(".sections a:has(.unread)");
     await expect(badged.first()).toBeVisible();
@@ -131,6 +137,7 @@ for (const spacing of ["tight", "normal", "roomy"]) {
     await expectToFit(page, "channels");
 
     await page.goto("/#/board");
+    await page.addStyleTag({ content: WIDE_FONT });
     await expect(page.locator(".card").first()).toBeVisible();
     const over = await page
       .locator(".board")
@@ -140,9 +147,11 @@ for (const spacing of ["tight", "normal", "roomy"]) {
 
     for (const hash of ["channels/1", `tickets/2?worksite=${encodeURIComponent(SHOP)}`]) {
       await page.goto(`/#/${hash}`);
+      await page.addStyleTag({ content: WIDE_FONT });
       await expectToFit(page, hash);
     }
     await page.goto("/#/settings");
+    await page.addStyleTag({ content: WIDE_FONT });
     await expect(page.getByRole("heading", { name: "Look" })).toBeVisible();
     await expectToFit(page, "settings");
   });
@@ -173,6 +182,7 @@ for (const [what, chosen] of [
       "agents/ag_2",
     ]) {
       await page.goto(`/#/${hash}`);
+      await page.addStyleTag({ content: WIDE_FONT });
       await expect(page.locator(".page-head h1, .sidebar-title").first()).toBeAttached();
       await expect(page.locator(".loading")).toHaveCount(0);
       for (const width of [320, 393, 768, 800, 900, 1089, 1280]) {
@@ -216,6 +226,7 @@ for (const [what, chosen, namesWhole] of [
       for (const [name, value] of Object.entries(held)) localStorage.setItem(name, value);
     }, chosen);
     await page.goto("/#/board");
+    await page.addStyleTag({ content: WIDE_FONT });
     await expect(page.locator(".card")).toHaveCount(2);
     for (const width of [768, 1024, 1280]) {
       await page.setViewportSize({ width, height: 800 });

@@ -19,8 +19,8 @@
   --sections-width: calc(4.75rem * var(--text-scale) + 1rem * (var(--room) - 1));
   /* A narrow window keeps most of its width for what lies beside the list. */
   --list-width: min(36vw, 17rem * (1 + (var(--text-scale) - 1) * 0.7));
-  /* Five of these fit beside the side bar in a window 1280px wide, at every setting. */
-  --column-least: 12rem;
+  /* Five of these fit beside the side bar in a window 1280px wide, at this spacing and every text size. */
+  --column-least: 12.75rem;
   /* What lies beside takes its width from the conversation or the board, so it does not grow. */
   --beside-board: clamp(24rem, 40%, 38rem);
   --beside-channels: clamp(22rem, 34%, 36rem);
@@ -49,6 +49,7 @@
   --line: 1.6;
   --room: 1.75;
   --control-room: 1.25;
+  --column-least: 12rem;
 }
 
 /* Today's columns are wider. With any more of either setting, five of them no longer fit. */
