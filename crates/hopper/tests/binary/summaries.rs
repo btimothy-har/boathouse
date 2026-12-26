@@ -1,10 +1,10 @@
 //! The summaries of channels on the built server, which writes them by itself.
 
-use crate::machine::{Home, Server, until};
-use hopper_domain::WorksiteKey;
+use crate::machine::{Home, Server, send, until};
+use hopper_domain::{AgentId, FloorId, SessionId, TokenId, WorksiteKey};
 use hopper_fake_engine::Script;
-use hopper_store::Store;
-use serde_json::json;
+use hopper_store::{NewToken, Store};
+use serde_json::{Value, json};
 
 const WORKSITE: &str = "/work/repo";
 
@@ -70,4 +70,217 @@ fn the_server_folds_a_long_channel_by_itself_and_catches_up_when_it_starts() {
         summary().filter(|(_, summary)| summary.text == "Second.")
     });
     assert_eq!(second.1.through, through);
+}
+
+/// A server with a worksite, and its Foreman's calls.
+struct Channel {
+    home: Home,
+    server: Server,
+}
+
+impl Channel {
+    fn new() -> Self {
+        let home = Home::with_agents();
+        let server = home.serve();
+        server.post("/api/v1/worksites", &json!({"key": WORKSITE}));
+        let channel = Self { home, server };
+        channel.foreman(1);
+        channel
+    }
+
+    fn store(&self) -> Store {
+        Store::open(&self.home.path("state/hopper.db")).expect("open")
+    }
+
+    /// Its key is `foreman 1`, `foreman 2` and so on. The one before it is closed.
+    fn foreman(&self, n: u64) {
+        let store = self.store();
+        if n > 1 {
+            let before = AgentId::mint(n - 1);
+            let closed = store.close_agent(&hopper_domain::Caller::Human, &before, None, 1);
+            closed.expect("close");
+        }
+        let (floor, agent) = (FloorId::mint(n), AgentId::mint(n));
+        let worksite = WorksiteKey::parse(WORKSITE).expect("a worksite");
+        let opened = store.open_floor(
+            &hopper_domain::Caller::Human,
+            &worksite,
+            (&floor, &agent),
+            1,
+        );
+        opened.expect("a floor");
+        let token = NewToken {
+            id: TokenId::mint(n),
+            secret: &format!("foreman {n}"),
+        };
+        let started = store.start_session(&SessionId::mint(n), &agent, "fake", &token, 60);
+        started.expect("a session");
+    }
+
+    fn ask(&self, n: u64, path: &str, body: &Value) -> Value {
+        let key = format!("Authorization: Bearer foreman {n}");
+        let answer = send(&self.server.host, "POST", path, &[&key], Some(body));
+        answer.expect("an answer").json()
+    }
+
+    /// What `read_posts` says to a Foreman, or to its subagent.
+    fn read_as(&self, n: u64, call: &str, arguments: &Value, by_subagent: bool) -> String {
+        let body = json!({
+            "call": call, "name": "read_posts", "arguments": arguments, "by_subagent": by_subagent,
+        });
+        let answer = self.ask(n, "/agent/v1/tool", &body);
+        assert_eq!(answer["failed"], false, "{answer}");
+        answer["text"].as_str().expect("words").to_owned()
+    }
+
+    fn read(&self, call: &str, arguments: &Value) -> String {
+        self.read_as(1, call, arguments, false)
+    }
+
+    fn summed_up(&self, text: &str) {
+        let worksite = WorksiteKey::parse(WORKSITE).expect("a worksite");
+        until("the summary", || {
+            let all = self.store().summaries(&worksite).expect("reads");
+            all.iter()
+                .any(|(_, summary)| summary.text == text)
+                .then_some(())
+        });
+    }
+}
+
+/// The page itself, and what is said about it.
+fn page(said: &str) -> (Value, &str) {
+    let mut found = serde_json::Deserializer::from_str(said).into_iter::<Value>();
+    let page = found.next().expect("a page").expect("JSON");
+    (page, &said[found.byte_offset()..])
+}
+
+fn ids(page: &Value) -> Vec<i64> {
+    let posts = page["posts"].as_array().expect("posts").iter();
+    posts
+        .map(|post| post["id"].as_i64().expect("an id"))
+        .collect()
+}
+
+fn here() -> Value {
+    json!({"channel": "general"})
+}
+
+#[test]
+fn a_foreman_reads_the_summary_and_the_newest_posts_and_still_gets_what_it_has_not_read() {
+    let channel = Channel::new();
+    let first = say(&channel.server, "hello");
+    let said = channel.read("a", &here());
+    let (all, notes) = page(&said);
+    assert_eq!((ids(&all), &all["older"]), (vec![first], &json!(false)));
+    assert!(
+        all.get("summary").is_none() && !notes.contains("summary"),
+        "{notes}"
+    );
+
+    let through = fill(&channel.server, "They want tea.");
+    channel.summed_up("They want tea.");
+    let said = channel.read_as(1, "b", &here(), true);
+    let (all, notes) = page(&said);
+    assert_eq!(all["summary"], "They want tea.");
+    assert_eq!(all["summary_through"], through);
+    assert_eq!(ids(&all), (through + 1..=through + 10).collect::<Vec<_>>());
+    assert_eq!(all["older"], true);
+    assert!(notes.contains("open the post behind it"), "{notes}");
+    assert!(
+        notes.contains("(12 of the posts for you"),
+        "a subagent saw them: {notes}"
+    );
+
+    // What stands in the summary was never read, so it still comes, and whole.
+    let said = channel.read("c", &here());
+    assert!(page(&said).1.contains("(2 of the posts for you"), "{said}");
+    let new = channel.read("d", &json!({}));
+    assert!(new.contains(&"a".repeat(7000)) && new.contains(&"b".repeat(7000)));
+    assert!(
+        !page(&channel.read("e", &here()))
+            .1
+            .contains("of the posts for you")
+    );
+
+    let one = channel.read("f", &json!({"post": through, "channel": "general"}));
+    assert_eq!(page(&one).0["posts"][0]["text"], "b".repeat(7000));
+    let before = channel.read("g", &json!({"channel": "general", "before": through + 1}));
+    assert_eq!(ids(&page(&before).0), [first, through - 1, through]);
+}
+
+#[test]
+fn a_foreman_gets_the_summaries_back_and_a_new_one_starts_with_them() {
+    let channel = Channel::new();
+    fill(&channel.server, "They want tea.");
+    channel.summed_up("They want tea.");
+    let told = channel.ask(1, "/agent/v1/compacted", &json!({}));
+    let told = told["text"].as_str().expect("a text").to_owned();
+    assert!(
+        told.contains("Not read yet") && told.contains("They want tea."),
+        "{told}"
+    );
+
+    channel.foreman(2);
+    let open = |conversation: &str| {
+        let brief = channel.ask(
+            2,
+            "/agent/v1/session",
+            &json!({"conversation": conversation}),
+        );
+        brief["state"].as_str().expect("a text").to_owned()
+    };
+    let told = open("one");
+    assert!(
+        told.contains("#general, up to post 2:\nThey want tea."),
+        "{told}"
+    );
+}
+
+#[test]
+fn a_foreman_is_told_what_is_missing_when_no_summary_can_be_written() {
+    let channel = Channel::new();
+    let settings = channel.home.path("config/settings.json");
+    std::fs::write(settings, r#"{"engines": {"foreman": "nobody"}}"#).expect("write");
+    let long = "é".repeat(7000);
+    let last = (0..14).fold(0, |_, _| say(&channel.server, &long));
+    let newest: Vec<i64> = (last - 9..=last).collect();
+    let said = channel.read("a", &here());
+    let (all, notes) = page(&said);
+    assert_eq!(ids(&all), newest);
+    assert!(all.get("summary").is_none());
+    let expected = format!(
+        "(4 older posts are missing here, and no summary has them yet. Read them with before {}",
+        newest[0]
+    );
+    assert!(notes.contains(&expected), "{notes}");
+
+    // Ten long ones are too much at once. Those that are cut do not count as read.
+    let cut = |all: &Value| {
+        let posts = all["posts"].as_array().expect("posts").clone();
+        posts
+            .iter()
+            .map(|post| post["cut"] == true)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(cut(&all), [[true; 6].as_slice(), &[false; 4]].concat());
+    assert!(said.chars().count() < 45_000, "{}", said.len());
+    assert!(
+        notes.contains("only the beginning") && notes.contains("(10 of the posts for you"),
+        "{notes}"
+    );
+    let older = channel.read("b", &json!({"channel": "general", "before": newest[0]}));
+    assert_eq!(
+        ids(&page(&older).0),
+        (last - 13..newest[0]).collect::<Vec<_>>()
+    );
+    let opened = channel.read("c", &json!({"post": newest[0]}));
+    assert_eq!(page(&opened).0["posts"][0]["text"], json!(long));
+    let new = channel.read("d", &json!({}));
+    assert_eq!(new.matches(&long).count(), 5);
+    assert!(
+        !channel
+            .read("e", &json!({}))
+            .contains("call read_posts again")
+    );
 }

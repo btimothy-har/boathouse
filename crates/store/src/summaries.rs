@@ -1,9 +1,9 @@
 //! The running summaries of channels.
 
-use crate::conversations::posts_before;
+use crate::conversations::{find, posts_before};
 use crate::{Result, Store, stored, unreadable};
-use hopper_domain::WorksiteKey;
-use hopper_domain::summaries::to_fold;
+use hopper_domain::summaries::{to_fold, to_show};
+use hopper_domain::{AgentId, Caller, WorksiteKey};
 use hopper_protocol::Post;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -12,6 +12,16 @@ pub struct Summary {
     /// The newest post that is in it.
     pub through: i64,
     pub text: String,
+}
+
+/// A channel as a foreman reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reading {
+    pub summary: Option<Summary>,
+    /// The newest ones, oldest first.
+    pub posts: Vec<Post>,
+    /// How many posts there are that are neither here nor in the summary.
+    pub missing: usize,
 }
 
 /// Posts of a channel that are to be folded into its summary now.
@@ -31,7 +41,7 @@ impl DueFold {
     }
 }
 
-pub(crate) fn of(db: &Connection, conversation: i64) -> Result<Option<Summary>> {
+fn of(db: &Connection, conversation: i64) -> Result<Option<Summary>> {
     let found = db
         .prepare_cached("SELECT through, text FROM summaries WHERE conversation_id = ?1")?
         .query_row([conversation], |r| {
@@ -45,7 +55,7 @@ pub(crate) fn of(db: &Connection, conversation: i64) -> Result<Option<Summary>> 
 }
 
 /// Each post that the summary does not have yet, oldest first: its id and how many characters it has.
-pub(crate) fn not_in(
+fn not_in(
     db: &Connection,
     conversation: i64,
     summary: Option<&Summary>,
@@ -66,6 +76,35 @@ pub(crate) fn not_in(
 }
 
 impl Store {
+    /// The summary of a channel and the posts after it.
+    pub fn read_channel(&self, caller: &Caller, id: i64) -> Result<Reading> {
+        self.read(|db| {
+            find(db, caller, id)?;
+            let summary = of(db, id)?;
+            let left = not_in(db, id, summary.as_ref())?;
+            let lengths: Vec<usize> = left.iter().map(|(_, chars)| *chars).collect();
+            let shown = to_show(&lengths);
+            Ok(Reading {
+                summary,
+                posts: posts_before(db, id, i64::MAX, shown)?,
+                missing: left.len() - shown,
+            })
+        })
+    }
+
+    /// How many posts in a conversation wait for an agent to read them.
+    pub fn unread_in(&self, agent: &AgentId, conversation: i64) -> Result<usize> {
+        self.read(|db| {
+            let unread: i64 = db
+                .prepare_cached(
+                    "SELECT COUNT(*) FROM deliveries d JOIN posts s ON s.id = d.post_id
+                     WHERE d.agent_id = ?1 AND d.taken_at IS NULL AND s.conversation_id = ?2",
+                )?
+                .query_row(params![agent.as_str(), conversation], |r| r.get(0))?;
+            usize::try_from(unread).map_err(|_| unreadable("a delivery"))
+        })
+    }
+
     /// The first open channel with posts to fold, without those in `skipped`.
     pub fn due_fold(&self, skipped: &[i64]) -> Result<Option<DueFold>> {
         self.read(|db| {

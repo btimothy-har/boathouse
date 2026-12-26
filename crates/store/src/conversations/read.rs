@@ -74,7 +74,7 @@ pub(crate) fn by_id(db: &Connection, id: i64) -> Result<Conversation> {
 }
 
 /// The conversation, if the caller takes part in it.
-pub(super) fn find(db: &Connection, caller: &Caller, id: i64) -> Result<Conversation> {
+pub(crate) fn find(db: &Connection, caller: &Caller, id: i64) -> Result<Conversation> {
     let found = by_id(db, id)?;
     may_take_part(caller, &found.worksite, topic(&found))?;
     Ok(found)

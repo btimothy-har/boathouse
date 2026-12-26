@@ -7,10 +7,10 @@ use hopper_domain::fleet::{JobLevel, Status};
 use hopper_domain::plans::{ItemState, Reason, Stage};
 use hopper_domain::recap::{self, Section};
 use hopper_domain::tickets::TicketState;
-use hopper_domain::{AgentId, Caller, FloorId, WorksiteKey, deliveries};
+use hopper_domain::{AgentId, Caller, FloorId, WorksiteKey, deliveries, summaries};
 use hopper_engine::{Role, tools as offered};
 use hopper_protocol::{Agent, JobRef, Person, Plan, Ticket};
-use hopper_store::{EntrySearch, TicketFilter};
+use hopper_store::{EntrySearch, Store, StoreError, TicketFilter};
 
 const BEFORE: &str = "Your conversation was shortened, or goes on in a new session. This is how things stand now, by \
                       Hopper's records. Where you remember it differently, this is right.";
@@ -38,7 +38,26 @@ pub(super) fn of(app: &App, running: &Running) -> Result<Option<String>, ApiErro
             .iter()
             .all(|section| is_offered(running.role(), section.tool))
     );
-    Ok(recap::recap(BEFORE, &sections, after))
+    let stands = recap::recap(BEFORE, &sections, after);
+    let said = channels(&app.store, &running.caller)?;
+    let both: Vec<String> = stands.into_iter().chain(said).collect();
+    Ok((!both.is_empty()).then(|| both.join("\n\n")))
+}
+
+const IN_CHANNELS: &str = "What the person and the Foremen of this worksite said in its channels, as a model summed it up. The newest \
+     posts are not in it: read_posts shows them, and opens any other by its number.";
+
+/// The summaries of the channels, for a foreman. An operator talks in tickets.
+fn channels(store: &Store, caller: &Caller) -> Result<Option<String>, StoreError> {
+    let Caller::Foreman { agent, .. } = caller else {
+        return Ok(None);
+    };
+    let all = store.summaries(&store.agent(agent)?.worksite)?;
+    let all: Vec<_> = all
+        .into_iter()
+        .map(|(name, summary)| (name, summary.through, summary.text))
+        .collect();
+    Ok(summaries::told(&all).map(|said| format!("{IN_CHANNELS}\n\n{said}")))
 }
 
 fn is_offered(role: Role, tool: &str) -> bool {

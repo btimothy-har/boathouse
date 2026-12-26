@@ -3,7 +3,7 @@
 mod read;
 mod say;
 
-pub(crate) use read::{by_id, holder, posts as posts_before, update_kind};
+pub(crate) use read::{by_id, find, holder, posts as posts_before, update_kind};
 pub(crate) use say::{Audience, NewPost, find_key, key_taken, say};
 
 use crate::{Result, Store, attachments, changes, deliveries, fleet, news, worksites};
@@ -17,7 +17,7 @@ use hopper_domain::{AgentId, Caller, Refusal, WorksiteKey};
 use hopper_protocol::{
     ChangeBody, Conversation, ConversationKind, OpenChannel, Post, PostsResponse, WritePost,
 };
-use read::{find, post, posts, select, topic};
+use read::{post, posts, select, topic};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 pub(crate) fn open_channel(
@@ -243,6 +243,19 @@ impl Store {
                 posts,
                 older,
             })
+        })
+    }
+
+    /// One post by its number, whichever conversation it is in.
+    pub fn post(&self, caller: &Caller, id: i64) -> Result<Post> {
+        self.read(|db| {
+            let conversation = db
+                .prepare_cached("SELECT conversation_id FROM posts WHERE id = ?1")?
+                .query_row([id], |r| r.get(0))
+                .optional()?
+                .ok_or_else(|| Refusal::not_found("there is no post with that number"))?;
+            find(db, caller, conversation)?;
+            post(db, conversation, id)
         })
     }
 

@@ -169,6 +169,8 @@ pub enum ReadPosts {
     New,
     /// The newest page of a conversation, or the page before a post.
     In { at: Where, before: Option<i64> },
+    /// One post, whole, by its number.
+    One(i64),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,6 +202,10 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         ACT_ON_TICKET => numbered(arguments).map(|(number, act)| Call::ActOnTicket(number, act)),
         READ_POSTS => {
             let raw: RawRead = fits(arguments)?;
+            // Its number says where it is, so a conversation beside it changes nothing.
+            if let Some(post) = raw.post {
+                return Ok(Call::ReadPosts(ReadPosts::One(post)));
+            }
             match (raw.ticket, raw.channel, raw.before) {
                 // The posts are the main agent's, and reading them here would hide them from it.
                 (None, None, None) if call.by_subagent => {
@@ -259,6 +265,7 @@ struct RawRead {
     ticket: Option<TicketNumber>,
     channel: Option<String>,
     before: Option<i64>,
+    post: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -554,5 +561,8 @@ mod tests {
         );
         mine.by_subagent = true;
         assert!(read(Role::Operator, &mine).is_err());
+        let one = call(READ_POSTS, json!({"post": 7, "channel": "general"}));
+        let one = read(Role::Foreman, &one);
+        assert_eq!(one, Ok(Call::ReadPosts(ReadPosts::One(7))));
     }
 }
