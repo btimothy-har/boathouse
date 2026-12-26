@@ -6,6 +6,12 @@ use std::io::{ErrorKind, Write};
 use std::net::SocketAddr;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+/// How long what a killed server left may have its lock. On a slow Mac it was a tenth of a second.
+const LET_GO: Duration = Duration::from_secs(2);
+const LOOK_AGAIN: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folders {
@@ -91,16 +97,23 @@ impl Folders {
             .mode(0o600)
             .open(&path)
             .map_err(|e| format!("open {}: {e}", path.display()))?;
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                who_holds(&file);
-                return Err(format!(
-                    "Hopper is already running on {}: stop it first",
-                    self.state.display()
-                ));
+        // To start a program, a server forks, and the fork has the lock too until it becomes that program. One whose
+        // server is killed just then lives on for a moment. A living server keeps the lock for longer than this.
+        let end = Instant::now() + LET_GO;
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) if Instant::now() < end => sleep(LOOK_AGAIN),
+                Err(TryLockError::WouldBlock) => {
+                    return Err(format!(
+                        "Hopper is already running on {}: stop it first",
+                        self.state.display()
+                    ));
+                }
+                Err(TryLockError::Error(e)) => {
+                    return Err(format!("lock {}: {e}", path.display()));
+                }
             }
-            Err(TryLockError::Error(e)) => return Err(format!("lock {}: {e}", path.display())),
         }
         let address = self.address_file();
         // Left behind by a server that was killed.
@@ -151,31 +164,6 @@ impl Folders {
                 Err("Hopper is not running: start it with `hopper serve`".to_owned())
             }
             Err(e) => Err(format!("read {}: {e}", self.address_file().display())),
-        }
-    }
-}
-
-/// TRIAL: says who runs from this program while the lock is held, and when it came free.
-fn who_holds(file: &File) {
-    let start = std::time::Instant::now();
-    let list = std::process::Command::new("/bin/ps")
-        .args(["-axo", "pid,ppid,pgid,stat,etime,command"])
-        .stdout(std::process::Stdio::piped())
-        .spawn();
-    let mut free = None;
-    while start.elapsed() < std::time::Duration::from_secs(10) {
-        if file.try_lock().is_ok() {
-            free = Some(start.elapsed());
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_micros(200));
-    }
-    eprintln!("HELD own={} free after {free:?}", std::process::id());
-    if let Ok(out) = list.and_then(std::process::Child::wait_with_output) {
-        for line in String::from_utf8_lossy(&out.stdout).lines() {
-            if line.contains("hopper") || line.contains("/bin/sh") || line.contains("zsh") {
-                eprintln!("HELD {line}");
-            }
         }
     }
 }

@@ -1,9 +1,10 @@
 //! Starting, stopping, crashing and coming back.
 
-use crate::machine::{Feed, Home, Server, send};
+use crate::machine::{Feed, Home, Server, send, until};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -138,6 +139,24 @@ fn one_server_has_the_store_at_a_time() {
     assert!(home.say(&["status"]).contains(&server.host));
 }
 
+/// A server that is killed while it starts a program leaves a fork of itself, which has the lock until it becomes that
+/// program. No test can hit that moment at will, so another program is given the same open file here.
+#[test]
+fn a_server_starts_although_what_a_killed_one_left_has_the_lock_for_a_moment() {
+    let home = Home::new();
+    home.serve().kill();
+    let lock = std::fs::File::open(home.path("state/server.lock")).expect("the lock's file");
+    until("the lock of the killed server", || lock.try_lock().ok());
+    let mut left = Command::new("sleep")
+        .arg("0.5")
+        .stdin(lock)
+        .spawn()
+        .expect("run sleep");
+    let server = home.serve();
+    assert_eq!(server.plain("GET", "/api/v1/health", &[]).status, 204);
+    assert!(left.wait().expect("wait").success());
+}
+
 #[test]
 fn a_sign_in_outlives_a_restart() {
     let home = Home::new();
@@ -249,34 +268,4 @@ fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
         said,
         "No Job is open. The Foreman opens them: `hopper open`\n"
     );
-}
-
-/// TRIAL: kills a server at every moment of what a post starts, and starts the next at once.
-#[test]
-fn trial_restarts() {
-    let home = Home::with_agents();
-    let mut server = home.serve();
-    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
-    let mut refused = 0;
-    for n in 0..200_u64 {
-        let key = format!("t{n}");
-        server.post(POSTS, &json!({"text": key, "key": key}));
-        std::thread::sleep(Duration::from_micros(n % 40 * 500));
-        server.kill();
-        let mut next = home.command(&["serve"]);
-        let mut child = next.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
-        std::thread::sleep(Duration::from_millis(60));
-        if let Some(status) = child.try_wait().unwrap() {
-            refused += 1;
-            let mut said = String::new();
-            std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut said).unwrap();
-            println!("REFUSED at {n} ({status}): {said}");
-        }
-        let _ = child.kill();
-        let _ = child.wait();
-        // Whatever held it is gone by now.
-        std::thread::sleep(Duration::from_millis(100));
-        server = home.serve();
-    }
-    println!("REFUSED {refused} of 200");
 }

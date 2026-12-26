@@ -21,10 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         runner: [macos-15, macos-26]
-        group: [spec, restarts]
-        part: [1, 2]
+        group: [spec]
+        part: [1, 2, 3]
         exclude:
-          - {group: restarts, part: 2}
+          - {runner: macos-26, part: 3}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
