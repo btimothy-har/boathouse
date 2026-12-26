@@ -9,9 +9,9 @@ use hopper_engine::{
 };
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
 use serde_json::{Value, json};
-use std::fs::OpenOptions;
-use std::io::{self, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs::DirBuilder;
+use std::io;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -165,29 +165,31 @@ fn version(said: &str) -> Option<[u32; 3]> {
     Some([parts.next()??, parts.next()??, parts.next()??])
 }
 
-/// A file that only this person can read, and that is gone when this is.
+/// A folder that only this person can read, and that is gone when this is.
 struct Private(PathBuf);
 
 impl Private {
-    fn write(what: &str, text: &str) -> io::Result<Self> {
+    fn new() -> io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("hopper-{}-{number}-{what}", std::process::id());
+        let name = format!("hopper-{}-{number}", std::process::id());
         let path = std::env::temp_dir().join(name);
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)?;
-        let file_is_ours = Self(path);
-        file.write_all(text.as_bytes())?;
-        Ok(file_is_ours)
+        DirBuilder::new().mode(0o700).create(&path)?;
+        Ok(Self(path))
+    }
+
+    /// A folder with one file in it, and where that is.
+    fn with(name: &str, text: &str) -> io::Result<(Self, PathBuf)> {
+        let folder = Self::new()?;
+        let path = folder.0.join(name);
+        std::fs::write(&path, text)?;
+        Ok((folder, path))
     }
 }
 
 impl Drop for Private {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -246,8 +248,8 @@ impl Engine for Recipe {
         let failed = |why: String| {
             EngineError::Failed(format!("Claude Code did not list its models: {why}"))
         };
-        let ask = Private::write("models.json", &format!("{ask}\n"));
-        let ask = ask.map_err(|error| failed(error.to_string()))?;
+        let ask = Private::with("models.json", &format!("{ask}\n"));
+        let (folder, ask) = ask.map_err(|error| failed(error.to_string()))?;
         let said = self.run(
             &[
                 "--print",
@@ -261,9 +263,9 @@ impl Engine for Recipe {
                 "--no-session-persistence",
             ],
             RunOptions {
-                cwd: Some(&std::env::temp_dir()),
+                cwd: Some(&folder.0),
                 timeout: Some(Duration::from_secs(20)),
-                stdin_file: Some(&ask.0),
+                stdin_file: Some(&ask),
                 ..RunOptions::default()
             },
         );
@@ -339,17 +341,16 @@ impl Engine for Recipe {
 
     fn run_once(&self, once: &Once) -> Answered {
         // Through a file, since a prompt may be long and one that starts with `-` would mean something else.
-        let prompt = match Private::write("prompt.md", &once.prompt) {
-            Ok(prompt) => prompt,
+        let (folder, prompt) = match Private::with("prompt.md", &once.prompt) {
+            Ok(written) => written,
             Err(error) => {
                 let why = format!("the question could not be written down: {error}");
                 return EngineError::Failed(why).into();
             }
         };
-        let (schema, settings) = (
-            once.schema.to_string(),
-            self.settings(&once.cwd).to_string(),
-        );
+        // Without one, our own folder: nobody else's files may join in.
+        let cwd = once.cwd.as_ref().unwrap_or(&folder.0);
+        let (schema, settings) = (once.schema.to_string(), self.settings(cwd).to_string());
         // It has no tool that starts a subagent.
         let chosen = flags(&once.models.own);
         let mut args = vec![
@@ -363,7 +364,11 @@ impl Engine for Recipe {
             "--permission-mode",
             "dontAsk",
             "--tools",
-            CHECKER_TOOLS,
+            if once.cwd.is_some() {
+                CHECKER_TOOLS
+            } else {
+                ""
+            },
             "--strict-mcp-config",
             "--no-chrome",
             "--no-session-persistence",
@@ -372,9 +377,9 @@ impl Engine for Recipe {
         let said = self.run(
             &args,
             RunOptions {
-                cwd: Some(&once.cwd),
+                cwd: Some(cwd),
                 timeout: Some(once.limit),
-                stdin_file: Some(&prompt.0),
+                stdin_file: Some(&prompt),
                 ends_with_us: true,
                 ..RunOptions::default()
             },

@@ -741,7 +741,7 @@ pub fn a_transcript_is_read_in_pages(rig: Rig) {
 }
 
 pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
-    let ask = |script: &Script, limit| {
+    let ask_in = |cwd, script: &Script, limit| {
         rig.engine.run_once(&Once {
             prompt: script.words(),
             schema: json!({
@@ -750,16 +750,19 @@ pub fn one_question_gets_an_answer_that_fits(rig: Rig) {
                 "required": ["passed"],
                 "additionalProperties": false,
             }),
-            cwd: rig.folder.join("work"),
+            cwd,
             limit,
             models: Models::default(),
         })
     };
+    let ask = |script: &Script, limit| ask_in(Some(rig.folder.join("work")), script, limit);
     let good: Value = json!({"passed": true});
     assert_eq!(
         ask(&Script::say(&good.to_string()), rig.patience).answer,
         Ok(good.clone())
     );
+    let without_a_folder = ask_in(None, &Script::say(&good.to_string()), rig.patience);
+    assert_eq!(without_a_folder.answer, Ok(good.clone()));
     let bad = ask(&Script::say(r#"{"other": 1}"#), rig.patience);
     let [used] = &bad.used[..] else {
         panic!("one model worked on it, whatever came of it: {bad:?}");

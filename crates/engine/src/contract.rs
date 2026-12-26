@@ -102,7 +102,9 @@ pub struct Once {
     pub prompt: String,
     /// A JSON Schema of an object.
     pub schema: Value,
-    pub cwd: PathBuf,
+    /// Where it works, with tools that read, run and write. Without a folder it gets no tool at all: everything it
+    /// may know is in the prompt.
+    pub cwd: Option<PathBuf>,
     pub limit: Duration,
     pub models: Models,
 }

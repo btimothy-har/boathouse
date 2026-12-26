@@ -149,11 +149,10 @@ impl Crew {
         let once = Once {
             prompt: prompt(&due.plan, (from, files), &changed),
             schema: schema(&due.plan),
-            cwd: due
-                .copy
-                .subfolder
-                .as_ref()
-                .map_or(path.into(), |sub| path.join(sub)),
+            cwd: Some(match &due.copy.subfolder {
+                Some(sub) => path.join(sub),
+                None => path.into(),
+            }),
             limit: self.machine.check_limit(),
             models,
         };

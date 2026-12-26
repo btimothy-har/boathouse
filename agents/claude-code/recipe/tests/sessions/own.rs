@@ -119,6 +119,25 @@ fn an_agent_has_the_tools_it_works_with_and_no_others() {
 }
 
 #[test]
+fn a_question_without_a_folder_gets_no_tool() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let answer = rig.engine.run_once(&Once {
+        prompt: Script::say(r#"{"passed": true}"#).words(),
+        schema: json!({"type": "object", "properties": {"passed": {"type": "boolean"}}}),
+        cwd: None,
+        limit: rig.patience,
+        models: Models::default(),
+    });
+    assert_eq!(answer.answer, Ok(json!({"passed": true})));
+    // The one that it answers with.
+    let answers = BTreeSet::from(["StructuredOutput"]);
+    let requests = model.requests();
+    assert!(!requests.is_empty() && requests.iter().all(|one| tools(one) == answers));
+}
+
+#[test]
 fn the_persons_plugins_stay_out_and_the_repositorys_own_come_along() {
     let Some((rig, model)) = support::set_up(&json!({})) else {
         return;
@@ -130,7 +149,7 @@ fn the_persons_plugins_stay_out_and_the_repositorys_own_come_along() {
     let answer = rig.engine.run_once(&Once {
         prompt: Script::say(r#"{"passed": true}"#).words(),
         schema: json!({"type": "object", "properties": {"passed": {"type": "boolean"}}}),
-        cwd: rig.folder.join("work"),
+        cwd: Some(rig.folder.join("work")),
         limit: rig.patience,
         models: Models::default(),
     });
@@ -403,7 +422,7 @@ fn an_agent_and_its_subagents_work_with_what_is_set_for_them() {
     let answer = rig.engine.run_once(&Once {
         prompt: Script::say(r#"{"passed": true}"#).words(),
         schema: json!({"type": "object", "properties": {"passed": {"type": "boolean"}}}),
-        cwd: rig.folder.join("work"),
+        cwd: Some(rig.folder.join("work")),
         limit: rig.patience,
         models: rig.models.clone(),
     });

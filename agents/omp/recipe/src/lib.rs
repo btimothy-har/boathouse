@@ -369,6 +369,9 @@ impl Engine for Recipe {
             "--output-schema",
             &schema,
         ];
+        if once.cwd.is_none() {
+            args.push("--no-tools");
+        }
         args.extend(chosen.iter().map(String::as_str));
         let env = subagents(&once.models.subagents);
         let env = env
@@ -378,7 +381,8 @@ impl Engine for Recipe {
             &args,
             RunOptions {
                 env: &env,
-                cwd: Some(&once.cwd),
+                // Without one, our own folder: nobody else's files may join in.
+                cwd: Some(once.cwd.as_ref().unwrap_or(&folder.0)),
                 timeout: Some(once.limit),
                 stdin_file: Some(Path::new(&prompt)),
                 ends_with_us: true,

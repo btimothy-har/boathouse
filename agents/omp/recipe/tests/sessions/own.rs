@@ -245,7 +245,7 @@ fn an_agent_works_in_the_home_folder_when_its_worksite_is_there() {
     let asked = rig.engine.run_once(&Once {
         prompt: Script::then_say([shell("touch asked")], "{}").words(),
         schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
-        cwd: work.clone(),
+        cwd: Some(work.clone()),
         limit: rig.patience,
         models: Models::default(),
     });
@@ -253,6 +253,28 @@ fn an_agent_works_in_the_home_folder_when_its_worksite_is_there() {
     let (_run, ..) = play(rig, &Script::then_say([shell("touch told")], "Done."));
     let made = ["asked", "told"].map(|name| work.join(name).is_file());
     assert_eq!(made, [true, true], "a question, and a session");
+}
+
+#[test]
+fn a_question_without_a_folder_gets_no_tool() {
+    let Some((rig, model)) = support::set_up("") else {
+        return;
+    };
+    let asked = rig.engine.run_once(&Once {
+        prompt: Script::say("{}").words(),
+        schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
+        cwd: None,
+        limit: rig.patience,
+        models: Models::default(),
+    });
+    assert_eq!(asked.answer, Ok(json!({})));
+    let requests = model.requests();
+    let offered = requests.iter().filter_map(|one| one["tools"].as_array());
+    let offered: Vec<_> = offered
+        .flatten()
+        .map(|tool| &tool["function"]["name"])
+        .collect();
+    assert_eq!(offered, ["yield"], "only the one that it answers with");
 }
 
 fn openings(run: &Run) -> usize {
@@ -588,7 +610,7 @@ fn an_agent_its_subagents_and_a_check_work_with_what_is_set_for_them() {
         let asked = rig.engine.run_once(&Once {
             prompt: Script::then_say(steps.clone(), "{}").words(),
             schema: json!({"type": "object", "properties": {}, "additionalProperties": false}),
-            cwd: rig.folder.join("work"),
+            cwd: Some(rig.folder.join("work")),
             limit: rig.patience,
             models: rig.models.clone(),
         });
