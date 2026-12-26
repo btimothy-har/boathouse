@@ -803,6 +803,21 @@ a.button {
   border-color: currentColor;
 }
 
+.to-newest {
+  display: flex;
+  justify-content: center;
+  position: sticky;
+  z-index: 1;
+  bottom: 0.75rem;
+  height: 0;
+}
+
+.to-newest .button {
+  border-radius: 1rem;
+  box-shadow: 0 0.125rem 0.5rem rgb(0 0 0 / 25%);
+  transform: translateY(-100%);
+}
+
 .posts-end {
   height: 0.5rem;
 }

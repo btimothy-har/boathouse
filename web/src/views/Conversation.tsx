@@ -13,11 +13,14 @@ import { Loaded } from "../ui/Loaded";
 import type { PostsResponse, Receipt, WorksiteKey } from "../wire";
 import { changeWords, clock, dayName, personName } from "../words";
 
-/** Whether an element is on the screen of a page that is being looked at. */
-function useSeen(target: RefObject<Element | null>): boolean {
-  const [seen, setSeen] = useState(false);
+/**
+ * Whether an element is on the screen of a page that is being looked at. `null` until that is known, which is never
+ * before `from`.
+ */
+function useSeen(target: RefObject<Element | null>, from: boolean): boolean | null {
+  const [seen, setSeen] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!target.current) return;
+    if (!target.current || !from) return;
     let within = false;
     const update = () => setSeen(within && document.visibilityState === "visible");
     const observer = new IntersectionObserver((entries) => {
@@ -30,7 +33,7 @@ function useSeen(target: RefObject<Element | null>): boolean {
       observer.disconnect();
       document.removeEventListener("visibilitychange", update);
     };
-  }, [target]);
+  }, [target, from]);
   return seen;
 }
 
@@ -49,10 +52,35 @@ function PostList({ page }: { page: PostsResponse }) {
     conversation.kind === "channel" ? conversation.read_through : Number.POSITIVE_INFINITY,
   );
   const end = useRef<HTMLDivElement>(null);
-  const atEnd = useSeen(end);
+  const [opened, setOpened] = useState(false);
+  // While older posts are fetched the end is on the screen, and nobody has read what comes before it.
+  const atEnd = useSeen(end, opened);
   const marked = useRef(0);
 
   useLayoutEffect(() => setHeld((before) => withNewest(before, page)), [page]);
+
+  // A channel opens where the person stopped reading, which may be further back than the newest page.
+  const list = useRef<HTMLOListElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when it is opened
+  useEffect(() => {
+    const start = async () => {
+      let now = held;
+      while (conversation.unread > 0 && now.older) {
+        const before = now.posts[0]?.id ?? 0;
+        if (before <= readThrough) break;
+        const more = await api.olderPosts(conversation.id, before);
+        now = withOlder(now, before, more);
+        setHeld((latest) => withOlder(latest, before, more));
+      }
+    };
+    // Without the older ones it opens at the first of those that are here.
+    start()
+      .catch(() => {})
+      .finally(() => setOpened(true));
+  }, []);
+  useLayoutEffect(() => {
+    if (opened) list.current?.querySelector(".divider.new")?.scrollIntoView({ block: "start" });
+  }, [opened]);
 
   const newest = held.posts.at(-1)?.id ?? 0;
   const { id, unread } = conversation;
@@ -88,11 +116,18 @@ function PostList({ page }: { page: PostsResponse }) {
         </div>
       )}
       {held.posts.length === 0 && <p class="quiet">Nobody has said anything here yet.</p>}
-      <ol class="post-list" aria-label="Posts">
+      <ol ref={list} class="post-list" aria-label="Posts">
         {lines(held.posts, readThrough).map((line) => (
           <PostLine key={line.post.id} line={line} worksite={conversation.worksite} />
         ))}
       </ol>
+      {conversation.kind === "channel" && atEnd === false && held.posts.length > 0 && (
+        <div class="to-newest">
+          <button type="button" class="button" onClick={() => end.current?.scrollIntoView()}>
+            {unread > 0 ? `${unread} unread` : "Newest"} <span aria-hidden="true">↓</span>
+          </button>
+        </div>
+      )}
       <div ref={end} class="posts-end" />
     </div>
   );
