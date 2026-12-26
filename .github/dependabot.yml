@@ -1,9 +1,7 @@
 version: 2
 
-# Weekly, grouped. The 5-day cooldown matches scripts/check-crate-age.sh for crates and `minimumReleaseAge` in each
-# pnpm-workspace.yaml for npm. A newer crate that a bump pulls in can still fail the check, and the pull request then
-# waits. Security updates do not wait for the cooldown. Rust itself is not in here: its version is in
-# rust-toolchain.toml, and a new one often brings lints that need a change of the code.
+# Weekly, grouped, and nothing younger than 5 days. Security updates do not wait. A pull request that fails its checks
+# stays open until somebody puts right what the new version needs.
 updates:
   - package-ecosystem: cargo
     directory: /
@@ -37,3 +35,11 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  # Rust itself, in rust-toolchain.toml.
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
