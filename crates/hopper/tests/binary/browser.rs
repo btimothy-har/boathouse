@@ -1,6 +1,9 @@
 //! Sign-in, and what keeps other sites and other people out.
 
 use crate::machine::{Answer, Feed, Home, Server, send};
+use hopper_domain::TokenId;
+use hopper_domain::sign_in::SignInCode;
+use hopper_store::{NewToken, Store};
 use serde_json::json;
 
 #[test]
@@ -104,6 +107,14 @@ fn every_code_that_does_not_work_gets_the_same_answer_and_a_link_still_works() {
     let used = home.say(&["code"]);
     assert_eq!(try_code(&server, &used, &[&own]).status, 204);
     assert_eq!(refusal(used.trim_end()), never_made, "used");
+    let store = Store::open(&home.path("state/hopper.db")).expect("open");
+    let link_row = NewToken {
+        id: TokenId::mint(1),
+        secret: "a-link-nobody-has",
+    };
+    let old = SignInCode::parse("012345").expect("six digits");
+    store.add_code(&link_row, &old, 0).expect("made in 1970");
+    assert_eq!(refusal("012345"), never_made, "expired");
     // A slip that cannot be a code is no try, and is not repeated.
     let slip = try_code(&server, "01234x", &[&own]).refused(400, "invalid");
     assert!(slip.contains("six digits") && !slip.contains("01234"));
