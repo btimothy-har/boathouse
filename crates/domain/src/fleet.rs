@@ -145,7 +145,7 @@ impl Trouble {
         match self {
             Self::Ended => format!(
                 "The operator of {job} does not run any more. {line}. If it has a ticket, start it again with \
-                 restart_job, and it goes on where it was. If that did not help before, see read_screen, close the \
+                 reopen_job, and it goes on where it was. If that did not help before, see read_screen, close the \
                  job and assign the ticket to another one. Say there which branch has the work so far. Without a \
                  ticket, close the job."
             ),

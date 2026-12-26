@@ -71,7 +71,7 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
     let is_done_once = matches!(
         wanted,
         Call::OpenJob(_)
-            | Call::RestartJob(_)
+            | Call::ReopenJob(_)
             | Call::CloseJob(_)
             | Call::FileBlueprint(_)
             | Call::EndStep(_)
@@ -176,15 +176,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 attachments: vec![],
             };
             store.write_post(caller, id, &post, now())?;
-            // A foreman may take "sent" for "stopped", and tell the person so.
-            Ok(match caller {
-                Caller::Foreman { .. } => {
-                    "Posted. An operator that works reads it at its next step. It does not stop the turn: \
-                     restart_job does."
-                }
-                _ => "Posted.",
-            }
-            .to_owned())
+            Ok("Posted.".to_owned())
         }
         Call::ListJobs => {
             let all = crew.jobs(&worksite)?;
@@ -216,8 +208,8 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                     .to_owned(),
             )
         }
-        Call::RestartJob(name) => {
-            crew.restart(caller, &operator(store, &worksite, &name)?.id)?;
+        Call::ReopenJob(name) => {
+            crew.reopen(caller, &operator(store, &worksite, &name)?.id)?;
             Ok("It is being started again.".to_owned())
         }
         Call::CloseJob(name) => {

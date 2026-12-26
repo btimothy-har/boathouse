@@ -135,6 +135,10 @@ fn what_goes_wrong_is_said_by_the_agent_and_a_restart_goes_on() {
 
     world.crew.restart(&Caller::Human, &job).expect("restart");
     let session = world.opened(&job, "talk");
+    let refused = world.crew.reopen(&Caller::Human, &job);
+    let refused = refused.expect_err("it runs").into_words();
+    assert!(refused.expect("words").contains("write to it"));
+    assert_eq!(world.session(&job), session);
     world.becomes(&session, State::Gone(End::Exited(3)));
     assert!(
         world
@@ -525,10 +529,7 @@ fn a_foreman_hears_once_of_an_operator_that_does_not_go_on() {
     look();
     let all = heard();
     assert_eq!(all.len(), 5);
-    assert!(
-        all[4].contains("start it again with restart_job"),
-        "{all:?}"
-    );
+    assert!(all[4].contains("start it again with reopen_job"), "{all:?}");
 }
 
 #[test]
@@ -755,6 +756,6 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     assert_eq!((look(200), look(209), look(210)), (2, 2, 3));
     let said = reminders().remove(2);
     assert!(said.contains("operator of kestrel does not run"), "{said}");
-    world.crew.restart(&over, &job).expect("restart");
+    world.crew.reopen(&over, &job).expect("reopen");
     assert_eq!((look(211), look(400)), (3, 3), "it runs again");
 }

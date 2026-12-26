@@ -3,7 +3,7 @@
 use super::{
     ACT_ON_TICKET, ANSWER_HOLD, ANSWER_ITEMS, ASSIGN_TICKET, CHANGE_BLUEPRINT, CLOSE_JOB,
     EDIT_TICKET, END_STEP, FILE_BLUEPRINT, FILE_TICKET, LIST_JOBS, LIST_TICKETS, OPEN_JOB, POST,
-    READ_BLUEPRINT, READ_NOTES, READ_POSTS, READ_SCREEN, READ_TICKET, RESTART_JOB, SEARCH_NOTES,
+    READ_BLUEPRINT, READ_NOTES, READ_POSTS, READ_SCREEN, READ_TICKET, REOPEN_JOB, SEARCH_NOTES,
     STOP_BLUEPRINT, STRIKE_NOTE, WITHDRAW_ASSIGNMENT, WRITE_NOTE,
 };
 use crate::Role;
@@ -198,8 +198,9 @@ fn jobs() -> [Tool; 7] {
             LIST_JOBS,
             "Lists your open jobs: what their operators are doing, the tickets they hold, and the branch and folder of \
              their working copies. An operator that is idle has ended its turn, which does not say that its work is \
-             finished. One that is blocked waits for the person at its terminal, one in error had its turn fail, and \
-             one that ended runs again with restart_job. Its job stays open and holds its tickets until you close it.",
+             finished. One in error had its turn fail. A message in its ticket starts the next turn of both. One that \
+             is blocked waits for the person at its terminal, and one that ended runs again with reopen_job. Its job \
+             stays open and holds its tickets until you close it.",
             json!({}),
             &[],
             true,
@@ -225,9 +226,9 @@ fn jobs() -> [Tool; 7] {
             false,
         ),
         tool(
-            RESTART_JOB,
-            "Starts a job's operator again, in the same conversation and working copy. A turn that runs is cut off, so \
-             use it for one that failed, hangs or has to stop. One that ended goes on where it was.",
+            REOPEN_JOB,
+            "Starts a job's operator again after its program ended, in the same conversation and working copy, so it \
+             goes on where it was. Refused while the operator still runs: a message in its ticket reaches it.",
             json!({"job": job}),
             &["job"],
             false,

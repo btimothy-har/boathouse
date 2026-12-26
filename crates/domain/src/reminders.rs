@@ -30,11 +30,11 @@ impl Waiting {
             }
             Self::Stopped { job, trouble } => match trouble {
                 Trouble::Ended => format!(
-                    "The operator of {job} does not run, and it has work: use restart_job, or close the job and \
+                    "The operator of {job} does not run, and it has work: use reopen_job, or close the job and \
                      assign its ticket to another one."
                 ),
                 Trouble::Failed => format!(
-                    "The last turn of the operator of {job} failed: write to it in its ticket, or use restart_job."
+                    "The last turn of the operator of {job} failed: write to it in its ticket."
                 ),
                 Trouble::Waits => format!(
                     "Something at the terminal of the operator of {job} waits for an answer: see read_screen, and \
@@ -147,8 +147,8 @@ mod tests {
     #[test]
     fn a_reminder_says_what_to_do_about_each_trouble() {
         for (trouble, does) in [
-            (Trouble::Ended, "restart_job"),
-            (Trouble::Failed, "restart_job"),
+            (Trouble::Ended, "reopen_job"),
+            (Trouble::Failed, "write to it"),
             (Trouble::Waits, "in a channel"),
             (Trouble::Idle, "answer there"),
         ] {
