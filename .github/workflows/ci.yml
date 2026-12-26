@@ -20,8 +20,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26, ubuntu-latest, ubuntu-24.04-arm]
-        group: [check, core, engines]
+        runner: [macos-15, macos-26]
+        group: [spec, restarts]
+        part: [1, 2]
+        exclude:
+          - {group: restarts, part: 2}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
@@ -35,23 +38,11 @@ jobs:
         with:
           node-version: 26
           package-manager-cache: false
-      - name: Let the user have services
-        if: runner.os == 'Linux'
-        run: |
-          sudo loginctl enable-linger "$USER"
-          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
-      - name: Install the core
-        if: matrix.group != 'check'
-        run: |
-          crates/host/pinned/install.sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Install the pinned engines
-        if: matrix.group == 'engines'
-        run: |
-          for each in agents/*/pinned; do
-            npm ci --prefix "$each"
-            echo "$PWD/$each/node_modules/.bin" >> "$GITHUB_PATH"
-          done
-      - run: crates/host/pinned/trial.sh ${{ matrix.group }}
-        env:
-          RUST_TEST_THREADS: ${{ matrix.group == 'engines' && '2' || '' }}
+      - run: |
+          if [[ ${{ matrix.group }} == restarts ]]; then
+            cargo test --locked -p hopper --all-features --test binary trial_restarts -- --nocapture
+          else
+            cd web && pnpm install --frozen-lockfile && pnpm exec vite build &&
+              cargo build --quiet --locked --workspace --all-features --bin hopper --example fake-hopper --example fake-engine &&
+              pnpm exec playwright test --config playwright.real.config.ts --grep "killed in the middle of a write" --repeat-each 15
+          fi

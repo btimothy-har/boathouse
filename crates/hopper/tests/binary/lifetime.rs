@@ -250,3 +250,33 @@ fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
         "No Job is open. The Foreman opens them: `hopper open`\n"
     );
 }
+
+/// TRIAL: kills a server at every moment of what a post starts, and starts the next at once.
+#[test]
+fn trial_restarts() {
+    let home = Home::with_agents();
+    let mut server = home.serve();
+    server.post("/api/v1/worksites", &json!({"key": "/work/repo"}));
+    let mut refused = 0;
+    for n in 0..200_u64 {
+        let key = format!("t{n}");
+        server.post(POSTS, &json!({"text": key, "key": key}));
+        std::thread::sleep(Duration::from_micros(n % 40 * 500));
+        server.kill();
+        let mut next = home.command(&["serve"]);
+        let mut child = next.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(60));
+        if let Some(status) = child.try_wait().unwrap() {
+            refused += 1;
+            let mut said = String::new();
+            std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut said).unwrap();
+            println!("REFUSED at {n} ({status}): {said}");
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        // Whatever held it is gone by now.
+        std::thread::sleep(Duration::from_millis(100));
+        server = home.serve();
+    }
+    println!("REFUSED {refused} of 200");
+}

@@ -94,6 +94,7 @@ impl Folders {
         match file.try_lock() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => {
+                who_holds(&file);
                 return Err(format!(
                     "Hopper is already running on {}: stop it first",
                     self.state.display()
@@ -150,6 +151,31 @@ impl Folders {
                 Err("Hopper is not running: start it with `hopper serve`".to_owned())
             }
             Err(e) => Err(format!("read {}: {e}", self.address_file().display())),
+        }
+    }
+}
+
+/// TRIAL: says who runs from this program while the lock is held, and when it came free.
+fn who_holds(file: &File) {
+    let start = std::time::Instant::now();
+    let list = std::process::Command::new("/bin/ps")
+        .args(["-axo", "pid,ppid,pgid,stat,etime,command"])
+        .stdout(std::process::Stdio::piped())
+        .spawn();
+    let mut free = None;
+    while start.elapsed() < std::time::Duration::from_secs(10) {
+        if file.try_lock().is_ok() {
+            free = Some(start.elapsed());
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_micros(200));
+    }
+    eprintln!("HELD own={} free after {free:?}", std::process::id());
+    if let Ok(out) = list.and_then(std::process::Child::wait_with_output) {
+        for line in String::from_utf8_lossy(&out.stdout).lines() {
+            if line.contains("hopper") || line.contains("/bin/sh") || line.contains("zsh") {
+                eprintln!("HELD {line}");
+            }
         }
     }
 }
