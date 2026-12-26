@@ -11,8 +11,9 @@ import { Loaded } from "../ui/Loaded";
 import { Page, Split } from "../ui/Shell";
 import { useTitle } from "../ui/title";
 import type { AgentId, Conversation, Worksite, WorksiteKey } from "../wire";
-import { agentId, channelsIn, GENERAL } from "../words";
+import { agentId, channelsIn } from "../words";
 import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
+import { ChannelMore } from "./ChannelMore";
 import { FromTheEnd, PostComposer, Posts } from "./Conversation";
 import { bringOnline, isOffline, Presence, useForeman } from "./Foreman";
 import { SessionPage } from "./Session";
@@ -214,6 +215,7 @@ function WorksiteGroup({
               {one.archived_at !== null && <span class="quiet">archived</span>}
               <Unread count={one.unread} />
             </a>
+            {one.kind === "channel" && <ChannelMore channel={one} />}
           </li>
         ))}
       </ul>
@@ -297,8 +299,8 @@ function Channel({
 }) {
   const { id, name } = conversation;
   const archived = conversation.archived_at !== null;
-  const archiving = useSending(async () => {
-    await api.editChannel(id, { archived: !archived });
+  const opening = useSending(async () => {
+    await api.editChannel(id, { archived: false });
     cache.again(queries.posts(id).path);
   });
 
@@ -308,14 +310,14 @@ function Channel({
       await bringOnline(conversation.worksite, foreman);
   });
 
-  const button = (words: string) => (
+  const reopen = (
     <button
       type="button"
       class="button"
-      disabled={archiving.sending}
-      onClick={() => void archiving.send()}
+      disabled={opening.sending}
+      onClick={() => void opening.send()}
     >
-      {words}
+      Open it again
     </button>
   );
 
@@ -324,22 +326,18 @@ function Channel({
       title={`#${name}`}
       lead={<WorksiteMark worksite={conversation.worksite} />}
       back={LIST}
-      // Every worksite keeps its general channel.
       tools={
         <div class="channel-tools">
           {foreman !== undefined && <Presence foreman={foreman} hrefOf={agentHref} />}
-          {!archived && name !== GENERAL && button("Archive")}
           {tools}
         </div>
       }
       scrolls={false}
       foot={
         <>
-          <Failure message={archiving.failure} />
+          <Failure message={opening.failure} />
           {archived ? (
-            <p class="archived">
-              This channel is archived and takes no posts. {button("Open it again")}
-            </p>
+            <p class="archived">This channel is archived and takes no posts. {reopen}</p>
           ) : (
             <>
               <PostComposer

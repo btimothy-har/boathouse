@@ -338,3 +338,19 @@ test("a link to the page that is open leaves what lies behind it as it was", asy
   await page.getByRole("link", { name: "Channels", exact: true }).click();
   await expect.poll(behind).toEqual([]);
 });
+
+test("on a phone the channel's name stays whole beside the toggle", async ({ page, server }, {
+  project,
+}) => {
+  test.skip(project.name !== "phone", "a wider screen has room");
+  const { design } = fill(server);
+  server.workspace.setState("ag_2", { state: "working" });
+  await page.goto(`/#/channels/${design}`);
+  await expect(toggle(page)).toContainText("1");
+  const name = page.getByRole("heading", { name: "#design" });
+  for (const width of [393, 360, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    const cut = await name.evaluate((heading) => heading.scrollWidth - heading.clientWidth);
+    expect(cut, `at ${width} px`).toBeLessThanOrEqual(0);
+  }
+});

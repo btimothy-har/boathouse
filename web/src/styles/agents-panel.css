@@ -108,7 +108,13 @@
     white-space: nowrap;
   }
 
+  /* The channel's name comes first: the bar is narrow. */
+  .channel-tools {
+    gap: 0.5rem;
+  }
+
   .agents-toggle {
+    padding: 0 0.5rem;
     min-width: 2.75rem;
     min-height: 2.75rem;
     justify-content: center;
