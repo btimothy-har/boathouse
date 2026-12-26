@@ -102,12 +102,16 @@ there already are left alone, also on the machine that runs the Hopper you work 
 - **One way to start a program.** Hopper, the core and the system's service manager start from an empty environment. It
   is `Apart` that builds it from the test's own folder: `crates/host/rig/src/apart.rs`, and for the web app
   `web/tests/real/apart.ts`. Only `PATH` is inherited, and on Linux `XDG_RUNTIME_DIR` where a test needs systemd. The
-  core has a name of the test's own there. `make layout` refuses a test that starts one of them in another way.
+  core has a name of the test's own there. What was checked cannot be changed before the program starts, and `make layout`
+  refuses a test that starts one of them in another way.
 - **What leads out is refused.** A home, a folder for state or a socket outside of the test's folders stops the test
   before a program starts, and so do settings that name no port, since a server would then take 7430.
 - **The end of a test.** `crates/host/rig/keeper.sh` stops the core when a test ends, also when it is killed. It refuses
   an environment that is not the test's own as well.
-- **No core at all.** The web app's tests without a core have only `/usr/bin:/bin` on the `PATH`, in a login shell too.
+- **No core at all.** The binary's tests, and the web app's without a core, have only git and `/usr/bin:/bin` on the
+  `PATH`. In the web app's, that holds for a login shell too.
+- **An engine's folder.** An engine may leave a helper that writes there after its session. The end of a test ends what
+  still has a file open in the folder, and then removes it.
 
 - **Another binary:** `HOPPER_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` in `web`.
 - **An upgrade between two releases on a clean machine:** put the test program of `hopper-omp` there, and set
