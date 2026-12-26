@@ -203,12 +203,19 @@
 
 .card-head {
   display: flex;
+  flex-wrap: wrap;
+  white-space: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: calc(0.5rem * var(--room));
   margin: 0 0 calc(0.25rem * var(--room));
   color: var(--muted);
   font-size: calc(0.75rem * var(--text-scale));
+}
+
+/* The number goes under a name that leaves it no room, and neither is cut for the other. */
+.card-head > .worksite + span {
+  margin-left: auto;
 }
 
 .card-facts:empty {

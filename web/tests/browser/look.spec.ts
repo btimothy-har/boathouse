@@ -196,3 +196,45 @@ for (const [what, chosen] of [
     }
   });
 }
+
+for (const [what, chosen, namesWhole] of [
+  ["nothing chosen", {} as Record<string, string>, true],
+  ["the largest of both", LARGEST, false],
+] as const) {
+  test(`a card keeps its number whole with ${what}`, async ({ page, server }, { project }) => {
+    test.skip(project.name === "phone", "the widths are set here");
+    const { workspace } = server;
+    for (const name of ["field-notes", "hopper-server"]) {
+      workspace.addWorksite(`/work/${name}`, name);
+      const filed = workspace.file(
+        { worksite: `/work/${name}`, title: "A ticket", body: "Words.", labels: [], parent: null },
+        { kind: "human" },
+      );
+      filed.number = 142;
+    }
+    await page.addInitScript((held) => {
+      for (const [name, value] of Object.entries(held)) localStorage.setItem(name, value);
+    }, chosen);
+    await page.goto("/#/board");
+    await expect(page.locator(".card")).toHaveCount(2);
+    for (const width of [768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const head of await page.locator(".card-head").all()) {
+        const found = await head.evaluate((part) => {
+          const number = part.querySelector(":scope > span:last-child");
+          const name = part.querySelector(".worksite-name");
+          if (!number || !name) throw new Error("no number or no name");
+          const range = document.createRange();
+          range.selectNodeContents(number);
+          return {
+            lines: new Set([...range.getClientRects()].map((box) => Math.round(box.y))).size,
+            cut: name.scrollWidth - name.clientWidth,
+            name: name.textContent,
+          };
+        });
+        expect(found.lines, `the number beside ${found.name} at ${width}px`).toBe(1);
+        if (namesWhole) expect(found.cut, `${found.name} is cut at ${width}px`).toBe(0);
+      }
+    }
+  });
+}
