@@ -90,12 +90,19 @@ impl Status {
     }
 }
 
-/// How many jobs are how: "Jobs: 2 working, 1 idle, 1 ended". `None` without a job.
+/// How many jobs are how: "Jobs: 2 working, 1 idle, 1 stopped". `None` without a job. One whose program ended counts as
+/// stopped, the word that the person reads for it.
 pub fn jobs_line(mut jobs: Vec<Status>) -> Option<String> {
     jobs.sort_unstable();
     let counts: Vec<String> = jobs
         .chunk_by(|a, b| a == b)
-        .map(|same| format!("{} {}", same.len(), same[0].as_str()))
+        .map(|same| {
+            let how = match same[0] {
+                Status::Ended => "stopped",
+                other => other.as_str(),
+            };
+            format!("{} {how}", same.len())
+        })
         .collect();
     (!counts.is_empty()).then(|| format!("Jobs: {}", counts.join(", ")))
 }
@@ -287,7 +294,7 @@ mod tests {
         assert_eq!(jobs_line(vec![]), None);
         assert_eq!(
             jobs_line(vec![Ended, Working, Idle, Blocked, Working]).as_deref(),
-            Some("Jobs: 2 working, 1 idle, 1 blocked, 1 ended")
+            Some("Jobs: 2 working, 1 idle, 1 blocked, 1 stopped")
         );
         assert_eq!(
             jobs_line(vec![Unseen, Unseen]).as_deref(),
