@@ -35,7 +35,9 @@ export type Route =
 
 export type KnownRoute = Exclude<Route, { view: "unknown" }>;
 
-export const BOARD: Extract<Route, { view: "board" }> = {
+export type BoardRoute = Extract<Route, { view: "board" }>;
+
+export const BOARD: BoardRoute = {
   view: "board",
   worksite: null,
   labels: [],
