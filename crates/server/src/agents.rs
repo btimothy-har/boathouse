@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// A turn's last words come whole, and refusing long ones would make the session send them
+/// A report has the last words of a turn whole, and refusing long ones would make the session send them
 /// for ever.
 const MAX_REPORT: usize = 8 * 1024 * 1024;
 
@@ -204,7 +204,7 @@ async fn next(
             .ok_or_else(|| ApiError::unauthorized("this session was ended"))?;
         let look_again = match found {
             Due::Post(handed) => {
-                return delivery(&app, &handed).map(|post| Json(Next::Post(post)));
+                return delivery(&app, &running.caller, &handed).map(|post| Json(Next::Post(post)));
             }
             Due::Waiting { mark, about } => {
                 let mark = Mark::try_from(mark).map_err(ApiError::internal)?;
@@ -246,9 +246,10 @@ async fn jobs_line(app: App, caller: Caller) -> Result<Option<String>, ApiError>
     .await
 }
 
-fn delivery(app: &App, handed: &Handed) -> Result<Delivery, ApiError> {
+fn delivery(app: &App, caller: &Caller, handed: &Handed) -> Result<Delivery, ApiError> {
     let mark = Mark::try_from(handed.mark.clone()).map_err(ApiError::internal)?;
-    let words = with_files(app, handed);
+    let hint = posts::with_handed(caller, handed);
+    let words = format!("{}{hint}", with_files(app, handed));
     Ok(Delivery::new(mark, &heading(handed), &words))
 }
 
@@ -323,7 +324,6 @@ async fn turn_ended(
                 Ending::Stopped => deliveries::Ending::Stopped,
                 Ending::Failed => deliveries::Ending::Failed,
             },
-            last_words: report.answer.as_deref(),
         };
         store.end_turn(&running.session, &ended, now())
     })

@@ -99,7 +99,7 @@ pub fn upgrade(rig: &Rig) {
         Step::Wait(3000),
         act("finish", "It is done."),
     ];
-    let post = job.tell(&Script::then_say(steps, "worked through"));
+    job.tell(&Script::then_say(steps, "worked through"));
     let state = |server: &Server| {
         let found = server.get(&format!("{path}?worksite={worksite}"));
         found["state"].as_str().expect("a state").to_owned()
@@ -112,7 +112,6 @@ pub fn upgrade(rig: &Rig) {
     assert!(is_done && said.contains("is up to date"), "{said}");
     let server = Server::installed(&rig.home);
     let job = server.agent(&id);
-    job.progress(post, "answered");
     job.said_once("worked through");
     assert_eq!(state(&server), "done");
     // A git of the server may still be there for a moment.

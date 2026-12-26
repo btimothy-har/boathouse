@@ -18,7 +18,7 @@ Most failures of a crew of agents come from guessing one of three facts:
 | --- | --- | --- |
 | 1. Foundation | One `hopper` binary that serves the web app: sign-in, Board, tickets and channels | File a ticket and post in it from a phone-sized screen. Kill the server in the middle of a write, start it again, and nothing is lost. Restore yesterday's backup |
 | 2. Headless agents | The Herdr module, the engine contract, the fake engine and the omp adapter. Start, stop and close from the Agents view, and the terminal screen with its keys | On Linux with only Herdr's core and nothing attached: start five agents at once in one repository, kill one, restart the server and take the rest back, and close one with unsaved work. Then cause, on purpose, every stop under "Where an agent can stop for a person" that Linux can have |
-| 3. Conversations and sessions | Ticket conversations, channels and direct lines reach agents, with receipts and captured answers. A session can be read in the browser | Post to an idle agent, a busy one and a restarted one: each post arrives once. Stop ends a long turn, and the next post still lands. A plain answer appears in the ticket. The same tests pass on the fake engine and omp |
+| 3. Conversations and sessions | Ticket conversations, channels and direct lines reach agents, with receipts, and agents answer there with a post. A session can be read in the browser | Post to an idle agent, a busy one and a restarted one: each post arrives once. Stop ends a long turn, and the next post still lands. What the agent posts in the ticket answers the question there, and what it says in its own chat stays out of it. The same tests pass on the fake engine and omp |
 | 4. Foreman | It opens on a folder, files tickets, sends Operators and asks the person things in a channel | One ticket goes from filed to merged in a throwaway repository, with a person using only the browser |
 | 5. Blueprints | Blueprints with checks run by the server | A blueprint with a planted bug is held, and the Foreman answers it. A checker that crashes or runs too long never counts as a pass |
 | 6. Acceptance | Everything but the release is ready, tried from local builds. Installing, upgrading and uninstalling from one are part of it | The acceptance checklist below, which ends with the owner trying a local build |
@@ -165,8 +165,8 @@ keys.
 - **Who is woken:** the agent holding the ticket, anyone mentioned, and the worksite's Foreman, which gets a line with a
   count (decision 59). Everyone else sees it as unread.
 - **Receipts:** each post shows posted, taken by the session, then answered.
-- **Answers come back by themselves:** when a post starts a turn and the agent posts nothing, its final answer is added
-  to that conversation.
+- **Answers are posted by the agent:** what it says in its own chat goes nowhere. One that was written to in a ticket and
+  ends its turn without a word there is told so (decision 102).
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
 - **A question is a post:** a Foreman asks the person in a channel, and an Operator asks its Foreman in the ticket
   (decision 86). Held blueprints and stopped Operators are the Foreman's too (decision 84).
