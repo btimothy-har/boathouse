@@ -222,9 +222,6 @@ fn nobody_is_told_of_silence_where_no_answer_is_due() {
         takes(&foreman(1), ticket, &mark);
         ended(&store, &session, &[&mark], how);
     }
-    // Two operators would remind each other for ever.
-    takes(&operator(2), ticket, "from another");
-    end(&store, &session, &["from another"]);
     // It answered itself.
     takes(&foreman(1), ticket, "How far?");
     post(&store, &operator(1), ticket, "Half way.", &[]);
@@ -237,6 +234,79 @@ fn nobody_is_told_of_silence_where_no_answer_is_due() {
     moved(&store, &foreman(1), number, close);
     end(&store, &session, &["Thanks."]);
     assert_eq!(hopper_told(&store, &agent), Vec::<String>::new());
+}
+
+#[test]
+fn an_answer_after_the_message_about_silence_answers_the_post() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let agent = AgentId::mint(1);
+    let (_, ticket) = held(&store);
+    let session = start(&store, 1, &agent).expect("start");
+    post(&store, &Caller::Human, ticket, "How far?", &[]);
+    next(&store, &session, &[], "m1");
+    store.take(&session, "m1", 300).expect("take");
+    end(&store, &session, &["m1"]);
+    assert_eq!(unanswered(&store, ticket), 1);
+
+    // The turn that it writes in began with the message, and names no other post.
+    next(&store, &session, &[], "m2").expect("the message");
+    store.take(&session, "m2", 300).expect("take");
+    let by = post(&store, &operator(1), ticket, "Half way.", &[]);
+    end(&store, &session, &["m2"]);
+    let asked = told(&store, ticket).into_iter().find(|p| p.0 == "How far?");
+    let progress = asked.expect("the post").1;
+    assert!(
+        progress.contains(&Progress::Answered { at: 300, by }),
+        "{progress:?}"
+    );
+    assert_eq!(unanswered(&store, ticket), 0);
+    assert_eq!(hopper_told(&store, &agent).len(), 1);
+}
+
+#[test]
+fn two_operators_hear_of_silence_but_no_message_about_it_brings_another() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let [holder, other] = [1, 2].map(AgentId::mint);
+    let (_, ticket) = held(&store);
+    let sessions = [
+        start(&store, 1, &holder).expect("start"),
+        start(&store, 2, &other).expect("start"),
+    ];
+    let reads = |who: usize, mark: &str| {
+        let found = next(&store, &sessions[who], &[], mark);
+        store.take(&sessions[who], mark, 300).expect("take");
+        found.expect("a post").1
+    };
+    let heard = || [&holder, &other].map(|agent| hopper_told(&store, agent).len());
+
+    post(&store, &operator(2), ticket, "Which port?", &[]);
+    assert_eq!(reads(0, "a1"), "Which port?");
+    end(&store, &sessions[0], &["a1"]);
+    assert_eq!(heard(), [1, 0]);
+
+    // It answers since it was told, and the other has nothing to add.
+    assert!(reads(0, "a2").contains("without a word in ticket"));
+    post(
+        &store,
+        &operator(1),
+        ticket,
+        "7430.",
+        std::slice::from_ref(&other),
+    );
+    end(&store, &sessions[0], &["a2"]);
+    assert_eq!(reads(1, "b1"), "7430.");
+    end(&store, &sessions[1], &["b1"]);
+    assert_eq!(heard(), [1, 0]);
+
+    // Another question is one of its own.
+    post(&store, &operator(2), ticket, "And the host?", &[]);
+    assert_eq!(reads(0, "a3"), "And the host?");
+    end(&store, &sessions[0], &["a3"]);
+    assert_eq!(heard(), [2, 0]);
 }
 
 #[test]

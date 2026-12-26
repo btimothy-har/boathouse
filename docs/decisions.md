@@ -177,8 +177,9 @@ set-up. The command runs in `/bin/sh` with the environment of the person's login
 ## 32. Two agents cannot remind each other for ever
 
 What Hopper tells an agent in its own words wakes that agent alone, and nobody hears of the answer unless the agent
-posts it. The message about a post left without a word (decision 100) comes once for each post, and only for one that
-the person or a Foreman wrote. With Operators that write to each other it could go round for ever.
+posts it. The message about a post left without a word (decision 100) comes once for each post. An Operator that wrote
+only because it got that message starts no other one by it. Otherwise two Operators could be made to answer each other
+for ever.
 
 A Foreman hears of everything in its tickets, as a count (decision 59). In the first run on a real model the Operator
 merged, said so, and the Foreman waited for ever.
@@ -1016,9 +1017,9 @@ the `post` tool had to explain when it happens. In a first round of tries the pr
 kept that explanation, and four of ten Foremen relied on it after a merge, so nobody heard of the merge. Now what
 reaches a conversation was written with a tool, for a Foreman and an Operator, and there is nothing to explain.
 
-- **What was lost by it is asked for.** An agent that read a post of the person or a Foreman in an open ticket, and
-  finished its turn without a word there, is told so once, in its direct line. It then posts its answer, or does nothing
-  when nobody asked. A turn that was stopped or failed brings no such message.
+- **What was lost by it is asked for.** An agent that read a post of the person or another agent in an open ticket,
+  and finished its turn without a word there, is told so once, in its direct line. It then posts its answer, or does
+  nothing when nobody asked. A turn that was stopped or failed brings no such message.
 - **A Foreman is told with the post that the answer belongs there,** also when the post reaches it whole. A ticket's
   Operator gets the same post. So a Foreman that was not named in it is told that the Operator answers, as long as that
   one runs and holds the ticket. Without that both did, in 6 of 10 runs.
@@ -1051,8 +1052,6 @@ posted it when they were told. In the last round all ten posted it at once.
 | A Foreman written to in a ticket | 0 of 10 | 1 of 10 |
 | Settled at the terminal, with a channel for the subject | 0 of 5 | 1 of 5 |
 | The four other kinds of run | 0 of 40 | 0 of 40 |
-
-||||||| e8478ed
 
 ## Open
 

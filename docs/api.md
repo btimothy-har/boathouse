@@ -160,8 +160,9 @@ conversation.
   Everybody else only sees it as unread. Naming an agent that cannot read the conversation is refused.
 - What an agent writes in a conversation answers every post that it had read there. The end of a turn answers nothing:
   what an agent says in its own chat is posted nowhere. When it finished a turn without a word in an open ticket where
-  the person or a Foreman had written to it, Hopper tells it so in its direct line, once for each time. A post in a
-  direct line stays `taken`, since the answer is at the agent's terminal.
+  the person or another agent had written to it, Hopper tells it so in its direct line, once for each time. Only what
+  another Operator wrote because of such a message brings none. A post in a direct line stays `taken`, since the answer
+  is at the agent's terminal.
 - `unanswered` counts the person's posts in a channel or a ticket of which no receipt is `answered`, also those that no
   Foreman has had yet. In a direct line it is 0.
 - A question is a post like any other: a Foreman asks the person in a channel, and an Operator asks its Foreman in the

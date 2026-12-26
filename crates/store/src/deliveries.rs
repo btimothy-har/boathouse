@@ -204,24 +204,24 @@ impl Store {
         })
     }
 
-    /// Takes the end of a turn. What the agent wrote in a conversation answers each post that it read there. An agent
-    /// that finished without a word in a ticket where it was written to is told so, once for each time.
+    /// Takes the end of a turn. An agent that finished without a word in a ticket where it was written to is told so, once
+    /// for each time. What it says in its own chat is posted nowhere.
     pub fn end_turn(&self, session: &SessionId, ended: &Ended<'_>, now: i64) -> Result<()> {
         self.write(|tx| {
             let agent = agent_of(tx, session)?;
-            // By the ticket, so that several posts in one bring one message.
-            let mut left = BTreeMap::new();
-            for mark in ended.posts {
-                if let Some((post, ticket)) = answer_post(tx, session, &agent, mark, now)? {
-                    left.insert(ticket, post);
-                }
-            }
             if ended.how != Ending::Finished {
                 return Ok(());
             }
+            // By the ticket, so that several posts in one bring one message.
+            let mut left = BTreeMap::new();
+            for mark in ended.posts {
+                if let Some((post, ticket)) = left_in_ticket(tx, &agent, mark)? {
+                    left.insert(ticket, post);
+                }
+            }
             for (ticket, post) in left {
-                // A report can come twice. No caller's key has a colon.
-                let key = format!("unanswered:{post}:{}", agent.as_str());
+                // A report can come twice.
+                let key = told_of_silence(post, &agent);
                 if conversations::find_key(tx, &key)?.is_none() {
                     let text = left_unanswered(TicketNumber(ticket));
                     news::tell_once(tx, &agent, News::Message, &text, &key, now)?;
@@ -232,73 +232,51 @@ impl Store {
     }
 }
 
-/// Marks a post as answered by what the agent wrote in that conversation after it took it, and with it whatever else
-/// the session took there before that. When there is no such answer, says which post of the person or of a foreman is
-/// left in which open ticket.
-fn answer_post(
-    tx: &Transaction<'_>,
-    session: &SessionId,
-    agent: &AgentId,
-    mark: &str,
-    now: i64,
-) -> Result<Option<(i64, u32)>> {
-    // Without `taken`, which comes first, there is nothing to answer.
-    let open: Option<(i64, i64, i64)> = tx
-        .prepare_cached(
-            "SELECT s.id, s.conversation_id, d.taken_after FROM deliveries d JOIN posts s ON s.id = d.post_id
-             WHERE d.mark = ?1 AND d.agent_id = ?2 AND d.taken_at IS NOT NULL AND d.answer IS NULL",
-        )?
-        .query_row(params![mark, agent.as_str()], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-        })
-        .optional()?;
-    let Some((post, conversation, after)) = open else {
-        return Ok(None);
-    };
-    let own: Option<i64> = tx
-        .prepare_cached(
-            "SELECT MAX(id) FROM posts
-             WHERE conversation_id = ?1 AND id > ?2 AND author_agent = ?3 AND text <> ''",
-        )?
-        .query_row(params![conversation, after, agent.as_str()], |r| r.get(0))?;
-    let Some(by) = own else {
-        return left_in_ticket(tx, post);
-    };
-    let answered: Vec<i64> = tx
-        .prepare_cached(
-            "UPDATE deliveries SET answer = ?4
-             WHERE agent_id = ?1 AND taken_by = ?2 AND answer IS NULL AND taken_after < ?4
-               AND post_id IN (SELECT id FROM posts WHERE conversation_id = ?3)
-             RETURNING post_id",
-        )?
-        .query_map(
-            params![agent.as_str(), session.as_str(), conversation, by],
-            |r| r.get(0),
-        )?
-        .collect::<rusqlite::Result<_>>()?;
-    for post in answered {
-        announce(tx, post, now)?;
-    }
-    Ok(None)
+/// The key of the message to an agent that it left a post without a word. No caller's key has a colon.
+fn told_of_silence(post: i64, agent: &AgentId) -> String {
+    format!("unanswered:{post}:{}", agent.as_str())
 }
 
-/// The post with its ticket, when somebody may wait for an answer there: the person or a foreman wrote it, and the
-/// ticket is open. Two operators would remind each other for ever.
-fn left_in_ticket(tx: &Transaction<'_>, post: i64) -> Result<Option<(i64, u32)>> {
-    let found: Option<(u32, Option<Named>)> = tx
+/// The post with its ticket, when the agent read it and wrote nothing there since, the ticket is open, and somebody may
+/// wait for an answer.
+fn left_in_ticket(tx: &Transaction<'_>, agent: &AgentId, mark: &str) -> Result<Option<(i64, u32)>> {
+    // Without `taken`, which comes first, there is nothing to answer.
+    let found: Option<(i64, u32, Option<Named>)> = tx
         .prepare_cached(
-            "SELECT t.number, s.author_kind, s.author_agent FROM posts s
+            "SELECT s.id, t.number, s.author_kind, s.author_agent
+             FROM deliveries d JOIN posts s ON s.id = d.post_id
              JOIN conversations c ON c.id = s.conversation_id JOIN tickets t ON t.id = c.ticket_id
-             WHERE s.id = ?1 AND t.state <> 'closed'",
+             WHERE d.mark = ?1 AND d.agent_id = ?2 AND d.taken_at IS NOT NULL AND d.answer IS NULL
+               AND t.state <> 'closed'",
         )?
-        .query_row([post], |r| Ok((r.get(0)?, Named::from_row(r, 1)?)))
+        .query_row(params![mark, agent.as_str()], |r| {
+            Ok((r.get(0)?, r.get(1)?, Named::from_row(r, 2)?))
+        })
         .optional()?;
-    let Some((ticket, Some(author))) = found else {
+    let Some((post, ticket, Some(author))) = found else {
         return Ok(None);
     };
-    let author = People::load(tx, [Some(&author)])?.get(&author)?;
-    let may_wait = matches!(author, Person::Human | Person::Foreman { .. });
+    let may_wait = match People::load(tx, [Some(&author)])?.get(&author)? {
+        Person::Human | Person::Foreman { .. } => true,
+        Person::Operator { agent_id, .. } => !was_asked_for(tx, post, &agent_id)?,
+        Person::Program => false,
+    };
     Ok(may_wait.then_some((post, ticket)))
+}
+
+/// Whether its author wrote a post after it was told of its silence. Nobody is told of silence about such a post, or two
+/// operators would be made to answer each other for ever.
+fn was_asked_for(tx: &Transaction<'_>, post: i64, author: &AgentId) -> Result<bool> {
+    let answers: Vec<i64> = tx
+        .prepare_cached("SELECT post_id FROM deliveries WHERE agent_id = ?1 AND answer = ?2")?
+        .query_map(params![author.as_str(), post], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for answered in answers {
+        if conversations::find_key(tx, &told_of_silence(answered, author))?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
