@@ -1,4 +1,4 @@
-use crate::{Rig, Server, programs_in, until, until_or};
+use crate::{Rig, Server, lasting_programs_in, programs_in, until, until_or};
 use hopper_fake_engine::real::is_required;
 use hopper_fake_engine::{Script, Step};
 use serde_json::json;
@@ -91,7 +91,7 @@ pub fn upgrade(rig: &Rig) {
     };
     let folder = job.folder();
     // Before the turn, whose own commands come and go.
-    let running = programs_in(&folder);
+    let running = lasting_programs_in(&folder);
     assert!(!running.is_empty());
     let steps = [
         act("claim", ""),

@@ -104,7 +104,8 @@ fn an_agent_whose_conversation_omp_shortens_by_itself_asks_nothing_before_it_kno
         let last = turn["messages"].as_array().and_then(|all| all.last());
         last.is_some_and(|last| words(last).contains("Write a handoff document"))
     };
-    let sizes: Vec<(usize, bool)> = turns
+    // How the conversation begins, after the system prompt. That is new once it was shortened.
+    let beginnings: Vec<(String, bool)> = turns
         .iter()
         .filter(|turn| !is_for_a_summary(turn))
         .map(|turn| {
@@ -112,14 +113,14 @@ fn an_agent_whose_conversation_omp_shortens_by_itself_asks_nothing_before_it_kno
             let told = messages
                 .iter()
                 .any(|message| words(message).contains("You hold ticket 7."));
-            (messages.len(), told)
+            (words(&messages[1]), told)
         })
         .collect();
-    let shortened = sizes.windows(2).position(|two| two[1].0 < two[0].0);
+    let shortened = beginnings.windows(2).position(|two| two[1].0 != two[0].0);
     let shortened = shortened.expect("nothing was shortened") + 1;
     assert!(
-        sizes[shortened..].iter().all(|(_, told)| *told),
-        "{sizes:?}"
+        beginnings[shortened..].iter().all(|(_, told)| *told),
+        "{beginnings:?}"
     );
     let heard = run.server.heard();
     let ends = heard.iter().filter(|h| matches!(h, Heard::TurnEnded(_)));

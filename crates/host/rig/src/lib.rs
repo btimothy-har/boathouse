@@ -364,6 +364,18 @@ pub fn programs_in(folder: &Path) -> Vec<u32> {
     found
 }
 
+/// The same, once none came or went for a moment. A git of the agent or of the server is soon gone.
+pub fn lasting_programs_in(folder: &Path) -> Vec<u32> {
+    let mut before = programs_in(folder);
+    until("programs that stay", || {
+        std::thread::sleep(Duration::from_millis(500));
+        let now = programs_in(folder);
+        let is_same = now == before;
+        before.clone_from(&now);
+        is_same.then_some(now)
+    })
+}
+
 /// As a crash would, or somebody else's `kill -9`. One that ended by itself meanwhile, such as a git of the server, is
 /// as gone as it should be.
 pub fn kill(pids: &[u32]) {
