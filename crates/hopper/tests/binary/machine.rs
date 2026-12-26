@@ -1,9 +1,10 @@
 //! A Hopper of its own in a temporary folder, and a client that sends exactly what a test says.
 
+use hopper_rig::Apart;
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -50,6 +51,7 @@ pub fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
 pub struct Home {
     folder: PathBuf,
     program: PathBuf,
+    apart: Apart,
 }
 
 impl Home {
@@ -73,7 +75,13 @@ impl Home {
         let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
         std::fs::set_permissions(&core, mode).expect("make it run");
         std::fs::write(path.join(".profile"), "PATH=\"$HOME/tools:$PATH\"\n").expect("write");
+        let inside = |name: &str| path.join(name).display().to_string();
+        let env = [
+            ("HOME".to_owned(), path.display().to_string()),
+            ("HC_SOCKET".to_owned(), inside("no-core.sock")),
+        ];
         Self {
+            apart: Apart::new(&path, &path, &[], &env).with_services(),
             program: env!("CARGO_BIN_EXE_hopper").into(),
             folder: path,
         }
@@ -91,14 +99,19 @@ impl Home {
     }
 
     pub fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(&self.program);
-        command.args(args).env("HOPPER_HOME", &self.folder);
-        // Never the terminals, the shell or the settings of the person who runs these tests.
+        self.command_of(&self.program, args)
+    }
+
+    /// The same of another program, such as a newer Hopper.
+    pub fn command_of(&self, program: &Path, args: &[&str]) -> Command {
+        let mut command = self.apart.hopper(program);
+        command.args(args);
         command
-            .env("HC_SOCKET", self.path("no-core.sock"))
-            .env("SHELL", "/bin/sh")
-            .env("HOME", &self.folder);
-        command
+    }
+
+    /// One of the system's programs, which it finds by its name.
+    pub fn system(&self, program: &str) -> Command {
+        self.apart.command(program)
     }
 
     pub fn run(&self, args: &[&str]) -> Output {

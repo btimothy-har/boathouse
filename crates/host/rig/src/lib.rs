@@ -4,6 +4,9 @@
 //! An engine's crate writes a function that sets it up and names it in [`server_tests!`], which has every test that all
 //! engines share.
 
+mod apart;
+#[cfg(test)]
+mod apart_tests;
 mod by_hand;
 mod comes_back;
 mod guards;
@@ -17,6 +20,7 @@ mod server;
 mod two_engines;
 mod upgrade;
 
+pub use apart::Apart;
 pub use by_hand::{by_hand, in_a_workspace};
 pub use comes_back::comes_back;
 pub use guards::guards;
@@ -125,10 +129,21 @@ impl Binary {
     }
 }
 
+/// The folder below the one for temporary files that this is in. Panics when it is somewhere else, since the end of a
+/// test removes it.
+fn temporary_folder_of(path: &Path) -> PathBuf {
+    let all = std::env::temp_dir().canonicalize().expect("a real path");
+    let first = path
+        .strip_prefix(&all)
+        .ok()
+        .and_then(|rest| rest.components().next());
+    let first = first.expect("give an engine a home below the folder for temporary files");
+    all.join(first)
+}
+
 /// Whether the core is installed. `HOPPER_REQUIRE_CORE=1` makes a no a failure.
 fn has_core() -> bool {
-    let found = Command::new("herdr-core").arg("--version").output();
-    let found = found.is_ok_and(|out| out.status.success());
+    let found = apart::has_core_program();
     assert!(
         found || !is_required("HOPPER_REQUIRE_CORE"),
         "a core is required and there is no herdr-core"
@@ -148,7 +163,7 @@ pub struct Rig {
     home: PathBuf,
     /// The worksite that the agents work in.
     pub repository: PathBuf,
-    env: BTreeMap<String, String>,
+    env: Apart,
     program: PathBuf,
     keeper: Keeper,
 }
@@ -169,37 +184,6 @@ impl Rig {
         let folder = std::env::temp_dir().join(format!("hr{}-{n}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
         let folder = folder.canonicalize().expect("a real path");
-        let sub = |name: &str| {
-            let path = folder.join(name);
-            std::fs::create_dir_all(&path).expect("a folder");
-            path.display().to_string()
-        };
-        let mut all = BTreeMap::from([
-            ("PATH".to_owned(), std::env::var("PATH").expect("a PATH")),
-            ("SHELL".to_owned(), "/bin/sh".to_owned()),
-            ("HOME".to_owned(), sub("h")),
-            ("XDG_STATE_HOME".to_owned(), sub("s")),
-            ("XDG_CONFIG_HOME".to_owned(), sub("c")),
-            ("XDG_DATA_HOME".to_owned(), sub("d")),
-            ("XDG_CACHE_HOME".to_owned(), sub("e")),
-        ]);
-        all.extend(env.iter().cloned());
-        // systemd is reached through the user's own one. The core's name keeps it apart from any other there.
-        let runtime = std::env::var("XDG_RUNTIME_DIR").ok();
-        let runtime = runtime.filter(|_| cfg!(target_os = "linux"));
-        let name = match &runtime {
-            Some(_) => folder.file_name().expect("a name").to_string_lossy(),
-            None => "t".into(),
-        };
-        let name = name.into_owned();
-        all.extend([
-            ("TMPDIR".to_owned(), sub("t")),
-            (
-                "XDG_RUNTIME_DIR".to_owned(),
-                runtime.unwrap_or_else(|| sub("r")),
-            ),
-            ("HC_SESSION".to_owned(), name),
-        ]);
         // A session keeps the address it was started with, so the server has to come back on the same one.
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .and_then(|free| free.local_addr())
@@ -218,19 +202,26 @@ impl Rig {
         });
         std::fs::create_dir_all(home.join("config")).expect("a folder");
         std::fs::write(home.join("config/settings.json"), settings).expect("settings");
-        all.insert("HOPPER_HOME".to_owned(), home.display().to_string());
+        // An engine's home is in a folder of its own.
+        let engines: Vec<_> = env
+            .iter()
+            .filter(|(name, _)| name == "HOME")
+            .map(|(_, home)| temporary_folder_of(Path::new(home)))
+            .collect();
+        let engines: Vec<&Path> = engines.iter().map(PathBuf::as_path).collect();
+        let env = Apart::new(&folder, &home, &engines, env).with_services();
         // The files of a login shell may set `PATH` afresh, and the server starts the core with what that shell knows.
-        let login = Path::new(&all["HOME"]);
+        let login = Path::new(&env.vars()["HOME"]);
         std::fs::create_dir_all(login).expect("a folder");
         let profile = login.join(".profile");
-        std::fs::write(profile, format!("PATH='{}'\n", all["PATH"])).expect("a file");
+        std::fs::write(profile, format!("PATH='{}'\n", env.vars()["PATH"])).expect("a file");
         let both = home.parent().expect("the folder of both");
-        let keeper = Keeper::start(&all, &[&folder, both]);
+        let keeper = Keeper::start(&env, &[&[&folder, both], &engines[..]].concat());
         let rig = Self {
             folder,
             home,
             repository,
-            env: all,
+            env,
             program,
             keeper,
         };
@@ -268,12 +259,11 @@ impl Rig {
     }
 
     fn command(&self, program: impl AsRef<std::ffi::OsStr>) -> Command {
-        let mut command = Command::new(program);
-        command
-            .env_clear()
-            .envs(&self.env)
-            .current_dir(&self.folder);
-        command
+        // The system's programs and the core are found by name, and Hopper is built at a path.
+        match program.as_ref().to_string_lossy().contains('/') {
+            true => self.env.hopper(program),
+            false => self.env.command(program),
+        }
     }
 
     fn core(&self, what: &str) -> serde_json::Value {

@@ -9,14 +9,21 @@ use std::time::Duration;
 
 const READY: &[&str] = &["idle", "done"];
 
-/// Runs a command as a person does, in a terminal of theirs. That one belongs to no core, and says so of another.
+/// Runs a command as a person does, in a terminal of theirs. That one belongs to no core, and names another one.
 fn types(rig: &Rig, folder: &Path, args: &[&str]) -> Terminal {
     let command = Command {
         program: rig.program.display().to_string(),
         args: args.iter().map(|arg| (*arg).to_owned()).collect(),
-        env: vec![("HC_SESSION".to_owned(), "another".to_owned())],
+        env: Vec::new(),
     };
-    let env = rig.env.iter().map(|(k, v)| (k.into(), v.into())).collect();
+    let name = rig.folder.file_name().expect("a name").to_string_lossy();
+    let env = rig.env.clone();
+    let env = env.with(&[("HC_SESSION", &format!("{name}-another"))]);
+    let env = env
+        .vars()
+        .iter()
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect();
     Terminal::run(&command, folder, env)
 }
 
@@ -175,7 +182,7 @@ pub fn in_a_workspace(rig: &Rig) {
     let mode = std::fs::Permissions::from_mode(0o755);
     std::fs::set_permissions(bin.join("herdr-app"), mode).expect("a mode");
     let core = |args: &[&str]| {
-        let path = format!("{}:{}", bin.display(), rig.env["PATH"]);
+        let path = format!("{}:{}", bin.display(), rig.env.vars()["PATH"]);
         let mut command = rig.command("herdr-core");
         let out = command.args(args).env("PATH", path).output();
         let out = out.expect("run the core");

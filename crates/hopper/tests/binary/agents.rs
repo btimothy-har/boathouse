@@ -15,7 +15,7 @@ use hopper_store::{NewToken, Store};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::net::TcpListener;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::Duration;
 
 /// A worksite with a floor, a job named swift, and ticket 1 in the queue.
@@ -132,8 +132,10 @@ impl Crew {
             models: hopper_engine::Models::default(),
         };
         let command = self.engine().command(&launch).expect("a command");
-        let child = Command::new(command.program)
-            .args(command.args)
+        let args: Vec<&str> = command.args.iter().map(String::as_str).collect();
+        let child = self
+            .home
+            .command_of(command.program.as_ref(), &args)
             .envs(command.env)
             .current_dir(launch.cwd)
             .stdin(Stdio::piped())

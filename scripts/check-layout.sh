@@ -48,6 +48,21 @@ refuse ".github/dependabot.yml may name an engine only in the line that says whe
 
 refuse "Only crates/host/ may name Herdr:" '(?i)herdr' . ':!crates/host/' "${prose[@]}"
 
+# A test's programs could reach the server, the core and the login service of whoever runs it. Only what is named here may be
+# started without the helpers, because it knows nothing of them.
+harmless='"(git|ps|lsof|id|kill|sleep|/bin/sh)"|std::env::current_exe\(|env!\("CARGO(_BIN_EXE_hopper-hold)?"\)'
+harmless+='|std::env::var_os\("CARGO"\)|program\(\)\.expect'
+tests=(crates/host/rig/src crates/host/tests crates/hopper/tests 'agents/*/recipe/tests')
+refuse "A test starts Hopper, the core and the system's services through Apart, Rig or Home (crates/host/rig/src/apart.rs):" \
+  "Command::new\((?!$harmless)" "${tests[@]}" ':!crates/host/rig/src/apart.rs'
+refuse "What says where a test's programs look is set with Apart::with (crates/host/rig/src/apart.rs):" \
+  '\.env\(\s*"(HOME|SHELL|HOPPER_HOME|HC_(?!TERMINAL_)|XDG_)' "${tests[@]}" ':!crates/host/rig/src/apart.rs'
+refuse "A test runs the system's services and the core with a helper's command, and not from a script:" \
+  '^(?!\s*//).*((?<!command\(")(?<!system\(")\b(launchctl|systemctl)\b|herdr-core (server|run|send|kill|attach))' "${tests[@]}"
+refuse "A test starts Hopper and the core through Apart (web/tests/real/apart.ts):" \
+  '(?<![.\w])(spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)\)?\((?!"(git|ps)"|process\.execPath)' \
+  web/tests/real ':!web/tests/real/apart.ts'
+
 refuse "Only crates/store/ may use SQLite:" '(?i)rusqlite|libsqlite' \
   . ':!crates/store/' ':!Cargo.toml' ':!Cargo.lock' "${prose[@]}"
 
