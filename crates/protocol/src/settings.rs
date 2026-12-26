@@ -19,7 +19,8 @@ pub struct ModelChoice {
     pub effort: Option<String>,
 }
 
-/// What one engine works with in each role. A job of a level without its own takes what `job_default` says.
+/// What one engine works with in each role. A job of a level without its own takes what `job_default` says, and the
+/// summary of a channel what `job_low` says, and then `job_default`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ModelsChoice {
@@ -28,6 +29,8 @@ pub struct ModelsChoice {
     pub job_default: ModelChoice,
     pub job_low: ModelChoice,
     pub checker: ModelChoice,
+    /// Whoever keeps the summaries of channels.
+    pub summary: ModelChoice,
     pub subagents: ModelChoice,
 }
 

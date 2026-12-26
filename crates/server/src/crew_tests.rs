@@ -28,6 +28,8 @@ mod checks;
 mod engines;
 #[path = "leftovers_tests.rs"]
 mod leftovers;
+#[path = "summaries_tests.rs"]
+mod summaries;
 
 const LIMIT: Duration = Duration::from_secs(77);
 

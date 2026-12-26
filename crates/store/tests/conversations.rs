@@ -288,3 +288,50 @@ fn a_question_is_a_post_and_so_is_its_answer() {
     let answer = store.write_post(&Human, general, &say("The second.", None), 8);
     assert!(is_boss(&hears(&answer.expect("post"))));
 }
+
+#[test]
+fn a_summary_takes_the_place_of_the_one_it_was_made_from_and_of_no_other() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let id = general(&store).id;
+    let fill = || {
+        let long = "é".repeat(8000);
+        let ids = (0..12).map(|_| store.write_post(&Human, id, &say(&long, None), 5));
+        ids.map(|post| post.expect("post").id).collect::<Vec<_>>()
+    };
+    assert_eq!(store.due_fold(&[]), Ok(None));
+    let ids = fill();
+    let due = store.due_fold(&[]).expect("reads").expect("due");
+    let folded: Vec<i64> = due.posts.iter().map(|post| post.id).collect();
+    assert_eq!((folded, due.summary.clone()), (ids[..2].to_vec(), None));
+    assert_eq!(
+        (due.worksite.clone(), due.channel.as_str()),
+        (repo(), "general")
+    );
+    assert_eq!(store.due_fold(&[id]), Ok(None), "left alone");
+
+    store.fold(&due, "First.", 6).expect("fold");
+    assert_eq!(store.due_fold(&[]), Ok(None));
+    fill();
+    let next = store.due_fold(&[]).expect("reads").expect("due");
+    assert_eq!(next.posts[0].id, ids[2]);
+    assert_eq!(next.summary.as_ref().map(|s| s.through), Some(ids[1]));
+    store.fold(&next, "Second.", 7).expect("fold");
+    // These came too late: another summary stands there by now.
+    store.fold(&due, "First again.", 8).expect("fold");
+    store.fold(&next, "Second again.", 8).expect("fold");
+    let all = store.summaries(&repo()).expect("reads");
+    let all: Vec<_> = all
+        .iter()
+        .map(|(at, s)| (at.as_str(), s.text.as_str()))
+        .collect();
+    assert_eq!(all, [("general", "Second.")]);
+    assert_eq!(store.summaries(&other()), Ok(vec![]));
+    let page = store.posts(&Human, id, None, None).expect("posts");
+    assert_eq!(
+        (page.posts.len(), page.older),
+        (24, false),
+        "every post stays"
+    );
+}

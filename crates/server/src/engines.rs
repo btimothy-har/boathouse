@@ -86,6 +86,7 @@ pub enum Runs {
     Foreman,
     Job(JobLevel),
     Checker,
+    Summary,
     Subagents,
 }
 
@@ -96,13 +97,14 @@ fn set_for(all: &ModelsChoice, runs: Runs) -> &ModelChoice {
         Runs::Job(JobLevel::Default) => &all.job_default,
         Runs::Job(JobLevel::Low) => &all.job_low,
         Runs::Checker => &all.checker,
+        Runs::Summary => &all.summary,
         Runs::Subagents => &all.subagents,
     }
 }
 
 impl Settings {
     /// The model and the effort, each by itself: what is set for the worksite, then what is set for all, and for a job
-    /// of another level then the same for the default one.
+    /// of another level then the same for the default one. A summary is light work, so it goes on from a job's low one.
     pub fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice {
         let here = self
             .worksite_models
@@ -111,6 +113,7 @@ impl Settings {
         let sets: Vec<&ModelsChoice> = here.into_iter().chain(self.models.get(engine)).collect();
         let order = match runs {
             Runs::Job(JobLevel::High | JobLevel::Low) => vec![runs, Runs::Job(JobLevel::Default)],
+            Runs::Summary => vec![runs, Runs::Job(JobLevel::Low), Runs::Job(JobLevel::Default)],
             _ => vec![runs],
         };
         let choices = || {
@@ -201,12 +204,14 @@ mod tests {
             ("/work/b", job(JobLevel::Default), ["m", "much"]),
             ("/work/b", job(JobLevel::Low), ["m", "much"]),
             ("/work/b", Runs::Checker, ["", "little"]),
+            ("/work/b", Runs::Summary, ["m", "much"]),
             ("/work/b", Runs::Foreman, ["", ""]),
             ("/work/b", Runs::Subagents, ["", ""]),
             // What is set for a level counts before what a worksite says about the default one.
             ("/work/a", job(JobLevel::High), ["big", "much"]),
             ("/work/a", job(JobLevel::Default), ["here", "much"]),
             ("/work/a", job(JobLevel::Low), ["here", "little"]),
+            ("/work/a", Runs::Summary, ["here", "little"]),
         ] {
             assert_eq!(of(worksite, "one", runs), expected, "{worksite} {runs:?}");
         }

@@ -10,3 +10,4 @@ mod install;
 mod lifetime;
 mod machine;
 mod plans;
+mod summaries;

@@ -69,13 +69,16 @@ export interface ModelChoice {
   effort: string | null;
 }
 
-/** What one engine works with in each role. A job of a level without its own takes what `job_default` says. */
+/** What one engine works with in each role. A job of a level without its own takes what `job_default` says, and the
+ * summary of a channel what `job_low` says, and then `job_default`. */
 export interface ModelsChoice {
   foreman: ModelChoice;
   job_high: ModelChoice;
   job_default: ModelChoice;
   job_low: ModelChoice;
   checker: ModelChoice;
+  /** Whoever keeps the summaries of channels. */
+  summary: ModelChoice;
   subagents: ModelChoice;
 }
 
