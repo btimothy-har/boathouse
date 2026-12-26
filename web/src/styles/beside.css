@@ -1,0 +1,85 @@
+.board-split {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+}
+
+.board-split.open {
+  grid-template-columns: minmax(0, 1fr) clamp(24rem, 40%, 38rem);
+}
+
+.channels-split {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+}
+
+.channels-split.open {
+  grid-template-columns: minmax(0, 1fr) clamp(22rem, 34%, 36rem);
+}
+
+.channels-split > .split {
+  min-width: 0;
+}
+
+/* Too narrow for three columns: the ticket lies over the conversation instead of squeezing it. */
+@media (max-width: 68rem) {
+  .channels-split.open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .channels-split > .board-ticket {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(100%, 26rem);
+  }
+}
+
+.board-main {
+  min-width: 0;
+  min-height: 0;
+}
+
+.board-ticket {
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: -0.25rem 0 1rem rgb(0 0 0 / 6%);
+}
+
+.page-close {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+  color: var(--muted);
+  font-size: 1.375rem;
+  text-decoration: none;
+}
+
+.page-close:hover {
+  background: var(--hover);
+}
+
+@media (max-width: 47.99rem) {
+  .board-split.open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .channels-split > .board-ticket {
+    width: 100%;
+  }
+
+  .board-split.open .board-main,
+  .page-close {
+    display: none;
+  }
+
+  .board-ticket {
+    border-left: 0;
+    box-shadow: none;
+  }
+}

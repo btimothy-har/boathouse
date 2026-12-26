@@ -1,0 +1,149 @@
+.worksite {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.worksite-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.375rem;
+  background: var(--avatar);
+  color: #fff;
+  font-size: 0.8125rem;
+}
+
+.worksite-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worksite.large {
+  flex: 0 1 auto;
+  font-size: 1.0625rem;
+}
+
+.worksite.large .worksite-tile {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  font-size: 1rem;
+}
+
+.worksite.small {
+  flex: 0 1 auto;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.worksite.small .worksite-tile {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.25rem;
+  font-size: 0.6875rem;
+}
+
+/* Which worksite a page is in, before what is open in it. */
+.page-head > .worksite {
+  padding-right: 0.75rem;
+  border-right: 1px solid var(--border);
+  margin-right: 0.25rem;
+}
+
+.hue-0 {
+  --avatar: #2f5fae;
+}
+
+.hue-1 {
+  --avatar: #8d3486;
+}
+
+.hue-2 {
+  --avatar: #2b733d;
+}
+
+.hue-3 {
+  --avatar: #a4304a;
+}
+
+.hue-4 {
+  --avatar: #5b4bb0;
+}
+
+.hue-5 {
+  --avatar: #75620a;
+}
+
+.presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The list beside it says the same for all channels of a worksite. A phone does not show both. */
+.channel-tools .presence {
+  display: none;
+}
+
+.worksite-group .presence {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+a.presence:hover {
+  text-decoration: underline;
+}
+
+.presence-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1.5px solid var(--control);
+  border-radius: 50%;
+}
+
+.presence-dot.agent-idle,
+.presence-dot.agent-done,
+.presence-dot.agent-working,
+.presence-dot.agent-starting {
+  border-color: transparent;
+  background: light-dark(#2c8a45, #6cc985);
+}
+
+.presence-dot:is(.agent-blocked, .agent-failed) {
+  border-color: transparent;
+  background: var(--danger);
+}
+
+@media (max-width: 47.99rem) {
+  .page-head > .worksite {
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .page-head .worksite-name {
+    display: none;
+  }
+
+  .channel-tools {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .channel-tools .presence {
+    display: inline-flex;
+    color: var(--muted);
+    font-size: 0.8125rem;
+  }
+}

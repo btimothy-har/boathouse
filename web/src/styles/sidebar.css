@@ -1,0 +1,159 @@
+.sidebar {
+  padding: 0 0.5rem 1rem;
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sidebar-title {
+  margin: 0;
+  padding: 0.75rem 0.5rem;
+  font-size: 1.0625rem;
+}
+
+.sidebar .quiet {
+  padding: 0 0.5rem;
+}
+
+.sidebar ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.worksite-group {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.worksite-group header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.worksite-group h2 {
+  overflow: hidden;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.worksite-group h2:has(.category) {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+
+.category {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 0.375rem 0 0.125rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.category .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.category[aria-expanded="false"] .icon {
+  transform: rotate(-90deg);
+}
+
+.icon-button {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  color: var(--muted);
+  font-size: 1.125rem;
+  cursor: pointer;
+}
+
+.category:hover,
+.icon-button:hover,
+.row:hover {
+  background: var(--hover);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.875rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.375rem;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.row[aria-current] {
+  background: var(--selected);
+}
+
+.row-mark {
+  color: var(--muted);
+}
+
+.row-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.has-unread .row-name {
+  font-weight: 700;
+}
+
+.sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding: 0.75rem 0.5rem 0;
+  border-top: 1px solid var(--border);
+}
+
+.archived {
+  margin: 0;
+  color: var(--muted);
+}
+
+@media (max-width: 47.99rem) {
+  .icon-button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .category,
+  .row,
+  .sidebar-foot > * {
+    min-height: 2.75rem;
+  }
+
+  .sidebar-foot > label {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+  }
+}
