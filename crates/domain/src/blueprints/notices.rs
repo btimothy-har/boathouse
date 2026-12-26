@@ -2,6 +2,9 @@
 
 use super::{Blueprint, Judge, Reason, Stage, Verdict};
 
+/// How much of a criterion is in a notice. The blueprint has all of it.
+const MOST_SHOWN: usize = 200;
+
 /// Who made a blueprint go on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mover {
@@ -63,14 +66,27 @@ pub fn notices(before: &Blueprint, after: &Blueprint, by: Mover, job: &str, text
         Stage::Held { because, .. } => {
             let why = match because {
                 Reason::Declined => {
-                    "its operator will not fix something that the checker says must be"
+                    "its operator will not fix something that the checker says must be. ".to_owned()
                 }
-                Reason::NotSettled => "the checker still finds something wrong",
-                Reason::CheckFailed { .. } => "its check gave no result",
-                Reason::ChangeAsked { .. } => "its operator asks to change what it is measured by",
+                Reason::NotSettled => "the checker still finds something wrong. ".to_owned(),
+                Reason::CheckFailed { .. } => "its check gave no result. ".to_owned(),
+                Reason::NotChecked { what } => {
+                    let short = |text: &str| text.chars().take(MOST_SHOWN).collect::<String>();
+                    let what = what.iter().map(|one| {
+                        format!("\n- {}: {}", short(&one.criterion), short(&one.missing))
+                    });
+                    format!(
+                        "the checker found nothing wrong, but could not check this, and says what was \
+                         missing:\n{}\n\n",
+                        what.collect::<String>()
+                    )
+                }
+                Reason::ChangeAsked { .. } => {
+                    "its operator asks to change what it is measured by. ".to_owned()
+                }
             };
             Some(format!(
-                "The blueprint of {job} is held at step {number}: {why}. See read_blueprint, look at the work, and \
+                "The blueprint of {job} is held at step {number}: {why}See read_blueprint, look at the work, and \
                  answer with answer_hold. It waits for you and for nobody else."
             ))
         }

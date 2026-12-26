@@ -243,11 +243,11 @@ the next one opens.
 | `GET /api/v1/blueprints/{id}` | | `Blueprint` |
 | `POST /api/v1/blueprints/{id}/act` | `ActOnBlueprint` | `Blueprint` |
 
-- The open step is the first one whose `ended` is `null`. Its `items` are what the Checker found. Those with a `B` must
-  be fixed, and those with an `S` are suggestions.
-- `evidence` of an item with a `B` is how to see the fault, and whether the Checker ran something that showed it
-  (`reproduced`) or only read the code (`read`). Both must be fixed. It is `null` on a suggestion, and on what was found
-  before Checkers were asked for it.
+- The open step is the first one whose `ended` is `null`. Its `items` are what the Checker found, and all of it must be
+  fixed. Only an older blueprint has some with an `S`: those were suggestions, and nobody has to answer them.
+- An item has a `criterion` when a criterion or a goal does not hold. Its `text` is then how the Checker knows. Anything
+  else that the change breaks has `evidence`: how to see it, and whether the Checker ran something that showed it
+  (`reproduced`) or only read the code (`read`).
 - A blueprint that is `held` goes on only when the person or the Foreman answers. `because.kind` says what fits:
 
 | `because.kind` | Why | Answers |
@@ -255,6 +255,7 @@ the next one opens.
 | `declined` | The Operator will not fix something that the Checker says must be | `approve` lets it be, `refuse` has it fixed |
 | `not_settled` | The third look, or a later one, still found something | `approve` lets the step pass, `continue` gives a direction |
 | `check_failed` | The Checker failed or took too long | `continue` checks again, `approve` lets the step pass unchecked. A Foreman has to say why |
+| `not_checked` | The Checker found nothing wrong, and could not check what is in `what` | `approve` lets the step pass, `continue` gives a direction. A Foreman has to say why it may pass |
 | `change_asked` | The Operator wants other goals, or other criteria for the open step | `approve`, `refuse` |
 
 - `text` goes to the Operator. It is needed for `refuse` and `stop`, and for `continue` unless it checks again.

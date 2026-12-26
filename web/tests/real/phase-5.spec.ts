@@ -8,8 +8,9 @@ const call = (tool: string, args: object): Step => ({ call: { tool, arguments: a
 const play = (steps: Step[], say?: string) => `PLAY ${JSON.stringify({ steps, say })}`;
 /** The same for a Checker. It follows the script in the criteria of the step that it checks. */
 const BUG = { wrong: "2 + 2 is not 5", how_to_see: "cat sum.txt", reproduced: true };
-const finds = (report: { blocking?: object[]; fixes?: object[] }) =>
-  play([], JSON.stringify({ blocking: [], suggestions: [], fixes: [], ...report }));
+const HOLDS = [{ number: 1, result: "holds", how: "read it" }];
+const finds = (report: { breaks?: object[]; fixes?: object[] }) =>
+  play([], JSON.stringify({ criteria: HOLDS, goals: HOLDS, breaks: [], fixes: [], ...report }));
 const HOUR = 60 * 60 * 1000;
 
 const endStep = (result: string) => call("end_step", { result });
@@ -84,7 +85,7 @@ test("a blueprint with a planted bug is held, and goes on when the Foreman has i
   page,
   hopper,
 }) => {
-  await planned(page, hopper, [finds({ blocking: [BUG] })]);
+  await planned(page, hopper, [finds({ breaks: [BUG] })]);
   await tell(page, "kestrel", play([endStep("It is 5.")]));
   const first = async () => (await newestBlueprint(page))?.steps[0];
   // What it found is in the criterion too, since that is the Checker's script. Only the finding has a number.

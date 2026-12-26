@@ -330,8 +330,8 @@ fn own_blueprint() -> [Tool; 5] {
         ),
         tool(
             ANSWER_ITEMS,
-            "Answers what the checker found in the open step. Those with a B must be fixed, and declining one holds \
-             the blueprint until somebody decides. Those with an S are suggestions.",
+            "Answers what the checker found in the open step. All of it must be fixed, and declining something holds \
+             the blueprint until somebody decides.",
             json!({
                 "answers": {"type": "array", "items": {
                     "type": "object",
@@ -391,9 +391,9 @@ fn blueprints_of_jobs() -> [Tool; 3] {
         tool(
             ANSWER_HOLD,
             "Answers a held blueprint. When the operator declined something or asks for a change, approve or refuse. \
-             When the checker is not satisfied after several looks, approve, or continue with a direction. When a \
-             check gave no result, continue has it done again. Approve lets the step pass unchecked: look at the work \
-             yourself first, and say why it may.",
+             When the checker is not satisfied after several looks, or could not check something, approve, or continue \
+             with a direction. When a check gave no result, continue has it done again. Approve lets the step pass \
+             unchecked: look at the work yourself first, and say why it may.",
             json!({
                 "job": job,
                 "hold": {"type": "integer", "minimum": 1, "description": "The number of the hold in the blueprint."},
