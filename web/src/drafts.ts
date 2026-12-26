@@ -1,13 +1,17 @@
 import { useCallback, useLayoutEffect, useState } from "preact/hooks";
 
+import type { Attachment } from "./wire";
+
 /** Something half written. */
 export interface Draft {
   text: string;
   /**
    * Set once this draft has been sent. Sending it again as it is carries the same key, so a post whose answer got
-   * lost is never written twice. Changing the text makes it another post and drops the key.
+   * lost is never written twice. Changing it makes it another post and drops the key.
    */
   key?: string;
+  /** The files that go with it. The server has them already and keeps them for a day. */
+  files?: Attachment[];
 }
 
 const EMPTY: Draft = { text: "" };
@@ -31,11 +35,15 @@ function parse(stored: string | null): Draft {
     return {
       text: value.text,
       ...(typeof value.key === "string" && { key: value.key }),
+      ...(Array.isArray(value.files) && value.files.length > 0 && { files: value.files }),
     };
   } catch {
     return EMPTY;
   }
 }
+
+/** Whether there is nothing in it to keep or to send. */
+export const isEmpty = ({ text, files = [] }: Draft) => text.trim() === "" && files.length === 0;
 
 export function loadDraft(name: string): Draft {
   try {
@@ -47,7 +55,7 @@ export function loadDraft(name: string): Draft {
 
 export function saveDraft(name: string, draft: Draft): void {
   try {
-    if (draft.text === "") storage()?.removeItem(storageKey(name));
+    if (draft.text === "" && !draft.files?.length) storage()?.removeItem(storageKey(name));
     else storage()?.setItem(storageKey(name), JSON.stringify(draft));
   } catch {
     // Full or refused: the draft stays on the page.

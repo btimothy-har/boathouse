@@ -190,7 +190,7 @@ anew. Left out on purpose:
 
 | View | Shows | Can do |
 | --- | --- | --- |
-| Channels | Worksites with their channels, how each one's Foreman is, and unread counts | Read, write, add a worksite, open a channel, read a ticket beside it |
+| Channels | Worksites with their channels, how each one's Foreman is, and unread counts | Read, write, attach files, add a worksite, open a channel, read a ticket beside it |
 | Ticket | Text, state, holder, links and what the agents said, beside the board or the channel it was opened from | Edit, assign, change state, comment |
 | Board | Tickets by state, filtered by worksite and label. One with others under it has a board of those | File, drag to another state or place in the queue |
 | Agents | State, tickets, branch and working copy | Open its session |

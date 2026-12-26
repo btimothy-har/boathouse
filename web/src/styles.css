@@ -1579,6 +1579,120 @@ a.presence:hover {
   field-sizing: content;
 }
 
+.composer-attach {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.composer-attach:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.composer.over .composer-box {
+  border-style: dashed;
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.375rem 0 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+.attachments li {
+  position: relative;
+  min-width: 0;
+}
+
+.attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  max-width: 18rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.attachment:hover {
+  border-color: var(--control);
+}
+
+.attachment-name {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 11rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment .quiet {
+  flex: none;
+  white-space: nowrap;
+}
+
+.attachment img {
+  width: 100%;
+  max-height: 14rem;
+  border-radius: 0.25rem;
+  object-fit: contain;
+}
+
+.attachments.small .attachment {
+  flex-wrap: nowrap;
+  padding-right: 2rem;
+}
+
+.attachments.small img {
+  width: 2rem;
+  height: 2rem;
+  object-fit: cover;
+}
+
+.attachment-remove {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 1.125rem;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.attachment.gone {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.attachment.gone:hover {
+  border-color: var(--border);
+}
+
 .composer-send {
   display: grid;
   place-items: center;
@@ -1848,6 +1962,7 @@ a.presence:hover {
     min-height: 2.75rem;
   }
 
+  .composer-attach,
   .composer-send {
     width: 2.75rem;
     height: 2.75rem;

@@ -6,6 +6,7 @@ import type {
   AgentsResponse,
   AssignResponse,
   AssignTicket,
+  Attachment,
   Change,
   Conversation,
   ConversationsResponse,
@@ -89,10 +90,13 @@ export function createRequest(
     try {
       response = await fetch(path, {
         method,
-        ...(body !== undefined && {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }),
+        // A file goes as it is.
+        ...(body instanceof Blob && { body }),
+        ...(body !== undefined &&
+          !(body instanceof Blob) && {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }),
       });
     } catch {
       throw new ApiError("unreachable", "Hopper did not answer. Try again.");
@@ -251,6 +255,8 @@ export function createApi(request: ReturnType<typeof createRequest>) {
         "GET",
         withQuery(`/api/v1/conversations/${conversation}/posts`, { before }),
       ),
+    sendFile: (file: File) =>
+      request<Attachment>("POST", withQuery("/api/v1/attachments", { name: file.name }), file),
     writePost: (conversation: number, body: WritePost) =>
       request<Post>("POST", `/api/v1/conversations/${conversation}/posts`, body),
     markRead: (conversation: number, through: number) =>

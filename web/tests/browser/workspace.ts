@@ -5,6 +5,8 @@ import type {
   AgentState,
   AssignResponse,
   AssignTicket,
+  Attachment,
+  AttachmentId,
   ChangeBody,
   Conversation,
   EditSettings,
@@ -100,6 +102,7 @@ export class Workspace {
   };
   /** What was written with a key, by that key. */
   private readonly keys = new Map<string, unknown>();
+  files = new Map<string, { about: Attachment; content: Buffer; used: boolean }>();
   private lastPost = 0;
   private lastConversation = 0;
 
@@ -332,17 +335,45 @@ export class Workspace {
     author: Person = HUMAN,
     key?: string | null,
     mentions: AgentId[] = [],
+    attachments: AttachmentId[] = [],
   ): Post {
     const found = this.conversation(conversation);
     if ("channel" in found.about && found.about.archived_at !== null) {
       throw new Refused("conflict", "this channel is archived: open it again first");
     }
-    if (!text.trim() || text.length > 8000) {
+    if ((!text.trim() && attachments.length === 0) || text.length > 8000) {
       throw new Refused("invalid", "a post needs a text of 1 to 8000 characters");
     }
-    return this.once(key, () =>
-      this.enter(found, author, text, null, this.readers(found, author, mentions)),
-    );
+    return this.once(key, () => {
+      const files = attachments.map((id) => {
+        const file = this.files.get(id);
+        if (!file || file.used) throw new Refused("conflict", "a file is gone: choose it again");
+        return file;
+      });
+      const post = this.enter(found, author, text, null, this.readers(found, author, mentions));
+      for (const file of files) file.used = true;
+      post.attachments = files.map((file) => file.about);
+      return post;
+    });
+  }
+
+  /** Keeps a file that a post may name later. What it is comes from its first bytes. */
+  keep(name: string, content: Buffer): Attachment {
+    const about: Attachment = {
+      id: `at_${this.files.size + 1}`,
+      name,
+      type: content.subarray(1, 4).toString() === "PNG" ? "image/png" : "text/plain",
+      size: content.length,
+      removed_at: null,
+    };
+    this.files.set(about.id, { about, content, used: false });
+    return about;
+  }
+
+  fileOf(id: string): { type: string; content: Buffer } {
+    const file = this.files.get(id);
+    if (!file) throw new Refused("not_found", "there is no such file");
+    return { type: file.about.type, content: file.content };
   }
 
   act(worksite: string, number: number, request: ActOnTicket, author: Person = HUMAN): Ticket {
@@ -506,8 +537,8 @@ export class Workspace {
         return answer(page);
       }
       case "POST conversations/id/posts": {
-        const { text, key, mentions } = body as WritePost;
-        return answer(this.post(number, text, HUMAN, key, mentions));
+        const { text, key, mentions, attachments } = body as WritePost;
+        return answer(this.post(number, text, HUMAN, key, mentions, attachments));
       }
       case "POST conversations/id/read": {
         const found = this.conversation(number);
