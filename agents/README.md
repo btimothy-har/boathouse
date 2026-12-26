@@ -14,6 +14,8 @@ The contract between the server and an engine is in [docs/engines.md](../docs/en
 
 ## omp
 
+- `omp/recipe/driving.md` is how to work omp's browser, and `devils-advocate-head.md` the front of Hopper's subagent.
+  The rest of both is in `crates/engine`, for every engine.
 - `omp/recipe` is the Rust half, linked into the binary: how to start and resume omp, its settings (`session.yml` for
   every agent, `foreman.yml` on top for a Foreman, `once.yml` for a question), its transcripts, and one question
   outside a session. `subagent-effort.yml` is added when the person set an effort for subagents. The crate is called `hopper-recipe`, so that the binary that links it does not name the engine
@@ -30,6 +32,7 @@ The second engine in the binary: it works where the settings name it, and omp do
 
 - `claude-code/recipe` is the Rust half: how to start and resume Claude Code, its settings and tools, its
   transcripts, and one question outside a session.
+- `driving.md` and `devils-advocate-head.md` beside it are for the same as omp's.
 - `claude-code/adapter` is a plugin that Claude Code loads as it is, with one module, `hooks/adapter.ts`. It has no
   build and imports nothing. Check it with `pnpm install && pnpm check` in its folder, and with
   `claude plugin validate .` where Claude Code is installed.

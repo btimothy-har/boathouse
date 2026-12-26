@@ -13,7 +13,7 @@ takes the parts of [airport](https://github.com/btimothy-har/airport) that held 
 | --- | --- |
 | `crates/domain` | The rules for tickets, posts, agents, Plans and the scratchpad. No IO, no clock, no dependencies |
 | `crates/host` | The machine where agents run: git working copies, locks, processes and terminals |
-| `crates/engine` | The contract between the server and an engine, the agents' tools, the code rules, and a scripted engine for tests |
+| `crates/engine` | The contract between the server and an engine, the agents' tools, the code rules and skills, and a scripted engine for tests |
 | `crates/protocol` | The shapes that cross the wire |
 | `crates/store` | SQLite, numbered migrations, the change feed, backup and restore |
 | `crates/server` | The HTTP API, sign-in, the live feed and running the agents, with the web app inside |

@@ -692,3 +692,135 @@ fn a_code_rule_that_the_person_has_too_is_told_in_their_words_alone() {
     assert_eq!(said.matches(TOLD).count(), 1, "{said}");
     assert!(said.contains("The person's own copy."), "{said}");
 }
+
+/// What the person has of their own under the names of our skills: a plugin with all of them, and one beside it.
+fn skills_of_the_person(rig: &Rig) {
+    let omp = rig.folder.join("home/.omp");
+    let plugin = omp.join("plugins/cache/plugins/shop___zebra___0.1.0");
+    let write = |path: std::path::PathBuf, text: &str| {
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        std::fs::write(path, text).expect("a file");
+    };
+    let skill = |name: &str, about: &str| format!("---\nname: {name}\ndescription: {about}\n---\n");
+    for name in ["writing-tests", "pull-request", "browser-checks", "stripes"] {
+        let path = plugin.join("skills").join(name).join("SKILL.md");
+        write(path, &skill(name, "from-a-plugin"));
+    }
+    write(
+        omp.join("agent/skills/pull-request/SKILL.md"),
+        &skill("pull-request", "the-persons-own"),
+    );
+    write(
+        plugin.join("package.json"),
+        r#"{"name": "zebra", "version": "0.1.0", "omp": {}}"#,
+    );
+    let installed = json!({
+        "version": 2,
+        "plugins": {"zebra@shop": [{
+            "scope": "user",
+            "installPath": plugin,
+            "version": "0.1.0",
+            "installedAt": "2026-01-01T00:00:00.000Z",
+            "lastUpdated": "2026-01-01T00:00:00.000Z",
+        }]},
+    });
+    write(
+        omp.join("plugins/installed_plugins.json"),
+        &installed.to_string(),
+    );
+}
+
+#[test]
+fn an_agent_has_one_skill_of_each_name() {
+    let Some((rig, model)) = support::set_up("") else {
+        return;
+    };
+    skills_of_the_person(&rig);
+    let read = |path: &str| Step::Call {
+        tool: "read".to_owned(),
+        arguments: json!({"path": path}),
+    };
+    let steps = [
+        read("skill://writing-tests"),
+        read("skill://browser-checks/driving.md"),
+    ];
+    let (_run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
+    let turns = turns(&model);
+    let prompt = words(&turns[0]["messages"][0]);
+    let (_, skills) = prompt.split_once("<skills>").expect("skills");
+    let (skills, _) = skills.split_once("</skills>").expect("skills");
+    let offered = |name: &str| -> Vec<&str> {
+        let lines = skills.lines().filter_map(|line| line.strip_prefix("- "));
+        let named = lines.filter_map(|line| line.split_once(": "));
+        let same = named.filter(|(one, _)| one.rsplit('/').next() == Some(name));
+        same.map(|(_, about)| about).collect()
+    };
+    for ours in ["writing-tests", "browser-checks"] {
+        let found = offered(ours);
+        assert!(
+            found.len() == 1 && found[0].starts_with("Use when"),
+            "{skills}"
+        );
+    }
+    assert_eq!(offered("pull-request"), ["the-persons-own"], "{skills}");
+    // The plugin is there, and its other skill stays.
+    assert_eq!(offered("stripes"), ["from-a-plugin"], "{skills}");
+    let read = returned(&entries);
+    assert!(read[0].0.contains("# Writing tests"), "{read:?}");
+    assert!(read[1].0.contains("# Working the browser"), "{read:?}");
+}
+
+#[test]
+fn the_devils_advocate_only_reads_and_works_with_what_is_set_for_subagents() {
+    let own = ["deep:free", "medium"];
+    let task = json!({
+        "agent": "devils-advocate",
+        "task": Script::say("Done.").words(),
+        "solutionSpace": "none",
+    });
+    let task = Step::Call {
+        tool: "task".to_owned(),
+        arguments: json!({"context": "A test.", "tasks": [task]}),
+    };
+    let script = Script::then_say([task, Step::Wait(4000)], "Done.");
+    let choice = |model: &str, effort: &str| ModelChoice {
+        model: Some(format!("standin/{model}")),
+        effort: Some(effort.into()),
+    };
+    for (subagents, expected) in [
+        (choice("small", "low"), ["small", "low"]),
+        (ModelChoice::default(), own),
+    ] {
+        let Some((mut rig, model)) = support::set_up("") else {
+            return;
+        };
+        rig.models = Models {
+            own: choice(own[0], own[1]),
+            subagents,
+        };
+        play(rig, &script);
+        let requests = model.requests();
+        let its: Vec<_> = requests
+            .iter()
+            .filter(|request| {
+                request
+                    .to_string()
+                    .contains("Argue the strongest reasonable case")
+            })
+            .collect();
+        assert!(!its.is_empty(), "{requests:#?}");
+        for request in its {
+            assert_eq!(request["model"], expected[0]);
+            assert_eq!(request["reasoning_effort"], expected[1]);
+            let tools = request["tools"].as_array().expect("tools");
+            let tools: BTreeSet<_> = tools
+                .iter()
+                .filter_map(|tool| tool["function"]["name"].as_str())
+                .collect();
+            for changes in ["bash", "edit", "write", "eval", "task"] {
+                assert!(!tools.contains(changes), "{tools:?}");
+            }
+            assert!(tools.contains("read"), "{tools:?}");
+        }
+    }
+}

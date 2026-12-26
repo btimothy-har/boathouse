@@ -7,6 +7,7 @@
 
 mod contract;
 pub mod rules;
+pub mod skills;
 pub mod tools;
 pub mod wire;
 

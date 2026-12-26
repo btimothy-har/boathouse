@@ -6,7 +6,7 @@ mod transcript;
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
 use hopper_engine::{
     Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, OfferedModel, Once,
-    Page, Position, Used,
+    Page, Position, Used, skill_files, skills,
 };
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
 use serde_json::{Value, json};
@@ -14,10 +14,16 @@ use std::fs::DirBuilder;
 use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const ADAPTER: &str = "claude-code/adapter";
+
+/// Hopper's subagent. It works with what is set for subagents, or with its agent's model.
+static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
+    include_str!("../devils-advocate-head.md").to_owned() + skills::DEVILS_ADVOCATE
+});
 
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
 const OLDEST: [u32; 3] = [2, 1, 355];
@@ -281,7 +287,7 @@ impl Engine for Recipe {
     }
 
     fn files(&self) -> Vec<File> {
-        vec![
+        let own = [
             File {
                 path: "claude-code/adapter/.claude-plugin/plugin.json",
                 contents: include_bytes!("../../adapter/.claude-plugin/plugin.json"),
@@ -294,7 +300,13 @@ impl Engine for Recipe {
                 path: "claude-code/adapter/hooks/adapter.ts",
                 contents: include_bytes!("../../adapter/hooks/adapter.ts"),
             },
-        ]
+            File {
+                path: "claude-code/adapter/agents/devils-advocate.md",
+                contents: DEVILS_ADVOCATE.as_bytes(),
+            },
+        ];
+        let skills = skill_files!("claude-code/adapter", include_bytes!("../driving.md"));
+        own.into_iter().chain(skills).collect()
     }
 
     fn command(&self, launch: &Launch) -> Result<Command, EngineError> {

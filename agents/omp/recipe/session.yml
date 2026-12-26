@@ -1,5 +1,6 @@
 # Read by the omp of every agent through --config, which wins over the person's settings and the project's. It holds only
-# what an agent needs to run with nobody at its terminal. Models, sign-ins, skills and rules stay the person's.
+# what an agent needs to run with nobody at its terminal, and to have one of each skill. Models, sign-ins, skills and
+# rules stay the person's.
 # What only one role needs is in a file of that role's: foreman.yml.
 # docs/headless-proof.md has what happens without each of these.
 
@@ -24,6 +25,9 @@ images: { questionRouting: active, describeForTextModels: false }
 
 # Hopper makes the working copy.
 worktree: { onStart: "off" }
+# A plugin's skill with the name of one of Hopper's is offered as `plugin/name` beside it. An agent gets one of the two.
+# The person's own list of skills to leave out does not count here: omp takes the last list alone.
+skills: { ignoredSkills: ["*/writing-tests", "*/pull-request", "*/browser-checks"] }
 # How the host learns what the agent is doing.
 terminal: { programStatus: true }
 # Guesses the person's next message after every turn, with a request over the whole conversation.

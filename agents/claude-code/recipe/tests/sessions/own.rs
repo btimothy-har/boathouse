@@ -670,3 +670,62 @@ fn a_subagent_is_told_of_its_own_edits() {
     // The agent asks, the subagent writes and reads what came of it, and the agent ends.
     assert_eq!(with(&model.requests(), false, BROKEN), [0, 0, 1, 0]);
 }
+
+#[test]
+fn an_agent_looks_up_the_skills() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let driving = rig
+        .folder
+        .join("files/claude-code/adapter/skills/browser-checks/driving.md");
+    let load = |name: &str| call("Skill", json!({"skill": format!("hopper:{name}")}));
+    let steps = [
+        load("writing-tests"),
+        load("pull-request"),
+        load("browser-checks"),
+        call("Read", json!({"file_path": driving})),
+    ];
+    let (_run, _, entries) = play(rig, &Script::then_say(steps, "Done."));
+    let returned = returned(&entries);
+    assert!(returned.iter().all(|(_, failed)| !failed), "{returned:?}");
+    let requests = model.requests();
+    let last = requests[requests.len() - 1].to_string();
+    for title in ["Writing tests", "Pull requests", "Working the browser"] {
+        assert!(last.contains(&format!("# {title}")), "{title}: {last}");
+    }
+    // Where the skill's other file is.
+    assert!(last.contains("adapter/skills/browser-checks"), "{last}");
+}
+
+#[test]
+fn the_devils_advocate_only_reads_and_works_with_what_is_set_for_subagents() {
+    let own = ["claude-sonnet-5-6", "high"];
+    let subagent = ["claude-opus-5-6", "low"];
+    for (subagents, expected) in [
+        (choice(subagent[0], subagent[1]), subagent),
+        (ModelChoice::default(), own),
+    ] {
+        let Some((mut rig, model)) = support::set_up(&json!({})) else {
+            return;
+        };
+        rig.models = Models {
+            own: choice(own[0], own[1]),
+            subagents,
+        };
+        let task = json!({
+            "description": "A test",
+            "prompt": Script::say("Fragile.").words(),
+            "subagent_type": "hopper:devils-advocate",
+        });
+        let (_run, _, entries) = play(rig, &Script::then_say([call("Agent", task)], "Done."));
+        let requests = model.requests();
+        let its = requests.iter().find(|request| {
+            words(&json!({"content": request["system"]})).contains("Argue the strongest reasonable")
+        });
+        let its = its.unwrap_or_else(|| panic!("{:?}", returned(&entries)));
+        assert_eq!(tools(its), BTreeSet::from(["Glob", "Grep", "Read"]));
+        let worked = worked_with(&model);
+        assert!(worked.iter().any(|one| *one == expected), "{worked:?}");
+    }
+}
