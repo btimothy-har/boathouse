@@ -616,6 +616,7 @@ fn examples() -> String {
             hosts: vec!["job.example.net".into()],
             setup: BTreeMap::from([(worksite(), "make".into())]),
             waits_for_restart: vec!["port".into()],
+            known_engines: vec!["one".into(), "two".into()],
         },
     );
     out.one(

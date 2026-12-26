@@ -88,6 +88,7 @@ export class Workspace {
     hosts: [],
     setup: {},
     waits_for_restart: [],
+    known_engines: [],
   };
   /** What was written with a key, by that key. */
   private readonly keys = new Map<string, unknown>();
@@ -405,6 +406,11 @@ export class Workspace {
     return this.settings;
   }
 
+  /** The names come from the engines, whether those answer or not. */
+  private shown(settings: SettingsResponse): SettingsResponse {
+    return { ...settings, known_engines: this.engines.map(({ name }) => name) };
+  }
+
   private editSettings({ version, ...change }: EditSettings): SettingsResponse {
     if (version !== this.settings.version) {
       throw new Refused("conflict", "the settings were changed meanwhile: look at them again");
@@ -427,9 +433,9 @@ export class Workspace {
     }
     switch (key) {
       case "GET settings":
-        return answer(this.settings);
+        return answer(this.shown(this.settings));
       case "PATCH settings":
-        return answer(this.editSettings(body as EditSettings));
+        return answer(this.shown(this.editSettings(body as EditSettings)));
       case "GET engines":
         return answer({ engines: this.engines });
       case "GET worksites":

@@ -104,6 +104,7 @@ fn settings_are_changed_in_a_browser_but_for_what_runs_a_command_or_locks_out() 
     let engines = server.get("/api/v1/engines");
     let engines = engines["engines"].as_array().expect("a list").clone();
     let names: Vec<_> = engines.iter().map(|engine| &engine["name"]).collect();
+    assert_eq!(server.get(path)["known_engines"], json!(names));
     assert_eq!(names.len(), 2, "{names:?}");
     for engine in engines {
         assert_ne!(

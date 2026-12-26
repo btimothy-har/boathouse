@@ -281,6 +281,10 @@ export const settings = {
   },
   "waits_for_restart": [
     "port"
+  ],
+  "known_engines": [
+    "one",
+    "two"
   ]
 } satisfies SettingsResponse;
 

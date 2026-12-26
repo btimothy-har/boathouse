@@ -35,7 +35,8 @@ impl Folder {
 
     /// As a server that starts now has it.
     fn open(&self) -> SettingsFile {
-        SettingsFile::new(self.file(), Settings::read(&self.file()).expect("settings"))
+        let settings = Settings::read(&self.file()).expect("settings");
+        SettingsFile::new(self.file(), settings, vec!["one".to_owned()])
     }
 }
 
@@ -232,4 +233,51 @@ fn what_waits_for_a_restart_is_named() {
     assert!(settings.show().waits_for_restart.is_empty());
     folder.write(r#"{"port": 7000, "hosts": ["job.example.net"], "backups": 1}"#);
     assert_eq!(settings.show().waits_for_restart, ["port", "hosts"]);
+}
+
+#[test]
+fn empty_levels_are_filled_and_nothing_else_in_the_file_changes() {
+    let folder = Folder::new();
+    folder.write(
+        r#"{"port": 7000, "backups": 7, "setup": {"/work/a": "make"},
+            "models": {
+                "one": {"job_default": {"model": "m", "effort": "much"}, "job_high": {"model": "big"},
+                        "checker": {"model": "c"}},
+                "two": {"foreman": {"model": "f"}}},
+            "worksite_models": {"/work/a": {"one": {"job_default": {"model": "here"}}}}}"#,
+    );
+    let settings = folder.open();
+    assert_eq!(settings.fill_job_levels(), Ok(true));
+    let wanted = json!({
+        "port": 7000, "backups": 7, "setup": {"/work/a": "make"},
+        "models": {
+            "one": {
+                "job_default": {"model": "m", "effort": "much"},
+                "job_high": {"model": "big", "effort": "much"},
+                "job_low": {"model": "m", "effort": "much"},
+                "checker": {"model": "c"}},
+            "two": {"foreman": {"model": "f"}}},
+        // A high one had the model that is set for it everywhere, and still has.
+        "worksite_models": {"/work/a": {"one": {
+            "job_default": {"model": "here"}, "job_low": {"model": "here"}}}},
+    });
+    assert_eq!(folder.holds(), wanted);
+}
+
+#[test]
+fn a_file_with_no_level_to_fill_is_not_written() {
+    for text in [
+        r#"{ "models": {"one": {"foreman": {"model": "f"}, "job_low": {"model": "s"}}} }"#,
+        r#"{ "models": {"one": {"job_default": {"model": "m"}, "job_high": {"model": "m"},
+             "job_low": {"model": "s"}}} }"#,
+    ] {
+        let folder = Folder::new();
+        folder.write(text);
+        assert_eq!(folder.open().fill_job_levels(), Ok(false));
+        let now = fs::read_to_string(folder.file()).expect("a file");
+        assert_eq!(now, text);
+    }
+    let folder = Folder::new();
+    assert_eq!(folder.open().fill_job_levels(), Ok(false));
+    assert!(!folder.file().exists());
 }
