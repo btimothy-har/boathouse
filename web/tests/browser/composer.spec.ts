@@ -128,3 +128,41 @@ test("what an agent writes stays text, and long parts scroll by themselves", asy
   );
   expect(wide).toBe(false);
 });
+
+test("the person weighs in on a ticket from a line under it, and its holder hears of it", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addAgent("/work/repo", OPERATOR);
+  workspace.file({ worksite: "/work/repo", title: "Talk", body: "About tea.", key: "1" });
+  workspace.act("/work/repo", 1, { action: "promote" });
+  workspace.act("/work/repo", 1, { action: "claim" }, OPERATOR);
+  await page.goto("/#/tickets/1?worksite=%2Fwork%2Frepo");
+  const line = page.getByRole("button", { name: "Add a comment" });
+  const box = page.getByRole("textbox", { name: "Add a comment" });
+  await expect(box).toHaveCount(0);
+
+  await line.click();
+  await expect(box).toBeFocused();
+  // Left empty, it is a line again. With words in it, it stays, also after a reload.
+  await box.blur();
+  await expect(line).toBeVisible();
+  await line.click();
+  await box.fill("Mind the green tea.");
+  await page.reload();
+  await expect(box).toHaveValue("Mind the green tea.");
+  await send(page);
+  await expect(line).toBeVisible();
+  await expect.poll(() => server.feeds.size).toBe(1);
+  await expect(posts(page).last()).toContainText("Mind the green tea.");
+  const talk = workspace.conversations.find((one) => "ticket" in one.about);
+  workspace.take(talk?.id ?? 0, talk?.posts.at(-1)?.id ?? 0, OPERATOR);
+  await expect(
+    posts(page)
+      .last()
+      .getByRole("img", { name: /^Seen by kestrel/ }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(line).toBeVisible();
+});

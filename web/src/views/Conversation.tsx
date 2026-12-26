@@ -1,6 +1,7 @@
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, cache, queries, useQuery } from "../data";
+import { loadDraft } from "../drafts";
 import { Markdown } from "../markdown";
 import { type Line, lines, type Timeline, withNewest, withOlder } from "../timeline";
 import { Avatar, Time } from "../ui/bits";
@@ -146,20 +147,56 @@ function Ticks({ receipts }: { receipts: Receipt[] }) {
   );
 }
 
+const draftOf = (conversation: number) => `conversation:${conversation}`;
+
+/** A line under a ticket's posts, for a word from the person. It opens into the composer, and closes once that is empty. */
+export function Comment({ id }: { id: number }) {
+  const written = () => loadDraft(draftOf(id)).text !== "";
+  const [open, setOpen] = useState(written);
+  const [pressed, setPressed] = useState(false);
+  if (!open) {
+    return (
+      <button
+        type="button"
+        class="link comment"
+        onClick={() => {
+          setPressed(true);
+          setOpen(true);
+        }}
+      >
+        Add a comment
+      </button>
+    );
+  }
+  return (
+    <div class="comment" onFocusOut={() => !written() && setOpen(false)}>
+      <PostComposer
+        id={id}
+        label="Add a comment"
+        focused={pressed}
+        onPosted={() => setOpen(false)}
+      />
+    </div>
+  );
+}
+
 /** Where a post is written. `onPosted` runs once it is stored. */
 export function PostComposer({
   id,
   label,
+  focused,
   onPosted,
 }: {
   id: number;
   label: string;
+  focused?: boolean;
   onPosted?: () => void;
 }) {
   return (
     <Composer
-      draft={`conversation:${id}`}
+      draft={draftOf(id)}
       label={label}
+      focused={focused}
       onSend={async (text, key) => {
         await api.writePost(id, { text, key });
         // The feed says so too, but it may be down.

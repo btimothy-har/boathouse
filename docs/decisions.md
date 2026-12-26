@@ -812,7 +812,9 @@ The owner tried a prototype and settled this design, one change after another.
   like any other, so nothing marks a question or keeps it open. Agents that are blocked or have failed are counted under
   Agents.
 - **Tickets are where agents talk to each other.** The person reads them, and can file, edit, assign, close and drag
-  them, but the app has no place to write on one. Nothing on a ticket counts as unread.
+  them. A line under the posts opens into a composer, for a word from the person now and then. It wakes the Operator that
+  holds the ticket, and the Foreman counts it among its updates. It starts nobody, and nothing on a ticket counts as
+  unread.
 - **The app shows no plans.** They are between an Operator and its Foreman, who answers a held one (decision 84). The
   API still lets the person answer. A plan for the person to read is a message.
 - **A message brings a Foreman online.** Each worksite shows how its Foreman is. When none runs, sending a message opens
