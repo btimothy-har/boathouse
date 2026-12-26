@@ -166,6 +166,7 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
                   <Agents
                     set={{ ...held, ...draft }}
                     saved={held}
+                    names={held.known_engines}
                     engines={engines.data}
                     worksites={all}
                     locked={locked}
@@ -224,6 +225,7 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
 function Agents({
   set,
   saved,
+  names,
   engines,
   worksites,
   locked,
@@ -232,21 +234,19 @@ function Agents({
 }: {
   set: Chosen;
   saved: Chosen;
-  /** Not there until they have answered. What the file says does not wait for that. */
+  names: string[];
+  /** Adds the choices once they have answered. Nothing that is set waits for it. */
   engines: EnginesResponse | undefined;
   worksites: NamedWorksite[];
   locked: boolean;
   onOpen: (worksite: NamedWorksite) => void;
   onChange: (set: Chosen) => void;
 }) {
-  const first = engines?.engines[0]?.name ?? "";
+  const first = names[0] ?? "";
   return (
     <>
       {AREAS.map((area) => {
-        // Which models of a worksite count can hang on the engine that works while none is set.
-        const others = engines
-          ? worksites.filter(({ key }) => isApart(saved, key, area, first))
-          : [];
+        const others = worksites.filter(({ key }) => isApart(saved, key, area, first));
         return (
           <fieldset key={area.name} class="settings-group area" disabled={locked}>
             <legend>{area.title}</legend>
@@ -255,6 +255,7 @@ function Agents({
               area={area}
               set={set}
               worksite={null}
+              names={names}
               engines={engines}
               onChange={(next) => {
                 // Back on the engine that works while none is set is no change.

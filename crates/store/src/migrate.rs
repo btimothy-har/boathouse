@@ -261,12 +261,12 @@ mod tests {
     fn only_a_store_from_before_job_levels_stood_apart_has_them_due() {
         let mut db = Connection::open_in_memory().expect("open");
         migrate(&mut db).expect("a new store");
-        assert_eq!(settings_upgrades::job_levels_due(&db), Ok(false));
+        assert_eq!(settings_upgrades::job_levels_from(&db), Ok(None));
 
         let mut db = Connection::open_in_memory().expect("open");
         migrate_with(&mut db, &MIGRATIONS[..12]).expect("the older store");
         migrate(&mut db).expect("upgrade");
-        assert_eq!(settings_upgrades::job_levels_due(&db), Ok(true));
+        assert_eq!(settings_upgrades::job_levels_from(&db), Ok(Some(0)));
     }
 
     #[test]

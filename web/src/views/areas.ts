@@ -172,10 +172,11 @@ export function areaInWords(
   set: Chosen,
   worksite: WorksiteKey | null,
   area: Area,
-  engines: EngineState[],
+  first: string,
+  engines: EngineState[] | undefined,
 ): string {
-  const name = engineOf(set, worksite, area.name, engines[0]?.name ?? "");
-  const engine = engines.find((one) => one.name === name);
+  const name = engineOf(set, worksite, area.name, first);
+  const engine = engines?.find((one) => one.name === name);
   const said = area.rows.map((row) => {
     const words = inWords(engine, lookUp(set, worksite, name, row.role)) || `as set in ${name}`;
     return area.rows.length > 1 ? `${row.name}: ${words}` : words;
@@ -183,24 +184,49 @@ export function areaInWords(
   return `${name}. ${said.join(". ")}`;
 }
 
-/** What a worksite has of its own, by area and then by part, each with its name and in words. */
+/** What a worksite has for an engine that does not do that there, by engine. It counts once somebody chooses that one. */
+function keptInWords(set: Chosen, worksite: WorksiteKey, first: string): [string, string][] {
+  return Object.entries(set.worksite_models[worksite] ?? {}).flatMap(([name, choice]) => {
+    const works = (area: Area) => engineOf(set, worksite, area.name, first) === name;
+    const used = AREAS.filter(works).flatMap(({ rows, parts }) => [...rows, ...parts]);
+    const said = AREAS.flatMap((area) => [
+      ...area.rows.map((row) => ({
+        role: row.role,
+        name: area.rows.length > 1 ? `${area.title} ${row.name.toLowerCase()}` : area.title,
+      })),
+      ...area.parts,
+    ])
+      .filter(({ role }, at, all) => all.findIndex((one) => one.role === role) === at)
+      .filter(({ role }) => isSet(choice[role]) && !used.some((one) => one.role === role))
+      .map(({ role, name }) => `${name}: ${inWords(undefined, choice[role])}`);
+    return said.length > 0 ? [[`Kept for ${name}`, said.join(". ")] as [string, string]] : [];
+  });
+}
+
+/**
+ * What a worksite has of its own, by area and then by part, each with its name and in words. All that the file says is in
+ * it, whether the engines have answered or not. They only add what a model is called.
+ */
 export function ownInWords(
   set: Chosen,
   worksite: WorksiteKey,
-  engines: EngineState[],
+  first: string,
+  engines: EngineState[] | undefined,
 ): [string, string][] {
-  const first = engines[0]?.name ?? "";
-  return AREAS.filter((area) => isApart(set, worksite, area, first)).flatMap((area) => {
+  const own: [string, string][] = AREAS.filter((area) =>
+    isApart(set, worksite, area, first),
+  ).flatMap((area) => {
     const name = engineOf(set, worksite, area.name, first);
-    const engine = engines.find((one) => one.name === name);
+    const engine = engines?.find((one) => one.name === name);
     const here = set.worksite_models[worksite]?.[name] ?? NOTHING;
     const parts = partsOf(set, worksite, area, first).filter(({ role }) => isSet(here[role]));
     return [
-      [area.title, areaInWords(set, worksite, area, engines)],
+      [area.title, areaInWords(set, worksite, area, first, engines)],
       ...parts.map((part): [string, string] => [
         `${part.name} of ${area.name === "foreman" ? "the Foreman" : "Jobs"}`,
         inWords(engine, lookUp(set, worksite, name, part.role)),
       ]),
     ];
   });
+  return [...own, ...keptInWords(set, worksite, first)];
 }

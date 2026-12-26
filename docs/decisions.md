@@ -689,7 +689,7 @@ effort, for each engine by itself, with an override per worksite. Hopper has no 
   for models and efforts. The server hands the words on and knows none of them.
 - **What is blank is looked up field by field:** the worksite, then what holds everywhere. If both are blank, the engine
   gets no word about it and uses what the person has there. Until 0.1.0 a high or low Job took what Job default has
-  before that. Decision 97 says why it no longer does.
+  before that. Decision 99 says why it no longer does.
 - **The Foreman gives the level when it opens a Job,** and so can the person. It is written down once and stays. Without
   one it is `default`. It says how hard the work is, and the settings say which model that means.
 - **The settings are read each time a session starts.** So a restarted Job keeps its level and may get another model, if
@@ -1010,6 +1010,9 @@ nothing from another level. This changes decisions 82 and 91.
 - **An old backup does not bring it back.** That it was done is kept in a file beside the store, `job-levels-copied`,
   so it still holds when the store is replaced, broken or gone. A machine whose store began new has no such file. An old
   backup that is restored there has the copy ahead of it, since the old settings may have come with it.
+- **Going back to 0.1.0 takes that back.** An upgrade that fails puts back all that the new version wrote and an older one
+  reads: the store, the settings and that file, from one list. Whoever goes back by hand may leave the file there, so it
+  says when the copy was made. A store in which the older version wrote something after that is copied for again.
 - **When the file cannot be written, the server does not start** and says what to do. Agents would otherwise work with
   another model than the person chose, without a word.
 
@@ -1028,8 +1031,10 @@ found that too many, and chose this shape on a mock. With nothing set it shows 1
   so where the Foreman and the Jobs share an engine it stands with the Jobs, and the page says so.
 - **One Save for all tabs.** It shows once something differs from the file and names the tabs, and going to another tab
   loses nothing. A worksite is saved in its own form.
-- **The page does not wait for the engines,** which can take a while to answer or fail. What the file says is shown and
-  can be changed at once. The lists of models follow, and so do the models of an area for which no engine is set.
+- **The engines' answer adds the choices, and nothing that is set waits for it.** It can take a while or fail. The names
+  of the engines come with the settings, since the server knows those without asking, so it is always clear which engine
+  does what. Until the lists of models are there, a model goes by the name it has in the file.
+- **A worksite also says what is kept for an engine that does not work there,** since the file has it.
 - **An empty picker says what holds then and where that comes from.** A phone has no room for that in the picker, so it
   stands below.
 - **A worksite says in a sentence what it works with,** and has pickers only for what is made different there. Making it

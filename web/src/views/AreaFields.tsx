@@ -30,6 +30,7 @@ export function AreaFields({
   area,
   set,
   worksite,
+  names,
   engines,
   onChange,
 }: {
@@ -37,13 +38,14 @@ export function AreaFields({
   set: Chosen;
   /** The worksite that this is for alone, or null for all of them. */
   worksite: WorksiteKey | null;
-  /** Not there until they have answered. */
+  /** The engines here. The first does what nobody set. */
+  names: string[];
+  /** Adds the choices once they have answered. Nothing that is set waits for it. */
   engines: EnginesResponse | undefined;
   onChange: (set: Chosen) => void;
 }) {
   const [opened, setOpened] = useState<Role[]>([]);
-  const first = engines?.engines[0]?.name ?? "";
-  /** Empty while none is set and nobody knows yet which is the first. */
+  const first = names[0] ?? "";
   const name = engineOf(set, worksite, area.name, first);
   const everywhere = engineOf(set, null, area.name, first);
   const engine = engines?.engines.find((one) => one.name === name);
@@ -137,28 +139,9 @@ export function AreaFields({
     );
   };
 
-  const own = worksite
-    ? (set.worksite_engines[worksite]?.[area.name] ?? null)
-    : set.engines[area.name];
-  const everywhereElse = worksite ? `As everywhere: ${everywhere}` : null;
-  const engineField = (
-    <EngineField
-      label="Engine"
-      unset={engines ? everywhereElse : "The first engine here"}
-      value={own ?? (worksite || !engines ? null : name)}
-      engines={engines}
-      onChange={setEngine}
-    />
-  );
-  if (!name) {
-    return (
-      <>
-        <div class="area-fields">{engineField}</div>
-        <p class="quiet">Its models can be chosen once the engines have answered.</p>
-      </>
-    );
-  }
-
+  // The engine that works while none is set is shown by its name, so there is no more to choose then.
+  const isNamed = set.engines[area.name] !== null;
+  const noEngine = worksite ? `As everywhere: ${everywhere}` : isNamed ? `Not set: ${first}` : null;
   const hasLevels = area.rows.length > 1;
   const isBare = area.rows.some(({ role }) => !lookUp(set, worksite, name, role).model);
   const parts = partsOf(set, worksite, area, first);
@@ -168,7 +151,14 @@ export function AreaFields({
   return (
     <>
       <div class="area-fields">
-        {engineField}
+        <EngineField
+          label="Engine"
+          unset={noEngine}
+          value={worksite ? (set.worksite_engines[worksite]?.[area.name] ?? null) : name}
+          names={names}
+          engines={engines}
+          onChange={setEngine}
+        />
         {!hasLevels && area.rows.map(({ role }) => <Fragment key={role}>{pair(role)}</Fragment>)}
       </div>
       {hasLevels && (

@@ -70,6 +70,9 @@ pub struct SettingsResponse {
     pub setup: BTreeMap<WorksiteKey, String>,
     /// The names of what the file says and the running server does not do yet, because it reads that when it starts.
     pub waits_for_restart: Vec<String>,
+    /// The engines that this Hopper has, by name. The first does whatever nobody set. It knows them without asking
+    /// their programs, so who shows the settings does not have to wait for `EnginesResponse`.
+    pub known_engines: Vec<String>,
 }
 
 /// Changes what is named here and leaves the rest of the file. A map replaces the one that was there.

@@ -10,19 +10,19 @@ const OLD: &str = concat!(
 );
 
 /// A home with these settings, on which 0.1.0 ran.
-fn from_0_1_0(settings: &Value) -> Home {
+pub fn from_0_1_0(settings: &Value) -> Home {
     let home = Home::with(&settings.to_string());
     std::fs::create_dir_all(home.path("state")).expect("a folder");
     std::fs::copy(OLD, home.path("state/hopper.db")).expect("a store");
     home
 }
 
-fn settings(home: &Home) -> Value {
+pub fn settings(home: &Home) -> Value {
     let raw = std::fs::read_to_string(home.path("config/settings.json")).expect("the settings");
     serde_json::from_str(&raw).expect("JSON")
 }
 
-fn write(home: &Home, settings: &Value) {
+pub fn write(home: &Home, settings: &Value) {
     std::fs::write(home.path("config/settings.json"), settings.to_string()).expect("write");
 }
 

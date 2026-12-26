@@ -90,6 +90,8 @@ A worksite starts with one channel, `general`, which cannot be archived.
 - `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
   when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an
   effort of their own.
+- `known_engines` has the names of the engines here, the one that does what nobody set first. So everything that is set
+  can be shown before `/api/v1/engines` has answered, or when it cannot.
 - `problem` says why the file cannot be read. What is shown is then what held before, and a change is refused.
 - A change counts at once, except for what `waits_for_restart` names. No event on the live feed tells of one.
 

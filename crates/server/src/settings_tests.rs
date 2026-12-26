@@ -35,7 +35,8 @@ impl Folder {
 
     /// As a server that starts now has it.
     fn open(&self) -> SettingsFile {
-        SettingsFile::new(self.file(), Settings::read(&self.file()).expect("settings"))
+        let settings = Settings::read(&self.file()).expect("settings");
+        SettingsFile::new(self.file(), settings, vec!["one".to_owned()])
     }
 }
 

@@ -1,4 +1,4 @@
-import type { Locator } from "@playwright/test";
+import type { Locator, Route } from "@playwright/test";
 import { expect, expectToFit, type Page, test } from "./stand";
 
 const REPO = "/work/repo";
@@ -414,72 +414,124 @@ test("what waits in the tabs outlasts a worksite's own change, and hides no othe
   expect(workspace.settings.backups).toBe(9);
 });
 
-test("the agents' settings do not wait for the engines, whether they are slow or fail", async ({
-  page,
-  server,
-}) => {
-  const { workspace } = server;
-  workspace.engines = TWO;
-  workspace.setSettings({
-    engines: { foreman: "two", operator: "one", checker: null },
-    models: {
-      one: { ...NONE, job_high: X },
-      two: { ...NONE, foreman: { model: "m", effort: null } },
-    },
-  });
-  let answer = "wait";
-  let go = () => {};
-  const asked = new Promise<void>((done) => {
-    go = done;
-  });
-  await page.route("**/api/v1/engines", async (route) => {
-    await asked;
-    if (answer === "fail") {
-      await route.fulfill({ status: 500, json: { error: "internal", message: "no engines" } });
-    } else await route.fallback();
-  });
-  await page.goto("/#/settings");
-  const engine = (name: string) =>
-    area(page, name).getByRole("combobox", { name: "Engine", exact: true });
-  const jobs = area(page, "Jobs");
-  await expect(engine("Foreman")).toHaveValue("two");
-  await expect(
-    area(page, "Foreman").getByRole("combobox", { name: "Model", exact: true }),
-  ).toHaveValue("m");
-  await expect(jobs.getByRole("combobox", { name: "High model", exact: true })).toHaveValue(
-    "a/model:x",
-  );
-  await expect(jobs).not.toContainText("No effort to set");
-  await expect(engine("Checker")).toHaveValue("");
-  await expect(area(page, "Checker")).toContainText("once the engines have answered");
+const ENGINES = "**/api/v1/engines";
+// All that the file says, and what a person can do with it. The engines' answer only adds what there is to choose.
+for (const [how, stop] of [
+  ["never answer", () => {}],
+  [
+    "cannot be asked",
+    (route: Route) =>
+      route.fulfill({ status: 500, json: { error: "internal", message: "no engines" } }),
+  ],
+] as const) {
+  test(`all that is set can be seen and changed while the engines ${how}`, async ({
+    page,
+    server,
+  }) => {
+    const { workspace } = server;
+    workspace.engines = TWO;
+    workspace.addWorksite(REPO);
+    const big = { model: "big", effort: "high" };
+    workspace.setSettings({
+      engines: { foreman: "two", operator: null, checker: "gone" },
+      models: {
+        one: { ...NONE, job_high: X, subagents: { model: "small", effort: null } },
+        two: { ...NONE, foreman: { model: "m", effort: null }, summary: big },
+      },
+      worksite_engines: { [REPO]: { foreman: null, operator: "two", checker: null } },
+      worksite_models: {
+        [REPO]: { one: { ...NONE, job_low: X }, two: { ...NONE, job_high: big } },
+      },
+      copies: { [REPO]: { folder: "/copies", only: ["libs"] } },
+      setup: { [REPO]: "make", "/only/in/the/file": "make all" },
+      hosts: ["job.example.net"],
+      waits_for_restart: ["port"],
+    });
+    await page.route(ENGINES, stop);
+    const picker = (within: Locator, name: string) =>
+      within.getByRole("combobox", { name, exact: true });
+    const part = (within: Locator, name: string) =>
+      within.getByRole("group", { name, exact: true });
 
-  // Slow: the engine goes back to none.
-  await engine("Foreman").selectOption("");
-  await save(page).click();
-  await expect(page.getByText("Saved.")).toBeVisible();
-  expect(workspace.settings.engines.foreman).toBeNull();
+    // Agents: the engine of each area, also where none is set, and its models by the names in the file.
+    await page.goto("/#/settings");
+    const [foreman, jobs, checker] = ["Foreman", "Jobs", "Checker"].map((name) => area(page, name));
+    if (!foreman || !jobs || !checker) throw new Error("no areas");
+    await expect(page.getByText("Restart Hopper for the new port to count.")).toBeVisible();
+    await expect(picker(foreman, "Engine")).toHaveValue("two");
+    await expect(picker(foreman, "Model").first()).toHaveValue("m");
+    await expect(picker(part(foreman, "Channel summaries"), "Model")).toHaveValue("big");
+    await expect(picker(jobs, "Engine")).toHaveValue("one");
+    await expect(picker(jobs, "High model")).toHaveValue("a/model:x");
+    await expect(picker(jobs, "High effort")).toHaveValue("low");
+    await expect(picker(part(jobs, "Subagents"), "Model")).toHaveValue("small");
+    await expect(jobs).not.toContainText("No effort to set");
+    await expect(jobs).toContainText("Different in repo");
+    await expect(chosen(picker(checker, "Engine"))).toHaveText("gone (not in this Hopper)");
+    await picker(foreman, "Engine").selectOption("one");
+    await picker(jobs, "High model").selectOption("");
+    await picker(checker, "Engine").selectOption({ label: "Not set: one" });
+    await expect(picker(checker, "Engine")).toHaveValue("one");
+    await tab(page, "Upkeep").click();
+    await expect(page.getByRole("region", { name: "Only in the file" })).toContainText(
+      "job.example.net",
+    );
+    await page.getByLabel("Daily backups to keep").fill("3");
+    await page.getByLabel("Daily backups to keep").press("Enter");
+    await expect(page.getByText("Saved.")).toBeVisible();
+    expect(workspace.settings.engines).toEqual({ foreman: "one", operator: null, checker: null });
+    expect(workspace.settings.models.one?.job_high).toEqual({ model: null, effort: "low" });
+    expect(workspace.settings.backups).toBe(3);
 
-  // Failed: the reason stands there once, and what is set can still be changed.
-  answer = "fail";
-  go();
-  await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(1);
-  await jobs.getByRole("combobox", { name: "High model", exact: true }).selectOption("");
-  await save(page).click();
-  await expect.poll(() => workspace.settings.models.one?.job_high.model).toBeNull();
+    // Worksites: all that each has of its own, also for an engine that does not work there.
+    await tab(page, "Worksites").click();
+    await expect(card(page, "/only/in/the/file")).toContainText("make all");
+    const repo = card(page, "repo");
+    for (const words of [
+      "two. High: big, high effort. Default: as set in two. Low: as set in two",
+      "Kept for one",
+      "Jobs low: a/model:x, low effort",
+      "/copies",
+      "the worksite's own folder, libs",
+      "make",
+    ]) {
+      await expect(repo).toContainText(words);
+    }
+    await page.getByRole("button", { name: "Change repo" }).click();
+    const dialog = page.getByRole("dialog");
+    const own = (name: string) => dialog.getByRole("region", { name, exact: true });
+    await expect(own("Foreman")).toContainText("As everywhere: one.");
+    await expect(picker(own("Jobs"), "Engine")).toHaveValue("two");
+    await expect(picker(own("Jobs"), "High model")).toHaveValue("big");
+    await picker(own("Jobs"), "High effort").selectOption("");
+    await own("Foreman")
+      .getByRole("button", { name: /^Make it different here/ })
+      .click();
+    await picker(own("Foreman"), "Engine").selectOption("two");
+    await picker(own("Jobs"), "Engine").selectOption("");
+    await expect(picker(own("Jobs"), "Low model")).toHaveValue("a/model:x");
+    await save(dialog).click();
+    await expect(dialog).toHaveCount(0);
+    expect(workspace.settings.worksite_engines[REPO]).toEqual({
+      foreman: "two",
+      operator: null,
+      checker: null,
+    });
+    expect(workspace.settings.worksite_models[REPO]?.two?.job_high).toEqual({
+      model: "big",
+      effort: null,
+    });
+    await expect(repo).toContainText("Kept for two");
+    await expectToFit(page, "worksites");
 
-  // Answered: the engine that works while none is set is named, with its models, and that is no change.
-  answer = "";
-  // The page asks once more by itself when its feed connects, and that may be after the failure or before it.
-  const again = page.getByRole("button", { name: "Try again" });
-  await expect(async () => {
-    if (await again.isVisible()) await again.click({ timeout: 500 });
-    await expect(engine("Checker")).toHaveValue("one", { timeout: 500 });
-  }).toPass({ timeout: 10_000 });
-  await expect(
-    area(page, "Checker").getByRole("combobox", { name: "Model", exact: true }),
-  ).toBeVisible();
-  await expect(save(page)).toHaveCount(0);
-});
+    // The answer comes after all, and adds what there is to choose.
+    await page.unroute(ENGINES);
+    await page.reload();
+    await tab(page, "Agents").click();
+    await expect(chosen(picker(jobs, "Engine"))).toHaveText("one");
+    await expect(picker(jobs, "High model").locator("option", { hasText: "Tiny" })).toHaveCount(1);
+  });
+}
 
 test("back goes through the tabs, and out to where the panel of agents was open", async ({
   page,
@@ -510,38 +562,6 @@ test("Enter in a number saves", async ({ page, server }) => {
   await backups.press("Enter");
   await expect(page.getByText("Saved.")).toBeVisible();
   expect(server.workspace.settings.backups).toBe(3);
-});
-
-test("worksites do not wait for the engines, whether they are slow or fail", async ({
-  page,
-  server,
-}) => {
-  const { workspace } = server;
-  workspace.addWorksite(REPO);
-  workspace.setSettings({ setup: { [REPO]: "pnpm install" } });
-  let fail = () => {};
-  const failed = new Promise<void>((done) => {
-    fail = done;
-  });
-  await page.route("**/api/v1/engines", async (route) => {
-    await failed;
-    await route.fulfill({ status: 500, json: { error: "internal", message: "no engines" } });
-  });
-  await page.goto("/#/settings/worksites");
-  await expect(card(page, "repo")).toContainText("pnpm install");
-  await expect(card(page, "repo")).not.toContainText("The same as everywhere.");
-  const saveFolder = async (folder: string) => {
-    await page.getByRole("button", { name: "Change repo" }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Folder for working copies").fill(folder);
-    await save(dialog).click();
-    await expect(dialog).toHaveCount(0);
-    await expect(card(page, "repo")).toContainText(folder);
-  };
-  await saveFolder("/slow");
-  fail();
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await saveFolder("/failed");
 });
 
 test("a change made in the file meanwhile is shown and not written over", async ({

@@ -118,7 +118,7 @@ fn keep_job_levels(store: &Store, file: &settings::SettingsFile) -> Result<(), S
              job_high and job_low once. Let Hopper write that file, or set them there yourself, and start it again"
         )
     })?;
-    store.job_levels_done().map_err(|e| e.to_string())?;
+    store.job_levels_done(now()).map_err(|e| e.to_string())?;
     if copied {
         println!("hopper: copied the model of job_default to the levels of a Job that had none");
     }
@@ -136,6 +136,7 @@ pub async fn serve(
     let file = Arc::new(settings::SettingsFile::new(
         folders.settings_file(),
         settings.clone(),
+        engines.names().map(str::to_owned).collect(),
     ));
     let database = folders.database();
     let is_new = !database.exists();

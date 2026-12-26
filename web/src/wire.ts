@@ -124,6 +124,8 @@ export interface SettingsResponse extends OpenSettings {
   setup: Record<WorksiteKey, string>;
   /** What the file says and the running server does not do yet. */
   waits_for_restart: string[];
+  /** The names of the engines here, which need not be asked for that. The first does what nobody set. */
+  known_engines: string[];
 }
 
 /** What is left out or null stays as it is. A map replaces the one that was there. */

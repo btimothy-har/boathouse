@@ -146,16 +146,19 @@ fn raw(path: &Path) -> Result<Option<String>, String> {
 pub(crate) struct SettingsFile {
     path: PathBuf,
     started: Settings,
+    /// The names of the engines that this Hopper has, the one that does what nobody set first.
+    known_engines: Vec<String>,
     /// What it said when it could last be read. Held while the file is changed.
     last: Mutex<Settings>,
 }
 
 impl SettingsFile {
-    pub fn new(path: PathBuf, started: Settings) -> Self {
+    pub fn new(path: PathBuf, started: Settings, known_engines: Vec<String>) -> Self {
         Self {
             path,
             last: Mutex::new(started.clone()),
             started,
+            known_engines,
         }
     }
 
@@ -198,6 +201,7 @@ impl SettingsFile {
             version,
             problem,
             waits_for_restart: waits.map(|(name, _)| name.to_owned()).collect(),
+            known_engines: self.known_engines.clone(),
             engines: now.engines,
             worksite_engines: now.worksite_engines,
             models: now.models,

@@ -34,7 +34,7 @@ export function WorksiteList({
   onOpen,
 }: {
   settings: SettingsResponse;
-  /** Asking them takes a while, and what they are not needed for does not wait. */
+  /** Adds the choices once they have answered. Nothing that is set waits for it. */
   engines: Answer<EnginesResponse>;
   worksites: NamedWorksite[];
   onOpen: (worksite: NamedWorksite) => void;
@@ -76,13 +76,15 @@ function WorksiteFacts({
 }) {
   const { folder, only } = settings.copies[worksite] ?? NO_COPIES;
   const setup = settings.setup[worksite];
-  const facts: [string, ComponentChildren][] = engines
-    ? ownInWords(settings, worksite, engines.engines)
-    : [];
+  const facts: [string, ComponentChildren][] = ownInWords(
+    settings,
+    worksite,
+    settings.known_engines[0] ?? "",
+    engines?.engines,
+  );
   if (folder) facts.push(["Working copies in", <code>{folder}</code>]);
   if (only) facts.push(["They have only", ["the worksite's own folder", ...only].join(", ")]);
   if (setup) facts.push(["Set up with", <code>{setup}</code>]);
-  if (facts.length === 0 && !engines) return null;
   if (facts.length === 0) return <p>The same as everywhere.</p>;
   return (
     <dl class="facts">
@@ -142,9 +144,14 @@ export function WorksiteDialog({
         onSaved(settings.version, version);
       }}
     >
-      <Loaded answer={engines}>
-        {(known) => <WorksiteAreas worksite={key} set={set} engines={known} onChange={setSet} />}
-      </Loaded>
+      {!engines.data && <Loaded answer={engines}>{() => null}</Loaded>}
+      <WorksiteAreas
+        worksite={key}
+        set={set}
+        names={settings.known_engines}
+        engines={engines.data}
+        onChange={setSet}
+      />
       <Field
         label="Folder for working copies"
         hint="A full path on the machine that Hopper runs on. Empty keeps them with Hopper's own files."
@@ -191,15 +198,17 @@ export function WorksiteDialog({
 function WorksiteAreas({
   worksite,
   set,
+  names,
   engines,
   onChange,
 }: {
   worksite: WorksiteKey;
   set: Chosen;
-  engines: EnginesResponse;
+  names: string[];
+  engines: EnginesResponse | undefined;
   onChange: (set: Chosen) => void;
 }) {
-  const first = engines.engines[0]?.name ?? "";
+  const first = names[0] ?? "";
   const [open, setOpen] = useState(() =>
     AREAS.filter((area) => isApart(set, worksite, area, first)).map(({ name }) => name),
   );
@@ -214,6 +223,7 @@ function WorksiteAreas({
                 area={area}
                 set={set}
                 worksite={worksite}
+                names={names}
                 engines={engines}
                 onChange={onChange}
               />
@@ -230,7 +240,7 @@ function WorksiteAreas({
             </>
           ) : (
             <>
-              <p>As everywhere: {areaInWords(set, null, area, engines.engines)}</p>
+              <p>As everywhere: {areaInWords(set, null, area, first, engines?.engines)}</p>
               <button
                 type="button"
                 class="button small"

@@ -32,6 +32,7 @@ pub use deliveries::{Ended, Handed, Next};
 pub use leftovers::Leftover;
 pub use scratchpad::{EntrySearch, WriteEntry};
 pub use sessions::Talk;
+pub use settings_upgrades::job_levels_done_file;
 pub use summaries::{DueFold, Reading, Summary};
 pub use tickets::{Assigned, TicketFilter};
 pub use tokens::{BROWSER_LIFE, Credential, LINK_LIFE, NewToken, TokenKind, call_key};
