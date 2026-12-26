@@ -79,7 +79,7 @@ test("a file that cannot go is named, and the others still go", async ({ page, s
 
 test("a file that was cleared away keeps its name and has no link", async ({ page, server }) => {
   const { id } = server.workspace.keep("old.txt", Buffer.from("x"));
-  const post = server.workspace.post(1, "", undefined, null, [], [id]);
+  const post = server.workspace.post(1, "", undefined, null, [id]);
   for (const file of post.attachments) file.removed_at = Date.now();
   await page.reload();
   await expect(posts(page).last()).toContainText("old.txt");

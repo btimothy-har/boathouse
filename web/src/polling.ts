@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { whyOf } from "./words";
 
 /** How long to wait between two looks at something that has no feed. */
 export const POLL = 1500;
@@ -16,7 +17,7 @@ export function usePolling(read: (stopped: () => boolean) => Promise<number>): s
           wait = await read(() => stopped);
           if (!stopped) setFailure(null);
         } catch (error) {
-          if (!stopped) setFailure(error instanceof Error ? error.message : "That did not work.");
+          if (!stopped) setFailure(whyOf(error));
         }
       }
       if (!stopped) timer = setTimeout(turn, wait);

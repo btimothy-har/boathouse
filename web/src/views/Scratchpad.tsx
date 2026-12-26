@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { queries, useQuery } from "../data";
 import { Markdown } from "../markdown";
 import { Time } from "../ui/bits";
+import { Toggle } from "../ui/Dialog";
 import { Loaded } from "../ui/Loaded";
 import type { AgentId, WorksiteKey } from "../wire";
 import { fullTime } from "../words";
@@ -18,14 +19,9 @@ export function Scratchpad({ id, worksite }: { id: AgentId; worksite: WorksiteKe
           return (
             <>
               {entries.some((one) => one.struck_at !== null) && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={struck}
-                    onChange={(event) => setStruck(event.currentTarget.checked)}
-                  />{" "}
+                <Toggle on={struck} onChange={setStruck}>
                   Show struck notes
-                </label>
+                </Toggle>
               )}
               {shown.length === 0 && <p class="quiet">There are no notes here.</p>}
               <ul class="transcript" aria-label="Notes">

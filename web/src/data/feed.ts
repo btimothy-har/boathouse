@@ -12,7 +12,7 @@ interface Told {
   seq: number;
 }
 
-export type TabMessage =
+type TabMessage =
   | { type: "hello" }
   | ({ type: "state"; status: FeedStatus } & Told)
   | ({ type: "reset" } & Told)
@@ -25,7 +25,7 @@ export interface TabChannel {
   close: () => void;
 }
 
-export interface FeedTimes {
+interface FeedTimes {
   /** How long a new tab waits for a leader to answer. */
   hello: number;
   beat: number;

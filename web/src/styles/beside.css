@@ -29,7 +29,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .channels-split > .board-ticket {
+  .channels-split > .beside {
     position: absolute;
     inset: 0 0 0 auto;
     width: min(100%, 26rem);
@@ -41,7 +41,7 @@
   min-height: 0;
 }
 
-.board-ticket {
+.beside {
   min-width: 0;
   min-height: 0;
   border-left: 1px solid var(--border);
@@ -69,7 +69,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .channels-split > .board-ticket {
+  .channels-split > .beside {
     width: 100%;
   }
 
@@ -78,7 +78,7 @@
     display: none;
   }
 
-  .board-ticket {
+  .beside {
     border-left: 0;
     box-shadow: none;
   }

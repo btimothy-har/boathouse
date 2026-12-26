@@ -1,9 +1,9 @@
 import { useRef, useState } from "preact/hooks";
 import { api, queries, ticketsMoved, useQuery } from "../data";
 import { type Drop, dropOn, rankAt } from "../moves";
-import { BOARD, go, hrefTo, type KnownRoute } from "../route";
+import { BOARD, go, hrefTo, type KnownRoute, type OpenTicket } from "../route";
 import { Labels, Progress } from "../ui/bits";
-import { ActionButton, Failure } from "../ui/Dialog";
+import { ActionButton, Failure, Toggle } from "../ui/Dialog";
 import { useEscape } from "../ui/escape";
 import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
@@ -16,19 +16,17 @@ import type {
   Worksite,
   WorksiteKey,
 } from "../wire";
-import { personName, reasonNames, STATES, stateNames, type TicketOffer } from "../words";
-import { TicketPage } from "./Ticket";
+import { personName, reasonNames, STATES, stateNames, type TicketOffer, whyOf } from "../words";
+import { TicketBeside } from "./Ticket";
 import { ActionDialog } from "./ticket-dialogs";
-import { AddPlaceDialog, WorksiteMark } from "./worksites";
+import { AddWorksite, WorksiteMark } from "./worksites";
 
 export type Board = Extract<KnownRoute, { view: "board" }>;
 const ticketKey = (worksite: WorksiteKey, number: TicketNumber) => `${number} ${worksite}`;
-type OpenTicket = { worksite: WorksiteKey; number: TicketNumber };
 
 /** The board, with the open ticket beside it. A phone shows one of the two. */
 export function BoardView({ board, open }: { board: Board; open: OpenTicket | null }) {
   const worksites = useQuery(queries.worksites());
-  const [adding, setAdding] = useState(false);
   const none = worksites.data?.worksites.length === 0;
   const back = hrefTo(board);
 
@@ -52,28 +50,16 @@ export function BoardView({ board, open }: { board: Board; open: OpenTicket | nu
               none ? (
                 <Empty title="No worksites yet">
                   <p>A worksite is a repository, or a folder in one. Tickets belong to it.</p>
-                  <button type="button" class="button strong" onClick={() => setAdding(true)}>
-                    Add a worksite
-                  </button>
+                  <AddWorksite look="button strong" />
                 </Empty>
               ) : (
                 <Tickets board={board} worksites={held.worksites} open={open} />
               )
             }
           </Loaded>
-          {adding && <AddPlaceDialog onClose={() => setAdding(false)} />}
         </Page>
       </div>
-      {open && (
-        <div class="board-ticket">
-          <TicketPage
-            key={ticketKey(open.worksite, open.number)}
-            worksite={open.worksite}
-            number={open.number}
-            back={back}
-          />
-        </div>
-      )}
+      {open && <TicketBeside ticket={open} back={back} />}
     </div>
   );
 }
@@ -89,9 +75,7 @@ function Tickets({
 }) {
   const { worksite, labels, under, closed } = board;
   // Named in full only when closed ones are wanted: the server leaves them out by itself.
-  const answer = useQuery(
-    queries.tickets({ worksite, label: null, ...(closed && { states: STATES }) }),
-  );
+  const answer = useQuery(queries.tickets({ worksite, ...(closed && { states: STATES }) }));
 
   const held = answer.data?.tickets ?? [];
   const byKey = new Map(held.map((one) => [ticketKey(one.worksite, one.number), one]));
@@ -214,14 +198,9 @@ function Filters({
           ))}
         </fieldset>
       )}
-      <label>
-        <input
-          type="checkbox"
-          checked={board.closed}
-          onChange={(event) => show({ closed: event.currentTarget.checked })}
-        />{" "}
+      <Toggle on={board.closed} onChange={(closed) => show({ closed })}>
         Closed
-      </label>
+      </Toggle>
     </div>
   );
 }
@@ -274,7 +253,7 @@ function Columns({
     try {
       await api.act(ticket.worksite, ticket.number, found.act);
     } catch (error) {
-      setFailure(error instanceof Error ? error.message : "That did not work. Try again.");
+      setFailure(whyOf(error));
     } finally {
       ticketsMoved(ticket.worksite);
     }

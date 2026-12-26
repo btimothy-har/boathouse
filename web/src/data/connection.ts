@@ -38,7 +38,7 @@ export class FrameReader {
   }
 }
 
-export interface ConnectionTimes {
+interface ConnectionTimes {
   /** The first wait before connecting again. It doubles up to `longestWait`. */
   wait: number;
   longestWait: number;

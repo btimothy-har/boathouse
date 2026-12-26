@@ -336,7 +336,7 @@ function Worksites({
         }}
       </Loaded>
       {open && (
-        <PlaceDialog
+        <WorksiteDialog
           worksite={open.key}
           label={open.label}
           settings={settings}
@@ -386,7 +386,7 @@ const readLines = (text: string) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
-function PlaceDialog({
+function WorksiteDialog({
   worksite,
   label,
   settings: now,

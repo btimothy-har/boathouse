@@ -15,7 +15,6 @@ import type {
   Entry,
   FileTicket,
   JobLevel,
-  LabelsResponse,
   Person,
   Post,
   PostsResponse,
@@ -63,16 +62,6 @@ interface StoredConversation {
 }
 
 type StoredTicket = Ticket & { waits_for: number[] };
-
-/** How many posts of the person nobody has answered. */
-const openPosts = (posts: Post[], channel: boolean) =>
-  posts.filter(
-    ({ author, change, receipts }) =>
-      author.kind === "human" &&
-      !change &&
-      (channel || receipts.length > 0) &&
-      receipts.every((one) => one.progress !== "answered"),
-  ).length;
 
 /** Worksites, tickets and conversations in memory, with just enough of the rules to try the app against. */
 export class Workspace {
@@ -219,26 +208,10 @@ export class Workspace {
             .filter((one) => !query.get("worksite") || one.agent.worksite === query.get("worksite"))
             .map((one) => this.seen(one)),
         };
-      case "POST foremen":
-      case "POST jobs": {
-        const { worksite, name, level } = body as {
-          worksite: string;
-          name?: string;
-          level?: JobLevel;
-        };
+      case "POST foremen": {
+        const { worksite } = body as { worksite: string };
         const agent_id: AgentId = `ag_${this.agents.length + 1}`;
-        this.addAgent(
-          worksite,
-          name
-            ? {
-                kind: "operator",
-                agent_id,
-                floor_id: "fl_1",
-                job: { id: `jb_${this.agents.length + 1}`, name },
-              }
-            : { kind: "foreman", agent_id, floor_id: "fl_1" },
-          level,
-        );
+        this.addAgent(worksite, { kind: "foreman", agent_id, floor_id: "fl_1" });
         this.setState(agent_id, { state: "starting" });
         return this.seen(this.agent(agent_id));
       }
@@ -334,7 +307,6 @@ export class Workspace {
     text: string,
     author: Person = HUMAN,
     key?: string | null,
-    mentions: AgentId[] = [],
     attachments: AttachmentId[] = [],
   ): Post {
     const found = this.conversation(conversation);
@@ -350,7 +322,7 @@ export class Workspace {
         if (!file || file.used) throw new Refused("conflict", "a file is gone: choose it again");
         return file;
       });
-      const post = this.enter(found, author, text, null, this.readers(found, author, mentions));
+      const post = this.enter(found, author, text, null, this.readers(found, author));
       for (const file of files) file.used = true;
       post.attachments = files.map((file) => file.about);
       return post;
@@ -426,7 +398,6 @@ export class Workspace {
     return this.view(ticket);
   }
 
-  /** Answers a request, or `null` when it is about something else. */
   /** Somebody saves the file of settings, in an editor or here. */
   setSettings(change: Partial<SettingsResponse>): SettingsResponse {
     const version = `${Number(this.settings.version) + 1}`;
@@ -441,6 +412,7 @@ export class Workspace {
     return this.setSettings(change as Partial<SettingsResponse>);
   }
 
+  /** Answers a request, or `null` when it is about something else. */
   route(call: Call): { answer: unknown } | null {
     const { method, path, query, body } = call;
     const [, noun = "", id = "", verb = ""] =
@@ -450,7 +422,7 @@ export class Workspace {
     const answer = (value: unknown) => ({ answer: value });
 
     const key = `${method} ${noun}${id && "/id"}${verb && `/${verb}`}`;
-    if (["agents", "foremen", "jobs"].includes(noun)) {
+    if (["agents", "foremen"].includes(noun)) {
       return answer(this.agentRoute(key, id, call));
     }
     switch (key) {
@@ -469,12 +441,10 @@ export class Workspace {
       }
       case "GET tickets": {
         const states = query.get("state")?.split(",");
-        const label = query.get("label");
         const tickets = this.tickets.filter(
           (one) =>
             (!worksite || one.worksite === worksite) &&
-            (states ? states.includes(one.state) : one.state !== "closed") &&
-            (!label || one.labels.some((has) => has.name === label)),
+            (states ? states.includes(one.state) : one.state !== "closed"),
         );
         tickets.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.number - b.number);
         return answer({ tickets: tickets.map((one) => this.view(one)), more: false });
@@ -498,8 +468,6 @@ export class Workspace {
         const key = wanted.text ? wanted.key : null;
         return answer(this.once(key, () => this.assign(worksite, number, wanted)));
       }
-      case "GET labels":
-        return answer(this.labels(worksite));
       case "GET conversations": {
         const archived = query.get("archived") === "true";
         const all = this.conversations.map((one) => this.about(one));
@@ -537,8 +505,8 @@ export class Workspace {
         return answer(page);
       }
       case "POST conversations/id/posts": {
-        const { text, key, mentions, attachments } = body as WritePost;
-        return answer(this.post(number, text, HUMAN, key, mentions, attachments));
+        const { text, key, attachments } = body as WritePost;
+        return answer(this.post(number, text, HUMAN, key, attachments));
       }
       case "POST conversations/id/read": {
         const found = this.conversation(number);
@@ -564,29 +532,19 @@ export class Workspace {
     return made;
   }
 
-  /** Who a post is for: the ticket's holder, a channel's Foreman, the agent of a direct line, and who is named. */
-  private readers(conversation: StoredConversation, author: Person, mentions: AgentId[]): Person[] {
-    const { worksite, about } = conversation;
-    const agents = this.conversations.flatMap((one) =>
-      one.worksite === worksite && "direct" in one.about ? [one.about.direct] : [],
-    );
-    const mentioned = mentions.map((id) => {
-      const agent = agents.find((one) => idOf(one) === id);
-      if (!agent) throw new Refused("not_found", "there is no such agent");
-      if ("channel" in about && agent.kind === "operator") {
-        throw new Refused("forbidden", "an operator talks in tickets, not in channels");
-      }
-      return agent;
-    });
-    const own =
+  /** Who a post is for: the ticket's holder, a channel's Foreman or the agent of a direct line. */
+  private readers({ worksite, about }: StoredConversation, author: Person): Person[] {
+    const reader =
       "direct" in about
         ? about.direct
         : "ticket" in about
           ? this.ticket(worksite, about.ticket).holder
-          : (agents.find((one) => author.kind === "human" && one.kind === "foreman") ?? null);
-    const ids = new Set([own, ...mentioned].map(idOf));
-    ids.delete(idOf(author));
-    return [own, ...mentioned].filter((one): one is Person => ids.delete(idOf(one)) && !!idOf(one));
+          : author.kind === "human" &&
+            this.agents
+              .filter((one) => one.agent.worksite === worksite)
+              .map((one) => one.agent.person)
+              .find((one) => one.kind === "foreman");
+    return reader && idOf(reader) && idOf(reader) !== idOf(author) ? [reader] : [];
   }
 
   private enter(
@@ -669,7 +627,7 @@ export class Workspace {
       worksite,
       read_through,
       unread: posts.filter((post) => post.id > read_through && post.author.kind !== "human").length,
-      unanswered: openPosts(posts, "channel" in about),
+      unanswered: 0,
     };
     if ("channel" in about) {
       return { ...shared, kind: "channel", name: about.channel, archived_at: about.archived_at };
@@ -677,18 +635,5 @@ export class Workspace {
     if ("direct" in about) return { ...shared, kind: "direct", agent: about.direct };
     const { number, title, state } = this.ticket(worksite, about.ticket);
     return { ...shared, kind: "ticket", number, title, state };
-  }
-
-  private labels(worksite: string): LabelsResponse {
-    const open = new Map<string, number>();
-    for (const ticket of this.tickets) {
-      if (ticket.worksite !== worksite) continue;
-      for (const { name } of ticket.labels) {
-        open.set(name, (open.get(name) ?? 0) + (ticket.state === "closed" ? 0 : 1));
-      }
-    }
-    return {
-      labels: [...open].sort().map(([name, count]) => ({ name, colour: "cyan", open: count })),
-    };
   }
 }

@@ -18,10 +18,7 @@ import type {
   ErrorKind,
   ErrorResponse,
   FileTicket,
-  LabelsResponse,
-  Me,
   OpenChannel,
-  OpenJob,
   Post,
   PostsResponse,
   PressKey,
@@ -66,7 +63,7 @@ export async function mayBeLost(answer: Promise<unknown>, look: string): Promise
   }
 }
 
-export type Fetch = (path: string, init?: RequestInit) => Promise<Response>;
+type Fetch = (path: string, init?: RequestInit) => Promise<Response>;
 
 async function failure(response: Response): Promise<ApiError> {
   try {
@@ -137,8 +134,6 @@ const within = (worksite: WorksiteKey | null, change: Change) =>
   worksite === null || change.worksite === worksite;
 
 export const queries = {
-  me: (): Query<Me> => ({ path: "/api/v1/me", touchedBy: () => false }),
-
   worksites: (): Query<WorksitesResponse> => ({
     path: "/api/v1/worksites",
     touchedBy: (change) => change.type === "worksite_added",
@@ -153,12 +148,10 @@ export const queries = {
 
   tickets: (filter: {
     worksite: WorksiteKey | null;
-    label?: string | null;
     states?: readonly TicketState[];
   }): Query<TicketsResponse> => ({
     path: withQuery("/api/v1/tickets", {
       worksite: filter.worksite,
-      label: filter.label,
       state: filter.states?.join(","),
     }),
     touchedBy: (change) => aboutTickets(change) && within(filter.worksite, change),
@@ -167,11 +160,6 @@ export const queries = {
   // Tickets around it are part of the answer, so any ticket in the worksite counts.
   ticket: (worksite: WorksiteKey, number: TicketNumber): Query<TicketDetail> => ({
     path: withQuery(`/api/v1/tickets/${number}`, { worksite }),
-    touchedBy: (change) => aboutTickets(change) && within(worksite, change),
-  }),
-
-  labels: (worksite: WorksiteKey): Query<LabelsResponse> => ({
-    path: withQuery("/api/v1/labels", { worksite }),
     touchedBy: (change) => aboutTickets(change) && within(worksite, change),
   }),
 
@@ -237,7 +225,6 @@ export function createApi(request: ReturnType<typeof createRequest>) {
     assign: (worksite: WorksiteKey, number: TicketNumber, body: AssignTicket) =>
       request<AssignResponse>("POST", ticketPath(worksite, number, "/assign"), body),
     startForeman: (body: StartForeman) => request<Agent>("POST", "/api/v1/foremen", body),
-    openJob: (body: OpenJob) => request<Agent>("POST", "/api/v1/jobs", body),
     stopAgent: (id: AgentId) => request<void>("POST", `/api/v1/agents/${id}/stop`),
     restartAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/restart`),
     closeAgent: (id: AgentId) => request<Agent>("POST", `/api/v1/agents/${id}/close`),
