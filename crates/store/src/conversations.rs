@@ -6,7 +6,8 @@ mod say;
 pub(crate) use read::{by_id, holder, update_kind};
 pub(crate) use say::{Audience, NewPost, find_key, key_taken, say};
 
-use crate::{Result, Store, changes, deliveries, fleet, news, worksites};
+use crate::{Result, Store, attachments, changes, deliveries, fleet, news, worksites};
+use hopper_domain::attachments::{check_files, may_send};
 use hopper_domain::conversations::{
     self as rules, Topic, channel_name, check_may_archive, check_takes_posts, may_change_channels,
     may_mark_read, may_take_part, page,
@@ -251,10 +252,12 @@ impl Store {
         wanted: &WritePost,
         now: i64,
     ) -> Result<Post> {
-        if !wanted.attachments.is_empty() {
-            return Err(Refusal::invalid("files cannot be sent yet: send the text alone").into());
+        let files = &wanted.attachments;
+        if !files.is_empty() {
+            may_send(caller)?;
         }
-        let text = rules::post(&wanted.text)?;
+        check_files(files)?;
+        let text = rules::post(&wanted.text, !files.is_empty())?;
         let key = wanted.key.as_deref().map(rules::key).transpose()?;
         let author = caller.as_actor();
         self.write(|tx| {
@@ -292,6 +295,7 @@ impl Store {
                 },
             };
             let post_id = say(tx, id, &author, &new, now)?;
+            attachments::give(tx, post_id, files, now)?;
             post(tx, id, post_id)
         })
     }

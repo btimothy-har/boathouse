@@ -67,6 +67,11 @@ impl Folders {
         self.state.join("backups")
     }
 
+    /// The files that came with posts.
+    pub(crate) fn attachments(&self) -> PathBuf {
+        self.state.join("attachments")
+    }
+
     pub(crate) fn logs(&self) -> PathBuf {
         self.state.join("logs")
     }
@@ -112,7 +117,7 @@ impl Folders {
         match self.read_key() {
             Err(_) if !path.exists() => {
                 let key = secret();
-                write_private(&path, &format!("{key}\n"))?;
+                write_private(&path, format!("{key}\n").as_bytes())?;
                 Ok(key)
             }
             other => other,
@@ -158,7 +163,7 @@ pub struct Running {
 
 impl Running {
     pub(crate) fn announce(&self, address: SocketAddr) -> Result<(), String> {
-        write_private(&self.address, &format!("http://{address}\n"))
+        write_private(&self.address, format!("http://{address}\n").as_bytes())
     }
 }
 
@@ -179,18 +184,18 @@ pub(crate) fn make_folder(path: &Path) -> Result<(), String> {
 }
 
 /// Writes a file that only its owner can read. It appears whole or not at all.
-fn write_private(path: &Path, text: &str) -> Result<(), String> {
-    write_whole(path, text, Permissions::from_mode(0o600))
+pub(crate) fn write_private(path: &Path, content: &[u8]) -> Result<(), String> {
+    write_whole(path, content, Permissions::from_mode(0o600))
 }
 
 /// Writes a file that may be the person's own work: one that is there keeps its permissions, and a link to it stays.
 pub(crate) fn replace_file(path: &Path, text: &str) -> Result<(), String> {
     let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let mode = fs::metadata(&real).map_or(Permissions::from_mode(0o600), |file| file.permissions());
-    write_whole(&real, text, mode)
+    write_whole(&real, text.as_bytes(), mode)
 }
 
-fn write_whole(path: &Path, text: &str, permissions: Permissions) -> Result<(), String> {
+fn write_whole(path: &Path, content: &[u8], permissions: Permissions) -> Result<(), String> {
     let staged = path.with_extension("part");
     let _ = fs::remove_file(&staged);
     OpenOptions::new()
@@ -199,7 +204,7 @@ fn write_whole(path: &Path, text: &str, permissions: Permissions) -> Result<(), 
         .mode(0o600)
         .open(&staged)
         .and_then(|mut file| {
-            file.write_all(text.as_bytes())?;
+            file.write_all(content)?;
             file.set_permissions(permissions)?;
             file.sync_all()
         })

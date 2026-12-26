@@ -6,7 +6,7 @@ use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
-use hopper_domain::{AgentId, Refusal, RefusalKind};
+use hopper_domain::{AgentId, AttachmentId, Refusal, RefusalKind};
 use hopper_protocol::{ErrorKind, ErrorResponse};
 use hopper_store::StoreError;
 use serde::de::DeserializeOwned;
@@ -45,6 +45,10 @@ impl ApiError {
 
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, ErrorKind::Invalid, message)
+    }
+
+    pub fn too_large(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::PAYLOAD_TOO_LARGE, ErrorKind::Invalid, message)
     }
 
     pub fn unauthorized(message: impl Into<String>) -> Self {
@@ -176,6 +180,20 @@ impl<S: Send + Sync> FromRequestParts<S> for Which {
             .await
             .map(|Path(agent)| Self(agent))
             .map_err(|_| ApiError::not_found("there is no such agent"))
+    }
+}
+
+/// A file's id in a route's path.
+pub(crate) struct WhichFile(pub AttachmentId);
+
+impl<S: Send + Sync> FromRequestParts<S> for WhichFile {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
+        Path::from_request_parts(parts, state)
+            .await
+            .map(|Path(file)| Self(file))
+            .map_err(|_| ApiError::not_found("there is no such file"))
     }
 }
 

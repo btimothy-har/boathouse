@@ -83,6 +83,21 @@ impl Installed {
     }
 }
 
+impl Installed {
+    /// Sends a file with a post, and answers with where it is read.
+    fn send_file(&self) -> String {
+        let upload = "/api/v1/attachments?name=a.json";
+        let file = self.ask("POST", upload, Some(&json!({}))).json();
+        let post = json!({"text": "", "attachments": [file["id"]]});
+        let posted = self.ask("POST", "/api/v1/conversations/1/posts", Some(&post));
+        assert_eq!(posted.status, 200, "{}", posted.body);
+        format!(
+            "/api/v1/attachments/{}",
+            file["id"].as_str().expect("an id")
+        )
+    }
+}
+
 impl Drop for Installed {
     fn drop(&mut self) {
         let _ = self.0.run(&["uninstall", "--stop-agents"]);
@@ -102,6 +117,7 @@ fn installing_twice_keeps_everything_and_uninstalling_leaves_the_data() {
     assert!(home.0.say(&["status"]).contains("running at"));
     home.file("Before");
     let key = home.0.key();
+    let stored = home.send_file();
 
     // Another program of the same version stands for a newer one.
     let newer = example("fake-hopper");
@@ -153,12 +169,14 @@ fn installing_twice_keeps_everything_and_uninstalling_leaves_the_data() {
     assert_eq!(left("bin"), [""; 0]);
     assert_eq!(left("service"), [""; 0]);
     assert_eq!(left("config"), ["key", "settings.json"]);
-    assert_eq!(left("state"), ["backups", "hopper.db"]);
+    assert_eq!(left("state"), ["attachments", "backups", "hopper.db"]);
     assert_eq!(home.0.key(), key);
 
     // What was left is taken up again.
     home.0.say(&["install"]);
     assert_eq!(home.titles(), ["Before"]);
+    let file = home.ask("GET", &stored, None);
+    assert_eq!((file.status, file.body.as_str()), (200, "{}"));
 }
 
 #[test]

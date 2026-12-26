@@ -1,9 +1,9 @@
 //! Does what an agent's tool call says, as that agent. A call that is sent again does nothing twice: what it writes
 //! carries a key made from the session and the call.
 
-use super::heading;
+use super::{heading, with_files};
 use crate::answer::ApiError;
-use crate::{App, now, random};
+use crate::{App, attachments, now, random};
 use hopper_domain::fleet::Status;
 use hopper_domain::plans::{ItemAnswer, Stage};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
@@ -11,12 +11,12 @@ use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
 use hopper_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use hopper_engine::wire::ToolResult;
 use hopper_protocol::{
-    ActOnPlan, Agent, AssignTicket, ConversationKind, FileTicket, OpenJob, Person, Plan,
+    ActOnPlan, Agent, AssignTicket, ConversationKind, FileTicket, OpenJob, Person, Plan, Post,
     TicketAction, WritePost,
 };
 use hopper_store::{AgentRecord, EntrySearch, Store, TicketFilter, WriteEntry, call_key};
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -112,6 +112,20 @@ fn reminder(caller: &Caller, author: &Person, change: Option<UpdateKind>) -> &'s
     }
 }
 
+/// A post as an agent reads it in its conversation: with where its files are, and without a word when it has none.
+fn shown(app: &App, post: &Post) -> Value {
+    let mut shown = json!(post);
+    if post.attachments.is_empty() {
+        shown.as_object_mut().map(|post| post.remove("attachments"));
+    }
+    for (at, file) in post.attachments.iter().enumerate() {
+        if file.removed_at.is_none() {
+            shown["attachments"][at]["path"] = json!(app.attachments.path(file));
+        }
+    }
+    shown
+}
+
 fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
     let From {
         session,
@@ -178,7 +192,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                         ConversationKind::Direct { .. } => "",
                         _ => reminder(caller, &post.author, post.change),
                     };
-                    format!("[{}]\n{}{remind}", heading(post), post.text)
+                    format!("[{}]\n{}{remind}", heading(post), with_files(app, post))
                 })
                 .collect();
             if left > 0 {
@@ -198,8 +212,14 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             reminders.sort_unstable();
             reminders.dedup();
             // The conversation around them says nothing the agent did not ask for by name.
-            let said = text(&json!({"posts": page.posts, "older": page.older}));
-            Ok(said + &reminders.concat())
+            let sent = page.posts.iter().flat_map(|post| &post.attachments);
+            let open = match attachments::how_to_open(sent) {
+                said if said.is_empty() => said,
+                said => format!("\n({said})"),
+            };
+            let posts: Vec<_> = page.posts.iter().map(|post| shown(app, post)).collect();
+            let said = text(&json!({"posts": posts, "older": page.older}));
+            Ok(said + &open + &reminders.concat())
         }
         Call::Post(wanted) => {
             let id = conversation(store, caller, &worksite, &wanted.at)?;

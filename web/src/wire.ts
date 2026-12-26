@@ -678,7 +678,7 @@ export type ChangeBody =
   | { type: "channel_changed"; conversation_id: number }
   /** The person read a conversation, perhaps on another screen. */
   | { type: "read"; conversation_id: number }
-  /** An agent took a post or answered it. */
+  /** An agent took a post or answered it, or a file of it was cleared away. */
   | { type: "receipt"; conversation_id: number; post_id: number }
   /** An agent was opened or closed, or is in another state. */
   | { type: "agent_changed"; agent_id: AgentId }

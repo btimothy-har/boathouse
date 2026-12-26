@@ -1,9 +1,10 @@
-//! Everything Hopper remembers, in one SQLite file.
+//! Everything Hopper remembers, in one SQLite file. Only the bytes of the files that come with posts are beside it.
 //!
 //! Each public write is one transaction: load the facts, ask `hopper-domain`, write what it answers, and record the
 //! change. A write that is refused or fails leaves nothing behind. The clock is an argument everywhere.
 
 mod agents;
+mod attachments;
 mod backup;
 mod changes;
 mod conversations;
