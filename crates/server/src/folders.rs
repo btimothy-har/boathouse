@@ -6,6 +6,12 @@ use std::io::{ErrorKind, Write};
 use std::net::SocketAddr;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+/// How long what a killed server left may have its lock. On a slow Mac it was a tenth of a second.
+const LET_GO: Duration = Duration::from_secs(2);
+const LOOK_AGAIN: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folders {
@@ -91,15 +97,23 @@ impl Folders {
             .mode(0o600)
             .open(&path)
             .map_err(|e| format!("open {}: {e}", path.display()))?;
-        match file.try_lock() {
-            Ok(()) => {}
-            Err(TryLockError::WouldBlock) => {
-                return Err(format!(
-                    "Hopper is already running on {}: stop it first",
-                    self.state.display()
-                ));
+        // To start a program, a server forks, and the fork has the lock too until it becomes that program. One whose
+        // server is killed just then lives on for a moment. A living server keeps the lock for longer than this.
+        let end = Instant::now() + LET_GO;
+        loop {
+            match file.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) if Instant::now() < end => sleep(LOOK_AGAIN),
+                Err(TryLockError::WouldBlock) => {
+                    return Err(format!(
+                        "Hopper is already running on {}: stop it first",
+                        self.state.display()
+                    ));
+                }
+                Err(TryLockError::Error(e)) => {
+                    return Err(format!("lock {}: {e}", path.display()));
+                }
             }
-            Err(TryLockError::Error(e)) => return Err(format!("lock {}: {e}", path.display())),
         }
         let address = self.address_file();
         // Left behind by a server that was killed.
