@@ -6,6 +6,7 @@
 //! both, for every engine alike.
 
 mod contract;
+pub mod rules;
 pub mod tools;
 pub mod wire;
 

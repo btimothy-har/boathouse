@@ -648,3 +648,47 @@ fn the_models_are_listed_without_asking_one() {
     assert!(find("standin/flat").efforts.is_empty());
     assert_eq!(model.requests().len(), 0);
 }
+
+/// Two edits against one rule, and what the model is shown in the end.
+fn breaks_a_code_rule_twice(theirs: Option<&str>) -> Option<String> {
+    let (rig, model) = support::set_up("")?;
+    if let Some(theirs) = theirs {
+        let folder = rig.folder.join("home/.omp/agent/rules");
+        std::fs::create_dir_all(&folder).expect("a folder");
+        std::fs::write(folder.join("py-no-bare-except.md"), theirs).expect("a rule");
+    }
+    let write = |name: &str| Step::Call {
+        tool: "write".to_owned(),
+        arguments: json!({"path": name, "content": "try:\n    go()\nexcept:\n    stop()\n"}),
+    };
+    let work = rig.folder.join("work");
+    let script = Script::then_say([write("a.py"), write("b.py"), shell("true")], "Done.");
+    let (_run, end, _) = play(rig, &script);
+    assert_eq!(end.how, Ending::Finished);
+    assert!(work.join("a.py").is_file() && work.join("b.py").is_file());
+    let turns = turns(&model);
+    let messages = turns.last().expect("a turn")["messages"].as_array();
+    let said: Vec<String> = messages.expect("messages").iter().map(words).collect();
+    Some(said.join("\n"))
+}
+
+const TOLD: &str = "rule=\"py-no-bare-except\"";
+
+#[test]
+fn an_edit_against_a_code_rule_stands_and_is_told_of_once() {
+    let Some(said) = breaks_a_code_rule_twice(None) else {
+        return;
+    };
+    assert_eq!(said.matches(TOLD).count(), 1, "{said}");
+}
+
+#[test]
+fn a_code_rule_that_the_person_has_too_is_told_in_their_words_alone() {
+    let theirs = "---\ndescription: \"Theirs\"\ncondition: 'except:'\nscope: \"tool:write(*.py)\"\n\
+                  interruptMode: never\n---\n\nThe person's own copy.\n";
+    let Some(said) = breaks_a_code_rule_twice(Some(theirs)) else {
+        return;
+    };
+    assert_eq!(said.matches(TOLD).count(), 1, "{said}");
+    assert!(said.contains("The person's own copy."), "{said}");
+}

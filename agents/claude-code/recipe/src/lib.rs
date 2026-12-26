@@ -1,5 +1,6 @@
 //! How Hopper starts Claude Code, reads what it wrote, and asks it one question.
 
+mod code_rules;
 mod transcript;
 
 use hopper_engine::wire::{KEY_VARIABLE, Reference, SERVER_VARIABLE};
@@ -287,7 +288,7 @@ impl Engine for Recipe {
             },
             File {
                 path: "claude-code/adapter/hooks/hooks.json",
-                contents: include_bytes!("../../adapter/hooks/hooks.json"),
+                contents: code_rules::hooks_file(),
             },
             File {
                 path: "claude-code/adapter/hooks/adapter.ts",

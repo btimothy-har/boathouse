@@ -127,8 +127,22 @@ fn newest_in(text: &str) -> Option<Script> {
     text.lines().rev().find_map(Script::find)
 }
 
+/// What the stand-in says of a broken code rule.
+pub const BROKEN: &str = "rs-discarded-error: the error of save is lost";
+
+/// Whether a request asks if an edit goes against the code rules.
+pub fn is_judge(request: &Value) -> bool {
+    words(&json!({"content": request["system"]})).contains("evaluating a hook")
+}
+
 /// The newest script counts, from where the calls since then have come. Of several that came together the last does.
 fn play(body: &Value) -> Play {
+    // It finds a broken rule in every edit that throws something away.
+    if is_judge(body) {
+        let is_broken = words(&body["messages"][0]).contains("let _ =");
+        let reason = if is_broken { BROKEN } else { "" };
+        return Play::Say(json!({"ok": !is_broken, "reason": reason}).to_string());
+    }
     let messages = body["messages"].as_array().cloned().unwrap_or_default();
     let newest = messages.iter().enumerate().rev().find_map(|(at, message)| {
         let script = (message["role"] != "assistant").then(|| newest_in(&words(message)))??;

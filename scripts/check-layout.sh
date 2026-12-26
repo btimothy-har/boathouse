@@ -40,10 +40,11 @@ refuse "Only crates/host/ may name Herdr:" '(?i)herdr' . ':!crates/host/' "${pro
 refuse "Only crates/store/ may use SQLite:" '(?i)rusqlite|libsqlite' \
   . ':!crates/store/' ':!Cargo.toml' ':!Cargo.lock' "${prose[@]}"
 
+# The rules for code are about other people's code, where a request may well be in flight.
 # Comments may say what airport did and why this differs. Names in the code may not come back.
 refuse "These are airport's words, not Hopper's (see the glossary in AGENTS.md):" \
   '^(?!\s*(//|#|\*|/\*|--)).*(?i:airport|(?<![a-z])(tower|pilot|flight)s?(?![a-z]))' \
-  crates agents web "${prose[@]}"
+  crates agents web ':!crates/engine/rules/' "${prose[@]}"
 
 # depends <crate> <allowed>: every direct or indirect workspace dependency of a crate, against the allowed list.
 depends() {
