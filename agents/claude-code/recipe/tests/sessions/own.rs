@@ -3,26 +3,17 @@
 use crate::support;
 use crate::support::model::{BROKEN, Model, is_judge, words};
 use hopper_claude_code::Recipe;
-use hopper_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
-use hopper_engine::{Engine, Entry, EntryKind, ModelChoice, Models, Once, Position, Role};
+use hopper_engine::wire::{Ending, Guard, Mark, Reference};
+use hopper_engine::{Engine, EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{Rig, Run};
+use hopper_fake_engine::real::{git, play, returned};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
-
-/// Plays one script to its end and answers with the end and the conversation.
-fn play(rig: Rig, script: &Script) -> (Run, TurnEnded, Vec<Entry>) {
-    let mut run = rig.start();
-    let post = run.server.post(&script.words());
-    let end = run.end_of(&post);
-    let entries = run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
-    (run, end, entries)
-}
 
 fn call(tool: &str, arguments: Value) -> Step {
     Step::Call {
@@ -36,28 +27,6 @@ fn shell(command: &str) -> Step {
         "Bash",
         json!({"command": command, "description": "Run a test"}),
     )
-}
-
-fn returned(entries: &[Entry]) -> Vec<(String, bool)> {
-    let results = entries.iter().filter_map(|entry| match &entry.kind {
-        EntryKind::Returned { text, failed, .. } => Some((text.clone(), *failed)),
-        _ => None,
-    });
-    results.collect()
-}
-
-fn git(folder: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
-        .args(args)
-        .current_dir(folder)
-        .output()
-        .expect("git");
-    assert!(out.status.success(), "{args:?}: {out:?}");
-    String::from_utf8(out.stdout)
-        .expect("text")
-        .trim()
-        .to_owned()
 }
 
 #[test]

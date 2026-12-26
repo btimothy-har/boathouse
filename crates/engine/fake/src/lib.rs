@@ -8,6 +8,7 @@ pub mod contract;
 mod engine;
 pub mod http;
 mod program;
+pub mod real;
 mod script;
 pub mod stand_in;
 pub mod terminal;

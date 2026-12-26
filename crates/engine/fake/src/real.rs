@@ -1,0 +1,137 @@
+//! What the tests of every real engine set up and look at alike.
+
+use crate::contract::{Rig, Run};
+use crate::script::Script;
+use hopper_engine::wire::TurnEnded;
+use hopper_engine::{Engine, Entry, EntryKind, Models, Role};
+use serde_json::Value;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+/// Where the engine's program is, or `None` on a machine without it. The variable `required` turns that into a failure.
+pub fn program(name: &str, required: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let found = std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
+        .find(|program| program.is_file());
+    assert!(
+        found.is_some() || std::env::var_os(required).is_none(),
+        "{name} is not on the PATH"
+    );
+    found
+}
+
+/// A folder for one test, by its real path, with a repository in `work` and what [`Rig`] wants. `prefix` is short,
+/// because an engine may put sockets below it.
+pub fn folder(prefix: &str) -> PathBuf {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    let name = format!("{prefix}-{}-{number}", std::process::id());
+    let folder = std::env::temp_dir().join(name);
+    for part in ["work", "files", "home", "tmp"] {
+        fs::create_dir_all(folder.join(part)).expect("a folder");
+    }
+    git(&folder.join("work"), &["init", "-q"]);
+    folder.canonicalize().expect("a real path")
+}
+
+/// The environment that every engine gets in such a folder. The machine's own would lead out of it.
+pub fn env(folder: &Path) -> Vec<(String, String)> {
+    let inside = |part: &str| folder.join(part).display().to_string();
+    [
+        ("PATH", std::env::var("PATH").expect("a PATH")),
+        ("HOME", inside("home")),
+        ("TMPDIR", inside("tmp")),
+        ("SHELL", "/bin/sh".to_owned()),
+        ("LANG", "en_US.UTF-8".to_owned()),
+    ]
+    .map(|(name, value)| (name.to_owned(), value))
+    .to_vec()
+}
+
+struct Folder(PathBuf);
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Writes the engine's files into its folder, which goes when the test ends.
+pub fn rig(engine: impl Engine + 'static, folder: PathBuf, env: Vec<(String, String)>) -> Rig {
+    for file in engine.files() {
+        let path = folder.join("files").join(file.path);
+        fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        fs::write(path, file.contents).expect("a file");
+    }
+    let env = env.into_iter();
+    Rig {
+        engine: Box::new(engine),
+        role: Role::Foreman,
+        models: Models::default(),
+        env: env
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect(),
+        patience: Duration::from_secs(30),
+        keep: Box::new(Folder(folder.clone())),
+        folder,
+    }
+}
+
+/// Everything that the stand-in for a model was asked, oldest first.
+#[derive(Clone, Default)]
+pub struct Requests(Arc<Mutex<Vec<Value>>>);
+
+impl Requests {
+    fn lock(&self) -> MutexGuard<'_, Vec<Value>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Answers with how many there were before.
+    pub fn add(&self, body: &Value) -> usize {
+        let mut requests = self.lock();
+        requests.push(body.clone());
+        requests.len() - 1
+    }
+
+    pub fn all(&self) -> Vec<Value> {
+        self.lock().clone()
+    }
+}
+
+/// Plays one script to its end and answers with the end and the conversation.
+pub fn play(rig: Rig, script: &Script) -> (Run, TurnEnded, Vec<Entry>) {
+    let mut run = rig.start();
+    let post = run.server.post(&script.words());
+    let end = run.end_of(&post);
+    let entries = run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
+    (run, end, entries)
+}
+
+/// What the tool calls returned, and whether they failed.
+pub fn returned(entries: &[Entry]) -> Vec<(String, bool)> {
+    let results = entries.iter().filter_map(|entry| match &entry.kind {
+        EntryKind::Returned { text, failed, .. } => Some((text.clone(), *failed)),
+        _ => None,
+    });
+    results.collect()
+}
+
+/// Runs git as somebody with a name, and answers with what it said.
+pub fn git(folder: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .expect("git");
+    assert!(out.status.success(), "{args:?}: {out:?}");
+    String::from_utf8(out.stdout)
+        .expect("text")
+        .trim()
+        .to_owned()
+}
