@@ -161,21 +161,22 @@ fn sessions_live_report_and_end_in_a_real_core() {
     let watch = terminals.watch();
     assert_eq!(until(&watch, |news| Some(news.clone())), News::All(vec![]));
 
-    // It says what it does, waits for a line, and says what it read.
+    // It says what it does, waits for Enter, and says that it came.
     let talks = SessionId::mint(1);
-    let script = format!("{SAY} say working; read line; echo \"read=$line\"; say done; read more");
+    let script =
+        format!("{SAY} say working; read line; echo \"read=[$line]\"; say done; read more");
     core.run(&terminals, &talks, &script);
     reaches(&watch, &talks, &State::Working);
-    terminals.type_line(&talks, "read your posts").unwrap();
+    terminals.press(&talks, Key::Enter).unwrap();
     reaches(&watch, &talks, &State::Done);
-    shows(&terminals, &talks, "read=read your posts");
+    shows(&terminals, &talks, "read=[]");
     terminals.press(&talks, Key::Enter).unwrap();
     reaches(&watch, &talks, &State::Gone(End::Exited(0)));
     assert_eq!(
         terminals.press(&talks, Key::Enter),
         Err(TerminalError::HasEnded)
     );
-    shows(&terminals, &talks, "read=read your posts");
+    shows(&terminals, &talks, "read=[]");
 
     // Nothing in a session can ask a person anything, and the core's own environment stays out.
     let asks = SessionId::mint(2);
@@ -202,10 +203,8 @@ fn sessions_live_report_and_end_in_a_real_core() {
     });
     assert_eq!(on, Wait::Question);
     assert_eq!(line, "Which one?");
-    assert_eq!(
-        terminals.type_line(&waits, "x"),
-        Err(TerminalError::IsBlocked)
-    );
+    // A person answers it with keys.
+    terminals.press(&waits, Key::Down).unwrap();
     terminals.end(&waits).unwrap();
     reaches(&watch, &waits, &State::Gone(End::Killed));
     terminals.end(&waits).unwrap();

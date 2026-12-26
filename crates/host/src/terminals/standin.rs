@@ -58,7 +58,6 @@ impl Standin {
         Terminals {
             limits: Limits {
                 answer: short,
-                typing: short,
                 ending: short,
                 silence: Duration::from_secs(2),
                 retry: Duration::from_millis(10),
@@ -174,7 +173,7 @@ impl Core {
                 Ok(json!({}))
             }
             "terminal.read" => Ok(json!({ "text": self.terminals[at(self)?]["screen"] })),
-            "terminal.send" | "terminal.keys" => at(self).map(|_| json!({ "turn": 0 })),
+            "terminal.keys" => at(self).map(|_| json!({ "turn": 0 })),
             _ => Err("unknown_method"),
         }
     }

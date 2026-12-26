@@ -32,8 +32,6 @@ use wire::{Failure, Line, Terminal};
 
 const OWNER: &str = "hopper";
 const SESSION: &str = "hopper.session";
-/// A long paste opens a dialog in some engines, and this call is for one short line.
-const LONGEST_LINE: usize = 400;
 /// What a session that has ended still shows. Until then it is the screen alone.
 const LINES_AFTER_THE_END: usize = 200;
 
@@ -49,8 +47,6 @@ pub struct Terminals {
 #[derive(Debug, Clone, Copy)]
 struct Limits {
     answer: Duration,
-    /// The core lets a person finish what they are typing first, for up to a minute.
-    typing: Duration,
     /// The core asks a program to stop, then insists, then kills it.
     ending: Duration,
     /// The core sends a sign of life every 15 seconds.
@@ -65,7 +61,6 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             answer: Duration::from_secs(10),
-            typing: Duration::from_secs(75),
             ending: Duration::from_secs(30),
             silence: Duration::from_secs(45),
             retry: Duration::from_millis(100),
@@ -166,9 +161,6 @@ pub enum TerminalError {
     NoSuchSession,
     AlreadyStarted,
     HasEnded,
-    /// It waits for an answer at its terminal, so typing now would answer that instead.
-    IsBlocked,
-    BadLine(&'static str),
     /// The program that puts a person's terminal on a session is not there.
     NoProgram,
     CannotStart(String),
@@ -196,10 +188,6 @@ impl fmt::Display for TerminalError {
                 f.write_str("that session has been started already: start a new one instead")
             }
             Self::HasEnded => f.write_str("that session has ended: start a new session"),
-            Self::IsBlocked => {
-                f.write_str("the agent waits for an answer at its terminal: answer that first")
-            }
-            Self::BadLine(what) => f.write_str(what),
             Self::NoProgram => f.write_str(
                 "there is no `herdr-core` on your PATH: install Herdr's core, or add its folder",
             ),
@@ -308,28 +296,6 @@ impl Terminals {
     /// Reports every change from now on, and starts with everything there is. It connects again by itself.
     pub fn watch(&self) -> Watch {
         Watch::start(self.clone())
-    }
-
-    /// Types one short line and presses Enter. That says nothing about whether the agent read it.
-    pub fn type_line(&self, session: &SessionId, text: &str) -> Result<(), TerminalError> {
-        if text.trim().is_empty() {
-            return Err(TerminalError::BadLine("write something to type"));
-        }
-        if text.chars().any(char::is_control) {
-            return Err(TerminalError::BadLine(
-                "type one line, with no line breaks or control characters",
-            ));
-        }
-        if text.chars().count() > LONGEST_LINE {
-            return Err(TerminalError::BadLine(
-                "that is too long to type: send it as a post",
-            ));
-        }
-        let mut line = self.connect()?;
-        let address = self.live(&mut line, session)?;
-        let asked = json!({ "terminal": address, "text": text });
-        line.ask("terminal.send", asked, self.limits.typing)?;
-        Ok(())
     }
 
     /// Presses a key. Escape stops the turn that is running: the state shows whether it did.

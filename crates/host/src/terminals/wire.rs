@@ -40,7 +40,6 @@ impl From<Failure> for TerminalError {
             Failure::Refused { kind, message } => match kind.as_str() {
                 "not_found" => Self::NoSuchSession,
                 "finished" => Self::HasEnded,
-                "blocked" => Self::IsBlocked,
                 _ => Self::Refused(message),
             },
         }

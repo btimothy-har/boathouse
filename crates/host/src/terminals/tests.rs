@@ -208,40 +208,6 @@ fn a_silent_core_is_told_apart_from_one_that_is_not_there() {
 }
 
 #[test]
-fn typing_is_for_one_short_line_to_an_agent_that_listens() {
-    let core = Standin::start();
-    let terminals = core.terminals();
-    core.has("t1", A, json!({}));
-    core.has("t2", B, json!({ "state": "finished" }));
-    let long = "x".repeat(401);
-    for bad in ["", "  ", "a\nb", "a\u{1b}[A", "a\r", long.as_str()] {
-        assert!(matches!(
-            terminals.type_line(&id(A), bad),
-            Err(TerminalError::BadLine(_))
-        ));
-    }
-    assert_eq!(core.asked("terminal.send"), Vec::<Value>::new());
-    assert_eq!(
-        terminals.type_line(&id(B), "hi"),
-        Err(TerminalError::HasEnded)
-    );
-    terminals.type_line(&id(A), "read your posts").unwrap();
-    assert_eq!(
-        core.asked("terminal.send"),
-        vec![json!({ "terminal": "t1", "text": "read your posts" })]
-    );
-    core.core
-        .lock()
-        .unwrap()
-        .refuse
-        .insert("terminal.send", "blocked");
-    assert_eq!(
-        terminals.type_line(&id(A), "hi"),
-        Err(TerminalError::IsBlocked)
-    );
-}
-
-#[test]
 fn keys_and_the_screen_reach_the_right_terminal() {
     let core = Standin::start();
     let terminals = core.terminals();
@@ -253,6 +219,10 @@ fn keys_and_the_screen_reach_the_right_terminal() {
     assert_eq!(
         core.asked("terminal.keys"),
         vec![json!({ "terminal": "t1", "keys": ["esc"] })]
+    );
+    assert_eq!(
+        terminals.press(&id(B), Key::Escape),
+        Err(TerminalError::HasEnded)
     );
     assert_eq!(terminals.screen(&id(A)), Ok("one\ntwo".into()));
     // More than the screen would turn the mouse wheel in the engine.

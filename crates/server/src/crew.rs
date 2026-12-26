@@ -84,11 +84,9 @@ impl From<TerminalError> for ApiError {
     fn from(error: TerminalError) -> Self {
         let message = error.to_string();
         match error {
-            TerminalError::BadLine(_) => Self::invalid(message),
             TerminalError::NoSuchSession
             | TerminalError::AlreadyStarted
             | TerminalError::HasEnded
-            | TerminalError::IsBlocked
             | TerminalError::CannotStart(_) => Refusal::conflict(message).into(),
             TerminalError::NoCore
             | TerminalError::CoreUnreachable(_)
