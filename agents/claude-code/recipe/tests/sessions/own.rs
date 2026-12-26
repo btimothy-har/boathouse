@@ -41,7 +41,14 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
     let requests = model.requests();
     assert_eq!(requests.len(), 1, "{requests:#?}");
     let system = words(&json!({"content": requests[0]["system"]}));
-    assert!(system.contains(RULES) && system.contains("You are the Foreman of this worksite"));
+    // In the place of Claude Code's own prompt, but for the line that says what it is, and the server's rules after it.
+    let (before, ours) = system
+        .split_once("You are the Foreman of this worksite")
+        .expect("ours");
+    assert!(
+        before.len() < 200 && ours.trim_end().ends_with(RULES),
+        "{system}"
+    );
     let tools = requests[0]["tools"].as_array().expect("tools");
     let has = |name: &str| tools.iter().any(|tool| tool["name"] == name);
     assert!(has("Bash") && has("mcp__hopper__read_ticket"));
@@ -59,9 +66,10 @@ fn tools(request: &Value) -> BTreeSet<&str> {
 
 #[test]
 fn a_role_without_rules_adds_nothing_to_the_system_prompt() {
-    let Some((rig, model)) = support::set_up(&json!({})) else {
+    let Some((mut rig, model)) = support::set_up(&json!({})) else {
         return;
     };
+    rig.role = Role::Operator;
     let server = StandIn::start();
     server.has_no_rules();
     let mut run = rig.run(server, None);
@@ -69,7 +77,12 @@ fn a_role_without_rules_adds_nothing_to_the_system_prompt() {
     assert_eq!(run.end_of(&post).how, Ending::Finished);
     let system = &model.requests()[0]["system"];
     let parts = system.as_array().expect("a system prompt");
-    assert!(!words(&json!({"content": system})).contains(RULES));
+    let said = words(&json!({"content": system}));
+    assert!(!said.contains(RULES) && !said.contains("You are the Foreman"));
+    assert!(
+        said.len() > 1000,
+        "Claude Code's own prompt is gone: {said}"
+    );
     assert!(
         parts
             .iter()

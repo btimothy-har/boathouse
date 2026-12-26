@@ -202,6 +202,8 @@ function tell<T>($: Claude, path: string, body: object, row?: string): Promise<T
 // ---- The session ----
 
 let brief: Brief | undefined;
+/** In the place of Claude Code's own prompt, for a role that has one. */
+let prompt: string | undefined;
 /** Where the main session works. */
 let folder = "";
 let conversation = "";
@@ -333,6 +335,8 @@ async function start($: Claude): Promise<void> {
   await $.env.set("HOPPER_KEY", undefined);
   subagents.model = (await $.env.get("HOPPER_SUBAGENT_MODEL")) || undefined;
   subagents.effort = (await $.env.get("HOPPER_SUBAGENT_EFFORT")) || undefined;
+  const path = await $.env.get("HOPPER_PROMPT");
+  if (path) prompt = await $.fs.read(path, { offset: 0, length: (await $.fs.stat(path)).size });
   await open($);
 }
 
@@ -540,9 +544,10 @@ export function register(on: On): void {
 
   on("prompt.compose", async (_, event, next) => {
     const { sections } = await next(event);
-    if (!brief?.rules) return { sections };
-    const rules = { id: "hopper:rules", text: brief.rules, scope: "session" };
-    return { sections: [...sections, rules] };
+    const ours = (id: string, text: string | null | undefined) =>
+      text ? [{ id: `hopper:${id}`, text, scope: "session" }] : [];
+    const role = ours("role", prompt);
+    return { sections: [...(role.length > 0 ? role : sections), ...ours("rules", brief?.rules)] };
   });
 
   // Claude Code puts the whole prompt of a hook before what the hook found, twice. The code rules are in that prompt.

@@ -115,9 +115,9 @@ linter finds. Try it on real code first: one that is wrong half the time teaches
 
 | | omp | Claude Code |
 | --- | --- | --- |
-| How it gets there | `--system-prompt-template`, in the place of omp's own | `--append-system-prompt-file`, after its own prompt |
+| How it gets there | `--system-prompt-template`, in the place of omp's own | The adapter's `prompt.compose`, in the place of its own but for one line. `HOPPER_PROMPT` says where the file is |
 | What the engine adds to it | `foreman-tail.md` in its recipe: skills, the repository's rules, addresses and commands | Nothing. Those come in the conversation |
-| The standing rules | After it | Before it |
+| The standing rules | After it | After it |
 
 ## Skills and the devil's advocate
 
