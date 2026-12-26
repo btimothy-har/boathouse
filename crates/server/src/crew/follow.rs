@@ -2,7 +2,7 @@
 //!
 //! How an agent is comes from what holds the terminals. No clock here ends an agent or says that it failed.
 
-use super::{Crew, Sight, lock, session_of, why_it_ended};
+use super::{Crew, Sight, lock, session_of, since, why_it_ended};
 use crate::machine::Watching;
 use crate::now;
 use hopper_domain::fleet::{Looked, Standing, Trouble, has_lasted, look_due, waits_for_person};
@@ -238,9 +238,8 @@ impl Crew {
     /// The state that a running operator has been in for long enough to say something about it.
     fn lasting(&self, record: &AgentRecord, at: i64) -> Option<State> {
         let seen = lock(&self.sight).of(session_of(record)?).cloned()?;
-        let since = seen.since_ms.and_then(|ms| i64::try_from(ms).ok());
         let is_operator = matches!(record.person, Person::Operator { .. });
-        (is_operator && has_lasted(since, at)).then_some(seen.state)
+        (is_operator && has_lasted(since(&seen), at)).then_some(seen.state)
     }
 
     /// What keeps a running operator from going on, with what its terminal says.
@@ -341,8 +340,7 @@ impl Crew {
     fn rests(&self, session: &SessionId) -> Option<Option<i64>> {
         let sight = lock(&self.sight);
         let seen = sight.of(session)?;
-        let since = seen.since_ms.and_then(|ms| i64::try_from(ms).ok());
-        matches!(seen.state, State::Idle | State::Done).then_some(since)
+        matches!(seen.state, State::Idle | State::Done).then_some(since(seen))
     }
 
     /// Brings the checkouts of foremen up to date between their turns.

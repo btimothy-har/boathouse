@@ -7,7 +7,7 @@ use crate::{App, attachments, now, random};
 use hopper_domain::fleet::Status;
 use hopper_domain::plans::{ItemAnswer, Stage};
 use hopper_domain::summaries::{self, CUT_TO};
-use hopper_domain::tickets::{TicketNumber, UpdateKind};
+use hopper_domain::tickets::UpdateKind;
 use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
 use hopper_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
 use hopper_engine::wire::ToolResult;
@@ -574,19 +574,12 @@ fn conversation(
     at: &Where,
 ) -> Result<i64, ApiError> {
     match at {
-        Where::Ticket(number) => ticket_conversation(store, caller, worksite, *number),
+        Where::Ticket(number) => {
+            let found = store.ticket(caller, worksite, *number)?;
+            Ok(found.ticket.conversation_id)
+        }
         Where::Channel(name) => Ok(store.channel(caller, worksite, name)?),
     }
-}
-
-fn ticket_conversation(
-    store: &Store,
-    caller: &Caller,
-    worksite: &WorksiteKey,
-    number: TicketNumber,
-) -> Result<i64, ApiError> {
-    let found = store.ticket(caller, worksite, number)?;
-    Ok(found.ticket.conversation_id)
 }
 
 fn text(value: &impl Serialize) -> String {

@@ -80,10 +80,17 @@ impl App {
         work: impl FnOnce(&Store) -> Result<T, ApiError> + Send + 'static,
     ) -> Result<T, ApiError> {
         let store = Arc::clone(&self.store);
-        tokio::task::spawn_blocking(move || work(&store))
-            .await
-            .map_err(|_| ApiError::internal("a request panicked"))?
+        blocking(move || work(&store)).await
     }
+}
+
+/// Runs work that waits for the disk or the machine away from the threads that serve requests.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|_| ApiError::internal("a request panicked"))?
 }
 
 /// 32 random bytes in hex.

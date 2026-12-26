@@ -73,6 +73,11 @@ fn session_of(record: &AgentRecord) -> Option<&SessionId> {
     }
 }
 
+/// Since when a session has been in its state, where that is known.
+fn since(seen: &Session) -> Option<i64> {
+    seen.since_ms.and_then(|ms| i64::try_from(ms).ok())
+}
+
 fn words(error: &StoreError) -> String {
     match error {
         StoreError::Refused(refusal) => refusal.message.clone(),
@@ -242,9 +247,7 @@ impl Crew {
     fn view(&self, record: AgentRecord) -> Agent {
         let sight = lock(&self.sight);
         let seen = session_of(&record).and_then(|session| sight.of(session));
-        let since = seen
-            .and_then(|seen| seen.since_ms)
-            .and_then(|ms| i64::try_from(ms).ok());
+        let known_since = seen.and_then(since);
         let doing = match (seen, &*sight) {
             (Some(seen), _) => state(seen.state.clone()),
             // It goes on by itself once there are terminals again. Until then the person has to know.
@@ -265,7 +268,7 @@ impl Crew {
             {
                 (AgentState::Starting, Some(started_at))
             }
-            Run::Running { .. } => (doing, since),
+            Run::Running { .. } => (doing, known_since),
             Run::Ended { why, at } => (AgentState::Ended { why }, Some(at)),
             Run::Closed { note, at } => (AgentState::Closed { note }, Some(at)),
         };
