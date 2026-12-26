@@ -24,6 +24,7 @@ pub use server::{Agent, Answer, Server};
 pub use two_engines::two_engines;
 pub use upgrade::upgrade;
 
+use hopper_fake_engine::real::is_required;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -142,8 +143,8 @@ impl Rig {
         let found = Command::new("herdr-core").arg("--version").output();
         if !found.is_ok_and(|out| out.status.success()) {
             assert!(
-                std::env::var_os("HOPPER_REQUIRE_CORE").is_none(),
-                "HOPPER_REQUIRE_CORE is set and there is no herdr-core"
+                !is_required("HOPPER_REQUIRE_CORE"),
+                "a core is required and there is no herdr-core"
             );
             eprintln!("skipped: herdr-core is not installed");
             return None;

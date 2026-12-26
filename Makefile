@@ -1,4 +1,4 @@
-.PHONY: check layout fmt lint test web adapter wire build release
+.PHONY: check layout fmt lint test web adapter engines wire build release
 
 # What CI runs.
 check: layout fmt lint test web adapter
@@ -22,6 +22,12 @@ web:
 # The types and lint of every engine's adapter. What they do is tested with their engines.
 adapter:
 	set -e; for each in agents/*/adapter; do (cd $$each && pnpm install --frozen-lockfile && pnpm check); done
+
+# The tests of every engine with the real programs, where a missing one is a failure. The daily workflow runs it.
+engines:
+	failed=0; for each in agents/*/recipe; do \
+		(cd $$each && HOPPER_REQUIRE_ALL=1 cargo test --locked --all-features --no-fail-fast) || failed=1; \
+	done; exit $$failed
 
 # The binary with the web app inside, in target/release/hopper.
 build:
