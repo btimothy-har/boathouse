@@ -9,6 +9,7 @@ use hopper_domain::blueprints::{
     Step, StepKind, Unchecked, Used,
 };
 use hopper_domain::fleet::JobLevel;
+use hopper_domain::sign_in::SignInCode;
 use hopper_domain::tickets::{
     BlueprintChoice, CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
@@ -542,6 +543,20 @@ fn examples() -> String {
         "LinkResponse",
         LinkResponse {
             path: "/sign-in?t=0123456789abcdef".into(),
+        },
+    );
+    out.one(
+        "code",
+        "CodeResponse",
+        CodeResponse {
+            code: SignInCode::mint(12_345),
+        },
+    );
+    out.one(
+        "signIn",
+        "SignIn",
+        SignIn {
+            code: "012 345".into(),
         },
     );
 
