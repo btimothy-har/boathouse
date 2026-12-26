@@ -212,6 +212,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                     .iter()
                     .map(named)
                     .collect::<Result<_, _>>()?,
+                attachments: vec![],
             };
             store.write_post(caller, id, &post, now())?;
             // Airport's controller took "sent" for "stopped", and told the person so (its issue 15).

@@ -18,8 +18,8 @@ pub use agents::{
 };
 pub use changes::{Change, ChangeBody, FeedPosition};
 pub use conversations::{
-    Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead, OpenChannel,
-    Post, PostsResponse, Progress, Receipt, WritePost,
+    Attachment, Conversation, ConversationKind, ConversationsResponse, EditChannel, MarkRead,
+    OpenChannel, Post, PostsResponse, Progress, Receipt, WritePost,
 };
 pub use people::{JobRef, Person};
 pub use plans::{ActOnPlan, Plan, PlansResponse};

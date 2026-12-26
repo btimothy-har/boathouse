@@ -27,6 +27,7 @@ fn post(store: &Store, by: &Caller, conversation: i64, text: &str, to: &[AgentId
         text: text.into(),
         key: None,
         mentions: to.to_vec(),
+        attachments: vec![],
     };
     store
         .write_post(by, conversation, &wanted, 200)
@@ -345,6 +346,7 @@ fn only_somebody_who_can_read_a_post_can_be_named_in_it() {
             text: "hi".into(),
             key: None,
             mentions: vec![AgentId::mint(agent)],
+            attachments: vec![],
         };
         store.write_post(&Caller::Human, conversation, &wanted, 50)
     };
@@ -401,6 +403,7 @@ fn a_direct_line_is_between_the_person_and_one_agent() {
         text: "too late".into(),
         key: None,
         mentions: vec![],
+        attachments: vec![],
     };
     assert_eq!(
         refused(store.write_post(&Caller::Human, line, &late, 80)),

@@ -1249,6 +1249,7 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
         text: text.into(),
         key: None,
         mentions: vec![],
+        attachments: vec![],
     };
     let found = world
         .store

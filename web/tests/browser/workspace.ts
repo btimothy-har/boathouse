@@ -574,6 +574,7 @@ export class Workspace {
       text,
       change,
       receipts,
+      attachments: [],
     };
     conversation.posts.push(post);
     const { id, worksite, about } = conversation;

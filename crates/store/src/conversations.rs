@@ -251,6 +251,9 @@ impl Store {
         wanted: &WritePost,
         now: i64,
     ) -> Result<Post> {
+        if !wanted.attachments.is_empty() {
+            return Err(Refusal::invalid("files cannot be sent yet: send the text alone").into());
+        }
         let text = rules::post(&wanted.text)?;
         let key = wanted.key.as_deref().map(rules::key).transpose()?;
         let author = caller.as_actor();

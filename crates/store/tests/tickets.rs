@@ -131,6 +131,7 @@ fn filing_again_with_the_same_key_files_once() {
         text: "hi".into(),
         key: Some("k1".into()),
         mentions: vec![],
+        attachments: vec![],
     };
     assert_eq!(
         refused(store.write_post(&Human, first.conversation_id, &post, 4)),

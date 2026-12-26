@@ -9,6 +9,8 @@ import type {
   AgentsResponse,
   AssignResponse,
   AssignTicket,
+  Attachment,
+  AttachmentType,
   Change,
   CloseReason,
   Conversation,
@@ -945,7 +947,8 @@ export const posts = {
       "at": 1800000000000,
       "text": "",
       "change": "filed",
-      "receipts": []
+      "receipts": [],
+      "attachments": []
     },
     {
       "id": 21,
@@ -989,6 +992,22 @@ export const posts = {
           "at": 1800000020000,
           "by": 22
         }
+      ],
+      "attachments": [
+        {
+          "id": "at_0000000000000001",
+          "name": "the board.png",
+          "type": "image/png",
+          "size": 34512,
+          "removed_at": null
+        },
+        {
+          "id": "at_0000000000000001",
+          "name": "the board.png",
+          "type": "image/png",
+          "size": 34512,
+          "removed_at": 1800000030000
+        }
       ]
     }
   ],
@@ -1009,8 +1028,29 @@ export const writePost = {
   "key": "a-key-of-its-own",
   "mentions": [
     "ag_0000000000000002"
+  ],
+  "attachments": [
+    "at_0000000000000001"
   ]
 } satisfies WritePost;
+
+export const attachment = {
+  "id": "at_0000000000000001",
+  "name": "the board.png",
+  "type": "image/png",
+  "size": 34512,
+  "removed_at": null
+} satisfies Attachment;
+
+export const attachmentTypes = {
+  "application/octet-stream": true,
+  "application/pdf": true,
+  "image/gif": true,
+  "image/jpeg": true,
+  "image/png": true,
+  "image/webp": true,
+  "text/plain": true,
+} satisfies Record<AttachmentType, true>;
 
 export const markRead = {
   "through": 21

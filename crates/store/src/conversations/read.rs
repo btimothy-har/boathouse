@@ -135,6 +135,7 @@ pub(super) fn posts(
                 text,
                 change: change.as_deref().map(update_kind).transpose()?,
                 receipts: receipts.remove(&id).unwrap_or_default(),
+                attachments: vec![],
             })
         })
         .collect()
