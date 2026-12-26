@@ -86,13 +86,6 @@ pub fn of(role: Role) -> Vec<Tool> {
         "A question for your foreman goes into the ticket: mention it, say what the choices are and which one you \
          would take, and end your turn. The answer starts the next one."
     };
-    // Only what the person writes to a foreman in a ticket reaches it as a post. Everything else is counted.
-    let last_message = if runs_the_board {
-        "Your last message is posted for you only in a ticket where the person wrote to you, unless you post there \
-         yourself, and never in a channel."
-    } else {
-        "When a post started your turn, your last message is posted there for you unless you post there yourself."
-    };
     let act_says = if runs_the_board {
         "Moves a ticket: promote a new one into the queue once the person wants it worked on, rerank it there, claim \
          it, block it, finish it, release it back to the queue, return a finished one to the queue, or close it when \
@@ -174,7 +167,7 @@ pub fn of(role: Role) -> Vec<Tool> {
         ),
         tool(
             POST,
-            &format!("Posts in a conversation. {last_message} {asks}"),
+            &format!("Posts in a conversation. Nothing else you write reaches anybody. {asks}"),
             write,
             if runs_the_board {
                 &["text"]

@@ -253,7 +253,7 @@ pub enum Ending {
 /// said in its own chat, and it may think that somebody does.
 pub fn left_unanswered(ticket: TicketNumber) -> String {
     format!(
-        "You ended your turn without a word in ticket #{ticket}, where you were written to. Nobody there sees what you \
+        "You ended your turn without a word in ticket {ticket}, where you were written to. Nobody there sees what you \
          say here. If they wait for an answer, write it there with post. Otherwise there is nothing to do."
     )
 }
@@ -434,5 +434,11 @@ mod tests {
             count_line(&[idle, waits, ended, ended, waits]),
             "5 updates: 2 Operators stopped, 2 Jobs wait at a dialog, 1 Job idle with work"
         );
+    }
+
+    #[test]
+    fn silence_in_a_ticket_is_told_with_its_number() {
+        let told = left_unanswered(TicketNumber(7));
+        assert!(told.contains(" in ticket #7,"), "{told}");
     }
 }

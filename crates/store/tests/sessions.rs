@@ -161,7 +161,7 @@ fn a_turn_without_a_post_leaves_the_ticket_as_it_was_and_the_agent_hears_of_it_o
     assert_eq!(read(&store, conversation), before);
     let said = hopper_told(&store, &agent);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].contains(&format!("ticket #{number}")) && said[0].contains("with post"));
+    assert!(said[0].contains(&format!("ticket {number},")) && said[0].contains("with post"));
 
     // It has nothing to add. That ends it.
     assert_eq!(next(&store, &session, &[], "m3"), pair("m3", &said[0]));
