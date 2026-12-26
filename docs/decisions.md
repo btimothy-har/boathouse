@@ -630,6 +630,7 @@ ran. That was a guess from the time that had passed.
 - The words are Herdr's: working, idle, blocked and error. Its done counts as idle, since both mean that a turn is over.
   Boathouse adds starting and ended. When Herdr cannot be reached, a Boat "cannot be seen". `list_boats` and what an
   agent hears after a compaction use the same words.
+- **Changed later by the owner:** that line counts one that ended as "1 stopped". The lists still say ended.
 - A change of status alone sends no line. What decision 61 tells is told as before.
 
 ## 76. A place can say where its checkouts go, and which folders are in them

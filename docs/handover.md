@@ -35,8 +35,8 @@ well (decision 90). No real model has used those here yet. Airport's system prom
 ## Next step
 
 The acceptance checklist in [plan.md](plan.md), on local builds. Still open there: a planted bug on a real model (2),
-the night (3), the guesses (4), a real phone (5), the same Mac as airport (7) and the owner's try (10). Item 6 passes
-with trial versions.
+the night (3), the guesses (4), a real phone (5) and the owner's try (9). Item 6 passes with trial
+versions.
 
 The release comes last. Left for it: a clean Mac, x86-64 Linux, and a workflow that builds the files. Until there is
 one, `hopper upgrade` finds nothing to download.

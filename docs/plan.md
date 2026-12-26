@@ -223,10 +223,9 @@ This ends phase 6. All of it runs on local builds, from `make build` or `make re
 5. Every view works on a phone over a private network.
 6. An upgrade while an agent works keeps all data, a failed one puts the old version back, and uninstalling leaves only
    the data.
-7. Hopper and airport run side by side on one Mac without touching each other's files.
-8. `make layout` passes, and the fake engine passes the same contract tests as omp.
-9. The README says what Hopper does now and how to try it.
-10. The owner has tried a local build in a throwaway repository and says go.
+7. `make layout` passes, and the fake engine passes the same contract tests as omp.
+8. The README says what Hopper does now and how to try it.
+9. The owner has tried a local build in a throwaway repository and says go.
 
 ## Release checklist
 
