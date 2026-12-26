@@ -157,7 +157,8 @@ pub async fn serve(
         Arc::clone(&store),
         Arc::new(machine),
         format!("http://{address}"),
-    );
+    )
+    .map_err(|e| format!("take up what the last server left: {e}"))?;
     let following = std::thread::spawn({
         let (crew, stopped) = (Arc::clone(&crew), stopped.clone());
         move || crew.follow(&stopped)

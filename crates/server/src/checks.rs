@@ -96,10 +96,11 @@ impl Crew {
     }
 
     /// Checks that the last server did not finish are run again from the start.
-    pub(crate) fn resume_checks(self: &Arc<Self>) {
-        for due in self.store.due_checks().unwrap_or_default() {
+    pub(crate) fn resume_checks(self: &Arc<Self>) -> Result<(), StoreError> {
+        for due in self.store.due_checks()? {
             self.check_soon(due.plan.id);
         }
+        Ok(())
     }
 
     fn check_soon(self: &Arc<Self>, plan: i64) {

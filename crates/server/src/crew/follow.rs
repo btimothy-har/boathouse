@@ -88,13 +88,14 @@ impl Crew {
     }
 
     /// Agents that were being started when the last server stopped.
-    pub(super) fn settle_starts(&self) {
-        for record in self.store.agents(None, false).unwrap_or_default() {
+    pub(super) fn settle_starts(&self) -> Result<(), StoreError> {
+        for record in self.store.agents(None, false)? {
             if record.run == Run::Preparing {
                 let why = "The server stopped while it was being started. Restart it";
-                let _ = self.store.agent_ended(&record.id, why, now());
+                self.store.agent_ended(&record.id, why, now())?;
             }
         }
+        Ok(())
     }
 
     fn hear(self: &Arc<Self>, news: News) -> Result<(), StoreError> {
