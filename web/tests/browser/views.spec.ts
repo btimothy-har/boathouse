@@ -392,14 +392,32 @@ test("a channel is opened, archived and opened again", async ({ page, server }) 
   await page.getByLabel("Name").fill("release");
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(heading(page)).toHaveText("#release");
-  await page.getByRole("button", { name: "Archive" }).click();
+  const composer = page.getByRole("textbox", { name: "Write in #release" });
+  await composer.fill("Half a sentence");
+  // Not in the channel's bar: on its row in the list, which a phone shows by itself.
+  await expect(page.getByRole("button", { name: /Archive/ })).toHaveCount(0);
+  const channel = page.url();
+  await page.goto("/#/channels");
+  await expect(page.getByRole("button", { name: "More for #general" })).toHaveCount(0);
+  await page.getByRole("button", { name: "More for #release" }).click();
+  await expect(page.getByText("You can open it again.")).toBeVisible();
+  await page.getByRole("button", { name: "Archive #release" }).click();
+  await expect(page.getByRole("link", { name: /release/ })).toHaveCount(0);
+
+  await page.goto(channel);
   await expect(page.getByText("takes no posts")).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
   await page.getByRole("button", { name: "Open it again" }).click();
-  await expect(page.getByRole("textbox", { name: "Write in #release" })).toBeVisible();
-  await page.goto("/#/channels/1");
-  await expect(page.getByRole("textbox", { name: "Write in #general" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Archive" })).toHaveCount(0);
+  await expect(composer).toHaveValue("Half a sentence");
+
+  // The row of an archived channel offers it too.
+  await page.goto("/#/channels");
+  await page.getByRole("button", { name: "More for #release" }).click();
+  await page.getByRole("button", { name: "Archive #release" }).click();
+  await page.getByLabel("Show archived channels").check();
+  await page.getByRole("button", { name: "More for #release" }).click();
+  await page.getByRole("button", { name: "Open #release again" }).click();
+  await expect(page.getByRole("link", { name: /release/ })).not.toContainText("archived");
 });
 
 test("a worksite is a category: general, then its other channels", async ({ page, server }) => {
