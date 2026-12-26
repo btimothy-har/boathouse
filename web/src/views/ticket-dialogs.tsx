@@ -146,7 +146,8 @@ export function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClos
           const jobs = held.agents.flatMap(({ person, state }) =>
             person.kind === "operator" && state !== "closed" ? [person.job] : [],
           );
-          if (jobs.length === 0) return <p>There is no open job here. Open one under Agents.</p>;
+          if (jobs.length === 0)
+            return <p>There is no open job here. Ask the Foreman in a channel to open one.</p>;
           return (
             <Field label="Job">
               <select

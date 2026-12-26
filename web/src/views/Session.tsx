@@ -175,7 +175,8 @@ function SureDialog({
       )}
       {offer === "close" && !job && (
         <p>
-          Nobody hands out tickets here until you start another. Its jobs have to be closed first.
+          Nobody hands out tickets here until another comes online, which your next message in a
+          channel sees to. Its jobs have to be closed first.
         </p>
       )}
     </FormDialog>

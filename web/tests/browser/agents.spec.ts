@@ -193,6 +193,17 @@ test("a ticket is assigned to a job, unless somebody took it meanwhile", async (
   expect(workspace.tickets[0]?.assigned_to?.name).toBe("kestrel");
 });
 
+test("with no job to assign to, the person is told how to get one", async ({ page, server }) => {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.file({ worksite: REPO, title: "Fix it", body: "Why." });
+  workspace.act(REPO, 1, { action: "promote" });
+  await page.goto(`/#/tickets/1?worksite=${encodeURIComponent(REPO)}`);
+  await page.getByRole("button", { name: "Assign" }).click();
+  // Only a Foreman opens jobs. The page of the agents has no button for it.
+  await expect(page.getByRole("dialog")).toContainText("Ask the Foreman in a channel to open one.");
+});
+
 test("an assignment whose answer got lost is made once", async ({ page, server }) => {
   const { workspace } = server;
   workspace.addWorksite(REPO);
