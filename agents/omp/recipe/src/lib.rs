@@ -8,14 +8,12 @@ use hopper_engine::{
     Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, Models, OfferedModel,
     Once, Page, Position, Role, rules, skill_files, skills,
 };
-use hopper_host::run::{CommandRunner, RunOptions, SystemRunner};
+use hopper_host::PrivateFolder;
+use hopper_host::run::{CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
 use serde_json::Value;
-use std::fs::DirBuilder;
 use std::io::{self, BufRead, BufReader};
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const ADAPTER: &str = "omp/adapter.ts";
@@ -47,8 +45,6 @@ const ONCE_SETTINGS: &str = include_str!("../once.yml");
 
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
 const OLDEST: [u32; 3] = [19, 8, 11];
-/// What a program answers when it ran out of time, as the host's runner says it.
-const TIMED_OUT: i32 = 124;
 
 /// Kept out of the way of anything that would ask a person.
 const QUIET: [(&str, &str); 4] = [
@@ -177,32 +173,6 @@ fn subagents(set: &ModelChoice) -> [(String, String); 3] {
         ("HOPPER_EFFORTS", EFFORTS.join(",")),
     ]
     .map(|(name, value)| (name.to_owned(), value))
-}
-
-/// A folder that only this person can read, and that is gone when this is.
-struct Private(PathBuf);
-
-impl Private {
-    fn new() -> io::Result<Self> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("hopper-{}-{number}", std::process::id());
-        let path = std::env::temp_dir().join(name);
-        DirBuilder::new().mode(0o700).create(&path)?;
-        Ok(Self(path))
-    }
-
-    fn write(&self, name: &str, text: &str) -> io::Result<String> {
-        let path = self.0.join(name);
-        std::fs::write(&path, text)?;
-        Ok(path.display().to_string())
-    }
-}
-
-impl Drop for Private {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
 }
 
 impl Engine for Recipe {
@@ -352,7 +322,7 @@ impl Engine for Recipe {
     fn run_once(&self, once: &Once) -> Answered {
         // Through files, since a prompt may be long and one that starts with `@` or `-` would mean something else.
         let write = || {
-            let folder = Private::new()?;
+            let folder = PrivateFolder::new()?;
             let prompt = folder.write("prompt.md", &once.prompt)?;
             let schema = folder.write("schema.json", &once.schema.to_string())?;
             let session = folder.write("session.yml", SESSION_SETTINGS)?;
@@ -371,7 +341,7 @@ impl Engine for Recipe {
             }
         };
         // omp says what it used only in its record of the conversation.
-        let record = folder.0.join("record");
+        let record = folder.path().join("record");
         let record_arg = record.display().to_string();
         let mut args = vec![
             "--print",
@@ -400,7 +370,7 @@ impl Engine for Recipe {
             RunOptions {
                 env: &env,
                 // Without one, our own folder: nobody else's files may join in.
-                cwd: Some(once.cwd.as_ref().unwrap_or(&folder.0)),
+                cwd: Some(once.cwd.as_deref().unwrap_or(folder.path())),
                 timeout: Some(once.limit),
                 stdin_file: Some(Path::new(&prompt)),
                 ends_with_us: true,

@@ -8,6 +8,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
+/// The code of a program that overran its time.
+pub const TIMED_OUT: i32 = 124;
 pub const KILL_GRACE: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,7 +64,7 @@ pub fn exit_code(status: ExitStatus) -> i32 {
 
 fn timed_out(limit: Duration) -> CommandOutput {
     CommandOutput {
-        code: 124,
+        code: TIMED_OUT,
         stdout: String::new(),
         stderr: format!("timed out after {} ms", limit.as_millis()),
     }

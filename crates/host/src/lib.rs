@@ -5,6 +5,7 @@
 
 pub mod git;
 pub mod hold;
+mod private;
 mod random;
 pub mod run;
 pub mod service;
@@ -14,4 +15,5 @@ pub mod terminals;
 mod test_folder;
 pub mod unpack;
 
+pub use private::PrivateFolder;
 pub use random::{Random, SystemRandom};
