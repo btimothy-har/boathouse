@@ -29,7 +29,7 @@ export function Presence({ foreman }: { foreman: Agent | null }) {
   const said = (
     <>
       <span
-        class={`presence-dot ${offline ? "offline" : `agent-${foreman?.state}`}`}
+        class={offline ? "presence-dot" : `presence-dot agent-${foreman?.state}`}
         aria-hidden="true"
       />
       <span class="hidden">Foreman · </span>
