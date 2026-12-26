@@ -24,6 +24,10 @@ Nobody has seen an agent merge a real pull request yet, with a build and a prote
 The web app has the design that the owner settled on a prototype (decision 85): the person talks to Foremen in channels,
 and reads the rest.
 
+Files can go with a post (decision 88). The older posts of a channel are folded into a summary for its Foreman
+(decision 91). One Foreman on DeepSeek V4.1 Flash answered from such a summary. A fold that fails was only seen with
+stand-in models.
+
 Agents of both engines are told of the code rules in `crates/engine/rules` (decision 89). In Claude Code an edit
 waits for Haiku, 1 to 3 seconds in ten edits on the real model. They have three skills and a devil's advocate as
 well (decision 90). No real model has used those here yet. Airport's system prompt waits for the talk about prompts.
@@ -71,8 +75,8 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 
 ## Tests that skip themselves
 
-CI has no omp, no Claude Code and no Herdr core, and maybe no login service. The tests that need one skip themselves there, so run them
-by hand. These settings turn a skip into a failure:
+CI has no omp, no Claude Code and no Herdr core, and maybe no login service. The tests that need one skip themselves
+there, so run them by hand. These settings turn a skip into a failure:
 
 | Needs | Run |
 | --- | --- |
