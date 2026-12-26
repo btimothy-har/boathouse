@@ -1,0 +1,577 @@
+//! A machine that is only in memory, and a crew on it.
+
+use super::*;
+use crate::engines::Runs;
+use crate::machine::{Ready, Watching};
+use hopper_domain::plans::Used;
+use hopper_engine::wire::Reference;
+use hopper_engine::{
+    Answered, Can, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel, Page,
+    Position,
+};
+use hopper_host::git::Removed;
+use hopper_host::terminals::Start;
+use hopper_protocol::AddWorksite;
+use hopper_store::CopyRecord;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
+use tokio::sync::watch;
+
+pub(super) const LIMIT: Duration = Duration::from_secs(77);
+
+/// What every question to the engine takes here.
+pub(super) fn used() -> Used {
+    Used {
+        model: "m".into(),
+        input: 100,
+        output: 10,
+        cache_read: 0,
+        cache_write: 0,
+    }
+}
+
+/// Knows one conversation, `talk`, with two entries.
+pub(super) struct Scripted(pub(super) Arc<Pretend>, String);
+
+impl Engine for Scripted {
+    fn can(&self) -> Can {
+        Can {
+            deliver_while_busy: true,
+            guards: true,
+            tell_subagents_apart: true,
+            efforts: &["little", "much"],
+            subagent_model: true,
+            subagent_effort: true,
+        }
+    }
+
+    fn installed(&self) -> Result<String, EngineError> {
+        match lock(&self.0.0).unusable.get(&self.1) {
+            Some(why) => Err(EngineError::NotInstalled(why.clone())),
+            None => Ok("1".into()),
+        }
+    }
+
+    fn models(&self) -> Result<Vec<OfferedModel>, EngineError> {
+        if self.1 != "first" {
+            return Err(EngineError::Failed("it kept its list".into()));
+        }
+        Ok(vec![OfferedModel {
+            name: "plain".into(),
+            label: "Plain".into(),
+            group: None,
+            efforts: vec!["little".into()],
+        }])
+    }
+
+    fn files(&self) -> Vec<File> {
+        Vec::new()
+    }
+
+    fn command(&self, launch: &Launch) -> Result<Command, EngineError> {
+        lock(&self.0.0).models.push(launch.models.clone());
+        let resume = launch.resume.as_ref().map_or("new", |r| r.0.as_str());
+        if resume == "lost" {
+            return Err(EngineError::NoConversation);
+        }
+        lock(&self.0.0).worked.push(self.1.clone());
+        Ok(Command {
+            program: "engine".into(),
+            args: vec![resume.to_owned()],
+            env: vec![("KEY".into(), launch.key.reveal().to_owned())],
+        })
+    }
+
+    fn transcript(&self, conversation: &Reference, from: Position) -> Result<Page, EngineError> {
+        if conversation.0 == "unwritten" {
+            return Err(EngineError::NoConversation);
+        }
+        let entries = ["one", "two"].map(|text| Entry {
+            at: None,
+            kind: EntryKind::Said {
+                text: format!("{} {text}", conversation.0),
+            },
+        });
+        let from = usize::try_from(from.0).expect("small").min(2);
+        Ok(Page {
+            entries: entries[from..].to_vec(),
+            next: Position(2),
+        })
+    }
+
+    /// Waits for an answer that a test puts there, and changes the files when the test says so.
+    fn run_once(&self, once: &Once) -> Answered {
+        lock(&self.0.0).asked.push(once.clone());
+        lock(&self.0.0).worked.push(format!("{} checks", self.1));
+        let play = until("an answer", || lock(&self.0.0).answers.pop_front());
+        Answered {
+            answer: play(&mut lock(&self.0.0)),
+            used: vec![used()],
+        }
+    }
+}
+
+pub(super) type Play =
+    Box<dyn FnOnce(&mut Memory) -> Result<serde_json::Value, EngineError> + Send>;
+
+#[derive(Default)]
+pub(super) struct Memory {
+    /// Only what it says about models counts.
+    pub(super) settings: crate::Settings,
+    /// What each session was to work with.
+    pub(super) models: Vec<Models>,
+    pub(super) sessions: HashMap<SessionId, Session>,
+    /// What each session was started with: its arguments, its folder and its key.
+    pub(super) started: Vec<(Vec<String>, PathBuf, String)>,
+    pub(super) pressed: Vec<Key>,
+    /// What each session was told about recording.
+    pub(super) recording: Vec<String>,
+    pub(super) copies: Vec<String>,
+    /// What git's hooks recorded and nobody has read yet.
+    pub(super) recorded: Vec<Touch>,
+    /// What is not in the repository any more.
+    pub(super) missing: Vec<Thing>,
+    pub(super) renamed: Option<String>,
+    /// Whether the work of a job that closes has landed.
+    pub(super) landed: bool,
+    /// What was to be cleared away, and what comes of that. It is gone when nothing is said.
+    pub(super) cleared: Vec<Thing>,
+    pub(super) clearing: VecDeque<Cleared>,
+    pub(super) forgotten: Vec<String>,
+    /// Each time a foreman's checkout was to be brought up to date, and whether it might be moved.
+    pub(super) refreshed: Vec<bool>,
+    pub(super) left_behind: Option<LeftBehind>,
+    pub(super) news: VecDeque<News>,
+    /// Why the next copy cannot be made.
+    pub(super) no_copy: Option<String>,
+    pub(super) unreachable: bool,
+    /// Why what holds the terminals does not start, and how often it was seen to.
+    pub(super) no_wake: Option<String>,
+    pub(super) no_put_back: Option<String>,
+    pub(super) woken: usize,
+    /// The engine that is set for each kind of work. The others are done by `first`.
+    pub(super) set: Vec<(Work, String)>,
+    /// The engines that cannot be used, and why.
+    pub(super) unusable: HashMap<String, String>,
+    /// The engine of each start and each check.
+    pub(super) worked: Vec<String>,
+    /// What the engine was asked outside a session, and what it does with the next questions.
+    pub(super) asked: Vec<Once>,
+    pub(super) answers: VecDeque<Play>,
+    /// How the files are, for every working copy.
+    pub(super) files: String,
+    /// Whether the branch is part of the main one, so that git finds no change on it.
+    pub(super) merged: bool,
+}
+
+#[derive(Default)]
+pub(super) struct Pretend(pub(super) Mutex<Memory>);
+
+impl Pretend {
+    pub(super) fn reach(&self) -> Result<MutexGuard<'_, Memory>, TerminalError> {
+        let memory = lock(&self.0);
+        if memory.unreachable {
+            return Err(TerminalError::CoreUnreachable("gone".into()));
+        }
+        Ok(memory)
+    }
+}
+
+pub(super) struct Shared(pub(super) Arc<Pretend>);
+
+pub(super) fn removed(line: String) -> Removed {
+    Removed {
+        path: PathBuf::from("/copy"),
+        line,
+        kept: false,
+        patch_path: None,
+        branch: None,
+        new_branch: None,
+    }
+}
+
+impl Machine for Shared {
+    fn first_engine(&self) -> String {
+        "first".into()
+    }
+
+    fn engines(&self) -> Vec<String> {
+        vec!["first".into(), "second".into()]
+    }
+
+    fn check_limit(&self) -> Duration {
+        LIMIT
+    }
+
+    fn engine_for(&self, _: &WorksiteKey, work: Work) -> String {
+        let set = lock(&self.0.0).set.clone();
+        let mut found = set.into_iter().filter(|(one, _)| *one == work);
+        found.next().map_or("first".into(), |(_, name)| name)
+    }
+
+    fn model_for(&self, worksite: &WorksiteKey, engine: &str, runs: Runs) -> ModelChoice {
+        lock(&self.0.0).settings.model_for(worksite, engine, runs)
+    }
+
+    fn engine(&self, name: &str) -> Result<Ready, String> {
+        Ok(Ready {
+            engine: Arc::new(Scripted(Arc::clone(&self.0), name.to_owned())),
+            env: vec![
+                ("PATH".into(), "/bin".into()),
+                ("KEY".into(), "theirs".into()),
+            ],
+        })
+    }
+
+    fn unpack(&self, _: &dyn Engine) -> Result<PathBuf, String> {
+        Ok(PathBuf::from("/files"))
+    }
+
+    fn make_copy(&self, _: &WorksiteKey) -> Result<CopyRecord, String> {
+        let mut memory = lock(&self.0.0);
+        if let Some(why) = memory.no_copy.take() {
+            return Err(why);
+        }
+        // Folders that are there: the crew looks before it starts a program in one.
+        let path = std::env::temp_dir().display().to_string();
+        memory.copies.push(path.clone());
+        Ok(CopyRecord {
+            path,
+            branch: "job/x".into(),
+            base: "refs/heads/main".into(),
+            subfolder: None,
+        })
+    }
+
+    fn remove_copy(&self, _: &WorksiteKey, _: &CopyRecord) -> String {
+        lock(&self.0.0).copies.pop();
+        "removed".into()
+    }
+
+    fn close_copy(
+        &self,
+        worksite: &WorksiteKey,
+        copy: &CopyRecord,
+        is_ours: &dyn Fn(&str) -> bool,
+    ) -> Result<(Removed, Vec<(String, String)>), String> {
+        assert!(is_ours(&copy.branch), "it was noted when it was made");
+        let line = self.remove_copy(worksite, copy);
+        let landed = lock(&self.0.0).landed;
+        let deleted = landed.then(|| (copy.branch.clone(), "refs/kept/x".to_owned()));
+        Ok((removed(line), deleted.into_iter().collect()))
+    }
+
+    fn has_only_some_folders(&self, _: &WorksiteKey) -> bool {
+        false
+    }
+
+    fn repository(&self, worksite: &WorksiteKey) -> Result<String, String> {
+        Ok(worksite.to_string())
+    }
+
+    fn recording(
+        &self,
+        repository: &str,
+        job: Option<&JobId>,
+        session: &SessionId,
+        count: Option<&str>,
+    ) -> Result<Vec<(String, String)>, String> {
+        let job = job.map_or("no job", JobId::as_str);
+        let words = format!("{repository} {job} {session} {}", count.unwrap_or("0"));
+        Ok(vec![("RECORDING".into(), words)])
+    }
+
+    fn take_records(&self, keep: &dyn Fn(Vec<Touch>) -> Result<(), String>) -> Result<(), String> {
+        let recorded = std::mem::take(&mut lock(&self.0.0).recorded);
+        keep(recorded)
+    }
+
+    fn renamed(&self, _: &str, _: &str) -> Option<String> {
+        lock(&self.0.0).renamed.clone()
+    }
+
+    fn missing(&self, _: &str, things: &[(Thing, i64)]) -> Result<Vec<Thing>, String> {
+        let missing = lock(&self.0.0).missing.clone();
+        let here = things.iter().map(|(thing, _)| thing);
+        Ok(here
+            .filter(|thing| missing.contains(thing))
+            .cloned()
+            .collect())
+    }
+
+    fn clear(&self, _: &str, thing: &Thing, _: i64) -> Result<Cleared, String> {
+        let mut memory = lock(&self.0.0);
+        memory.cleared.push(thing.clone());
+        let usual = match thing {
+            Thing::Worktree(_) => Cleared::Worktree { branch: None },
+            Thing::Branch(name) => Cleared::Branch {
+                kept: format!("refs/kept/{name}"),
+            },
+            Thing::Kept(_) => return Err("not this".into()),
+        };
+        Ok(memory.clearing.pop_front().unwrap_or(usual))
+    }
+
+    fn forget_kept(&self, _: &str, kept: &str) -> Result<(), String> {
+        lock(&self.0.0).forgotten.push(kept.to_owned());
+        Ok(())
+    }
+
+    fn floor_folder(&self, worksite: &WorksiteKey, _: &FloorId) -> Result<PathBuf, String> {
+        Ok(PathBuf::from(worksite.as_str()))
+    }
+
+    fn refresh_floor_folder(
+        &self,
+        _: &WorksiteKey,
+        _: &FloorId,
+        may_move: &dyn Fn() -> bool,
+    ) -> Result<Option<LeftBehind>, String> {
+        let may = may_move();
+        let mut memory = lock(&self.0.0);
+        memory.refreshed.push(may);
+        Ok(memory.left_behind)
+    }
+
+    fn remove_floor_folder(&self, _: &WorksiteKey, _: &FloorId) -> Option<Removed> {
+        Some(removed("the floor's checkout was removed".into()))
+    }
+
+    fn tree(&self, _: &CopyRecord) -> Result<String, String> {
+        Ok(lock(&self.0.0).files.clone())
+    }
+
+    fn put_back(&self, _: &CopyRecord, tree: &str) -> Result<(), String> {
+        let mut memory = lock(&self.0.0);
+        if let Some(why) = memory.no_put_back.clone() {
+            return Err(why);
+        }
+        memory.files = tree.into();
+        Ok(())
+    }
+
+    fn base(&self, _: &CopyRecord) -> Result<String, String> {
+        let memory = lock(&self.0.0);
+        Ok(if memory.merged {
+            memory.files.clone()
+        } else {
+            "the-base".into()
+        })
+    }
+
+    fn changed(&self, _: &CopyRecord, from: &str, to: &str) -> Result<Vec<String>, String> {
+        Ok(vec![format!("{from}-{to}.rs")])
+    }
+
+    fn wake(&self) -> Result<(), String> {
+        let mut memory = lock(&self.0.0);
+        memory.woken += 1;
+        memory.no_wake.clone().map_or(Ok(()), Err)
+    }
+
+    fn socket(&self) -> &Path {
+        Path::new("/core.sock")
+    }
+
+    fn start(&self, start: &Start<'_>) -> Result<(), TerminalError> {
+        let mut memory = self.0.reach()?;
+        let key = start.env["KEY"].clone();
+        memory.recording.push(start.env["RECORDING"].clone());
+        memory
+            .started
+            .push((start.program.to_vec(), start.cwd.to_owned(), key));
+        let session = Session {
+            id: start.session.clone(),
+            state: State::Unknown,
+            since_ms: None,
+        };
+        memory.sessions.insert(session.id.clone(), session);
+        Ok(())
+    }
+
+    fn end(&self, session: &SessionId) -> Result<(), TerminalError> {
+        self.0.reach()?.sessions.remove(session);
+        Ok(())
+    }
+
+    fn list(&self) -> Result<Vec<Session>, TerminalError> {
+        Ok(self.0.reach()?.sessions.values().cloned().collect())
+    }
+
+    fn press(&self, _: &SessionId, key: Key) -> Result<(), TerminalError> {
+        self.0.reach()?.pressed.push(key);
+        Ok(())
+    }
+
+    fn screen(&self, session: &SessionId) -> Result<String, TerminalError> {
+        match self.0.reach()?.sessions.get(session) {
+            Some(_) => Ok("Pick a model\n> _\n\n".into()),
+            None => Err(TerminalError::NoSuchSession),
+        }
+    }
+
+    fn watch(&self) -> Watching {
+        let shared = Arc::clone(&self.0);
+        Box::new(move |_| {
+            let news = lock(&shared.0).news.pop_front();
+            if news.is_none() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            news
+        })
+    }
+}
+
+pub(super) struct World {
+    pub(super) folder: PathBuf,
+    pub(super) machine: Arc<Pretend>,
+    pub(super) store: Arc<Store>,
+    pub(super) crew: Arc<Crew>,
+    pub(super) stop: watch::Sender<bool>,
+}
+
+impl World {
+    pub(super) fn new() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let folder = std::env::temp_dir().join(format!("crew-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let store = Arc::new(Store::open(&folder.join("db")).expect("a store"));
+        let machine = Arc::new(Pretend::default());
+        let (stop, _) = watch::channel(false);
+        let crew = Self::crew(&store, &machine);
+        let world = Self {
+            folder,
+            machine,
+            store,
+            crew,
+            stop,
+        };
+        let worksite = AddWorksite {
+            key: world.worksite(),
+            label: None,
+        };
+        let added = world.store.add_worksite(&Caller::Human, &worksite, 1);
+        added.expect("a worksite");
+        world
+    }
+
+    pub(super) fn crew(store: &Arc<Store>, machine: &Arc<Pretend>) -> Arc<Crew> {
+        let machine = Arc::new(Shared(Arc::clone(machine)));
+        Crew::new(Arc::clone(store), machine, "http://here".into()).expect("a crew")
+    }
+
+    /// The server comes back over the same store and the same machine.
+    pub(super) fn restart_server(&mut self) {
+        self.crew = Self::crew(&self.store, &self.machine);
+    }
+
+    pub(super) fn follow(&self) {
+        let (crew, stopped) = (Arc::clone(&self.crew), self.stop.subscribe());
+        std::thread::spawn(move || crew.follow(&stopped));
+    }
+
+    pub(super) fn worksite(&self) -> WorksiteKey {
+        WorksiteKey::parse(&self.folder.display().to_string()).expect("a worksite")
+    }
+
+    pub(super) fn floor(&self) -> AgentId {
+        let agent = self.crew.open_floor(&Caller::Human, &self.worksite());
+        id(&agent.expect("a floor"))
+    }
+
+    pub(super) fn job(&self, name: &str) -> AgentId {
+        let wanted = OpenJob {
+            worksite: self.worksite(),
+            name: name.into(),
+            level: None,
+        };
+        id(&self.crew.open_job(&Caller::Human, &wanted).expect("a job"))
+    }
+
+    pub(super) fn memory(&self) -> MutexGuard<'_, Memory> {
+        lock(&self.machine.0)
+    }
+
+    pub(super) fn news(&self, news: News) {
+        self.memory().news.push_back(news);
+    }
+
+    /// Everything the machine has, as a new connection tells it.
+    pub(super) fn all(&self) {
+        let all = self.memory().sessions.values().cloned().collect();
+        self.news(News::All(all));
+    }
+
+    /// The session of an agent, once it has one.
+    pub(super) fn session(&self, agent: &AgentId) -> SessionId {
+        until("a session", || {
+            let record = self.store.agent(agent).expect("an agent");
+            let session = session_of(&record).cloned();
+            session.filter(|s| self.memory().sessions.contains_key(s))
+        })
+    }
+
+    /// Its adapter calls from the conversation `talk`.
+    pub(super) fn opened(&self, agent: &AgentId, talk: &str) -> SessionId {
+        let session = self.session(agent);
+        self.store
+            .open_session(&session, talk, now())
+            .expect("open");
+        session
+    }
+
+    pub(super) fn becomes(&self, session: &SessionId, state: State) {
+        let session = Session {
+            id: session.clone(),
+            state,
+            since_ms: Some(7),
+        };
+        let mut memory = self.memory();
+        memory.sessions.insert(session.id.clone(), session.clone());
+        memory.news.push_back(News::One(session));
+    }
+
+    pub(super) fn state(&self, agent: &AgentId) -> AgentState {
+        self.crew.agent(agent).expect("an agent").state
+    }
+
+    pub(super) fn reaches(&self, agent: &AgentId, wanted: &AgentState) {
+        until(&format!("{wanted:?}"), || {
+            (self.state(agent) == *wanted).then_some(())
+        });
+    }
+
+    pub(super) fn ended(&self, agent: &AgentId) -> String {
+        until("the end", || match self.state(agent) {
+            AgentState::Ended { why } => Some(why),
+            _ => None,
+        })
+    }
+}
+
+impl Drop for World {
+    fn drop(&mut self) {
+        self.stop.send_replace(true);
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}
+
+pub(super) fn id(agent: &Agent) -> AgentId {
+    match &agent.person {
+        Person::Foreman { agent_id, .. } | Person::Operator { agent_id, .. } => agent_id.clone(),
+        other => panic!("not an agent: {other:?}"),
+    }
+}
+
+pub(super) fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+    let end = Instant::now() + Duration::from_secs(5);
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(Instant::now() < end, "{what} never came");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}

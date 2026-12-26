@@ -3,6 +3,7 @@
 //! A session repeats a request until it is answered, so each of these can come twice. Nothing here answers with a
 //! refusal that asking again would not change, except that the session was ended.
 
+mod posts;
 mod recap;
 mod tools;
 

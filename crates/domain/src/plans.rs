@@ -3,6 +3,10 @@
 //! One step is open at a time, the first that has not ended. What happens to a plan makes a new one from the old. Only
 //! [`look`] can end a step as checked, and it takes what a checker said.
 
+mod notices;
+
+pub use notices::{Mover, Notices, notices, stop_notice};
+
 use crate::text::{at_most, filled};
 use crate::tickets::{TicketNumber, words};
 use crate::{Caller, FloorId, JobId, Refusal};
@@ -802,92 +806,6 @@ pub fn stop(plan: &Plan, why: &str) -> Result<Plan, Refusal> {
     let mut plan = plan.clone();
     plan.stage = Stage::Stopped { why };
     Ok(plan)
-}
-
-/// Who made a plan go on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Mover {
-    Operator,
-    Checker,
-    Judge(Judge, Verdict),
-}
-
-/// What Hopper tells the two agents who could not know. Whoever made the change has its answer already.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Notices {
-    pub operator: Option<String>,
-    pub foreman: Option<String>,
-}
-
-/// `job` is the name of the plan's job, and `text` what a judge said.
-pub fn notices(before: &Plan, after: &Plan, by: Mover, job: &str, text: &str) -> Notices {
-    let number = before.open_step().map_or(0, |open| open + 1);
-    let ended = after.open_step() != before.open_step();
-    let next = match &after.stage {
-        Stage::Finished => "The plan is finished, so finish its tickets.".to_owned(),
-        Stage::Checking { .. } => {
-            "It is being checked. End your turn, and the result starts the next one.".to_owned()
-        }
-        Stage::Working if ended => {
-            format!("Step {} is open: see read_plan.", number + 1)
-        }
-        Stage::Working => {
-            "See read_plan, answer every open item with answer_items, and end the step again."
-                .to_owned()
-        }
-        Stage::Held { .. } | Stage::Stopped { .. } => String::new(),
-    };
-    let operator = match (by, &after.stage) {
-        (Mover::Operator, _) | (_, Stage::Held { .. } | Stage::Stopped { .. }) => None,
-        (Mover::Checker, _) if ended => Some(format!("Step {number} passed its check. {next}")),
-        (Mover::Checker, _) => Some(format!(
-            "The check of step {number} found something. {next}"
-        )),
-        (Mover::Judge(judge, verdict), _) => {
-            let who = match judge {
-                Judge::Person => "The person",
-                Judge::Foreman => "The foreman",
-            };
-            let did = match verdict {
-                Verdict::Continue => "had the plan go on",
-                Verdict::Approve => "approved",
-                Verdict::Refuse => "refused",
-            };
-            let said = if text.is_empty() {
-                String::new()
-            } else {
-                format!(" They said:\n\n{text}\n\n")
-            };
-            Some(format!("{who} {did} at step {number}.{said} {next}"))
-        }
-    };
-    let foreman = match &after.stage {
-        Stage::Held { because, .. } => {
-            let why = match because {
-                Reason::Declined => {
-                    "its operator will not fix something that the checker says must be"
-                }
-                Reason::NotSettled => "the checker still finds something wrong",
-                Reason::CheckFailed { .. } => "its check gave no result",
-                Reason::ChangeAsked { .. } => "its operator asks to change what it is measured by",
-            };
-            Some(format!(
-                "The plan of {job} is held at step {number}: {why}. See read_plan, look at the work, and answer \
-                 with answer_hold. It waits for you and for nobody else."
-            ))
-        }
-        _ => None,
-    };
-    Notices { operator, foreman }
-}
-
-/// Tells the operator that its plan was stopped.
-pub fn stop_notice(judge: Judge, why: &str) -> String {
-    let who = match judge {
-        Judge::Person => "The person",
-        Judge::Foreman => "The foreman",
-    };
-    format!("{who} stopped your plan. Go on without it, unless this says otherwise:\n\n{why}")
 }
 
 fn checked_goals(goals: &[String]) -> Result<Vec<String>, Refusal> {

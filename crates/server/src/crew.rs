@@ -1,31 +1,26 @@
-//! Runs the agents: starts, stops, restarts and closes them. `follow` hears how they are.
+//! Runs the agents: starts, stops, restarts and closes them. `launch` starts one, `follow` hears how they are, `shown`
+//! says it, and `transcript` reads what was said.
 //!
 //! The store says which agents there should be, the machine says which there are, and this brings the two together. One
 //! thing at a time happens to an agent: whoever starts, ends or closes it holds its lock.
 
 mod follow;
+mod launch;
+mod shown;
+mod transcript;
 
 use crate::answer::ApiError;
-use crate::engines::{Runs, Work};
+use crate::engines::Runs;
 use crate::machine::Machine;
-use crate::{now, random, secret};
-use hopper_domain::fleet::{JobLevel, Looked, Standing, Status, terminal_name, waits_for_person};
-use hopper_domain::plans::Stage;
+use crate::{now, random};
+use hopper_domain::fleet::{JobLevel, Looked};
 use hopper_domain::reminders::Reminders;
-use hopper_domain::{
-    AgentId, Caller, FloorId, JobId, Refusal, SessionId, TokenId, WorksiteKey, printable_line,
-};
-use hopper_engine::wire::{Key as SessionKey, Reference};
-use hopper_engine::{Engine, EngineError, EntryKind, Launch, Models, Position, Role};
-use hopper_host::terminals::{End, Key, Session, Start, State, TerminalError, Wait};
-use hopper_protocol::{
-    Agent, AgentState, AgentTerminal, Copy, EngineState, ModelsOffered, OpenJob, Person, Said,
-    TranscriptEntry, TranscriptResponse, WaitingResponse, WaitsFor,
-};
-use hopper_store::{AgentRecord, NewToken, Run, Store, StoreError};
-use std::collections::{BTreeMap, HashMap};
-use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::PathBuf;
+use hopper_domain::{AgentId, Caller, FloorId, JobId, Refusal, SessionId, WorksiteKey};
+use hopper_engine::{Engine, Models};
+use hopper_host::terminals::{End, Key, Session, TerminalError};
+use hopper_protocol::{Agent, AgentTerminal, EngineState, ModelsOffered, OpenJob, Person};
+use hopper_store::{AgentRecord, Run, Store, StoreError};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::thread;
 
@@ -100,27 +95,6 @@ impl From<TerminalError> for ApiError {
             | TerminalError::Refused(_)
             | TerminalError::Unintelligible(_) => Self::unavailable(message),
         }
-    }
-}
-
-fn state(state: State) -> AgentState {
-    match state {
-        State::Unknown | State::Gone(_) => AgentState::Unknown,
-        State::Idle => AgentState::Idle,
-        State::Working => AgentState::Working,
-        State::Done => AgentState::Done,
-        State::Blocked { on, line } => AgentState::Blocked {
-            on: match on {
-                Wait::Permission => WaitsFor::Permission,
-                Wait::Question => WaitsFor::Question,
-                Wait::SignIn => WaitsFor::SignIn,
-                Wait::Unsaid => WaitsFor::Unsaid,
-            },
-            line: printable_line(&line),
-        },
-        State::Error { line } => AgentState::Failed {
-            line: printable_line(&line),
-        },
     }
 }
 
@@ -244,115 +218,6 @@ impl Crew {
         work()
     }
 
-    fn view(&self, record: AgentRecord) -> Agent {
-        let sight = lock(&self.sight);
-        let seen = session_of(&record).and_then(|session| sight.of(session));
-        let known_since = seen.and_then(since);
-        let doing = match (seen, &*sight) {
-            (Some(seen), _) => state(seen.state.clone()),
-            // It goes on by itself once there are terminals again. Until then the person has to know.
-            (None, Sight::Lost(Some(why))) => AgentState::Failed { line: why.clone() },
-            (None, _) => AgentState::Unknown,
-        };
-        let (state, since) = match record.run {
-            Run::Preparing => (AgentState::Starting, None),
-            // A question at the first start would otherwise look like a slow one.
-            Run::Running {
-                opened: false,
-                started_at,
-                ..
-            } if !matches!(
-                doing,
-                AgentState::Blocked { .. } | AgentState::Failed { .. }
-            ) =>
-            {
-                (AgentState::Starting, Some(started_at))
-            }
-            Run::Running { .. } => (doing, known_since),
-            Run::Ended { why, at } => (AgentState::Ended { why }, Some(at)),
-            Run::Closed { note, at } => (AgentState::Closed { note }, Some(at)),
-        };
-        Agent {
-            person: record.person,
-            worksite: record.worksite,
-            conversation_id: record.conversation_id,
-            state,
-            since,
-            holds: record.holds,
-            copy: record.copy.map(|copy| Copy {
-                path: copy.path,
-                branch: copy.branch,
-            }),
-            level: record.level,
-        }
-    }
-
-    pub fn agents(
-        &self,
-        worksite: Option<&WorksiteKey>,
-        closed: bool,
-    ) -> Result<Vec<Agent>, ApiError> {
-        let found = self.store.agents(worksite, closed)?;
-        Ok(found.into_iter().map(|record| self.view(record)).collect())
-    }
-
-    /// The open jobs of a worksite, and how each is.
-    pub fn jobs(&self, worksite: &WorksiteKey) -> Result<Vec<(Agent, Status)>, ApiError> {
-        let mut found = self.store.agents(Some(worksite), false)?;
-        found.retain(|record| matches!(record.person, Person::Operator { .. }));
-        let jobs = found.into_iter().map(|record| {
-            let status = self.status(&record);
-            (self.view(record), status)
-        });
-        Ok(jobs.collect())
-    }
-
-    fn status(&self, record: &AgentRecord) -> Status {
-        let (session, opened) = match &record.run {
-            Run::Preparing => return Status::Starting,
-            Run::Ended { .. } | Run::Closed { .. } => return Status::Ended,
-            Run::Running {
-                session, opened, ..
-            } => (session, *opened),
-        };
-        match (&*lock(&self.sight), opened) {
-            (Sight::Lost(_), _) => Status::Unseen,
-            (Sight::Clear(live), opened) => match live.get(session).map(|seen| &seen.state) {
-                Some(State::Blocked { .. }) => Status::Blocked,
-                Some(State::Error { .. }) => Status::Error,
-                _ if !opened => Status::Starting,
-                Some(State::Working) => Status::Working,
-                Some(State::Idle | State::Done) => Status::Idle,
-                Some(State::Unknown | State::Gone(_)) | None => Status::Unseen,
-            },
-        }
-    }
-
-    /// What waits for the person, in every worksite.
-    pub fn waiting(&self) -> Result<WaitingResponse, ApiError> {
-        let mut plans = self.store.plans(None, None, false)?;
-        plans.retain(|plan| !matches!(plan.plan.stage, Stage::Working));
-        let mut agents = self.agents(None, false)?;
-        agents.retain(|agent| {
-            let standing = match agent.state {
-                AgentState::Starting | AgentState::Working | AgentState::Unknown => Standing::Busy,
-                AgentState::Idle | AgentState::Done | AgentState::Closed { .. } => Standing::AtRest,
-                AgentState::Blocked { .. }
-                | AgentState::Failed { .. }
-                | AgentState::Ended { .. } => Standing::Stuck,
-            };
-            let plan_waits = plans.iter().any(|plan| plan.operator == agent.person);
-            waits_for_person(standing, !agent.holds.is_empty(), plan_waits)
-        });
-        plans.retain(|plan| matches!(plan.plan.stage, Stage::Held { .. }));
-        plans.reverse();
-        Ok(WaitingResponse { plans, agents })
-    }
-
-    pub fn agent(&self, agent: &AgentId) -> Result<Agent, ApiError> {
-        Ok(self.view(self.store.agent(agent)?))
-    }
-
     pub fn open_floor(
         self: &Arc<Self>,
         who: &Caller,
@@ -374,133 +239,6 @@ impl Crew {
                 .open_job(who, &wanted.worksite, (&wanted.name, level), ids, now())?;
         self.launch_soon(&record.id);
         Ok(self.view(record))
-    }
-
-    /// On a thread of its own, since a working copy can take minutes and nothing waits for it.
-    fn launch_soon(self: &Arc<Self>, agent: &AgentId) {
-        let (crew, agent) = (Arc::clone(self), agent.clone());
-        std::thread::spawn(move || {
-            let mine = crew.lock_of(&agent);
-            let _held = lock(&mine);
-            crew.launch(&agent);
-        });
-    }
-
-    /// Starts an agent that is to run. The caller holds its lock.
-    fn launch(&self, agent: &AgentId) {
-        if let Err(why) = self.try_launch(agent) {
-            // Also when the store fails now: the next start of the server finds an agent without a session.
-            let _ = self.store.agent_ended(agent, &printable_line(&why), now());
-        }
-    }
-
-    fn try_launch(&self, agent: &AgentId) -> Result<(), String> {
-        let store = |e: StoreError| words(&e);
-        let record = self.store.agent(agent).map_err(store)?;
-        if record.run != Run::Preparing {
-            return Ok(());
-        }
-        // Only the engine that had its conversation can go on with it, whatever was set since.
-        let last = self.store.last_talk(agent).map_err(store)?;
-        let work = match &record.person {
-            Person::Operator { .. } => Work::Operator,
-            _ => Work::Foreman,
-        };
-        let engine = match &last {
-            Some(last) => last.engine.clone(),
-            None => self.machine.engine_for(&record.worksite, work),
-        };
-        let ready = self.machine.engine(&engine)?.check()?;
-        let runs = match record.level {
-            Some(level) => Runs::Job(level),
-            None => Runs::Foreman,
-        };
-        // Read afresh at each start, so what the person set meanwhile counts from then on.
-        let models = self.models(&record.worksite, (&engine, ready.engine.as_ref()), runs)?;
-        let (role, cwd) = match &record.person {
-            Person::Operator { job, .. } => {
-                let copy = match record.copy {
-                    Some(copy) => copy,
-                    None => {
-                        let copy = self.machine.make_copy(&record.worksite)?;
-                        self.store.keep_copy(&job.id, &copy, now()).map_err(|e| {
-                            let gone = self.machine.remove_copy(&record.worksite, &copy);
-                            format!("{}. {gone}", words(&e))
-                        })?;
-                        self.note_copy(&record.worksite, &job.id, &copy);
-                        copy
-                    }
-                };
-                let path = PathBuf::from(copy.path);
-                (
-                    Role::Operator,
-                    copy.subfolder.map_or(path.clone(), |sub| path.join(sub)),
-                )
-            }
-            Person::Foreman { floor_id, .. } => (
-                Role::Foreman,
-                self.machine.floor_folder(&record.worksite, floor_id)?,
-            ),
-            Person::Human | Person::Program => return Err("Only an agent can be started".into()),
-        };
-        if !cwd.is_dir() {
-            return Err(format!("Its folder {} is not there", cwd.display()));
-        }
-        self.machine.wake()?;
-        let files = self.machine.unpack(ready.engine.as_ref())?;
-        let secret = secret();
-        let session = SessionId::mint(random());
-        let mut launch = Launch {
-            session: session.clone(),
-            role,
-            cwd: cwd.clone(),
-            files,
-            resume: last.as_ref().map(|last| Reference(last.reference.clone())),
-            server: self.address.clone(),
-            key: SessionKey::new(secret.clone()),
-            models,
-        };
-        let command = match ready.engine.command(&launch) {
-            // Its conversation is gone. What it was told is still in Hopper, so it starts a new one.
-            Err(EngineError::NoConversation) => {
-                launch.resume = None;
-                ready.engine.command(&launch)
-            }
-            other => other,
-        }
-        .map_err(|e| e.to_string())?;
-        let program: Vec<String> = std::iter::once(command.program)
-            .chain(command.args)
-            .collect();
-        let mut env: BTreeMap<String, String> = ready.env.into_iter().chain(command.env).collect();
-        let job = match &record.person {
-            Person::Operator { job, .. } => Some(job),
-            _ => None,
-        };
-        let count = env.get("GIT_CONFIG_COUNT").map(String::as_str);
-        let recording = self.recording(&record.worksite, job.map(|job| &job.id), &session, count);
-        env.extend(recording);
-        // Known to the store before it runs, so that no session is ever a stranger.
-        let token = NewToken {
-            id: TokenId::mint(random()),
-            secret: &secret,
-        };
-        self.store
-            .start_session(&session, agent, &engine, &token, now())
-            .map_err(store)?;
-        let name = terminal_name(&record.worksite, job.map(|job| job.name.as_str()));
-        let start = Start {
-            name: &name,
-            session: &session,
-            program: &program,
-            cwd: &cwd,
-            env: &env,
-        };
-        self.machine.start(&start).map_err(|e| {
-            // It may have started without saying so.
-            let _ = self.machine.end(&session);
-            e.to_string()
-        })
     }
 
     /// Presses a key in an agent's terminal. Escape stops its turn.
@@ -607,66 +345,6 @@ impl Crew {
             Ok(self.store.close_agent(who, agent, note.as_deref(), now())?)
         })?;
         Ok(self.view(record))
-    }
-
-    pub fn transcript(
-        &self,
-        agent: &AgentId,
-        from: Option<&str>,
-    ) -> Result<TranscriptResponse, ApiError> {
-        let empty = TranscriptResponse {
-            entries: Vec::new(),
-            next: String::new(),
-            fresh: true,
-        };
-        self.store.agent(agent)?;
-        let Some(last) = self.store.last_talk(agent)? else {
-            return Ok(empty);
-        };
-        let mut hasher = DefaultHasher::new();
-        last.reference.hash(&mut hasher);
-        let name = format!("{:x}", hasher.finish());
-        let known = from
-            .and_then(|from| from.split_once('.'))
-            .filter(|(which, _)| *which == name)
-            .and_then(|(_, at)| at.parse().ok());
-        let ready = self.machine.engine(&last.engine);
-        let ready = ready.map_err(ApiError::unavailable)?;
-        let from = Position(known.unwrap_or(0));
-        let page = match ready.engine.transcript(&Reference(last.reference), from) {
-            Ok(page) => page,
-            // An engine may write nothing down before the first turn.
-            Err(EngineError::NoConversation) => return Ok(empty),
-            Err(e) => return Err(ApiError::unavailable(e.to_string())),
-        };
-        Ok(TranscriptResponse {
-            entries: page.entries.into_iter().map(entry).collect(),
-            next: format!("{name}.{}", page.next.0),
-            fresh: known.is_none(),
-        })
-    }
-}
-
-fn entry(entry: hopper_engine::Entry) -> TranscriptEntry {
-    TranscriptEntry {
-        at: entry.at,
-        said: match entry.kind {
-            EntryKind::Told { text } => Said::Told { text },
-            EntryKind::Said { text } => Said::Said { text },
-            EntryKind::Thought { text } => Said::Thought { text },
-            EntryKind::Called {
-                call,
-                tool,
-                arguments,
-            } => Said::Called {
-                call,
-                tool,
-                arguments,
-            },
-            EntryKind::Returned { call, text, failed } => Said::Returned { call, text, failed },
-            EntryKind::Shortened { summary } => Said::Shortened { summary },
-            EntryKind::Failed { text } => Said::Failed { text },
-        },
     }
 }
 
