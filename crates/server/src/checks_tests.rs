@@ -122,7 +122,7 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     assert_eq!(first.models.own.model.as_deref(), Some("strict"));
     assert_eq!(
         (first.limit, first.cwd.clone()),
-        (LIMIT, std::env::temp_dir())
+        (LIMIT, Some(std::env::temp_dir()))
     );
     for part in [
         "git diff start drawn",
