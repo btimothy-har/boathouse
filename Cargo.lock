@@ -249,13 +249,11 @@ dependencies = [
 name = "hopper-claude-code"
 version = "0.1.0"
 dependencies = [
- "hopper",
  "hopper-domain",
  "hopper-engine",
  "hopper-fake-engine",
  "hopper-host",
  "hopper-rig",
- "hopper-server",
  "serde_json",
 ]
 

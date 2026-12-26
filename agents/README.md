@@ -21,7 +21,8 @@ Each engine's folder has two halves, and neither names or uses anything in anoth
 - `adapter` is TypeScript that runs inside the engine, which loads it as it is, so it has no build. Check it with
   `pnpm install && pnpm check` in its folder.
 
-The tests run the real engine with a stand-in for its model, and are skipped where the engine is missing.
+The tests run the real engine with a stand-in for its model, and are skipped where the engine is missing. Every engine
+gets the same ones, of the contract and in the binary as it ships, and has its own for what only it does.
 [docs/handover.md](../docs/handover.md) says how to run them all the same.
 
 ## Claude Code
@@ -29,8 +30,8 @@ The tests run the real engine with a stand-in for its model, and are skipped whe
 - **Settings and tools:** in `claude-code/recipe/src/lib.rs`. The code rules become hooks in `code_rules.rs`.
 - **Adapter:** a plugin with one module, `hooks/adapter.ts`, that imports nothing. Check it with
   `claude plugin validate .` too, where Claude Code is installed.
-- **Tests:** the whole binary with Claude Code alone in it is in `recipe/examples`. Two of the contract's tests, of what
-  a post does after Escape, do not fit it, and it has its own for those (decision 77).
+- **Tests:** two of the contract's, of what a post does after Escape, do not fit it, and it has its own for those
+  (decision 77).
 
 ## omp
 
@@ -39,4 +40,4 @@ The tests run the real engine with a stand-in for its model, and are skipped whe
   itself.
 - **Adapter:** two extensions that import only Node's own modules: `adapter.ts`, and `subagents.ts` for the model and
   effort that the person set for subagents.
-- **Tests:** they run in the binary as it ships, and once beside the fake engine. All of the contract's tests fit it.
+- **Tests:** all of the contract's fit it. One more runs it beside the fake engine.

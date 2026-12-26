@@ -1,7 +1,8 @@
 //! The built server on a machine of its own: a private `herdr-core` that nobody is attached to, a home and a
 //! repository, all in folders of their own. The core that a person runs is never touched.
 //!
-//! An engine's crate runs these with a binary that has its engine inside.
+//! An engine's crate writes a function that sets it up and names it in [`server_tests!`], which has every test that all
+//! engines share.
 
 mod by_hand;
 mod comes_back;
@@ -23,6 +24,7 @@ pub use server::{Agent, Answer, Server};
 pub use two_engines::two_engines;
 pub use upgrade::upgrade;
 
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -33,15 +35,42 @@ use std::time::{Duration, Instant};
 /// For anything that is meant to happen. Generous, since a busy machine is slow and a failure is rare.
 pub const PATIENCE: Duration = Duration::from_secs(60);
 
-/// What to ask cargo for: `--bin hopper`, the example with the fake engine, or one of an engine's own crate.
+/// What to ask cargo for: `--bin hopper`, or the example with the fake engine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Binary {
-    WithItsEngine,
+    AsItShips,
     WithTheFake,
-    Example {
-        package: &'static str,
-        name: &'static str,
-    },
+}
+
+/// Makes a test of everything that an engine has to do in the built server. The function answers with a [`Rig`] and
+/// whatever has to outlive it, or with `None` where the engine or Herdr's core is missing. The second argument is the
+/// engine's [`AfterStop`].
+#[macro_export]
+macro_rules! server_tests {
+    ($rig:path, $after_stop:expr) => {
+        $crate::server_tests!($rig:
+            five_agents_outlive_the_server_and_lose_nothing: $crate::phase_2,
+            a_core_that_is_gone_is_started_and_the_agent_goes_on: $crate::comes_back,
+            every_post_arrives_once_and_a_stopped_agent_goes_on:
+                |rig: &$crate::Rig| $crate::phase_3(rig, $after_stop),
+            an_upgrade_leaves_the_agents_working: $crate::upgrade,
+            a_person_works_from_a_terminal: $crate::by_hand,
+            a_workspace_shows_a_foreman_with_its_operators: $crate::in_a_workspace,
+            agents_write_only_where_they_may: $crate::guards,
+            checkouts_go_where_the_person_wants_them_with_what_they_named: $crate::own_folders,
+        );
+    };
+    ($rig:path: $($name:ident: $test:expr),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            if let Some((rig, keep)) = $rig() {
+                // The one that is named last goes first, after a failure too.
+                let _keep = keep;
+                let rig = rig;
+                ($test)(&rig);
+            }
+        })+
+    };
 }
 
 /// `target/debug` or `target/release`. How deep a test's own program lies below it differs between versions of cargo.
@@ -69,20 +98,17 @@ impl Binary {
     /// Builds it, since cargo builds no binary of another crate for a test, and answers with its path.
     /// `HOPPER_TEST_BINARY` is one that is there already, such as a release.
     fn build(self) -> PathBuf {
-        if let (Self::WithItsEngine, Some(ready)) = (self, std::env::var_os("HOPPER_TEST_BINARY")) {
+        if let (Self::AsItShips, Some(ready)) = (self, std::env::var_os("HOPPER_TEST_BINARY")) {
             return ready.into();
         }
         let profile = profile_folder();
-        let (package, what, path): (_, &[&str], _) = match self {
-            Self::WithItsEngine => ("hopper", &["--bin", "hopper"], "hopper".into()),
-            Self::WithTheFake => ("hopper", &["--examples"], "examples/fake-hopper".into()),
-            Self::Example { package, name } => {
-                (package, &["--example", name], format!("examples/{name}"))
-            }
+        let (what, path): (&[&str], _) = match self {
+            Self::AsItShips => (&["--bin", "hopper"], "hopper"),
+            Self::WithTheFake => (&["--examples"], "examples/fake-hopper"),
         };
         let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or("cargo".into()));
         cargo
-            .args(["build", "--quiet", "--locked", "-p", package])
+            .args(["build", "--quiet", "--locked", "-p", "hopper"])
             .args(what)
             .arg("--target-dir")
             .arg(profile.parent().expect("the target folder"));
@@ -109,8 +135,9 @@ pub struct Rig {
 impl Rig {
     /// `None` where the core is not installed. `HOPPER_REQUIRE_CORE=1` makes that a failure instead.
     ///
+    /// The settings name `engine` for every role, so that no test runs on whichever is the default.
     /// `env` is laid over a home of the rig's own, for an engine that needs one with its settings in it.
-    pub fn new(binary: Binary, env: &[(String, String)]) -> Option<Self> {
+    pub fn new(binary: Binary, engine: &str, env: &[(String, String)]) -> Option<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let found = Command::new("herdr-core").arg("--version").output();
         if !found.is_ok_and(|out| out.status.success()) {
@@ -163,7 +190,8 @@ impl Rig {
             .and_then(|free| free.local_addr())
             .expect("a free port")
             .port();
-        let settings = format!("{{\"port\": {port}}}");
+        let engines = json!({"foreman": engine, "operator": engine, "checker": engine});
+        let settings = json!({"port": port, "engines": engines}).to_string();
         // Not in a temporary folder, where every agent may write.
         let lasting = profile_folder()
             .with_file_name("tmp")

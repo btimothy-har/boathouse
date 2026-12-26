@@ -139,19 +139,26 @@ answers and go down, and the contract tests. An engine's crate runs the same tes
 hopper_fake_engine::contract_tests!(rig);
 ```
 
-`crates/host/rig` runs the built server in a private core that nobody is attached to. `hopper_rig::phase_2` is phase
-2's test: five agents at once, one killed, the server killed and started again, and unsaved work kept. The fake runs it
-there and each engine in its own tests, omp's also with every stop that a person's settings can cause. `phase_3` is
-phase 3's: a post to an idle, a busy and a restarted agent, a long turn that is stopped, and an answer in a ticket.
-`upgrade` works on a ticket while its server is upgraded, `comes_back` starts a core again, `two_engines` has two of
-them in one server, `own_folders` has a worksite with its own `copies` setting, and `by_hand` and `in_a_workspace` are a
-person at a terminal.
+`crates/host/rig` runs the built server in a private core that nobody is attached to. An engine's crate gets every test
+there from one list, as the fake does, so a new one covers them all:
 
-An engine's crate can have an example of its own that is the whole binary with that engine alone, and
-`Binary::Example` runs it. `AfterStop` says what the engine does with a post once its turn was stopped.
+```rust
+hopper_rig::server_tests!(rig, AfterStop::TakesPosts);
+```
+
+`rig` makes a `Rig` of the binary as it ships, with the engine's name, which the settings then give to every role.
+`AfterStop` says what the engine does with a post once its turn was stopped. What only one engine does has a test in its
+own crate.
+
+`phase_2` is phase 2's test: five agents at once, one killed, the server killed and started again, and unsaved work
+kept. `phase_3` is phase 3's: a post to an idle, a busy and a restarted agent, a long turn that is stopped, and an
+answer in a ticket. `upgrade` works on a ticket while its server is upgraded, `comes_back` starts a core again,
+`own_folders` has a worksite with its own `copies` setting, `guards` tries to write where an agent may not, and
+`by_hand` and `in_a_workspace` are a person at a terminal. `two_engines` is not in the list. It has two of them in one
+server.
 
 The fake speaks to a real server too, and `crates/hopper/examples/fake-hopper.rs` is the whole binary with it. It
-has omp as well, and `HOPPER_FIRST` puts that first. Give the server `Fake::new(program, folder)` as an engine and
+has omp as well, and the settings say which does what. Give the server `Fake::new(program, folder)` as an engine and
 post `Script::then_say(steps, "words").words()`.
 
 It plays the Checker of a Blueprint too, and follows the first script it finds in what the server asks. Put it into a
