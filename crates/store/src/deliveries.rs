@@ -24,6 +24,8 @@ pub struct Handed {
     pub change: Option<UpdateKind>,
     pub text: String,
     pub attachments: Vec<Attachment>,
+    /// Whether an operator got it as well.
+    pub operator_has_it: bool,
 }
 
 /// What a session gets next.
@@ -320,6 +322,12 @@ fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {
         attachments: attachments::of_posts(db, &[post])?
             .remove(&post)
             .unwrap_or_default(),
+        operator_has_it: db
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM deliveries d JOIN agents a ON a.id = d.agent_id
+                 WHERE d.post_id = ?1 AND a.job_id IS NOT NULL)",
+            )?
+            .query_row([post], |r| r.get(0))?,
     })
 }
 

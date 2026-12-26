@@ -478,13 +478,13 @@ fn what_a_foreman_read_in_the_ticket_is_news_no_longer() {
 #[test]
 fn a_foreman_is_told_to_answer_the_person_where_they_wrote() {
     let job = Job::new();
-    let hint = "\n(The person reads your answer there, not in this chat: write it with post. An Operator that \
-                holds the ticket has it too, and answers it without you.)";
-    let ask = |text: &str| {
-        let general = job.server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
-        let path = format!("/api/v1/conversations/{general}/posts");
+    let hint = "\n(The person reads your answer there, not in this chat: write it with post.)";
+    let ask_in = |conversation: &Value, text: &str| {
+        let path = format!("/api/v1/conversations/{conversation}/posts");
         job.server.post(&path, &json!({"text": text}));
     };
+    let general = job.server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
+    let ask = |text: &str| ask_in(&general, text);
     ask("How far are we?");
     let news = job.good("foreman", "read_posts", json!({}));
     let expected = format!("[from the person, in #general]\nHow far are we?{hint}\n\n[");
@@ -495,4 +495,17 @@ fn a_foreman_is_told_to_answer_the_person_where_they_wrote() {
     assert!(first.ends_with(hint), "{first}");
     let again = job.good("foreman", "read_posts", there);
     assert!(!again.contains(hint), "{again}");
+
+    // In the ticket that its operator holds, that one has the question too.
+    let hint = "\n(The person reads your answer there, not in this chat: write it with post. An Operator that \
+                holds the ticket has it too, and answers it without you.)";
+    let ticket = job.good("foreman", "read_ticket", json!({"number": 1}));
+    let ticket: Value = serde_json::from_str(&ticket).expect("a ticket");
+    ask_in(&ticket["conversation_id"], "Does it print?");
+    let news = job.good("foreman", "read_posts", json!({}));
+    let expected = format!("[from the person, in ticket #1]\nDoes it print?{hint}");
+    assert!(news.starts_with(&expected), "{news}");
+    ask_in(&ticket["conversation_id"], "And twice?");
+    let there = job.good("foreman", "read_posts", json!({"ticket": 1}));
+    assert!(there.ends_with(hint), "{there}");
 }

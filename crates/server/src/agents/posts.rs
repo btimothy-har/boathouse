@@ -20,15 +20,21 @@ const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this 
 const ANSWER_THERE: &str =
     "\n(The person reads your answer there, not in this chat: write it with post.)";
 
-/// The same for what it reads and was not named in. In a ticket, its operator has the post too, and both answered.
-const ANSWER_IF_YOURS: &str = "\n(The person reads your answer there, not in this chat: write it with post. An Operator \
+/// The same for a post that an operator got as well. In real runs both answered.
+const OPERATOR_ANSWERS: &str = "\n(The person reads your answer there, not in this chat: write it with post. An Operator \
                                that holds the ticket has it too, and answers it without you.)";
 
 /// What a foreman is told with a post that it has just read, where it is needed.
-fn reminder(caller: &Caller, author: &Person, change: Option<UpdateKind>) -> &'static str {
+fn reminder(
+    caller: &Caller,
+    author: &Person,
+    change: Option<UpdateKind>,
+    operator_has_it: bool,
+) -> &'static str {
     match (caller, author, change) {
         (Caller::Foreman { .. }, _, Some(UpdateKind::Done)) => LOOK_YOURSELF,
-        (Caller::Foreman { .. }, Person::Human, None) => ANSWER_IF_YOURS,
+        (Caller::Foreman { .. }, Person::Human, None) if operator_has_it => OPERATOR_ANSWERS,
+        (Caller::Foreman { .. }, Person::Human, None) => ANSWER_THERE,
         _ => "",
     }
 }
@@ -108,7 +114,11 @@ fn in_place(
     let all = || posts.iter().map(|shown| shown.post);
     let new = all().filter(|post| news.contains(&post.id));
     let mut reminders: Vec<&str> = new
-        .map(|post| reminder(from.caller, &post.author, post.change))
+        .map(|post| {
+            let mut has_it = post.receipts.iter().map(|receipt| &receipt.agent);
+            let operator_has_it = has_it.any(|agent| matches!(agent, Person::Operator { .. }));
+            reminder(from.caller, &post.author, post.change, operator_has_it)
+        })
         .collect();
     reminders.sort_unstable();
     reminders.dedup();
@@ -167,7 +177,7 @@ pub(super) fn read(
                 .map(|post| {
                     let remind = match post.about {
                         ConversationKind::Direct { .. } => "",
-                        _ => reminder(caller, &post.author, post.change),
+                        _ => reminder(caller, &post.author, post.change, post.operator_has_it),
                     };
                     format!("[{}]\n{}{remind}", heading(post), with_files(app, post))
                 })
