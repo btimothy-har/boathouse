@@ -1,7 +1,8 @@
 //! Just enough HTTP for one request on one connection.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::thread;
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +42,19 @@ fn read(stream: &TcpStream) -> io::Result<(String, Option<String>, String)> {
     reader.read_exact(&mut body)?;
     let body = String::from_utf8(body).map_err(|_| broken("a body in UTF-8"))?;
     Ok((first.trim_end().to_owned(), authorization, body))
+}
+
+/// Serves every connection to a free port of this machine in a thread of its own, for as long as the process lives.
+pub fn listen(serve: impl Fn(&TcpStream) + Clone + Send + 'static) -> SocketAddr {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("an address");
+    thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let serve = serve.clone();
+            thread::spawn(move || serve(&stream));
+        }
+    });
+    address
 }
 
 pub fn receive(stream: &TcpStream) -> io::Result<Request> {

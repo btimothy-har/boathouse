@@ -1,38 +1,27 @@
 //! Stands in for a model: speaks as Anthropic's Messages API does, and plays the script in the newest post.
 
+use hopper_fake_engine::real::Requests;
 use hopper_fake_engine::{Script, Step, http};
 use serde_json::{Value, json};
-use std::net::{TcpListener, TcpStream};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::thread;
+use std::net::TcpStream;
 
 #[derive(Clone, Default)]
 pub struct Model {
-    requests: Arc<Mutex<Vec<Value>>>,
+    requests: Requests,
 }
 
 impl Model {
     /// Answers with the model and the port it listens on.
     pub fn start() -> (Self, u16) {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-        let port = listener.local_addr().expect("an address").port();
         let model = Self::default();
-        let accepting = model.clone();
-        thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let model = accepting.clone();
-                thread::spawn(move || model.serve(&stream));
-            }
-        });
-        (model, port)
+        let serving = model.clone();
+        let address = http::listen(move |stream| serving.serve(stream));
+        (model, address.port())
     }
 
     /// Everything it was asked, oldest first.
     pub fn requests(&self) -> Vec<Value> {
-        self.requests
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.requests.all()
     }
 
     fn serve(&self, stream: &TcpStream) {
@@ -44,10 +33,7 @@ impl Model {
             let _ = http::answer(stream, 404, "application/json", "{}");
             return;
         }
-        let mut requests = self.requests.lock().unwrap_or_else(PoisonError::into_inner);
-        let number = requests.len();
-        requests.push(body.clone());
-        drop(requests);
+        let number = self.requests.add(&body);
         let (block, reason) = match play(&body) {
             Play::Call(name, input) => (
                 json!({"type": "tool_use", "id": format!("toolu_{number}"), "name": name, "input": input}),

@@ -2,36 +2,20 @@
 
 use crate::support;
 use crate::support::model::{Model, words};
-use hopper_engine::wire::{Ending, Guard, TurnEnded};
-use hopper_engine::{Entry, EntryKind, ModelChoice, Models, Once, Position, Role};
+use hopper_engine::wire::{Ending, Guard};
+use hopper_engine::{EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{Rig, Run};
+use hopper_fake_engine::real::{git, play, returned};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
 use hopper_fake_engine::{RED, Script, Step};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
-
-/// Plays one script to its end and answers with the end and the conversation.
-fn play(rig: Rig, script: &Script) -> (Run, TurnEnded, Vec<Entry>) {
-    let mut run = rig.start();
-    let post = run.server.post(&script.words());
-    let end = run.end_of(&post);
-    let entries = run.entries(|kind| matches!(kind, EntryKind::Said { .. }));
-    (run, end, entries)
-}
 
 fn shell(command: &str) -> Step {
     Step::Call {
         tool: "bash".to_owned(),
         arguments: json!({"command": command}),
     }
-}
-
-fn returned(entries: &[Entry]) -> Vec<(String, bool)> {
-    let results = entries.iter().filter_map(|entry| match &entry.kind {
-        EntryKind::Returned { text, failed, .. } => Some((text.clone(), *failed)),
-        _ => None,
-    });
-    results.collect()
 }
 
 /// The requests of the session itself: they offer tools, and questions about the model do not.
@@ -356,16 +340,7 @@ fn a_subagent_writes(
     let (mut rig, model) = support::set_up(&settings)?;
     rig.role = role;
     let work = rig.folder.join("work");
-    let git = |args: &[&str]| {
-        let out = std::process::Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
-            .args(args)
-            .current_dir(&work)
-            .output();
-        let out = out.expect("git");
-        assert!(out.status.success(), "{out:?}");
-        String::from_utf8(out.stdout).expect("text")
-    };
+    let git = |args: &[&str]| git(&work, args);
     // A copy is made of a commit.
     for name in ["here", "not-here"] {
         std::fs::create_dir(work.join(name)).expect("a folder");
@@ -481,19 +456,6 @@ fn a_conversation_from_another_folder_goes_on_in_the_agents_own() {
 fn a_foremans_subagent_publishes_from_its_copy_and_leaves_the_folder_alone() {
     let Some((mut rig, model)) = support::set_up("") else {
         return;
-    };
-    let git = |folder: &std::path::Path, args: &[&str]| {
-        let out = std::process::Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
-            .args(args)
-            .current_dir(folder)
-            .output()
-            .expect("git");
-        assert!(out.status.success(), "{args:?}: {out:?}");
-        String::from_utf8(out.stdout)
-            .expect("text")
-            .trim()
-            .to_owned()
     };
     let work = rig.folder.join("work");
     let main = rig.folder.join("main");
