@@ -20,7 +20,7 @@ const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this 
 const ANSWER_THERE: &str =
     "\n(The person reads your answer there, not in this chat: write it with post.)";
 
-/// The same for a post that an operator got as well. In real runs both answered.
+/// The same for a post in a ticket whose operator got it as well. In real runs both answered.
 const OPERATOR_ANSWERS: &str = "\n(The person reads your answer there, not in this chat: write it with post. An Operator \
                                that holds the ticket has it too, and answers it without you.)";
 
@@ -29,11 +29,11 @@ fn reminder(
     caller: &Caller,
     author: &Person,
     change: Option<UpdateKind>,
-    operator_has_it: bool,
+    operator_answers: bool,
 ) -> &'static str {
     match (caller, author, change) {
         (Caller::Foreman { .. }, _, Some(UpdateKind::Done)) => LOOK_YOURSELF,
-        (Caller::Foreman { .. }, Person::Human, None) if operator_has_it => OPERATOR_ANSWERS,
+        (Caller::Foreman { .. }, Person::Human, None) if operator_answers => OPERATOR_ANSWERS,
         (Caller::Foreman { .. }, Person::Human, None) => ANSWER_THERE,
         _ => "",
     }
@@ -113,13 +113,16 @@ fn in_place(
     };
     let all = || posts.iter().map(|shown| shown.post);
     let new = all().filter(|post| news.contains(&post.id));
-    let mut reminders: Vec<&str> = new
-        .map(|post| {
-            let mut has_it = post.receipts.iter().map(|receipt| &receipt.agent);
-            let operator_has_it = has_it.any(|agent| matches!(agent, Person::Operator { .. }));
-            reminder(from.caller, &post.author, post.change, operator_has_it)
-        })
-        .collect();
+    let mut reminders = Vec::new();
+    for post in new {
+        let operator_answers = app.store.operator_answers(post.id)?;
+        reminders.push(reminder(
+            from.caller,
+            &post.author,
+            post.change,
+            operator_answers,
+        ));
+    }
     reminders.sort_unstable();
     reminders.dedup();
     let shown: Vec<_> = posts.iter().map(|post| post.words(app)).collect();
@@ -177,7 +180,7 @@ pub(super) fn read(
                 .map(|post| {
                     let remind = match post.about {
                         ConversationKind::Direct { .. } => "",
-                        _ => reminder(caller, &post.author, post.change, post.operator_has_it),
+                        _ => reminder(caller, &post.author, post.change, post.operator_answers),
                     };
                     format!("[{}]\n{}{remind}", heading(post), with_files(app, post))
                 })

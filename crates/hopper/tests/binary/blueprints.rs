@@ -508,4 +508,35 @@ fn a_foreman_is_told_to_answer_the_person_where_they_wrote() {
     ask_in(&ticket["conversation_id"], "And twice?");
     let there = job.good("foreman", "read_posts", json!({"ticket": 1}));
     assert!(there.ends_with(hint), "{there}");
+
+    // Once the ticket is finished nobody holds it, and its operator may be gone.
+    let finish = json!({"number": 1, "action": "finish", "text": "Done."});
+    job.good("operator", "act_on_ticket", finish);
+    ask_in(&ticket["conversation_id"], "Is it fast?");
+    let news = job.good("foreman", "read_posts", json!({}));
+    assert!(
+        news.contains("Is it fast?") && !news.contains("An Operator"),
+        "{news}"
+    );
+    ask_in(&ticket["conversation_id"], "And small?");
+    let there = job.good("foreman", "read_posts", json!({"ticket": 1}));
+    assert!(there.ends_with("write it with post.)"), "{there}");
+}
+
+#[test]
+fn a_foreman_answers_itself_when_the_tickets_operator_does_not_run() {
+    let job = Job::new();
+    let ticket = job.good("foreman", "read_ticket", json!({"number": 1}));
+    let ticket: Value = serde_json::from_str(&ticket).expect("a ticket");
+    Store::open(&job.home.path("state/hopper.db"))
+        .expect("open")
+        .agent_ended(&AgentId::mint(2), "It was killed", 5)
+        .expect("end");
+    let path = format!("/api/v1/conversations/{}/posts", ticket["conversation_id"]);
+    job.server.post(&path, &json!({"text": "Does it print?"}));
+    let news = job.good("foreman", "read_posts", json!({}));
+    assert!(
+        news.contains("Does it print?") && !news.contains("An Operator"),
+        "{news}"
+    );
 }

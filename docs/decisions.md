@@ -978,8 +978,8 @@ reaches a conversation was written with a tool, for a Foreman and an Operator, a
   finished its turn without a word there, is told so once, in its direct line. It then posts its answer, or does nothing
   when nobody asked. A turn that was stopped or failed brings no such message.
 - **A Foreman is told with the post that the answer belongs there,** also when the post reaches it whole. A ticket's
-  Operator gets the same post. So a Foreman that was not named in it is told that the Operator answers, where one got
-  it. Without that both did, in 6 of 10 runs.
+  Operator gets the same post. So a Foreman that was not named in it is told that the Operator answers, as long as that
+  one runs and holds the ticket. Without that both did, in 6 of 10 runs.
 - **The end of a turn over news that needs nothing** has no prescribed word any more. omp 19.8.11 takes no turn that
   ends without a word: it asks for an answer up to three times, and an extension cannot turn that off. So the model says
   something, in its own chat, where it disturbs nobody. Claude Code 2.1.355 asks once more and then lets the turn end
