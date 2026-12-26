@@ -14,14 +14,10 @@ import type { PostsResponse, Receipt, WorksiteKey } from "../wire";
 import { changeWords, clock, dayName, personName } from "../words";
 
 /**
- * Whether an element is on the screen of a page that is being looked at, with nothing on top of it. `null` until that
- * is known, which is never before `from`.
+ * Whether an element is on the screen of a page that is being looked at. `null` until that is known, which is never
+ * before `from`.
  */
-function useSeen(
-  target: RefObject<Element | null>,
-  from: boolean,
-  covered: boolean,
-): boolean | null {
+function useSeen(target: RefObject<Element | null>, from: boolean): boolean | null {
   const [seen, setSeen] = useState<boolean | null>(null);
   useEffect(() => {
     if (!target.current || !from) return;
@@ -38,7 +34,7 @@ function useSeen(
       document.removeEventListener("visibilitychange", update);
     };
   }, [target, from]);
-  return seen === null ? null : seen && !covered;
+  return seen;
 }
 
 /** Everything said in one conversation, oldest first. What reaches the screen is marked as read. */
@@ -60,7 +56,7 @@ function PostList({ page, covered }: { page: PostsResponse; covered: boolean }) 
   const end = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(false);
   // While older posts are fetched the end is on the screen, and nobody has read what comes before it.
-  const atEnd = useSeen(end, opened, covered);
+  const atEnd = useSeen(end, opened);
   const marked = useRef(0);
 
   useLayoutEffect(() => setHeld((before) => withNewest(before, page)), [page]);
@@ -91,13 +87,14 @@ function PostList({ page, covered }: { page: PostsResponse; covered: boolean }) 
   const newest = held.posts.at(-1)?.id ?? 0;
   const { id, unread } = conversation;
   useEffect(() => {
-    if (!atEnd || unread === 0 || marked.current >= newest) return;
+    // Being at the end is not having seen it: something may lie on top of all of it.
+    if (!atEnd || covered || unread === 0 || marked.current >= newest) return;
     marked.current = newest;
     api.markRead(id, newest).catch(() => {
       // Nothing is lost: it stays unread, and the next post or visit tries again.
       marked.current = 0;
     });
-  }, [atEnd, unread, newest, id]);
+  }, [atEnd, covered, unread, newest, id]);
 
   const older = useSending(async () => {
     const before = held.posts[0]?.id;

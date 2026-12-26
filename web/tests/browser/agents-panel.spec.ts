@@ -17,8 +17,9 @@ const row = (page: Page, name: string) => panel(page).getByRole("link", { name: 
 const about = (page: Page) => panel(page).getByRole("region", { name: "About this agent" });
 const session = (page: Page, name: string) => panel(page).getByRole("region", { name });
 const close = (page: Page) => panel(page).getByRole("button", { name: "Close the agents" });
+// Hidden ones too: a covered channel keeps what is written in it.
 const writing = (page: Page, channel = "general") =>
-  page.getByRole("textbox", { name: `Write in #${channel}` });
+  page.getByRole("textbox", { name: `Write in #${channel}`, includeHidden: true });
 const closeTicket = async (page: Page, phone: boolean) => {
   await page
     .getByRole("link", { name: phone ? "Back" : "Close the ticket" })
@@ -190,18 +191,27 @@ test("a wide screen remembers the panel, for Channels and for the Board each", a
 }, { project }) => {
   test.skip(project.name === "phone", "a phone starts without it");
   fill(server);
+  const isOpen = async (open: boolean) => {
+    await expect(toggle(page)).toHaveAttribute("aria-pressed", `${open}`);
+    await expect(panel(page)).toHaveCount(open ? 1 : 0);
+  };
+  const visit = async (path: string, open: boolean) => {
+    await page.goto(path);
+    await page.reload();
+    await isOpen(open);
+  };
   await page.goto("/#/channels/1");
   await toggle(page).click();
+  await visit("/#/board", false);
+  await visit("/#/channels/1", true);
+  await toggle(page).click();
+
   await page.goto("/#/board");
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
-  await expect(panel(page)).toHaveCount(0);
-  await page.goto("/#/channels/1");
-  await page.reload();
-  await expect(row(page, "kestrel")).toBeVisible();
   await toggle(page).click();
-  await page.reload();
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
-  await expect(panel(page)).toHaveCount(0);
+  await visit("/#/channels/1", false);
+  await visit("/#/board", true);
+  await toggle(page).click();
+  await visit("/#/board", false);
 });
 
 test("on a narrow window the list of channels gives way", async ({ page, server }, { project }) => {
@@ -383,7 +393,8 @@ const unreadOnChannels = (page: Page) =>
 /** A post that arrives in #general, with the time that it takes to be marked as read if it were. */
 async function arrives(page: Page, server: StandIn, text: string) {
   server.workspace.post(1, text, FOREMAN);
-  await expect(page.getByRole("list", { name: "Posts" }).first()).toContainText(text);
+  // By its class: a covered channel is out of the reach of a screen reader too.
+  await expect(page.locator(".channels-split > .split .post-list")).toContainText(text);
   await page.waitForTimeout(500);
 }
 
@@ -441,4 +452,77 @@ test("beside the panel on a wide screen, what arrives is read", async ({ page, s
   await row(page, "kestrel").click();
   await arrives(page, server, "News beside the panel.");
   await expect.poll(() => read(server)).toBe(true);
+});
+
+/** What lies on top of the channel has all of the screen above the sections: nothing under it shows or can be tapped. */
+const underneath = (page: Page) =>
+  page.evaluate(() => {
+    const above = document.querySelector(".sections")?.getBoundingClientRect().top ?? innerHeight;
+    const found = new Set<string>();
+    for (let x = 2; x < innerWidth; x += 8) {
+      for (let y = 2; y < above; y += 8) {
+        const at = document.elementFromPoint(x, y);
+        if (at && !at.closest(".beside")) found.add(at.outerHTML.slice(0, 80));
+      }
+    }
+    return [...found];
+  });
+
+test("on a phone nothing of a covered channel shows, takes a tap or is reached by keyboard", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name !== "phone", "a wider screen shows the channel beside them");
+  fill(server);
+  for (let number = 1; number <= 40; number += 1) {
+    server.workspace.post(1, `Post ${number} about #1.`, FOREMAN);
+  }
+  // All read, so that the channel opens at its end.
+  const general = server.workspace.conversations.find(({ id }) => id === 1);
+  if (general) general.read_through = general.posts.at(-1)?.id ?? 0;
+  const channel = page.locator(".channels-split > .split");
+  const newest = channel.locator(".to-newest button");
+  const scrolled = () => channel.locator(".from-the-end").evaluate((all) => all.scrollTop);
+  const covered = async (what: string) => {
+    await expect(newest, what).toBeHidden();
+    expect(await underneath(page), what).toEqual([]);
+    for (let press = 0; press < 30; press += 1) {
+      await page.keyboard.press("Tab");
+      const within = await channel.evaluate((all) => all.contains(document.activeElement));
+      expect(within, `${what}, by keyboard`).toBe(false);
+    }
+  };
+  await page.goto("/#/channels/1");
+  await expect.poll(() => server.feeds.size).toBe(1);
+  await expect.poll(() => read(server)).toBe(true);
+
+  // At the end of the channel, where no button is offered.
+  await channel.getByRole("link", { name: "#1" }).last().click();
+  await expect(page.getByRole("region", { name: "#1 Keep the basket" })).toBeVisible();
+  await arrives(page, server, "News under the ticket.");
+  await expect(newest).toHaveCount(0);
+  await covered("under a ticket");
+  await closeTicket(page, true);
+  await page
+    .getByRole("link", { name: /^Foreman · / })
+    .filter({ visible: true })
+    .click();
+  await arrives(page, server, "News under the panel.");
+  await expect(newest).toHaveCount(0);
+  await covered("under a session");
+  await session(page, "Foreman").getByRole("link", { name: "Back" }).click();
+  await covered("under the list of agents");
+  await close(page).click();
+  await expect(newest).toHaveCount(0);
+  await expect.poll(() => read(server)).toBe(true);
+
+  // Further up, where the button is offered: it goes under with the rest, and comes back with the place.
+  await channel.getByText("Post 20 about").scrollIntoViewIfNeeded();
+  await expect(newest).toBeVisible();
+  const left = await scrolled();
+  await toggle(page).click();
+  await covered("under the list, read further up");
+  await close(page).click();
+  await expect(newest).toBeVisible();
+  expect(await scrolled()).toBe(left);
 });
