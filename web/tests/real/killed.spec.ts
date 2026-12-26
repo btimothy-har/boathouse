@@ -27,7 +27,8 @@ test("a run that is killed leaves no process and no folder", async () => {
   const config = join(import.meta.dirname, "killed/playwright.config.ts");
   const run = spawn(process.execPath, [playwright, "test", "--config", config], {
     env: { ...process.env, HOPPER_TEST_FOLDER: folder },
-    stdio: ["ignore", "ignore", "inherit"],
+    // The run ends when its input closes, so nothing is written to it.
+    stdio: ["pipe", "ignore", "inherit"],
     detached: true,
   });
   const ended = new Promise((done) => run.once("exit", done));

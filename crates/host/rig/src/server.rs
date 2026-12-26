@@ -27,9 +27,11 @@ fn read(home: &Path, file: &str) -> String {
 }
 
 impl Server {
-    pub(crate) fn start(mut command: Command, home: &Path) -> Self {
+    /// Says its process id as soon as there is one, before it listens.
+    pub(crate) fn start(mut command: Command, home: &Path, started: impl FnOnce(u32)) -> Self {
         let child = command.arg("serve").stdout(Stdio::piped()).spawn();
         let mut child = child.expect("start the server");
+        started(child.id());
         let mut said = BufReader::new(child.stdout.take().expect("its output"));
         let host = loop {
             let mut line = String::new();
@@ -60,6 +62,7 @@ impl Server {
     }
 
     /// `None` when the system keeps it running.
+    #[cfg(test)]
     pub(crate) fn pid(&self) -> Option<u32> {
         self.child.as_ref().map(Child::id)
     }

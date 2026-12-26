@@ -43,6 +43,14 @@ fn the_run_that_is_killed() {
     let Some(folder) = std::env::var_os(FOLDER) else {
         return;
     };
+    // It is in a process group of its own, so nobody who ends the test below ends this too. That one holds the other end
+    // of the input, which closes with it.
+    std::thread::spawn(|| {
+        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+        Command::new("/bin/sh")
+            .args(["-c", "kill -s KILL 0"])
+            .status()
+    });
     let rig = Rig::new(Binary::WithTheFake, "fake", &[]).expect("a core");
     let server = rig.serve();
     let floor = server.open_floor(&rig.repository);
@@ -66,6 +74,7 @@ fn a_killed_run_leaves_no_process_and_no_folder() {
     let mut run = Command::new(std::env::current_exe().expect("this test"))
         .args(["--exact", "killed::the_run_that_is_killed"])
         .env(FOLDER, &folder)
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .process_group(0)
         .spawn()

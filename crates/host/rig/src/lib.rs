@@ -309,9 +309,8 @@ impl Rig {
     }
 
     pub fn serve(&self) -> Server {
-        let server = Server::start(self.command(&self.program), &self.home);
-        self.keeper.minds(server.pid().expect("its process id"));
-        server
+        let command = self.command(&self.program);
+        Server::start(command, &self.home, |pid| self.keeper.minds(pid))
     }
 }
 
