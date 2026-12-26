@@ -10,6 +10,7 @@
 # It says `ready`, and then reads what the test says, a line each:
 #
 #   server PID   this server of the test runs now
+#   program PID  this command of Hopper runs now, such as `hopper install`. Without a PID, none does
 #   done         the test has stopped its servers
 #
 # When the test ends without `done`, the pipe closes. At the end it says `stopped`, unless the core did not stop.
@@ -60,6 +61,14 @@ finish() {
       *" serve") kill -s KILL "$server" ;;
     esac
   fi
+  # An install goes on without its test, and only once it has ended is all there that has to go. Each of its own waits
+  # has an end, and this one is longer.
+  if [ -n "$program" ]; then
+    for _ in $(seq 600); do
+      kill -s 0 "$program" 2>/dev/null || break
+      sleep 0.2
+    done
+  fi
   # One that was installed is the login service's, which would start it again.
   if [ -n "$HOPPER_HOME" ] && [ -x "$HOPPER_HOME/bin/hopper" ]; then
     "$HOPPER_HOME/bin/hopper" uninstall --stop-agents >/dev/null
@@ -80,6 +89,7 @@ keep() {
   core=$1
   shift
   server=
+  program=
   if [ -n "$core" ] && ! "$core" server start </dev/null >/dev/null; then
     finish "$@" >/dev/null
     return
@@ -88,8 +98,10 @@ keep() {
   while read -r what pid; do
     case $what in
       server) server=$pid ;;
+      program) program=$pid ;;
       done)
         server=
+        program=
         break
         ;;
     esac

@@ -10,6 +10,9 @@ use std::time::Duration;
 const READY: &[&str] = &["idle", "done"];
 
 /// Runs a command as a person does, in a terminal of theirs. That one belongs to no core, and says so of another.
+///
+/// When only the test is killed, an `open` may go on for up to half a minute: that is how long it lets the server and the
+/// terminals disagree. It then ends by itself, and with no server there is nothing that it could start.
 fn types(rig: &Rig, folder: &Path, args: &[&str]) -> Terminal {
     let command = Command {
         program: rig.program.display().to_string(),
