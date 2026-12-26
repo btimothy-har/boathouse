@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// A turn's last words come whole, and refusing long ones would make the session send them
+/// A report has the last words of a turn whole, and refusing long ones would make the session send them
 /// for ever.
 const MAX_REPORT: usize = 8 * 1024 * 1024;
 
@@ -323,7 +323,6 @@ async fn turn_ended(
                 Ending::Stopped => deliveries::Ending::Stopped,
                 Ending::Failed => deliveries::Ending::Failed,
             },
-            last_words: report.answer.as_deref(),
         };
         store.end_turn(&running.session, &ended, now())
     })

@@ -71,7 +71,6 @@ pub(crate) fn say(
         news::deliver(tx, post_id, &agent, way)?;
     }
     if let Actor::Agent(agent) = author
-        && post.origin != Origin::Captured
         && !post.text.is_empty()
     {
         answer_updates(tx, conversation, agent, post_id, now)?;

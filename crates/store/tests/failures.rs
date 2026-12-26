@@ -121,7 +121,6 @@ const WRITES: &[Work] = &[
         let ended = Ended {
             posts: &["first"],
             how: Ending::Finished,
-            last_words: Some("done"),
         };
         s.end_turn(&SessionId::mint(1), &ended, 50)
     }),

@@ -2,11 +2,8 @@
 //! agent's own side says it was taken. Nothing else proves that it landed.
 
 use crate::fleet::Trouble;
-use crate::tickets::UpdateKind;
+use crate::tickets::{TicketNumber, UpdateKind};
 use crate::{Actor, AgentId};
-
-/// How many characters of a turn's last words join the conversation. The session has them all.
-pub const MAX_LAST_WORDS: usize = 32_000;
 
 /// An entry in a conversation, with the facts that decide who hears of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,8 +26,6 @@ pub struct Said<'a> {
 pub enum Origin {
     /// Somebody chose to say it.
     Written,
-    /// The last words of a turn, added by Hopper.
-    Captured,
     /// Hopper tells an agent something that it waits for.
     Told(News),
 }
@@ -90,9 +85,8 @@ pub enum Way {
 
 /// The agents an entry is for, each once.
 ///
-/// A foreman hears of everything in the tickets of its worksite, and of what the person writes in its channels. For
-/// everybody else last words are for nobody, since two agents would answer each other for ever. What Hopper itself
-/// records wakes nobody else either, unless it was written to tell them, and nobody hears of what they wrote
+/// A foreman hears of everything in the tickets of its worksite, and of what the person writes in its channels. What
+/// Hopper itself records wakes nobody else, unless it was written to tell them, and nobody hears of what they wrote
 /// themselves.
 pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
     let records = *said.author == Actor::Program && !matches!(said.origin, Origin::Told(_));
@@ -103,7 +97,7 @@ pub fn recipients(said: Said<'_>) -> Vec<AgentId> {
             found.push(agent.clone());
         }
     };
-    if said.origin != Origin::Captured && !records {
+    if !records {
         let all = said.addressed.into_iter().chain(said.holder);
         all.chain(said.mentioned).for_each(&mut add);
     }
@@ -126,7 +120,7 @@ pub fn way(said: Said<'_>, to: &AgentId, is_foreman: bool) -> Way {
         (Some(change), _) => News::Ticket(change),
         (None, Origin::Told(news)) => news,
         (None, Origin::Written) if by_person => News::Person,
-        (None, Origin::Written | Origin::Captured) => News::Message,
+        (None, Origin::Written) => News::Message,
     })
 }
 
@@ -255,35 +249,13 @@ pub enum Ending {
     Failed,
 }
 
-/// The part of an agent's or a person's words that joins the conversation, and whether that cut them.
-pub fn fitting(words: &str) -> (&str, bool) {
-    let end = words.char_indices().nth(MAX_LAST_WORDS).map(|(at, _)| at);
-    (&words[..end.unwrap_or(words.len())], end.is_some())
-}
-
-/// How a turn answers a post that the agent read in it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Answer<'a> {
-    /// The agent posted there itself, and this is its newest post.
-    Posted(i64),
-    /// Its last words go there. `cut` when they were too long to go there whole.
-    Say { words: &'a str, cut: bool },
-    /// It said nothing, or was cut off. What it had said by then is no answer.
-    None,
-}
-
-/// `own` is the newest post the agent wrote in that conversation since it took the post.
-pub fn answer(ending: Ending, last_words: Option<&str>, own: Option<i64>) -> Answer<'_> {
-    if let Some(own) = own {
-        return Answer::Posted(own);
-    }
-    match last_words.map(str::trim) {
-        Some(words) if ending == Ending::Finished && !words.is_empty() => {
-            let (words, cut) = fitting(words);
-            Answer::Say { words, cut }
-        }
-        _ => Answer::None,
-    }
+/// What an agent is told that was written to in a ticket and finished its turn without a word there. Nobody reads what it
+/// said in its own chat, and it may think that somebody does.
+pub fn left_unanswered(ticket: TicketNumber) -> String {
+    format!(
+        "You ended your turn without a word in ticket #{ticket}, where you were written to. Nobody there sees what you \
+         say here. If they wait for an answer, write it there with post. Otherwise there is nothing to do."
+    )
 }
 
 #[cfg(test)]
@@ -330,15 +302,8 @@ mod tests {
     }
 
     #[test]
-    fn last_words_and_records_wake_nobody() {
-        let [one, two] = [1, 2].map(AgentId::mint);
-        let (author, mentioned) = (Actor::Agent(one), [two.clone()]);
-        let captured = Said {
-            origin: Origin::Captured,
-            holder: Some(&two),
-            ..said(&author, &mentioned)
-        };
-        assert!(recipients(captured).is_empty());
+    fn records_wake_nobody() {
+        let two = AgentId::mint(2);
         let recorded = Said {
             holder: Some(&two),
             ..said(&Actor::Program, &[])
@@ -355,9 +320,7 @@ mod tests {
             (&Actor::Human, Origin::Written, true),
             (&Actor::Program, Origin::Written, true),
             (&theirs, Origin::Written, true),
-            (&theirs, Origin::Captured, true),
             (&own, Origin::Written, false),
-            (&own, Origin::Captured, false),
         ] {
             let entry = Said {
                 origin,
@@ -470,35 +433,6 @@ mod tests {
         assert_eq!(
             count_line(&[idle, waits, ended, ended, waits]),
             "5 updates: 2 Operators stopped, 2 Jobs wait at a dialog, 1 Job idle with work"
-        );
-    }
-
-    #[test]
-    fn only_a_finished_turn_answers_with_its_last_words() {
-        let say = |words, cut| Answer::Say { words, cut };
-        assert_eq!(
-            answer(Ending::Finished, Some(" yes\n"), None),
-            say("yes", false)
-        );
-        let long = "é".repeat(MAX_LAST_WORDS + 1);
-        let kept = "é".repeat(MAX_LAST_WORDS);
-        assert_eq!(
-            answer(Ending::Finished, Some(&long), None),
-            say(&kept, true)
-        );
-        assert_eq!(
-            answer(Ending::Finished, Some(&kept), None),
-            say(&kept, false)
-        );
-        for ending in [Ending::Stopped, Ending::Failed] {
-            assert_eq!(answer(ending, Some("I was abou"), None), Answer::None);
-            assert_eq!(answer(ending, Some("x"), Some(7)), Answer::Posted(7));
-        }
-        assert_eq!(answer(Ending::Finished, Some(" "), None), Answer::None);
-        assert_eq!(answer(Ending::Finished, None, None), Answer::None);
-        assert_eq!(
-            answer(Ending::Finished, Some("Posted it."), Some(7)),
-            Answer::Posted(7)
         );
     }
 }

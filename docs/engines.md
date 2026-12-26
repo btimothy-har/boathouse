@@ -64,8 +64,9 @@ agent runs as the same user and could find it, so the server lets a key do only 
   summaries of its channels with it (decision 91).
   In the middle of a turn omp would take it one step late, or start a turn for it. So its adapter keeps it out of the
   conversation then, and at one place in what the model reads. It waits for the server for two seconds at most.
-- **`turn-ended` names every post that the agent read in the turn,** also in one that a person started by typing. The
-  answer is for all of them.
+- **`turn-ended` names every post that the agent read in the turn,** also in one that a person started by typing. An
+  agent that wrote nothing in a ticket where it was written to is told so. Its last words come too, and are posted
+  nowhere.
 - **A stopped turn is not followed by another.** Whoever pressed Escape has something to say first. Posts that the agent
   had not read by then count for the next turn. Those it had read count for it only if a person starts it by typing.
 - **`taken` comes before a tool call that follows it,** so that what the agent writes counts as an answer to what it
