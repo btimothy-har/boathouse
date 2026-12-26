@@ -1,3 +1,4 @@
+import type { ChildProcess } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,19 +18,48 @@ const test = base.extend<{ folder: string }>({
   },
 });
 
+/** What a program prints that was started and not waited for, as the server is. */
+async function printed(child: ChildProcess): Promise<string> {
+  let all = "";
+  for await (const some of child.stdout ?? []) all += some;
+  return all.trim();
+}
+
+/** As one of Hopper's, since it is not where the system has its programs. */
+async function environmentAsHopper(folder: string): Promise<string> {
+  const program = join(folder, "own/env");
+  await symlink("/usr/bin/env", program);
+  return program;
+}
+
 test("a program inherits nothing, and all its places are the test's", async ({ folder }) => {
-  const apart = await Apart.make(join(folder, "own"), "/usr/bin:/bin");
+  const own = join(folder, "own");
+  await writeFile(join(own, "config/settings.json"), JSON.stringify({ port: 0 }));
+  const program = await environmentAsHopper(folder);
+  const apart = await Apart.make(own, false);
   try {
-    const lines = (await apart.run("/usr/bin/env", [])).split("\n");
-    // macOS adds this one to every program.
-    const names = lines
-      .map((line) => line.split("=")[0])
-      .filter((name) => name !== "__CF_USER_TEXT_ENCODING");
-    expect(names.sort()).toEqual(Object.keys(apart.env).sort());
-    await check(apart.env, [join(folder, "own"), apart.folder]);
+    const started = await apart.start(program, [], { stdio: ["ignore", "pipe", "inherit"] });
+    for (const said of [await apart.run(program, []), await printed(started)]) {
+      const names = said.split("\n").map((line) => line.split("=")[0]);
+      // macOS adds this one to every program.
+      const inherited = names.filter((name) => name !== "__CF_USER_TEXT_ENCODING");
+      expect(inherited.sort()).toEqual(Object.keys(apart.env).sort());
+    }
+    await check(apart.env, [own, apart.folder]);
+    expect(() => Object.assign(apart.env, { HOME: folder })).toThrow("read only");
   } finally {
     await rm(apart.folder, { recursive: true, force: true });
   }
+});
+
+test("a program that would reach the person is not made", async ({ folder }) => {
+  const theirs = join(folder, "theirs");
+  for (const more of [{ HOME: theirs }, { HOPPER_HOME: theirs }, { HC_TERMINAL_ID: "one" }]) {
+    const refused = Apart.make(join(folder, "own"), false, more);
+    await expect(refused).rejects.toThrow("this test could reach what is the person's");
+  }
+  const elsewhere = Apart.make(import.meta.dirname, false);
+  await expect(elsewhere).rejects.toThrow("has to be in the folder for temporary files");
 });
 
 test("an environment that leads to the person is refused", async ({ folder }) => {
@@ -53,6 +83,7 @@ test("an environment that leads to the person is refused", async ({ folder }) =>
     ["SHELL", undefined],
     ["HC_SESSION", undefined],
     ["HC_SESSION", "default"],
+    ["HC_SESSION", "../default"],
     ["HC_SOCKET", join(own, "core.sock")],
     ["HC_TERMINAL_ID", "one"],
   ];
@@ -70,6 +101,15 @@ test("a server that would take the usual port is refused", async ({ folder }) =>
     await writeFile(join(own, "config/settings.json"), JSON.stringify(settings));
     await expect(checkPort(own)).rejects.toThrow(refused);
   }
-  await writeFile(join(own, "config/settings.json"), JSON.stringify({ port: 7000 }));
-  await checkPort(own);
+  const apart = await Apart.make(own, false);
+  try {
+    const program = await environmentAsHopper(folder);
+    await expect(apart.start(program, [])).rejects.toThrow(refused);
+    await expect(apart.run(program, [])).rejects.toThrow(refused);
+    await writeFile(join(own, "config/settings.json"), JSON.stringify({ port: 7000 }));
+    await checkPort(own);
+    expect(await apart.run(program, [])).toContain(`HOPPER_HOME=${own}`);
+  } finally {
+    await rm(apart.folder, { recursive: true, force: true });
+  }
 });

@@ -48,20 +48,50 @@ refuse ".github/dependabot.yml may name an engine only in the line that says whe
 
 refuse "Only crates/host/ may name Herdr:" '(?i)herdr' . ':!crates/host/' "${prose[@]}"
 
+# refuse_in_tests <message> <pattern> <pathspec>...
+# As refuse, but only in tests: whole files of them, and what is below `#[cfg(test)]` in others. The pattern sees a file at
+# once, since a call may go over several lines. Comments are left out.
+refuse_in_tests() {
+  local message=$1 pattern=$2 found
+  shift 2
+  found=$(git ls-files -coz --exclude-standard --deduplicate -- "$@" |
+    PATTERN=$pattern xargs -0 perl -0777 -ne '
+      my $from = $ARGV =~ m{(^|/)(tests|rig|examples)/|tests?(_support)?\.rs$} ? 0
+        : /^#\[cfg\(test\)\]\n(?:#.*\n)*mod \w+ \{/m ? $-[0] : length;
+      s{^(\s*)//.*}{$1}mg;
+      while (/$ENV{PATTERN}/g) {
+        my $at = $-[0];
+        next if $at < $from;
+        my $line = 1 + (substr($_, 0, $at) =~ tr/\n//);
+        my ($text) = substr($_, $at) =~ /(.*)/;
+        print "$ARGV:$line:$text\n";
+      }')
+  if [[ -n $found ]]; then
+    printf '%s\n%s\n\n' "$message" "$found" >&2
+    failed=1
+  fi
+}
+
 # A test's programs could reach the server, the core and the login service of whoever runs it. Only what is named here may be
-# started without the helpers, because it knows nothing of them.
-harmless='"(git|ps|lsof|id|kill|sleep|/bin/sh)"|std::env::current_exe\(|env!\("CARGO(_BIN_EXE_hopper-hold)?"\)'
-harmless+='|std::env::var_os\("CARGO"\)|program\(\)\.expect'
-tests=(crates/host/rig/src crates/host/tests crates/hopper/tests 'agents/*/recipe/tests')
-refuse "A test starts Hopper, the core and the system's services through Apart, Rig or Home (crates/host/rig/src/apart.rs):" \
-  "Command::new\((?!$harmless)" "${tests[@]}" ':!crates/host/rig/src/apart.rs'
-refuse "What says where a test's programs look is set with Apart::with (crates/host/rig/src/apart.rs):" \
-  '\.env\(\s*"(HOME|SHELL|HOPPER_HOME|HC_(?!TERMINAL_)|XDG_)' "${tests[@]}" ':!crates/host/rig/src/apart.rs'
-refuse "A test runs the system's services and the core with a helper's command, and not from a script:" \
-  '^(?!\s*//).*((?<!command\(")(?<!system\(")\b(launchctl|systemctl)\b|herdr-core (server|run|send|kill|attach))' "${tests[@]}"
-refuse "A test starts Hopper and the core through Apart (web/tests/real/apart.ts):" \
-  '(?<![.\w])(spawn|spawnSync|execFile|execFileSync|exec|execSync|fork)\)?\((?!"(git|ps)"|process\.execPath)' \
-  web/tests/real ':!web/tests/real/apart.ts'
+# started without the helpers, because it knows nothing of them. The helpers themselves are left out.
+rust=(crates/ agents/ ':!crates/host/rig/src/apart.rs' ':!crates/engine/fake/src/terminal.rs')
+harmless='"(git|ps|lsof|id|kill|sleep|sh|/bin/sh)"|std::env::current_exe\(|env!\("CARGO(_BIN_EXE_hopper-hold)?"\)'
+harmless+='|std::env::var_os\("CARGO"\)|program\(\)\.expect|0,|code,'
+persons='launchctl|systemctl|herdr-core'
+how="Tests start Hopper, the core and the system's services through Apart, Rig or Home (crates/host/rig/src/apart.rs)"
+refuse_in_tests "$how:" "\bCommand::new\((?!\s*($harmless))" "${rust[@]}"
+refuse_in_tests "$how, and so nothing is asked of the machine itself:" \
+  "\bSystemRunner\b(?<!use crate::run::SystemRunner)(?!\s*\.run\(\s*\"(?!$persons)|\.run\(program|, &shell|, shell|;|\})" \
+  "${rust[@]}" ':!crates/host/src/shell.rs' ':!crates/host/tests/record.rs'
+refuse_in_tests "$how, and not from a script or by another way:" \
+  "(?<!command\()(?<!system\()\"($persons)\"|\"(?=[^\"\n]* )[^\"\n]*\b(launchctl|systemctl|herdr-core (server|run|send|kill|attach))\b|target/(debug|release)[^\"\n]*hopper" \
+  "${rust[@]}" ':!crates/host/src/' ':!crates/host/rig/src/keeper.rs'
+refuse_in_tests "Only the helpers run Hopper in a terminal (crates/host/rig/src/by_hand.rs):" '\bTerminal::run\(' \
+  "${rust[@]}" ':!crates/host/rig/src/by_hand.rs' ':!crates/engine/fake/src/contract.rs'
+web=(web/tests ':!web/tests/real/apart.ts' ':!web/tests/browser.sh')
+refuse_in_tests "Tests start Hopper, the core and the system's services through Apart (web/tests/real/apart.ts):" \
+  '\b(spawn|spawnSync|execFile|execFileSync|execSync|fork)\)?\((?!\s*("(git|ps)"|process\.execPath))|(?<![.\w])exec\(|import (\*|(?!type\b)\w+)[^;]*child_process|require\([^)]*child_process|\b(launchctl|systemctl)\b' \
+  "${web[@]}"
 
 refuse "Only crates/store/ may use SQLite:" '(?i)rusqlite|libsqlite' \
   . ':!crates/store/' ':!Cargo.toml' ':!Cargo.lock' "${prose[@]}"

@@ -9,9 +9,10 @@ import type { Readable, Writable } from "node:stream";
 import { promisify } from "node:util";
 import { test as base, type Page } from "@playwright/test";
 import type { AgentsResponse, Blueprint, BlueprintsResponse } from "../../src/wire";
-import { Apart, checkPort } from "./apart";
+import { Apart, CORE } from "./apart";
 
 export { expect, type Page } from "@playwright/test";
+export { CORE } from "./apart";
 
 /** Asks the server as the open page would, for what the app has no place for. */
 export const ask = <T>(page: Page, path: string, body?: object): Promise<T> =>
@@ -74,9 +75,6 @@ const BINARY = resolve(
 
 /** The same program with an engine in it that does what its posts say. */
 const WITH_FAKE_ENGINE = join(import.meta.dirname, "../../../target/debug/examples/fake-hopper");
-
-/** The program that keeps terminals, for the tests in which agents really run. Without it they skip themselves. */
-export const CORE = process.env.HOPPER_TEST_CORE;
 
 const KEEPER = join(import.meta.dirname, "../../../crates/host/rig/keeper.sh");
 
@@ -158,10 +156,7 @@ export class Hopper {
   static async make(agents: Agents): Promise<Hopper> {
     const hasCore = agents === "in a core";
     const home = await realpath(await mkdtemp(join(tmpdir(), "hopper-web-")));
-    // The server starts what keeps terminals from the login shell's `PATH`. Without a core only the system is on it.
-    const path = hasCore ? process.env.PATH : "/usr/bin:/bin";
-    const apart = await Apart.make(home, path);
-    if (!hasCore) await writeFile(join(apart.env.HOME ?? "", ".profile"), `PATH=${path}\n`);
+    const apart = await Apart.make(home, hasCore);
     const keeper = await Keeper.start(apart, hasCore, [home, apart.folder]);
     // The page has to find the server again at the same address after a restart.
     const port = await freePort();
@@ -185,7 +180,6 @@ export class Hopper {
   }
 
   async start(): Promise<void> {
-    await checkPort(this.home);
     const server = await this.apart.start(this.program, ["serve"], {
       stdio: ["ignore", "pipe", "inherit"],
     });
@@ -212,7 +206,6 @@ export class Hopper {
 
   /** What a command of the program prints. */
   async run(...args: string[]): Promise<string> {
-    await checkPort(this.home);
     return this.apart.run(this.program, args);
   }
 

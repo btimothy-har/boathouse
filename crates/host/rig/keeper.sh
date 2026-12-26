@@ -5,7 +5,7 @@
 #   keeper.sh CORE FOLDER... [-- FOLDER...]
 #
 # CORE is the program that keeps terminals, or empty for a test without one. It is started and stopped in this
-# script's environment. The FOLDERs are removed at the end.
+# script's environment. All the FOLDERs are the test's. Those before `--` are removed at the end.
 #
 # It says `ready`, and then reads what the test says, a line each:
 #
