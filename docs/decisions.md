@@ -961,12 +961,13 @@ nothing from another level. This changes decisions 82 and 91.
 - **Nobody's Job changes its model with the upgrade.** What is set for Job default is copied once into the levels that
   took it, for each worksite and for all. A level of a worksite that is set for all stays empty there, since that
   counted before the worksite's own default. Summaries do change, where no model is set for them.
-- **It happens when the server first starts on a store from before,** ahead of any agent. A new store has nothing to
-  copy. A level that somebody empties afterwards stays empty.
+- **It happens when the server first starts on a store from before,** ahead of any agent, and only writes when a
+  level is missing something. A new store has nothing to copy. A level that somebody empties afterwards stays empty.
 - **The store remembers that it is due, and not the file.** 0.1.0 refuses a file with a field that it does not know, so
   a mark in there would keep it from starting when a failed upgrade is taken back. The filled file means the same to it.
-- **An old backup does not bring it back.** A backup has no settings in it, so a restore keeps what the store that it
-  replaces says about them.
+- **An old backup does not bring it back.** A backup has no settings in it, so what was done to them stays done
+  when the store is replaced. A store that began new has done nothing. An old backup that is restored over one has the
+  copy ahead of it, since the old settings may have come to this machine with it.
 - **When the file cannot be written, the server does not start** and says what to do. Agents would otherwise work with
   another model than the person chose, without a word.
 

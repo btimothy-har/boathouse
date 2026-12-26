@@ -79,9 +79,9 @@ A worksite starts with one channel, `general`, which cannot be archived.
 - A map in a change replaces the whole one. What a change leaves out stays.
 - `setup`, `port` and `hosts` are changed only in the file. A change that names one is refused.
 - `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
-  `job_default`, `job_low`, `checker`, `summary` and `subagents`. `worksite_models` has the same for a worksite. What is
-  `null` in `job_high` or `job_low` comes from `job_default`, what is `null` in `summary` from `job_low`, and any other
-  `null` leaves it to the engine (decision 82).
+  `job_default`, `job_low`, `checker`, `summary` and `subagents`. `worksite_models` has the same for a worksite, and
+  what is `null` there comes from `models`. What is `null` in both leaves it to the engine, but `summary` then takes
+  what `foreman` has. No level of a job takes anything from another one (decision 97).
 - `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
   when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an
   effort of their own.

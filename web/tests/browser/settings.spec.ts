@@ -146,22 +146,24 @@ test("each engine has a model and an effort for each role", async ({ page, serve
   await one.getByLabel("Job default model").selectOption("Model X");
   await one.getByLabel("Job default effort").selectOption("low");
   await one.getByLabel("Job high effort").selectOption("high");
-  // A level that sets nothing takes what the default one has. The other roles do not.
-  await expect(chosen("Job low model")).toHaveText("Not set: Model X");
-  await expect(chosen("Job low effort")).toHaveText("Not set: low");
-  await expect(chosen("Channel summary model")).toHaveText("Not set: Model X");
+  // A level that sets nothing takes nothing from another one. A summary takes what the Foreman has.
+  await expect(chosen("Job low model")).toHaveText("Not set");
+  await expect(chosen("Job low effort")).toHaveText("Not set");
+  await one.getByLabel("Foreman model").selectOption("Tiny");
+  await expect(chosen("Channel summary model")).toHaveText("Not set: Tiny");
   await expect(chosen("Checker effort")).toHaveText("Not set");
-  // Only what the model takes can be chosen, also when the model comes from Job default.
+  // Only what the model takes can be chosen, also when the model comes from the Foreman.
   const efforts = (role: string) => one.getByLabel(`${role} effort`).locator("option");
   await one.getByLabel("Checker model").selectOption("Tiny");
   await expect(efforts("Checker")).toHaveText(["Not set", "low"]);
   await one.getByLabel("Checker model").selectOption("Big");
   await expect(efforts("Checker")).toHaveText(["Not set"]);
-  await expect(efforts("Job low")).toHaveText(["Not set: low", "low", "high"]);
+  await expect(efforts("Channel summary")).toHaveText(["Not set", "low"]);
   const sent = page.waitForRequest((request) => request.method() === "PATCH");
   await save(page).click();
   const mine = {
     ...none,
+    foreman: { model: "a/tiny", effort: null },
     job_high: { model: null, effort: "high" },
     job_default: { model: "a/model:x", effort: "low" },
     checker: { model: "b/big", effort: null },
@@ -194,7 +196,7 @@ test("a worksite has its own models, and shows what holds without them", async (
   await dialog.getByText("Models for one").click();
   const model = (who: string) => dialog.getByLabel(`${who} model`).first();
   await model("Job default").selectOption("Model X");
-  await expect(model("Job high").locator("option:checked")).toHaveText("Not set: Model X");
+  await expect(model("Job high").locator("option:checked")).toHaveText("Not set");
   await expect(model("Job low").locator("option:checked")).toHaveText("Not set: Tiny");
   await dialog.getByLabel("Job default effort").first().selectOption("high");
   await save(dialog).click();

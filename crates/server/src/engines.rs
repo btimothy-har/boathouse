@@ -252,6 +252,17 @@ mod tests {
         );
         let summary = own.model_for(&key("/work/a"), "one", Runs::Summary);
         assert_eq!(summary.model.as_deref(), Some("tiny"));
+
+        // With nothing for the foreman either, nothing of a job comes in.
+        let jobs = r#"{"one": {"job_default": {"model": "m", "effort": "e"},
+                               "job_low": {"model": "s", "effort": "l"}}}"#;
+        let jobs = settings(&format!(
+            r#"{{"models": {jobs}, "worksite_models": {{"/work/a": {jobs}}}}}"#
+        ));
+        for worksite in ["/work/a", "/work/b"] {
+            let summary = jobs.model_for(&key(worksite), "one", Runs::Summary);
+            assert_eq!(summary, ModelChoice::default());
+        }
     }
 
     /// What 0.1.0 gave a job.

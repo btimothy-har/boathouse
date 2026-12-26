@@ -21,12 +21,8 @@ const ROLES: [Role, string][] = [
   ["summary", "Channel summary"],
   ["subagents", "Subagents"],
 ];
-/** Whose model a role takes when it has none of its own, in this order. */
-const BEHIND: Partial<Record<Role, Role[]>> = {
-  job_high: ["job_default"],
-  job_low: ["job_default"],
-  summary: ["job_low", "job_default"],
-};
+/** Whose model a role takes when it has none of its own. */
+const BEHIND: Partial<Record<Role, Role>> = { summary: "foreman" };
 const UNSET: ModelChoice = { model: null, effort: null };
 const NOTHING: ModelsChoice = {
   foreman: UNSET,
@@ -60,8 +56,8 @@ export function ModelFields({
 
   /** What a role gets while its own field is empty. The server looks in the same order. */
   const inherited = (role: Role, field: keyof ModelChoice) => {
-    const behind = (BEHIND[role] ?? []).map((next) => mine[next][field] ?? usual[next][field]);
-    return usual[role][field] ?? behind.find((set) => set !== null) ?? null;
+    const next = BEHIND[role];
+    return usual[role][field] ?? (next ? (mine[next][field] ?? usual[next][field]) : null);
   };
   const unset = (role: Role, field: keyof ModelChoice) => {
     const set = inherited(role, field);

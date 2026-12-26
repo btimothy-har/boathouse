@@ -70,3 +70,26 @@ fn a_file_that_cannot_be_written_stops_the_start_until_it_can() {
     assert!(home.serve().stop());
     assert_eq!(settings(&home)["models"]["one"]["job_low"]["model"], "m");
 }
+
+#[test]
+fn a_file_that_needs_no_copy_does_not_have_to_be_writable() {
+    let model = json!({"model": "m"});
+    let every = json!({"job_high": model, "job_default": model, "job_low": model});
+    for models in [every, json!({"foreman": model, "job_high": model})] {
+        let as_it_was = json!({"port": 0, "models": {"one": models}});
+        let home = from_0_1_0(&as_it_was);
+        std::fs::create_dir(home.path("config/settings.part")).expect("in the way");
+        assert!(home.serve().stop());
+        assert_eq!(settings(&home), as_it_was);
+    }
+}
+
+#[test]
+fn settings_that_move_to_another_machine_with_a_backup_are_filled_there() {
+    let home = Home::new();
+    assert!(home.serve().stop());
+    write(&home, &only_default());
+    home.say(&["restore", OLD]);
+    assert!(home.serve().stop());
+    assert_eq!(settings(&home)["models"]["one"]["job_high"]["model"], "m");
+}

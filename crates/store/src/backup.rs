@@ -1,6 +1,6 @@
 //! Copies of the store, and putting one back.
 
-use crate::{Result, Store, StoreError, changes, migrate, settings_due};
+use crate::{Result, Store, StoreError, changes, migrate, settings_upgrades};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use std::ffi::OsString;
 use std::fmt::Display;
@@ -112,9 +112,9 @@ fn prepare(from: &Path, staged: &Path, path: &Path, now: i64) -> Result<()> {
         return Err(broken("restore", from, "it is not a copy of a store"));
     }
     migrate::migrate(&mut db)?;
-    // The settings are not in the copy. What was done to them stays done, however old the copy is.
-    if settings_due::is_over_in(path) {
-        settings_due::clear(&db)?;
+    // The settings are not in the copy. What was done to them here stays done, however old the copy is.
+    if settings_upgrades::job_levels_done_in(path) {
+        settings_upgrades::job_levels_done(&db)?;
     }
 
     // A cursor that a client still holds must not look valid again. Change ids go up by far less than one in a
