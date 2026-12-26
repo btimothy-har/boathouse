@@ -50,6 +50,11 @@
   --control-room: 1.25;
 }
 
+/* Today's columns are wider. With any more of either setting, five of them no longer fit. */
+:root[data-text="small"][data-spacing="tight"] {
+  --column-least: 13.5rem;
+}
+
 /* A phone has less width to give away, and its controls are as tall as a finger already. */
 @media (max-width: 47.99rem) {
   :root {
