@@ -47,6 +47,19 @@ make wire    # after changing crates/protocol: the examples the web app's types 
 - Releases and packages wait for the owner's yes.
 - This repository is public. Keep names of machines, people and private projects out of it.
 
+## Releases
+
+A tag makes a release, and only the owner decides on one. Pushing `v<version>` starts `.github/workflows/release.yml`:
+
+1. The tag has to be a commit of main and the version in `Cargo.toml`.
+2. `make release` builds the file for macOS on Apple silicon and for Linux on x86-64 and arm64, each on its own kind of
+   machine. `SHA256SUMS` covers all three.
+3. It signs where the files come from, and makes a draft release with them. Nothing is public until the owner publishes
+   the draft. `scripts/install.sh`, which `hopper upgrade` runs too, takes the newest release that is public.
+
+`gh workflow run release.yml` builds the same files, keeps them for a week and publishes nothing. To try them, serve
+their folder and point `HOPPER_RELEASES` at it.
+
 ## Boundaries that `make layout` checks
 
 - Only an engine's own folder in `agents` names it, its flags, file paths or session ids. The binary links the engines,

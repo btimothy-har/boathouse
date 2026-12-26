@@ -218,7 +218,8 @@ fn release(home: &Home, version: &str) {
     let pack = "chmod +x hopper; os=linux; [ \"$(uname -s)\" = Darwin ] && os=macos
         arch=$(uname -m); [ \"$arch\" = arm64 ] && arch=aarch64; file=hopper-$os-$arch.tar.gz
         tar -czf $file hopper
-        if command -v sha256sum; then sha256sum $file; else shasum -a 256 $file; fi | tail -1 >$file.sha256";
+        if command -v sha256sum; then sha256sum $file; else shasum -a 256 $file; fi >sum
+        (echo 0 hopper-other.tar.gz; cat sum) >SHA256SUMS";
     let packed = Command::new("/bin/sh")
         .args(["-c", pack])
         .current_dir(&folder)
