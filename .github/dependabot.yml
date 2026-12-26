@@ -45,8 +45,8 @@ updates:
     cooldown:
       default-days: 5
 
-  # The pins of the programs that the engines' tests run: the newest of each, every day, weekends too, with no wait. Each
-  # has a pull request of its own, which merges itself when it is green (.github/workflows/pins.yml).
+  # The pins of the programs that the engines' tests run: the newest of each, every day, weekends too, with no wait.
+  # Each has a pull request of its own, which merges itself when it is green (.github/workflows/pins.yml).
   - package-ecosystem: npm
     directories:
       - /agents/*/pinned
