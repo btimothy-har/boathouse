@@ -12,6 +12,7 @@ import { SessionPage } from "../views/Session";
 import { TicketBeside } from "../views/Ticket";
 import type { AgentId } from "../wire";
 import { isStuck } from "../words";
+import { ArchiveSwitch, ChannelMore, useArchivePlace } from "./Archive";
 import "./dock.css";
 
 const KEY = "hopper:agents-panel";
@@ -38,6 +39,7 @@ export function ChannelsMock({
 }) {
   useTitle(conversation ? null : "Channels");
   const [open, setOpen] = useState(readOpen);
+  const [place, setPlace] = useArchivePlace();
   const remember = (next: boolean) => {
     setOpen(next);
     try {
@@ -89,11 +91,21 @@ export function ChannelsMock({
     // biome-ignore lint/a11y/noStaticElementInteractions: it only changes where the links inside lead
     // biome-ignore lint/a11y/useKeyWithClickEvents: a key on a link is a click
     <div class={parts.filter(Boolean).join(" ")} onClick={beside}>
-      <Split name="Conversations" list={<Sidebar open={conversation} />}>
+      <Split
+        name="Conversations"
+        list={
+          <Sidebar
+            open={conversation}
+            more={place === "list" ? (channel) => <ChannelMore channel={channel} /> : undefined}
+            foot={<ArchiveSwitch place={place} onChange={setPlace} />}
+          />
+        }
+      >
         {conversation && (
           <OpenConversation
             key={conversation}
             id={conversation}
+            archives={place === "bar"}
             tools={<AgentsToggle on={shown} onToggle={toggle} />}
           />
         )}

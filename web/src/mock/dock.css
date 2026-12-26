@@ -118,3 +118,78 @@
   order: 1;
   width: 100%;
 }
+
+.channel-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Archive, on the row of its channel */
+.sidebar li:has(.channel-more, .channel-more-none) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.channel-seldom {
+  grid-column: 1 / -1;
+  padding: 0.375rem 0.5rem 0.5rem 1.25rem;
+}
+
+.sidebar .channel-seldom .quiet {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  font-size: 0.8125rem;
+}
+
+/* With a mouse it shows on the row that is pointed at, open or reached by the keyboard. A finger sees all of them. */
+@media (hover: hover) {
+  .sidebar
+    li:not(:hover, :focus-within, :has([aria-current], [aria-expanded="true"]))
+    .channel-more {
+    opacity: 0;
+  }
+}
+
+.archive-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--warning);
+  color: var(--on-warning);
+}
+
+.channel-more-none {
+  width: 1.75rem;
+}
+
+/* With Archive in the bar there is not always room for all of it. The channel's name goes last. */
+.split-detail {
+  container-type: inline-size;
+}
+
+@container (max-width: 36rem) {
+  .page-head:has(.channel-tools > .button:not(.agents-toggle)) .worksite-name {
+    display: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .channel-more-none {
+    width: 2.75rem;
+  }
+
+  .channel-tools:has(> .button:not(.agents-toggle)) .presence {
+    overflow: hidden;
+    width: 0.5rem;
+  }
+
+  .channel-tools:has(> .button:not(.agents-toggle)) .presence-dot {
+    flex: none;
+  }
+}

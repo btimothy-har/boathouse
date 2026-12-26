@@ -57,7 +57,18 @@ export function ChannelsView({
   );
 }
 
-export function Sidebar({ open }: { open: number | null }) {
+type ChannelOf = Extract<Conversation, { kind: "channel" }>;
+
+export function Sidebar({
+  open,
+  more,
+  foot,
+}: {
+  open: number | null;
+  /** Stands on the row of a channel, behind its name. */
+  more?: (channel: ChannelOf) => ComponentChildren;
+  foot?: ComponentChildren;
+}) {
   const [archived, setArchived] = useState(false);
   const conversations = useQuery(queries.conversations(archived));
   const leaving = useSending(signOut);
@@ -74,6 +85,7 @@ export function Sidebar({ open }: { open: number | null }) {
             key={worksite.key}
             worksite={worksite}
             open={open}
+            more={more}
             conversations={all.conversations.filter((one) => one.worksite === worksite.key)}
           />
         )}
@@ -86,6 +98,7 @@ export function Sidebar({ open }: { open: number | null }) {
           Sign out
         </button>
         <Failure message={leaving.failure} />
+        {foot}
       </div>
     </div>
   );
@@ -95,10 +108,12 @@ function WorksiteGroup({
   worksite,
   conversations,
   open,
+  more,
 }: {
   worksite: Worksite;
   conversations: Conversation[];
   open: number | null;
+  more?: ((channel: ChannelOf) => ComponentChildren) | undefined;
 }) {
   const [opening, setOpening] = useState(false);
   const [folded, setFolded] = useFolded(worksite.key);
@@ -145,6 +160,7 @@ function WorksiteGroup({
               {one.archived_at !== null && <span class="quiet">archived</span>}
               <Unread count={one.unread} />
             </a>
+            {more?.(one)}
           </li>
         ))}
       </ul>
@@ -177,14 +193,23 @@ function OpenChannelDialog({ worksite, onClose }: { worksite: Worksite; onClose:
   );
 }
 
-export function OpenConversation({ id, tools }: { id: number; tools?: ComponentChildren }) {
+export function OpenConversation({
+  id,
+  tools,
+  archives = true,
+}: {
+  id: number;
+  tools?: ComponentChildren;
+  /** Whether the bar has the button to archive the channel. */
+  archives?: boolean;
+}) {
   const answer = useQuery(queries.posts(id));
   const conversation = answer.data?.conversation;
   if (conversation?.kind === "ticket") {
     return <ToTicket worksite={conversation.worksite} number={conversation.number} />;
   }
   if (conversation?.kind === "channel")
-    return <Channel conversation={conversation} tools={tools} />;
+    return <Channel conversation={conversation} tools={tools} archives={archives} />;
   if (conversation?.kind === "direct") return <AgentOf conversation={conversation} />;
   return (
     <Page title="Conversation" back={LIST}>
@@ -210,7 +235,9 @@ function AgentOf({ conversation }: { conversation: Extract<Conversation, { kind:
 function Channel({
   conversation,
   tools,
+  archives,
 }: {
+  archives: boolean;
   conversation: Extract<Conversation, { kind: "channel" }>;
   /** More buttons beside the title. */
   tools?: ComponentChildren;
@@ -248,7 +275,7 @@ function Channel({
       tools={
         <div class="channel-tools">
           {foreman !== undefined && <Presence foreman={foreman} />}
-          {!archived && name !== GENERAL && button("Archive")}
+          {archives && !archived && name !== GENERAL && button("Archive")}
           {tools}
         </div>
       }

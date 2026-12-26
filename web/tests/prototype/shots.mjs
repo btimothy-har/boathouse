@@ -220,6 +220,71 @@ if (wants("panel")) {
     await page.context().close();
   }
 }
+if (wants("archive")) {
+  const wide = { ...SIZES, narrow: { width: 900, height: 800 } };
+  for (const size of Object.keys(wide)) {
+    const page = await open(size === "phone" ? "phone" : "desktop");
+    await page.setViewportSize(wide[size]);
+    const check = (what, holds) => {
+      console.log(`${holds ? "ok" : "FAILED"}: ${size}: ${what}`);
+      if (!holds) process.exitCode = 1;
+    };
+    const shot = async (name) => {
+      await settle(page);
+      await page.screenshot({ path: `${out}/archive-${name}-${size}.png` });
+      const over = await page.evaluate(() =>
+        [...document.querySelectorAll(".view,.page,.page-head,.page-body,.split-list,.button,h1")]
+          .filter((part) => part.clientWidth > 0 && part.scrollWidth > part.clientWidth + 1)
+          .map((part) => part.className || part.textContent),
+      );
+      check(`${name}: nothing is too wide or cut ${over}`, over.length === 0);
+    };
+    const named = async (when) => {
+      const name = page.locator(".split-detail h1");
+      const whole = await name.evaluate(
+        (one) => one.clientWidth > 0 && one.scrollWidth <= one.clientWidth,
+      );
+      check(`the channel's name is whole, ${when}`, whole);
+    };
+    const back = async () => size === "phone" && (await page.locator(".page-back").click());
+    const list = `http://127.0.0.1:${port}/#/channels`;
+    await page.goto(list);
+    await page.getByRole("link", { name: "design" }).click();
+    await page.getByLabel("Write in #design").waitFor();
+    await shot("in-bar-closed");
+    await named("panel closed");
+    const button = page.getByRole("button", { name: "Archive", exact: true });
+    const toggle = page.locator(".agents-toggle");
+    const [left, right] = [await button.boundingBox(), await toggle.boundingBox()];
+    check("the toggle is to the right of Archive", right.x >= left.x + left.width);
+    await toggle.click();
+    await shot("in-bar-open");
+    if (size !== "phone") await named("panel open");
+    if (size === "phone") await page.getByRole("button", { name: "Close the agents" }).click();
+    else await toggle.click();
+    await back();
+    await page.getByRole("button", { name: "in this list" }).click();
+    check("the bar has no Archive then", (await button.count()) === 0);
+    check(
+      "general has none",
+      (await page.getByRole("button", { name: "More for #general" }).count()) === 0,
+    );
+    await page.getByRole("button", { name: "More for #design" }).click();
+    await shot("in-list");
+    await page.getByRole("button", { name: "Archive #design" }).click();
+    await settle(page);
+    const row = page.locator(".split-list").getByRole("link", { name: "design" });
+    check("it leaves the list", (await row.count()) === 0);
+    await page.getByLabel("Show archived channels").check();
+    await row.click();
+    await page.getByRole("button", { name: "Open it again" }).waitFor();
+    await shot("archived");
+    await page.getByRole("button", { name: "Open it again" }).click();
+    await page.getByLabel("Write in #design").waitFor();
+    check("Open it again brings back the composer", true);
+    await page.context().close();
+  }
+}
 if (wants("checks")) {
   const page = await open("desktop");
   const engines = {
