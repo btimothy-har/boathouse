@@ -371,6 +371,7 @@ async fn tool(
                     session: &running.session,
                     caller: &running.caller,
                     call: &call.call,
+                    by_subagent: call.by_subagent,
                 };
                 tools::run(&app, &from, wanted)
             })

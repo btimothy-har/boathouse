@@ -58,6 +58,15 @@ pub fn of(role: Role) -> Vec<Tool> {
     let mut read = conversation.clone();
     read["before"] =
         json!({"type": "integer", "description": "The id of the first post you have."});
+    let mut reads = "Reads a conversation, newest page first.".to_owned();
+    if runs_the_board {
+        read["post"] =
+            json!({"type": "integer", "description": "The id of one post, to read it whole."});
+        reads.push_str(
+            " A channel comes as a summary of its older posts and then the newest ones. Every post is still there: \
+             `before` pages back, and `post` opens one.",
+        );
+    }
     let mut write = conversation;
     write["text"] = json!({"type": "string"});
     write["mentions"] = json!({
@@ -132,8 +141,7 @@ pub fn of(role: Role) -> Vec<Tool> {
         tool(
             READ_POSTS,
             &format!(
-                "Reads a conversation, newest page first. Without one, shows the posts for you that you have not \
-                 seen. {TAKES_PART}"
+                "{reads} Without one, shows the posts for you that you have not seen. {TAKES_PART}"
             ),
             read,
             &[],

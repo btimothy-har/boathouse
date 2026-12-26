@@ -6,6 +6,7 @@ use crate::answer::ApiError;
 use crate::{App, attachments, now, random};
 use hopper_domain::fleet::Status;
 use hopper_domain::plans::{ItemAnswer, Stage};
+use hopper_domain::summaries::{self, CUT_TO};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
 use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
 use hopper_engine::tools::{self as offered, Call, HoldReply, ReadPosts, Reply, Where};
@@ -16,7 +17,7 @@ use hopper_protocol::{
 };
 use hopper_store::{AgentRecord, EntrySearch, Store, TicketFilter, WriteEntry, call_key};
 use serde::Serialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -64,6 +65,7 @@ pub(super) struct From<'a> {
     pub session: &'a SessionId,
     pub caller: &'a Caller,
     pub call: &'a str,
+    pub by_subagent: bool,
 }
 
 pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult, ApiError> {
@@ -112,18 +114,103 @@ fn reminder(caller: &Caller, author: &Person, change: Option<UpdateKind>) -> &'s
     }
 }
 
-/// A post as an agent reads it in its conversation: with where its files are, and without a word when it has none.
-fn shown(app: &App, post: &Post) -> Value {
-    let mut shown = json!(post);
-    if post.attachments.is_empty() {
-        shown.as_object_mut().map(|post| post.remove("attachments"));
+/// Said below the summary of a channel.
+const SUMMARY: &str = "\n(A model wrote the summary from the posts up to `summary_through`. Before you act on what it says, open the \
+     post behind it with `post`.)";
+
+/// A post in the conversation that an agent reads.
+struct Shown<'a> {
+    post: &'a Post,
+    is_whole: bool,
+}
+
+impl<'a> Shown<'a> {
+    fn whole(post: &'a Post) -> Self {
+        let is_whole = true;
+        Self { post, is_whole }
     }
-    for (at, file) in post.attachments.iter().enumerate() {
-        if file.removed_at.is_none() {
-            shown["attachments"][at]["path"] = json!(app.attachments.path(file));
+
+    /// The posts of a channel, where only so many long ones are shown whole.
+    fn with_cuts(posts: &'a [Post]) -> Vec<Self> {
+        let lengths: Vec<usize> = posts.iter().map(|post| post.text.chars().count()).collect();
+        let whole = summaries::whole(&lengths).into_iter();
+        let posts = posts.iter().zip(whole);
+        posts
+            .map(|(post, is_whole)| Self { post, is_whole })
+            .collect()
+    }
+
+    /// With where its files are, and without a word when it has none.
+    fn words(&self, app: &App) -> Value {
+        let post = self.post;
+        let mut shown = json!(post);
+        if post.attachments.is_empty() {
+            shown.as_object_mut().map(|post| post.remove("attachments"));
         }
+        for (at, file) in post.attachments.iter().enumerate() {
+            if file.removed_at.is_none() {
+                shown["attachments"][at]["path"] = json!(app.attachments.path(file));
+            }
+        }
+        if !self.is_whole {
+            let start: String = post.text.chars().take(CUT_TO).collect();
+            shown["text"] = json!(format!("{start}…"));
+            shown["cut"] = json!(true);
+        }
+        shown
     }
-    shown
+}
+
+/// Posts where they stand, which the agent has read by that. One that is cut it has not read, and neither has a foreman
+/// what only its subagent saw.
+fn in_place(
+    app: &App,
+    from: &From<'_>,
+    posts: &[Shown<'_>],
+    older: bool,
+    mut page: Map<String, Value>,
+) -> Result<String, ApiError> {
+    let whole = posts.iter().filter(|shown| shown.is_whole);
+    let ids: Vec<i64> = whole.map(|shown| shown.post.id).collect();
+    let news = match from.by_subagent {
+        true => Vec::new(),
+        false => app.store.read_in_place(from.session, &ids, now())?,
+    };
+    let all = || posts.iter().map(|shown| shown.post);
+    let new = all().filter(|post| news.contains(&post.id));
+    let mut reminders: Vec<&str> = new
+        .map(|post| reminder(from.caller, &post.author, post.change))
+        .collect();
+    reminders.sort_unstable();
+    reminders.dedup();
+    let shown: Vec<_> = posts.iter().map(|post| post.words(app)).collect();
+    page.insert("posts".into(), json!(shown));
+    page.insert("older".into(), json!(older));
+    let mut said = text(&page);
+    let open = attachments::how_to_open(all().flat_map(|post| &post.attachments));
+    if !open.is_empty() {
+        said.push_str(&format!("\n({open})"));
+    }
+    if ids.len() < posts.len() {
+        said.push_str(
+            "\n(Of a post with `cut` you see only the beginning. `post` opens it whole.)",
+        );
+    }
+    said.push_str(&reminders.concat());
+    Ok(said)
+}
+
+/// What a foreman is told of posts in a channel that it still has not read after it looked there.
+fn waits_there(store: &Store, caller: &Caller, id: i64) -> Result<String, ApiError> {
+    let Caller::Foreman { agent, .. } = caller else {
+        return Ok(String::new());
+    };
+    Ok(match store.unread_in(agent, id)? {
+        0 => String::new(),
+        n => format!(
+            "\n({n} of the posts for you there you have not read whole. `read_posts` without a channel shows them.)"
+        ),
+    })
 }
 
 fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
@@ -131,6 +218,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         session,
         caller,
         call,
+        ..
     } = *from;
     let (store, crew): (&Store, _) = (&app.store, &app.crew);
     let worksite = store
@@ -202,24 +290,47 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         }
         Call::ReadPosts(ReadPosts::In { at, before }) => {
             let id = conversation(store, caller, &worksite, &at)?;
-            let page = store.posts(caller, id, before, None)?;
-            let ids: Vec<i64> = page.posts.iter().map(|post| post.id).collect();
-            let news = store.read_in_place(session, &ids, now())?;
-            let new = page.posts.iter().filter(|post| news.contains(&post.id));
-            let mut reminders: Vec<&str> = new
-                .map(|post| reminder(caller, &post.author, post.change))
-                .collect();
-            reminders.sort_unstable();
-            reminders.dedup();
-            // The conversation around them says nothing the agent did not ask for by name.
-            let sent = page.posts.iter().flat_map(|post| &post.attachments);
-            let open = match attachments::how_to_open(sent) {
-                said if said.is_empty() => said,
-                said => format!("\n({said})"),
-            };
-            let posts: Vec<_> = page.posts.iter().map(|post| shown(app, post)).collect();
-            let said = text(&json!({"posts": posts, "older": page.older}));
-            Ok(said + &open + &reminders.concat())
+            let is_channel = matches!(at, Where::Channel(_));
+            match before {
+                None if is_channel => {
+                    let found = store.read_channel(caller, id)?;
+                    let cut = Shown::with_cuts(&found.posts);
+                    let through = found.summary.as_ref().map(|summary| summary.through);
+                    let mut page = Map::new();
+                    if let Some(summary) = found.summary {
+                        page.insert("summary".into(), json!(summary.text));
+                        page.insert("summary_through".into(), json!(summary.through));
+                    }
+                    let older = through.is_some() || found.missing > 0;
+                    let first = found.posts.first().map(|post| post.id);
+                    let mut said = in_place(app, from, &cut, older, page)?;
+                    if through.is_some() {
+                        said.push_str(SUMMARY);
+                    }
+                    if let (Some(first), 1..) = (first, found.missing) {
+                        said.push_str(&format!(
+                            "\n({} older posts are missing here, and no summary has them yet. Read them with before \
+                             {first}.)",
+                            found.missing
+                        ));
+                    }
+                    Ok(said + &waits_there(store, caller, id)?)
+                }
+                before => {
+                    let most = is_channel.then_some(summaries::KEPT);
+                    let page = store.posts(caller, id, before, most)?;
+                    let posts = if is_channel {
+                        Shown::with_cuts(&page.posts)
+                    } else {
+                        page.posts.iter().map(Shown::whole).collect()
+                    };
+                    in_place(app, from, &posts, page.older, Map::new())
+                }
+            }
+        }
+        Call::ReadPosts(ReadPosts::One(id)) => {
+            let post = store.post(caller, id)?;
+            in_place(app, from, &[Shown::whole(&post)], false, Map::new())
         }
         Call::Post(wanted) => {
             let id = conversation(store, caller, &worksite, &wanted.at)?;
