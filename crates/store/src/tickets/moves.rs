@@ -1,8 +1,8 @@
 use super::{Row, load, read};
 use crate::{
-    Result, Store, changes,
+    Result, Store, blueprints, changes,
     conversations::{self, Audience, NewPost},
-    people, plans, stored,
+    people, stored,
 };
 use hopper_domain::deliveries::Origin;
 use hopper_domain::tickets::{
@@ -126,15 +126,19 @@ fn facts(db: &Connection, row: &Row, caller: &Caller) -> Result<Facts> {
             )?
             .query_row(params![row.id.0, job.as_str()], |r| r.get(0))?,
     };
-    let planned = match caller.job() {
+    let has_blueprint = match caller.job() {
         None => false,
-        Some(job) => plans::open_of(db, job)?
-            .is_some_and(|open| open.plan.plan.tickets.contains(&row.ticket.number)),
+        Some(job) => blueprints::open_of(db, job)?.is_some_and(|open| {
+            open.blueprint
+                .blueprint
+                .tickets
+                .contains(&row.ticket.number)
+        }),
     };
     Ok(Facts {
         open_children,
         withdrawn_from_caller,
-        planned,
+        has_blueprint,
     })
 }
 

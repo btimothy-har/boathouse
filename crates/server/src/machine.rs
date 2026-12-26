@@ -43,7 +43,7 @@ pub(crate) trait Machine: Send + Sync {
     fn first_engine(&self) -> String;
     /// The names of all engines there are, the first one first.
     fn engines(&self) -> Vec<String>;
-    /// How long the check of a plan's step may take.
+    /// How long the check of a blueprint's step may take.
     fn check_limit(&self) -> Duration;
     /// The name of the engine that is to do this work in a worksite.
     fn engine_for(&self, worksite: &WorksiteKey, work: Work) -> String;

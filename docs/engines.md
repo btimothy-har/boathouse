@@ -79,20 +79,20 @@ agent runs as the same user and could find it, so the server lets a key do only 
 ## Tools
 
 `hopper_engine::tools::of(role)` is the list for a role, and `tools::read` turns a call into a typed `Call` or a
-refusal to show the agent. The server does what the `Call` says. The list covers tickets, conversations and Plans,
+refusal to show the agent. The server does what the `Call` says. The list covers tickets, conversations and Blueprints,
 and for a Foreman Jobs and the scratchpad too.
 
-An agent opens the files of a post with the engine's own tool for reading files (decision 88). For an image that tool has
-to show it to a model that takes one, and must not have another model describe it to one that does not.
+An agent opens the files of a post with the engine's own tool for reading files (decision 88). For an image that tool
+has to show it to a model that takes one, and must not have another model describe it to one that does not.
 
 ## Code rules
 
 `crates/engine/rules` has rules for code in Python, Ruby, SQL, TypeScript and Rust, one file each. An agent that breaks
 one is told after the edit, and so is a subagent. The edit stands (decision 89).
 
-A file is in the form that omp reads. `scope` says which files a rule is for, and `condition` is a pattern that has to be
-in what the edit wrote. A rule without a `question` speaks up at once. One with a `question` needs a judge, a small model
-that answers it.
+A file is in the form that omp reads. `scope` says which files a rule is for, and `condition` is a pattern that has to
+be in what the edit wrote. A rule without a `question` speaks up at once. One with a `question` needs a judge, a small
+model that answers it.
 
 | | omp | Claude Code |
 | --- | --- | --- |
@@ -154,7 +154,7 @@ The fake speaks to a real server too, and `crates/hopper/examples/fake-hopper.rs
 has omp as well, and `HOPPER_FIRST` puts that first. Give the server `Fake::new(program, folder)` as an engine and
 post `Script::then_say(steps, "words").words()`.
 
-It plays the Checker of a Plan too, and follows the first script it finds in what the server asks. Put it into a
+It plays the Checker of a Blueprint too, and follows the first script it finds in what the server asks. Put it into a
 criterion of the step, or for a second look into the text of the answer that says an item is fixed:
 
 | The Checker | The criterion |
@@ -165,4 +165,4 @@ criterion of the step, or for a second look into the text of the answer that say
 | crashes | `PLAY {"say": "I crashed"}`, or no script at all |
 | runs too long | `PLAY {"steps": [{"wait": 3660000}]}`. It answers at once that the hour is over |
 
-`crates/hopper/tests/binary/plans.rs` does all of these.
+`crates/hopper/tests/binary/blueprints.rs` does all of these.

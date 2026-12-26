@@ -41,8 +41,8 @@ pub enum News {
     /// The person wrote it. It comes before everything else.
     Person,
     Ticket(UpdateKind),
-    /// A plan is held.
-    Plan,
+    /// A blueprint is held.
+    Blueprint,
     /// An operator does not go on.
     Job(Trouble),
     /// A foreman's own checkout stays behind.
@@ -57,7 +57,7 @@ impl News {
         match self {
             Self::Person => "person",
             Self::Ticket(change) => change.as_str(),
-            Self::Plan => "plan",
+            Self::Blueprint => "blueprint",
             Self::Job(trouble) => trouble.as_str(),
             Self::Folder => "folder",
             Self::Reminder => "reminder",
@@ -68,7 +68,7 @@ impl News {
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "person" => Some(Self::Person),
-            "plan" => Some(Self::Plan),
+            "blueprint" => Some(Self::Blueprint),
             "folder" => Some(Self::Folder),
             "reminder" => Some(Self::Reminder),
             "message" => Some(Self::Message),
@@ -206,7 +206,7 @@ pub fn count_line(waiting: &[News]) -> String {
                     };
                     format!("{n}{noun} {}", done_to_it(change))
                 }
-                News::Plan => format!("{n} plan{} held", s(n)),
+                News::Blueprint => format!("{n} blueprint{} held", s(n)),
                 News::Job(trouble) => match (trouble, n) {
                     // The job itself is still open.
                     (Trouble::Ended, _) => format!("{n} Operator{} stopped", s(n)),
@@ -406,10 +406,10 @@ mod tests {
         let news = News::Ticket(UpdateKind::Filed);
         assert_eq!(to_boss(filed), Way::Counted(news));
         let entry = Said {
-            origin: Origin::Told(News::Plan),
+            origin: Origin::Told(News::Blueprint),
             ..said(&theirs, &names_it)
         };
-        assert_eq!(to_boss(entry), Way::Counted(News::Plan));
+        assert_eq!(to_boss(entry), Way::Counted(News::Blueprint));
         assert_eq!(way(entry, &operator, false), Way::Whole);
     }
 
@@ -438,11 +438,11 @@ mod tests {
 
     #[test]
     fn a_count_says_what_waits_by_type() {
-        use News::{Folder, Job, Message, Person, Plan, Reminder, Ticket};
+        use News::{Blueprint, Folder, Job, Message, Person, Reminder, Ticket};
         let changes = UpdateKind::ALL.iter().map(|change| Ticket(*change));
         for news in changes
             .chain(Trouble::ALL.map(Job))
-            .chain([Person, Plan, Folder, Reminder, Message])
+            .chain([Person, Blueprint, Folder, Reminder, Message])
         {
             assert_eq!(News::parse(news.as_str()), Some(news));
         }
@@ -463,8 +463,8 @@ mod tests {
             "2 from the person, 2 updates: 1 ticket finished, 1 new message"
         );
         assert_eq!(
-            count_line(&[Message, Plan]),
-            "2 updates: 1 plan held, 1 new message"
+            count_line(&[Message, Blueprint]),
+            "2 updates: 1 blueprint held, 1 new message"
         );
         let [ended, _, waits, idle] = Trouble::ALL.map(Job);
         assert_eq!(

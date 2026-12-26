@@ -108,8 +108,8 @@ connection. The app therefore sends no cursor: reading again is right whatever w
 ## 20. A restore starts the change feed at the time of day
 
 A client may hold a cursor from after the backup, and it must not look valid again. The newest cursor cannot always be
-read, since a broken store is one reason to restore. So the sequence jumps to the time in milliseconds, which is past any
-id there ever was. Everybody signs in again after a restore, or a sign-in that was ended would come back.
+read, since a broken store is one reason to restore. So the sequence jumps to the time in milliseconds, which is past
+any id there ever was. Everybody signs in again after a restore, or a sign-in that was ended would come back.
 
 ## 21. A new key locks everybody out
 
@@ -257,33 +257,33 @@ Work belongs in a Job, where it is planned and checked. The engine's own tools f
 the temporary folders, and an Operator's outside its working copy. A shell command gets around both, so this only
 catches mistakes.
 
-## 49. A Plan is one value, and every change makes a new one
+## 49. A Blueprint is one value, and every change makes a new one
 
-The rules take a whole plan and answer with the next one. The store keeps it as one JSON document beside the columns it
-searches by, as it keeps changes for the feed. Nothing reads or writes a part of a plan by itself, so tables for steps,
-criteria and items would only add ways for them to disagree. The open step is the first that has not ended, and is
-never written down.
+The rules take a whole blueprint and answer with the next one. The store keeps it as one JSON document beside the
+columns it searches by, as it keeps changes for the feed. Nothing reads or writes a part of a blueprint by itself, so
+tables for steps, criteria and items would only add ways for them to disagree. The open step is the first that has not
+ended, and is never written down.
 
 ## 50. Only a report ends a step as passed
 
 A checker that fails, takes too long, says nothing about a fix or finds something without saying what leaves no report,
-and the plan is held. Whoever lets a step go on without a pass is written on it as `approved`. A Foreman may approve
-what an Operator declined and what three looks did not settle. By the owner's decision it may also let a step pass that
-no checker could check. It has to say why, and the reason stays on the plan.
+and the blueprint is held. Whoever lets a step go on without a pass is written on it as `approved`. A Foreman may
+approve what an Operator declined and what three looks did not settle. By the owner's decision it may also let a step
+pass that no checker could check. It has to say why, and the reason stays on the blueprint.
 
 The same goes for files. When an Operator takes up a suggestion after a look and ends the step with other files than the
 checker saw, it is checked again. On a real model one rewrote a parser that way, and the step had passed unseen. Later
 looks make no suggestions, so this comes to an end.
 
-What the last build step is checked against, the whole change, is settled when the plan is filed. Asked at the check,
-git would find no change left in a branch that was merged by then. A Job's first plan counts from the commit its branch
-started from, so work done before the plan is seen too. A later plan counts from the files that the last finished one's
-checker saw, since a squash merge or an old base would bring the earlier work back in.
+What the last build step is checked against, the whole change, is settled when the blueprint is filed. Asked at the
+check, git would find no change left in a branch that was merged by then. A Job's first blueprint counts from the commit
+its branch started from, so work done before the blueprint is seen too. A later blueprint counts from the files that the
+last finished one's checker saw, since a squash merge or an old base would bring the earlier work back in.
 
-## 51. A plan is changed as a whole list
+## 51. A blueprint is changed as a whole list
 
 An Operator sends all steps after the open one, instead of an action each for adding, moving and dropping a step. Other
-goals, or other criteria for the open step, hold the plan until somebody agrees. An item is answered as fixed or
+goals, or other criteria for the open step, hold the blueprint until somebody agrees. An item is answered as fixed or
 declined. A duplicate is a fix that names the other item.
 
 ## 53. A checker gets no credential
@@ -295,16 +295,17 @@ The Operator is at rest meanwhile.
 No guard holds a checker back. It may read outside the copy, since code only works in context, and it may change files
 in it to show that something does not hold. When it is done, however it ended, the server puts the files back as they
 were when the step was ended, and the verdict counts. A server that was killed in the middle does so before it checks
-again. If they cannot be put back, the plan is held.
+again. If they cannot be put back, the blueprint is held.
 
 Git can do that for the files it would show, and for nothing else. Ignored files, commits and what is outside the copy
 stay as the checker left them, so its prompt asks it to leave those alone. What an Operator changes during a check is
 undone too, because nobody can tell whose change it was, and its rules say so.
 
-## 54. A plan's tickets are finished after the plan
+## 54. A blueprint's tickets are finished after the blueprint
 
 Otherwise an Operator could finish a ticket whose check is still open, or that failed it. Blocking and releasing stay
-possible, since both say that the work is not done. A plan is never needed: the Operator's rules say when to file one.
+possible, since both say that the work is not done. A blueprint is never needed: the Operator's rules say when to file
+one.
 
 ## 55. The new version installs itself, and an install over an old one is the upgrade
 
@@ -337,7 +338,7 @@ terminals build on it. It gets a service of its own from the system, so stopping
 Git records a repository inside another one, such as a submodule, only as the commit it is at. So neither a saved patch
 nor a check has its uncommitted files, and removing the copy deletes its commits as well.
 
-- An Operator cannot file a plan or end a step while such a repository has uncommitted files. The refusal names it.
+- An Operator cannot file a blueprint or end a step while such a repository has uncommitted files. The refusal names it.
 - A copy stays when closing it would lose such files, or commits that were not pushed. The Job's page says why.
 - What the outer repository ignores is left out of both, as ignored files always were.
 
@@ -372,8 +373,8 @@ update, when an Operator of its own
 
 - does not run any more, with the reason,
 - had a turn fail, or waits for an answer at its terminal,
-- sits idle with a claimed ticket. A blocked ticket has said why, and one that waits for a check or its held plan goes
-  on by itself. One that asked something and ended its turn is told of too (decision 86).
+- sits idle with a claimed ticket. A blocked ticket has said why, and one that waits for a check or its held blueprint
+  goes on by itself. One that asked something and ended its turn is told of too (decision 86).
 
 All but the first have to last for 30 seconds, since the next post or somebody at the terminal often ends them. Each is
 told once, until the Operator works again. The Foreman can look at the terminal with `read_screen`.
@@ -404,8 +405,8 @@ whatever is missing before. The command that signs a browser in is `hopper web` 
 
 The prompts of all roles together are about 12 KB. Hopper says a rule at the moment it is for: with the number of
 updates that wait, with the news that a ticket is finished or an Operator ended, and as a refusal. `close_job` refuses
-once when the Job holds a ticket, has an open plan or files that are not committed, and does it at the second call. The
-standing rules in the scratchpad follow the Foreman's rules at every turn.
+once when the Job holds a ticket, has an open blueprint or files that are not committed, and does it at the second call.
+The standing rules in the scratchpad follow the Foreman's rules at every turn.
 
 Text that an agent publishes in the person's name needs no yes to its words, by the owner's decision. It carries a
 footer that says so.
@@ -413,8 +414,8 @@ footer that says so.
 ## 64. After a compaction the server says where an agent stands
 
 A summary is written by a model, and forgets. So the server fills a template from its own records, and no model has a
-part in it. A Foreman gets the standing rules, held plans, its Jobs, the open tickets, the number of unread updates and
-the newest notes. An Operator gets its tickets and its plan.
+part in it. A Foreman gets the standing rules, held blueprints, its Jobs, the open tickets, the number of unread updates
+and the newest notes. An Operator gets its tickets and its blueprint.
 
 It is at most 6000 characters, about 1500 tokens. Each part may fill its share, and what it leaves goes to those after
 it. A part names the tool that shows all of it and says how many it left out. A session that goes on from an earlier one
@@ -431,7 +432,7 @@ them. So the adapter adds them to what the model reads instead, at one place, un
 The owner said so. With `general` as the catch-all, a second place to talk to the Foreman would do the same job twice,
 and an Operator is talked to in its ticket.
 
-- The server keeps the direct lines. It tells agents there how a plan goes on, and which Operators stopped.
+- The server keeps the direct lines. It tells agents there how a blueprint goes on, and which Operators stopped.
 - The app does not list them or count what is unread in them. An address of one opens the agent's session.
 
 ## 67. A post in a channel waits its turn, and stays open until it is answered
@@ -521,7 +522,7 @@ to run it where that is possible.
 
 - **It is no gate.** A fault that was only read must be fixed too, since some cannot be run.
 - **Only the Checker says which it is,** and nothing verifies it. Its instructions tell it what the word means.
-- A plan that was stored before has findings without this, and shows them as they were.
+- A blueprint that was stored before has findings without this, and shows them as they were.
 
 ## 73. What agents leave in a repository goes 30 days after somebody last used it
 
@@ -603,7 +604,8 @@ makes and removes every checkout.
 
 By the owner's decision it is an isolated adapter, with settings per role. Its session starts with no permission
 prompts, no plan mode and no questions, and without the person's MCP servers. What the person's settings deny stays
-denied, and what they want to be asked about is refused, since nobody is there to ask. What each role's model is, decision 82 says.
+denied, and what they want to be asked about is refused, since nobody is there to ask. What each role's model is,
+decision 82 says.
 
 - **It runs on the person's plan.** The recipe empties `ANTHROPIC_API_KEY`, which would be billed for every request.
   Before each session it asks `claude auth status`, so somebody who is signed out is told that and not a failed turn.
@@ -644,8 +646,8 @@ same thing.
   changed there either, since a wrong value would lock the person out of the page. The request has no field for them.
 - **`copies` can be changed.** It names folders, not commands. Hopper makes its own checkouts in there and removes only
   those, and nobody can name a folder outside the repository in `only`.
-- **A change says which file it was made from,** and is refused when the file is another one by now. What the server would
-  not start with is refused too, and a new file replaces the old one whole, so a crash leaves one or the other.
+- **A change says which file it was made from,** and is refused when the file is another one by now. What the server
+  would not start with is refused too, and a new file replaces the old one whole, so a crash leaves one or the other.
 - **What a change does not name stays in the file.** The names in it are sorted when the page writes it.
 - **Engines are set per worksite, not per Floor.** A Floor belongs to one worksite, and the setting outlives it.
 
@@ -666,14 +668,15 @@ their phone. All of that costs room in every request and is of no use to an agen
 
 ## 81. A check keeps which model it used, and how much
 
-- **It is on the step, in the plan itself,** beside what the Checker found. The rule that ends a check writes both, so
-  neither is ever there without the other, and no table is needed.
+- **It is on the step, in the blueprint itself,** beside what the Checker found. The rule that ends a check writes both,
+  so neither is ever there without the other, and no table is needed.
 - **A check that failed or took too long has it too,** as far as the engine still says. That is when somebody wants to
   know. An engine that says nothing leaves the list empty.
 - **It counts tokens, not money.** What they cost depends on the person's plan and changes with time.
 - **Claude Code says it with its answer. omp says it only in its record of the conversation,** so a check's omp writes
   one into a folder of its own, which is removed when the check is over.
-- **Agents do not get it.** `read_plan` leaves it out, since it would take room in every answer and help with nothing.
+- **Agents do not get it.** `read_blueprint` leaves it out, since it would take room in every answer and help with
+  nothing.
 
 ## 82. The person sets a model and an effort for each role, and a Job has a level
 
@@ -712,20 +715,20 @@ model.
 
 ## 84. The Foreman carries what the web app does not show
 
-The owner agreed to a design of the web app without plans, with questions only in channels, and without a mark on an
-agent that stopped while it holds a ticket. So three things are the Foreman's.
+The owner agreed to a design of the web app without blueprints, with questions only in channels, and without a mark on
+an agent that stopped while it holds a ticket. So three things are the Foreman's.
 
 - **It asks the person in a channel, and answers an Operator in the ticket.** What it had to ask the person for that, it
   writes there too.
-- **It answers held plans.** The person still can through the API, but no text counts on that.
+- **It answers held blueprints.** The person still can through the API, but no text counts on that.
 - **It starts an Operator again that ended with a ticket, without asking.** The Operator goes on in the same
   conversation and working copy, so nothing is lost by trying. When that did not help before, the Foreman closes the
   Job, which saves what was not committed, and gives the ticket to another one. Having to ask the person first would
   leave the work lying overnight.
 - **What it leaves lying comes back to it.** It is told of each thing once, and a turn that ends without an answer would
-  lose it. So it is reminded of held plans, and of Operators that stopped with work: after 10 minutes, and then after
-  20, 40, 80 and so on, all in one update. Only a Foreman at rest is reminded. The gaps double because it may have a
-  reason to wait, such as a question to the person. A server that starts again counts from its start.
+  lose it. So it is reminded of held blueprints, and of Operators that stopped with work: after 10 minutes, and then
+  after 20, 40, 80 and so on, all in one update. Only a Foreman at rest is reminded. The gaps double because it may have
+  a reason to wait, such as a question to the person. A server that starts again counts from its start.
 
 A Foreman that itself failed or ended hears of nothing until somebody starts it again.
 
@@ -737,11 +740,11 @@ The owner tried a prototype and settled this design, one change after another.
   like any other, so nothing marks a question or keeps it open. Agents that are blocked or have failed are counted under
   Agents.
 - **Tickets are where agents talk to each other.** The person reads them, and can file, edit, assign, close and drag
-  them. A line under the posts opens into a composer, for a word from the person now and then. It wakes the Operator that
-  holds the ticket, and the Foreman counts it among its updates. It starts nobody, and nothing on a ticket counts as
-  unread.
-- **The app shows no plans.** They are between an Operator and its Foreman, who answers a held one (decision 84). The
-  API still lets the person answer. A plan for the person to read is a message.
+  them. A line under the posts opens into a composer, for a word from the person now and then. It wakes the Operator
+  that holds the ticket, and the Foreman counts it among its updates. It starts nobody, and nothing on a ticket counts
+  as unread.
+- **The app shows no blueprints.** They are between an Operator and its Foreman, who answers a held one (decision 84).
+  The API still lets the person answer. A plan for the person to read is a message.
 - **A message brings a Foreman online.** Each worksite shows how its Foreman is. When none runs, sending a message opens
   a Floor, or restarts the Foreman that is there. It then hears of the message, since it gets what nobody has read
   (decision 67). The message is kept when the start fails, and the page says so.
@@ -759,9 +762,9 @@ The owner tried a prototype and settled this design, one change after another.
 
 `pnpm prototype` in `web` opens the app on made-up data, with a Foreman that answers from a script, to try a design on.
 
-Files go with a message, in a channel and in a comment: chosen, dropped or pasted. Each goes to the server right away, so
-a draft keeps its files over a reload, and the message waits until all of them are there. The four kinds of picture show
-in the thread and open in a tab. Everything else is a name to save it by.
+Files go with a message, in a channel and in a comment: chosen, dropped or pasted. Each goes to the server right away,
+so a draft keeps its files over a reload, and the message waits until all of them are there. The four kinds of picture
+show in the thread and open in a tab. Everything else is a name to save it by.
 
 ## 86. A question is a post
 
@@ -812,18 +815,18 @@ The owner wanted one set of rules for code, followed in every engine, with some 
   [engines.md](engines.md#code-rules) says how the engines differ.
 - **A remark and never a refusal.** A rule can be wrong about the code at hand.
 - **Claude Code follows them through its own prompt hooks,** which the owner chose over a matcher and a judge of ours in
-  the adapter. That leaves nothing of ours to maintain but the prompt. The price is that the agent waits for each answer,
-  that a rule may be told of again, and that the request has the whole file in it as it was before the edit.
+  the adapter. That leaves nothing of ours to maintain but the prompt. The price is that the agent waits for each
+  answer, that a rule may be told of again, and that the request has the whole file in it as it was before the edit.
 - **The hook names Haiku.** With no model named, Claude Code took the agent's own in our tests.
 - **Measured with DeepSeek V4.1 Flash in Haiku's place:** the hook's prompt found 23 of 24 broken rules that were
   planted, and spoke up at 2 of 160 real edits of Hopper, one of them wrongly. A request has about 7,600 tokens, most of
   them the file's.
 - **Then ten edits on the real Haiku 5.5,** with the agent on Sonnet 5.6. An edit waited 1.8 seconds in the middle and
-  2.6 at most. A request had 3,700 to 11,600 tokens. Haiku spoke up at the four edits with a planted fault and at none of
-  the six others.
-- **Five rules for Rust, each measured on Hopper's own code.** DeepSeek V4.1 Flash judged about 46,000 lines in pieces of
-  80, and said yes this often: a discarded error 24, a bool that switches behaviour 11 (8 in another run), a sleep in a
-  test 3, a lossy cast 2 (4 in another run), an unwrap that can fail 1. `test-cannot-fail` had 21. All of them need a
+  2.6 at most. A request had 3,700 to 11,600 tokens. Haiku spoke up at the four edits with a planted fault and at none
+  of the six others.
+- **Five rules for Rust, each measured on Hopper's own code.** DeepSeek V4.1 Flash judged about 46,000 lines in pieces
+  of 80, and said yes this often: a discarded error 24, a bool that switches behaviour 11 (8 in another run), a sleep in
+  a test 3, a lossy cast 2 (4 in another run), an unwrap that can fail 1. `test-cannot-fail` had 21. All of them need a
   judge, since a pattern alone was wrong most of the time.
 - **Left out as noisy:** needless clones (24, mostly wrong), generic names (146) and repeated blocks (36) in Rust, and
   errors as strings, which Hopper uses on purpose.
@@ -854,12 +857,12 @@ one summary and the newest posts as they are, where it got the last 50 whole, ho
 - **Who writes it:** the server asks the engine that works as the Foreman there, in one run outside any session, as a
   check is. It gets no tool and no folder, so a post cannot make it do anything, and it costs only the reading and the
   writing. It may take five minutes.
-- **The model is a role of its own,** `summary`, in the settings (decision 82). Where nothing is set it takes the one for
-  a Job of level low, then the default one: this is light work.
+- **The model is a role of its own,** `summary`, in the settings (decision 82). Where nothing is set it takes the one
+  for a Job of level low, then the default one: this is light work.
 - **What stays in it:** what was decided, what is open and what the person asked for, each with the number of its post.
   It is asked to stay under 4,000 characters, and is not taken when it has more than 8,000.
-- **When it fails,** the summary before it stays, and the channel is tried again after ten minutes. The log says why. The
-  server looks after each change and when it starts, so what a stop or a crash cut off is done then.
+- **When it fails,** the summary before it stays, and the channel is tried again after ten minutes. The log says why.
+  The server looks after each change and when it starts, so what a stop or a crash cut off is done then.
 - **What a Foreman reads:** the summary, and then each post that is not in it yet. Right after a fold those are the 10
   newest. Until the next one there are a few more, or a read would leave out some without a word. When folding fails and
   they become too many, it gets the 10 newest and is told how many are missing and how to read them.
@@ -873,7 +876,14 @@ one summary and the newest posts as they are, where it got the last 50 whole, ho
 - **After its conversation was shortened, and when it is new,** a Foreman is told the summaries of the open channels
   after everything else, 16,000 characters at most. It is told that a model wrote them, and to open the post behind a
   point before it acts on it.
-- **Every post stays,** and the person sees the channel as before. An archived channel is left alone until it comes back.
+- **Every post stays,** and the person sees the channel as before. An archived channel is left alone until it comes
+  back.
+
+## 92. What an Operator works through is a blueprint
+
+The engines have a plan mode of their own, which is off here, and the word "plan" sent models to it. The owner chose
+"blueprint". It is the word everywhere: in the tools, the API, the store and the docs. Nothing reads the old names,
+since no version was released, and a migration carries the store over.
 
 ## Open
 

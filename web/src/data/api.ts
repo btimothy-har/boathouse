@@ -168,7 +168,7 @@ export const queries = {
     touchedBy: (change) =>
       change.type !== "scratchpad_changed" &&
       change.type !== "worksite_added" &&
-      change.type !== "plan_changed",
+      change.type !== "blueprint_changed",
   }),
 
   // An agent carries the tickets it holds.

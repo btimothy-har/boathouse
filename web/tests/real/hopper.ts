@@ -16,7 +16,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { test as base, type Page } from "@playwright/test";
-import type { AgentsResponse, Plan, PlansResponse } from "../../src/wire";
+import type { AgentsResponse, Blueprint, BlueprintsResponse } from "../../src/wire";
 
 export { expect, type Page } from "@playwright/test";
 
@@ -44,9 +44,9 @@ export async function tell(page: Page, name: string, text: string): Promise<void
   await ask(page, `conversations/${agent.conversation_id}/posts`, { text });
 }
 
-/** The newest plan there is. The app does not show plans: they are between an Operator and its Foreman. */
-export async function newestPlan(page: Page): Promise<Plan | undefined> {
-  return (await ask<PlansResponse>(page, "plans?over=true")).plans[0];
+/** The newest blueprint there is. The app does not show blueprints: they are between an Operator and its Foreman. */
+export async function newestBlueprint(page: Page): Promise<Blueprint | undefined> {
+  return (await ask<BlueprintsResponse>(page, "blueprints?over=true")).blueprints[0];
 }
 
 /** Signs in and adds a worksite, as a person does it. */

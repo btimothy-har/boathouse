@@ -437,7 +437,7 @@ test("a worksite is a category: general, then its other channels", async ({ page
   await expect(rows("repo")).toHaveCount(2);
 
   // What Hopper tells an agent in its direct line is nothing to read, and its session shows it.
-  workspace.post(line, "Your plan goes on.", { kind: "program" });
+  workspace.post(line, "Your blueprint goes on.", { kind: "program" });
   await expect(page.getByRole("link", { name: /^Channels/ })).toContainText("1 unread");
   await page.goto(`/#/channels/${line}`);
   await expect(heading(page)).toHaveText("kestrel");

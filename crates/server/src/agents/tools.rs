@@ -4,13 +4,14 @@
 use super::posts;
 use crate::answer::ApiError;
 use crate::{App, now, random};
+use hopper_domain::blueprints::{ItemAnswer, Stage};
 use hopper_domain::fleet::Status;
-use hopper_domain::plans::{ItemAnswer, Stage};
 use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
 use hopper_engine::tools::{self as offered, Call, HoldReply, Reply, Where};
 use hopper_engine::wire::ToolResult;
 use hopper_protocol::{
-    ActOnPlan, Agent, AssignTicket, FileTicket, OpenJob, Person, Plan, TicketAction, WritePost,
+    ActOnBlueprint, Agent, AssignTicket, Blueprint, FileTicket, OpenJob, Person, TicketAction,
+    WritePost,
 };
 use hopper_store::{AgentRecord, EntrySearch, Store, TicketFilter, WriteEntry, call_key};
 use serde::Serialize;
@@ -23,9 +24,9 @@ const KEPT: usize = 200;
 
 type Slot = Arc<Mutex<Option<ToolResult>>>;
 
-/// Calls that start or end programs, or that move a plan on. A key in the store cannot tell that they were made before,
-/// so one that comes again waits for the first and gets its answer. After a restart of the server the rules have to do:
-/// a name is taken, a job is closed.
+/// Calls that start or end programs, or that move a blueprint on. A key in the store cannot tell that they were made
+/// before, so one that comes again waits for the first and gets its answer. After a restart of the server the rules
+/// have to do: a name is taken, a job is closed.
 #[derive(Default)]
 pub(crate) struct Calls(Mutex<VecDeque<(String, Slot)>>);
 
@@ -71,11 +72,11 @@ pub(super) fn run(app: &App, from: &From<'_>, wanted: Call) -> Result<ToolResult
         Call::OpenJob(_)
             | Call::RestartJob(_)
             | Call::CloseJob(_)
-            | Call::FilePlan(_)
+            | Call::FileBlueprint(_)
             | Call::EndStep(_)
-            | Call::ChangePlan(_)
+            | Call::ChangeBlueprint(_)
             | Call::AnswerHold(_)
-            | Call::StopPlan(_)
+            | Call::StopBlueprint(_)
     );
     let work = || match act(app, from, wanted) {
         Ok(text) => Ok(ToolResult {
@@ -140,12 +141,12 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 store.act_on_ticket_once(caller, &worksite, number, &wanted, Some(&key), now())?;
             let mut said = format!("Ticket {number} is {}.", ticket.state.as_str());
             if let (TicketAction::Claim, Caller::Operator { agent, .. }) = (wanted.action, caller)
-                && store.plans(None, Some(agent), false)?.is_empty()
+                && store.blueprints(None, Some(agent), false)?.is_empty()
             {
-                // A model that read the rules long before the work forgets the plan, and then nobody checks it.
+                // A model that read the rules long before the work forgets the blueprint, and then nobody checks it.
                 said.push_str(
-                    " Before you change how something behaves, file a plan with file_plan: without one nobody checks \
-                     your work.",
+                    " Before you change how something behaves, file a blueprint with file_blueprint: without one \
+                     nobody checks your work.",
                 );
             }
             Ok(said)
@@ -177,10 +178,10 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
         }
         Call::ListJobs => {
             let all = crew.jobs(&worksite)?;
-            let plans = store.plans(Some(&worksite), None, false)?;
+            let blueprints = store.blueprints(Some(&worksite), None, false)?;
             Ok(text(
                 &all.iter()
-                    .filter_map(|(agent, status)| job(agent, *status, &plans))
+                    .filter_map(|(agent, status)| job(agent, *status, &blueprints))
                     .collect::<Vec<_>>(),
             ))
         }
@@ -270,23 +271,23 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             store.strike_entry(caller, floor(caller)?, number, &reason, now())?;
             Ok(format!("Note {number} is struck."))
         }
-        Call::ReadPlan(name) => {
-            let mut plan = match (name, caller) {
+        Call::ReadBlueprint(name) => {
+            let mut blueprint = match (name, caller) {
                 (Some(name), _) => {
                     let job = operator(store, &worksite, &name)?;
-                    store.plan_of(caller, &job.id)?
+                    store.blueprint_of(caller, &job.id)?
                 }
-                (None, Caller::Operator { agent, .. }) => store.plan_of(caller, agent)?,
-                (None, _) => return Err(ApiError::internal("a plan of nobody")),
+                (None, Caller::Operator { agent, .. }) => store.blueprint_of(caller, agent)?,
+                (None, _) => return Err(ApiError::internal("a blueprint of nobody")),
             };
             // What the checks took is for the person.
-            for step in &mut plan.plan.steps {
+            for step in &mut blueprint.blueprint.steps {
                 step.checks.clear();
             }
-            Ok(text(&plan))
+            Ok(text(&blueprint))
         }
-        Call::FilePlan(wanted) => {
-            crew.file_plan(caller, (&wanted.goals, &wanted.tickets, &wanted.steps))?;
+        Call::FileBlueprint(wanted) => {
+            crew.file_blueprint(caller, (&wanted.goals, &wanted.tickets, &wanted.steps))?;
             Ok("Filed. Step 1 is open.".to_owned())
         }
         Call::AnswerItems(answers) => {
@@ -304,53 +305,53 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             Ok("Noted. End the step again once every item has an answer.".to_owned())
         }
         Call::EndStep(result) => Ok(goes_on(&crew.end_step(caller, &result)?)),
-        Call::ChangePlan(wanted) => Ok(goes_on(&crew.change_plan(caller, &wanted)?)),
+        Call::ChangeBlueprint(wanted) => Ok(goes_on(&crew.change_blueprint(caller, &wanted)?)),
         Call::AnswerHold(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
-            let plan = store.plan_of(caller, &job.id)?;
+            let blueprint = store.blueprint_of(caller, &job.id)?;
             let (hold, words) = (wanted.hold, wanted.text);
             let act = match wanted.answer {
-                HoldReply::Continue => ActOnPlan::Continue { hold, text: words },
-                HoldReply::Approve => ActOnPlan::Approve { hold, text: words },
-                HoldReply::Refuse => ActOnPlan::Refuse { hold, text: words },
+                HoldReply::Continue => ActOnBlueprint::Continue { hold, text: words },
+                HoldReply::Approve => ActOnBlueprint::Approve { hold, text: words },
+                HoldReply::Refuse => ActOnBlueprint::Refuse { hold, text: words },
             };
-            crew.act_on_plan(caller, plan.id, &act)?;
+            crew.act_on_blueprint(caller, blueprint.id, &act)?;
             Ok("Answered. The operator hears of it.".to_owned())
         }
-        Call::StopPlan(wanted) => {
+        Call::StopBlueprint(wanted) => {
             let job = operator(store, &worksite, &wanted.job)?;
-            let plan = store.plan_of(caller, &job.id)?;
-            let stop = ActOnPlan::Stop {
+            let blueprint = store.blueprint_of(caller, &job.id)?;
+            let stop = ActOnBlueprint::Stop {
                 text: wanted.reason,
             };
-            crew.act_on_plan(caller, plan.id, &stop)?;
+            crew.act_on_blueprint(caller, blueprint.id, &stop)?;
             Ok("Stopped. The operator hears of it.".to_owned())
         }
     }
 }
 
-/// What an operator has to do now that its plan is where it is.
-fn goes_on(plan: &Plan) -> String {
-    match &plan.plan.stage {
+/// What an operator has to do now that its blueprint is where it is.
+fn goes_on(blueprint: &Blueprint) -> String {
+    match &blueprint.blueprint.stage {
         Stage::Working => {
-            let open = plan.plan.open_step().map_or(0, |open| open + 1);
+            let open = blueprint.blueprint.open_step().map_or(0, |open| open + 1);
             format!("Step {open} is open.")
         }
         Stage::Checking { .. } => {
             "It is being checked. End your turn now and change no files: the result starts the next one.".to_owned()
         }
         Stage::Held { .. } => {
-            "The plan is held until your foreman answers. It was told, so do not ask it as well. End your turn: the \
-             answer starts the next one."
+            "The blueprint is held until your foreman answers. It was told, so do not ask it as well. End your turn: \
+             the answer starts the next one."
                 .to_owned()
         }
-        Stage::Finished => "The plan is finished, so finish its tickets.".to_owned(),
-        Stage::Stopped { .. } => "The plan is over.".to_owned(),
+        Stage::Finished => "The blueprint is finished, so finish its tickets.".to_owned(),
+        Stage::Stopped { .. } => "The blueprint is over.".to_owned(),
     }
 }
 
 /// What a foreman needs to know of a job.
-fn job(agent: &Agent, status: Status, plans: &[Plan]) -> Option<serde_json::Value> {
+fn job(agent: &Agent, status: Status, blueprints: &[Blueprint]) -> Option<serde_json::Value> {
     let Person::Operator { job, .. } = &agent.person else {
         return None;
     };
@@ -360,13 +361,15 @@ fn job(agent: &Agent, status: Status, plans: &[Plan]) -> Option<serde_json::Valu
     if let Some(since) = agent.since {
         operator["for_minutes"] = json!((now() - since).max(0) / 60_000);
     }
+    let mut its = blueprints.iter().filter(|one| one.operator == agent.person);
+    let stage = its.next().map(|one| &one.blueprint.stage);
     Some(json!({
         "job": job.name,
         "level": agent.level,
         "operator": operator,
         "holds": agent.holds,
         "working_copy": agent.copy,
-        "plan": plans.iter().find(|plan| plan.operator == agent.person).map(|plan| &plan.plan.stage),
+        "blueprint": stage,
     }))
 }
 

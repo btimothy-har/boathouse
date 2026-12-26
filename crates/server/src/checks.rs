@@ -1,18 +1,18 @@
-//! Runs the checks of Plans. A checker is one question to the engine, in the job's own working copy. It gets no
+//! Runs the checks of Blueprints. A checker is one question to the engine, in the job's own working copy. It gets no
 //! credential: its answer comes back here, and only this hands it to the store.
 
 use crate::answer::ApiError;
 use crate::crew::Crew;
 use crate::engines::{Runs, Work};
 use crate::now;
-use hopper_domain::plans::{
+use hopper_domain::blueprints::{
     Change, Evidence, Finding, Fix, Item, ItemAnswer, ItemId, ItemState, NewStep, Outcome, Report,
     Seen, Stage, Used,
 };
 use hopper_domain::tickets::TicketNumber;
 use hopper_domain::{AgentId, Caller, Refusal};
 use hopper_engine::Once;
-use hopper_protocol::{ActOnPlan, Person, Plan};
+use hopper_protocol::{ActOnBlueprint, Blueprint, Person};
 use hopper_store::{CopyRecord, DueCheck, StoreError};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -40,80 +40,84 @@ impl Crew {
         tree.map_err(unreadable)
     }
 
-    pub fn file_plan(
+    pub fn file_blueprint(
         &self,
         who: &Caller,
         wanted: (&[String], &[TicketNumber], &[NewStep]),
-    ) -> Result<Plan, ApiError> {
+    ) -> Result<Blueprint, ApiError> {
         let copy = self.copy_of(own(who)?)?;
         let read = |found: Result<String, String>| found.map_err(unreadable);
         let files = read(self.machine.tree(&copy))?;
         let base = read(self.machine.base(&copy))?;
-        Ok(self.store.file_plan(who, wanted, (&files, &base), now())?)
+        Ok(self
+            .store
+            .file_blueprint(who, wanted, (&files, &base), now())?)
     }
 
     pub fn answer_items(
         &self,
         who: &Caller,
         answers: &[(ItemId, ItemAnswer, String)],
-    ) -> Result<Plan, ApiError> {
-        Ok(self.store.answer_plan_items(who, answers, now())?)
+    ) -> Result<Blueprint, ApiError> {
+        Ok(self.store.answer_blueprint_items(who, answers, now())?)
     }
 
-    pub fn change_plan(&self, who: &Caller, wanted: &Change) -> Result<Plan, ApiError> {
-        Ok(self.store.change_plan(who, wanted, now())?)
+    pub fn change_blueprint(&self, who: &Caller, wanted: &Change) -> Result<Blueprint, ApiError> {
+        Ok(self.store.change_blueprint(who, wanted, now())?)
     }
 
-    pub fn end_step(self: &Arc<Self>, who: &Caller, result: &str) -> Result<Plan, ApiError> {
+    pub fn end_step(self: &Arc<Self>, who: &Caller, result: &str) -> Result<Blueprint, ApiError> {
         let files = self.files_of(own(who)?)?;
-        let plan = self.store.end_plan_step(who, result, &files, now())?;
-        Ok(self.checking(plan))
+        let blueprint = self.store.end_blueprint_step(who, result, &files, now())?;
+        Ok(self.checking(blueprint))
     }
 
-    pub fn act_on_plan(
+    pub fn act_on_blueprint(
         self: &Arc<Self>,
         who: &Caller,
         id: i64,
-        wanted: &ActOnPlan,
-    ) -> Result<Plan, ApiError> {
-        let plan = self.store.plan(who, id)?;
-        let files = match (wanted, &plan.operator) {
-            // A plan can be stopped whatever became of its files.
-            (ActOnPlan::Stop { .. }, _) => String::new(),
+        wanted: &ActOnBlueprint,
+    ) -> Result<Blueprint, ApiError> {
+        let blueprint = self.store.blueprint(who, id)?;
+        let files = match (wanted, &blueprint.operator) {
+            // A blueprint can be stopped whatever became of its files.
+            (ActOnBlueprint::Stop { .. }, _) => String::new(),
             (_, Person::Operator { agent_id, .. }) => self.files_of(agent_id)?,
-            _ => return Err(ApiError::internal("a plan without an operator")),
+            _ => return Err(ApiError::internal("a blueprint without an operator")),
         };
-        let plan = self.store.act_on_plan(who, id, wanted, &files, now())?;
-        Ok(self.checking(plan))
+        let blueprint = self
+            .store
+            .act_on_blueprint(who, id, wanted, &files, now())?;
+        Ok(self.checking(blueprint))
     }
 
-    /// Runs the check that a plan has just begun to wait for.
-    fn checking(self: &Arc<Self>, plan: Plan) -> Plan {
-        if matches!(plan.plan.stage, Stage::Checking { .. }) {
-            self.check_soon(plan.id);
+    /// Runs the check that a blueprint has just begun to wait for.
+    fn checking(self: &Arc<Self>, blueprint: Blueprint) -> Blueprint {
+        if matches!(blueprint.blueprint.stage, Stage::Checking { .. }) {
+            self.check_soon(blueprint.id);
         }
-        plan
+        blueprint
     }
 
     /// Checks that the last server did not finish are run again from the start.
     pub(crate) fn resume_checks(self: &Arc<Self>) -> Result<(), StoreError> {
         for due in self.store.due_checks()? {
-            self.check_soon(due.plan.id);
+            self.check_soon(due.blueprint.id);
         }
         Ok(())
     }
 
-    fn check_soon(self: &Arc<Self>, plan: i64) {
+    fn check_soon(self: &Arc<Self>, blueprint: i64) {
         let crew = Arc::clone(self);
         std::thread::spawn(move || {
             let due = loop {
-                match crew.store.due_check(plan) {
+                match crew.store.due_check(blueprint) {
                     Ok(Some(due)) => break due,
                     Ok(None) | Err(StoreError::Refused(_)) => return,
                     Err(StoreError::Broken(_)) => std::thread::sleep(PAUSE),
                 }
             };
-            // A plan must never wait for a check that nobody runs any more, whatever went wrong with it.
+            // A blueprint must never wait for a check that nobody runs any more, whatever went wrong with it.
             let mut used = Vec::new();
             let done = catch_unwind(AssertUnwindSafe(|| crew.check(&due, &mut used)))
                 .unwrap_or_else(|_| Err("Hopper itself failed during the check".to_owned()));
@@ -122,8 +126,13 @@ impl Crew {
             let outcome = back.and(done).unwrap_or_else(Outcome::Failed);
             let take = || {
                 let at = now();
-                crew.store
-                    .plan_checked(plan, due.check, (&outcome, &used), &due.end_tree, at)
+                crew.store.blueprint_checked(
+                    blueprint,
+                    due.check,
+                    (&outcome, &used),
+                    &due.end_tree,
+                    at,
+                )
             };
             while matches!(take(), Err(StoreError::Broken(_))) {
                 std::thread::sleep(PAUSE);
@@ -136,20 +145,20 @@ impl Crew {
         let files = &due.end_tree;
         // A server that was killed during this check left what its checker tried.
         self.machine.put_back(&due.copy, files)?;
-        let from = if due.plan.plan.is_last_build() {
+        let from = if due.blueprint.blueprint.is_last_build() {
             &due.start_tree
         } else {
             &due.step_tree
         };
         let changed = self.machine.changed(&due.copy, from, files)?;
         let path = Path::new(&due.copy.path);
-        let worksite = &due.plan.worksite;
+        let worksite = &due.blueprint.worksite;
         let name = self.machine.engine_for(worksite, Work::Checker);
         let engine = self.machine.engine(&name)?.check()?.engine;
         let models = self.models(worksite, (&name, engine.as_ref()), Runs::Checker)?;
         let once = Once {
-            prompt: prompt(&due.plan, (from, files), &changed),
-            schema: schema(&due.plan),
+            prompt: prompt(&due.blueprint, (from, files), &changed),
+            schema: schema(&due.blueprint),
             cwd: Some(match &due.copy.subfolder {
                 Some(sub) => path.join(sub),
                 None => path.into(),
@@ -188,7 +197,7 @@ fn own(who: &Caller) -> Result<&AgentId, ApiError> {
     match who {
         Caller::Operator { agent, .. } => Ok(agent),
         Caller::Human | Caller::Foreman { .. } => {
-            Err(Refusal::forbidden("only an operator has a plan").into())
+            Err(Refusal::forbidden("only an operator has a blueprint").into())
         }
     }
 }
@@ -231,8 +240,11 @@ struct SaidOfFix {
     remark: String,
 }
 
-fn schema(plan: &Plan) -> Value {
-    let open = plan.plan.open_step().map(|at| &plan.plan.steps[at]);
+fn schema(blueprint: &Blueprint) -> Value {
+    let open = blueprint
+        .blueprint
+        .open_step()
+        .map(|at| &blueprint.blueprint.steps[at]);
     let items = open.map_or(&[][..], |step| &step.items);
     let fixed = items.iter().filter(|item| said_fixed(item).is_some());
     let ids: Vec<String> = fixed.map(|item| item.id.to_string()).collect();
@@ -279,7 +291,7 @@ fn said_fixed(item: &Item) -> Option<&str> {
     }
 }
 
-fn prompt(plan: &Plan, (from, to): (&str, &str), changed: &[String]) -> String {
+fn prompt(blueprint: &Blueprint, (from, to): (&str, &str), changed: &[String]) -> String {
     let mut text = RULES.to_owned();
     let mut part = |title: &str, body: String| {
         if !body.is_empty() {
@@ -287,12 +299,12 @@ fn prompt(plan: &Plan, (from, to): (&str, &str), changed: &[String]) -> String {
         }
     };
     let list = |all: &[String]| all.iter().map(|one| format!("- {one}\n")).collect();
-    let whole = plan.plan.is_last_build();
-    let plan = &plan.plan;
-    let Some(open) = plan.open_step() else {
+    let whole = blueprint.blueprint.is_last_build();
+    let blueprint = &blueprint.blueprint;
+    let Some(open) = blueprint.open_step() else {
         return text;
     };
-    let step = &plan.steps[open];
+    let step = &blueprint.steps[open];
     let items = |wanted: fn(&Item) -> Option<String>| -> String {
         step.items.iter().filter_map(wanted).collect()
     };
@@ -318,13 +330,16 @@ fn prompt(plan: &Plan, (from, to): (&str, &str), changed: &[String]) -> String {
             _ => None,
         }),
     );
-    part("What the whole plan is to achieve", list(&plan.goals));
+    part(
+        "What the whole blueprint is to achieve",
+        list(&blueprint.goals),
+    );
     part(
         "The step",
         format!(
             "Step {} of {}, a {} step: {}",
             open + 1,
-            plan.steps.len(),
+            blueprint.steps.len(),
             step.kind,
             step.goal
         ),
@@ -333,8 +348,8 @@ fn prompt(plan: &Plan, (from, to): (&str, &str), changed: &[String]) -> String {
     if whole {
         part(
             "What this check covers",
-            "This is the last step that builds something, so check everything the plan has changed, against its goals \
-             too, and run all the tests."
+            "This is the last step that builds something, so check everything the blueprint has changed, against its \
+             goals too, and run all the tests."
                 .to_owned(),
         );
     }

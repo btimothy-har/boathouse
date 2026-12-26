@@ -183,12 +183,12 @@ conversation.
 
 ## Waiting on you
 
-`GET /api/v1/waiting` answers with `WaitingResponse`: the Plans that are held, and the agents that do not go on without
-the person, in every worksite. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle`
-or `done` while they hold tickets. One whose plan is held shows only as that plan, and one whose plan is being checked
-waits for nobody. Held Plans and stopped Operators are the Foreman's to deal with, and it is told of them again until it
-does (decision 84). Read it again on every change that says `posted`, `agent_changed` or `plan_changed`, or that a
-ticket moved.
+`GET /api/v1/waiting` answers with `WaitingResponse`: the Blueprints that are held, and the agents that do not go on
+without the person, in every worksite. Those are the agents that are `blocked`, `failed` or `ended`, and those that are `idle`
+or `done` while they hold tickets. One whose blueprint is held shows only as that blueprint, and one whose blueprint is
+being checked waits for nobody. Held Blueprints and stopped Operators are the Foreman's to deal with, and it is told of
+them again until it does (decision 84). Read it again on every change that says `posted`, `agent_changed` or
+`blueprint_changed`, or that a ticket moved.
 
 ## Agents
 
@@ -229,23 +229,23 @@ ticket moved.
   throw away what you had. It is empty until the engine wrote something, and that can be after the first turn. The
   screen has no change of its own either.
 
-## Plans
+## Blueprints
 
-An Operator's plan for its Job: steps that are worked on one after another. The server has each step checked before the
-next one opens.
+An Operator's blueprint for its Job: steps that are worked on one after another. The server has each step checked before
+the next one opens.
 
 | Route | Takes | Answers with |
 | --- | --- | --- |
-| `GET /api/v1/plans` | `worksite`, `agent`, `over` | `PlansResponse`. Plans that are over only with `over=true` |
-| `GET /api/v1/plans/{id}` | | `Plan` |
-| `POST /api/v1/plans/{id}/act` | `ActOnPlan` | `Plan` |
+| `GET /api/v1/blueprints` | `worksite`, `agent`, `over` | `BlueprintsResponse`. Blueprints that are over only with `over=true` |
+| `GET /api/v1/blueprints/{id}` | | `Blueprint` |
+| `POST /api/v1/blueprints/{id}/act` | `ActOnBlueprint` | `Blueprint` |
 
 - The open step is the first one whose `ended` is `null`. Its `items` are what the Checker found. Those with a `B` must
   be fixed, and those with an `S` are suggestions.
 - `evidence` of an item with a `B` is how to see the fault, and whether the Checker ran something that showed it
   (`reproduced`) or only read the code (`read`). Both must be fixed. It is `null` on a suggestion, and on what was found
   before Checkers were asked for it.
-- A plan that is `held` goes on only when the person or the Foreman answers. `because.kind` says what fits:
+- A blueprint that is `held` goes on only when the person or the Foreman answers. `because.kind` says what fits:
 
 | `because.kind` | Why | Answers |
 | --- | --- | --- |
@@ -255,13 +255,13 @@ next one opens.
 | `change_asked` | The Operator wants other goals, or other criteria for the open step | `approve`, `refuse` |
 
 - `text` goes to the Operator. It is needed for `refuse` and `stop`, and for `continue` unless it checks again.
-- `hold` is the number from the plan that is on the screen. When the plan is held for something else by now, the answer
-  is refused with `409`, so nobody approves what they have not seen.
-- `stop` ends a plan that is not over. What was done stays in the working copy.
+- `hold` is the number from the blueprint that is on the screen. When the blueprint is held for something else by now,
+  the answer is refused with `409`, so nobody approves what they have not seen.
+- `stop` ends a blueprint that is not over. What was done stays in the working copy.
 - `checks` on a step has one entry for each check that ended, with the tokens that each model `used`. `used` is empty
   when the engine did not say.
 - A check may take an hour, or `check_minutes` in `settings.json`. A server that starts again runs open checks again.
-- While a plan is not over, its Operator cannot finish its tickets. Closing the Job stops the plan.
+- While a blueprint is not over, its Operator cannot finish its tickets. Closing the Job stops the blueprint.
 - A step that was `approved` did not pass its check. Show the two differently.
 
 ## The live feed

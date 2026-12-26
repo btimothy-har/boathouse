@@ -42,8 +42,8 @@ pub struct Facts {
     pub open_children: Vec<TicketNumber>,
     /// Whether an assignment to the caller's job was withdrawn and not made again.
     pub withdrawn_from_caller: bool,
-    /// Whether it belongs to a plan of the caller's that is not over.
-    pub planned: bool,
+    /// Whether it belongs to a blueprint of the caller's that is not over.
+    pub has_blueprint: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,10 +123,10 @@ pub fn decide(
         }
         Action::Finish => {
             own_hold(ticket, caller)?;
-            if facts.planned {
+            if facts.has_blueprint {
                 return Err(Refusal::conflict(format!(
-                    "ticket {number} belongs to your plan, which is not finished: end its steps first, or ask your \
-                     foreman to stop it"
+                    "ticket {number} belongs to your blueprint, which is not finished: end its steps first, or ask \
+                     your foreman to stop it"
                 )));
             }
             (

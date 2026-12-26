@@ -1,7 +1,7 @@
-//! A plan: the steps an operator works through, each checked by the server before the next one starts.
+//! A blueprint: the steps an operator works through, each checked by the server before the next one starts.
 //!
-//! One step is open at a time, the first that has not ended. What happens to a plan makes a new one from the old. Only
-//! [`look`] can end a step as checked, and it takes what a checker said.
+//! One step is open at a time, the first that has not ended. What happens to a blueprint makes a new one from the old.
+//! Only [`look`] can end a step as checked, and it takes what a checker said.
 
 mod notices;
 
@@ -17,7 +17,7 @@ const MAX_STEPS: usize = 30;
 const MAX_ENTRIES: usize = 30;
 const MAX_BLOCKING: usize = 50;
 const MAX_SUGGESTIONS: usize = 5;
-/// From this look on, a plan whose checker still finds something wrong is held.
+/// From this look on, a blueprint whose checker still finds something wrong is held.
 const LOOKS_ALONE: u32 = 3;
 
 words!(
@@ -33,7 +33,7 @@ words!(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct Plan {
+pub struct Blueprint {
     /// What the work is to achieve.
     pub goals: Vec<String>,
     pub tickets: Vec<TicketNumber>,
@@ -70,7 +70,7 @@ pub enum Stage {
     },
 }
 
-/// Why a plan is held.
+/// Why a blueprint is held.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(
     feature = "serde",
@@ -357,44 +357,44 @@ pub enum Verdict {
     Refuse,
 }
 
-/// The operator of the job writes its plan. Nobody else does.
+/// The operator of the job writes its blueprint. Nobody else does.
 pub fn check_writes(caller: &Caller, job: &JobId) -> Result<(), Refusal> {
     match caller.job() {
         Some(own) if own == job => Ok(()),
         _ => Err(Refusal::forbidden(
-            "only the job's own operator works on its plan",
+            "only the job's own operator works on its blueprint",
         )),
     }
 }
 
-/// The person and the foreman of the job answer holds and stop plans.
+/// The person and the foreman of the job answer holds and stop blueprints.
 pub fn check_judges(caller: &Caller, floor: &FloorId) -> Result<Judge, Refusal> {
     match caller {
         Caller::Human => Ok(Judge::Person),
         Caller::Foreman { floor: own, .. } if own == floor => Ok(Judge::Foreman),
         _ => Err(Refusal::forbidden(
-            "only the person or the job's foreman may do that to a plan",
+            "only the person or the job's foreman may do that to a blueprint",
         )),
     }
 }
 
-/// Those who work with a plan may read it.
+/// Those who work with a blueprint may read it.
 pub fn check_reads(caller: &Caller, job: &JobId, floor: &FloorId) -> Result<(), Refusal> {
     check_writes(caller, job).or_else(|_| check_judges(caller, floor).map(drop))
 }
 
-/// Makes a plan for tickets that the operator holds. `held` are the ones it does.
+/// Makes a blueprint for tickets that the operator holds. `held` are the ones it does.
 pub fn file(
     goals: &[String],
     tickets: &[TicketNumber],
     steps: &[NewStep],
     held: &[TicketNumber],
-) -> Result<Plan, Refusal> {
+) -> Result<Blueprint, Refusal> {
     let mut own: Vec<TicketNumber> = Vec::new();
     for ticket in tickets {
         if !held.contains(ticket) {
             return Err(Refusal::conflict(format!(
-                "you do not hold ticket {ticket}: claim it before you plan for it"
+                "you do not hold ticket {ticket}: claim it before you blueprint for it"
             )));
         }
         if !own.contains(ticket) {
@@ -402,12 +402,12 @@ pub fn file(
         }
     }
     if own.is_empty() {
-        return Err(Refusal::invalid("name the tickets the plan is for"));
+        return Err(Refusal::invalid("name the tickets the blueprint is for"));
     }
     if steps.is_empty() {
-        return Err(Refusal::invalid("a plan needs at least one step"));
+        return Err(Refusal::invalid("a blueprint needs at least one step"));
     }
-    Ok(Plan {
+    Ok(Blueprint {
         goals: checked_goals(goals)?,
         tickets: own,
         steps: checked_steps(steps, 0)?,
@@ -416,7 +416,7 @@ pub fn file(
     })
 }
 
-impl Plan {
+impl Blueprint {
     /// Which step is worked on, unless all have ended.
     pub fn open_step(&self) -> Option<usize> {
         self.steps.iter().position(|step| step.ended.is_none())
@@ -426,7 +426,7 @@ impl Plan {
         matches!(self.stage, Stage::Finished | Stage::Stopped { .. })
     }
 
-    /// Whether the open step's check covers all the plan has changed: it is the last one that builds something.
+    /// Whether the open step's check covers all the blueprint has changed: it is the last one that builds something.
     pub fn is_last_build(&self) -> bool {
         self.open_step().is_some_and(|open| {
             let is_build = |step: &Step| step.kind == StepKind::Build;
@@ -445,11 +445,11 @@ impl Plan {
             }
             Stage::Held { .. } => {
                 return Err(Refusal::conflict(
-                    "this plan is held: end your turn, and the answer starts the next one",
+                    "this blueprint is held: end your turn, and the answer starts the next one",
                 ));
             }
             Stage::Finished | Stage::Stopped { .. } => {
-                return Err(Refusal::conflict("this plan is over"));
+                return Err(Refusal::conflict("this blueprint is over"));
             }
         }
         self.open()
@@ -459,7 +459,7 @@ impl Plan {
         self.steps
             .iter_mut()
             .find(|step| step.ended.is_none())
-            .ok_or_else(|| Refusal::conflict("this plan has no open step"))
+            .ok_or_else(|| Refusal::conflict("this blueprint has no open step"))
     }
 
     fn check(&mut self) {
@@ -487,11 +487,11 @@ impl Plan {
 
 /// The operator answers items of the open step. All of them or none.
 pub fn answer_items(
-    plan: &Plan,
+    blueprint: &Blueprint,
     answers: &[(ItemId, ItemAnswer, String)],
-) -> Result<Plan, Refusal> {
-    let mut plan = plan.clone();
-    let step = plan.working()?;
+) -> Result<Blueprint, Refusal> {
+    let mut blueprint = blueprint.clone();
+    let step = blueprint.working()?;
     if answers.is_empty() {
         return Err(Refusal::invalid("name the items you answer"));
     }
@@ -502,7 +502,7 @@ pub fn answer_items(
         let item = step.items.iter_mut().find(|item| item.id == *id);
         let Some(item) = item else {
             return Err(Refusal::not_found(format!(
-                "the open step has no item {id}: read_plan shows them"
+                "the open step has no item {id}: read_blueprint shows them"
             )));
         };
         if matches!(item.state, ItemState::Resolved | ItemState::Accepted) {
@@ -514,13 +514,13 @@ pub fn answer_items(
         };
         step.look_due |= id.is_blocking() && *answer == ItemAnswer::Fixed;
     }
-    Ok(plan)
+    Ok(blueprint)
 }
 
 /// The operator says that the open step is done.
-pub fn end_step(plan: &Plan, result: &str, files: Files) -> Result<Plan, Refusal> {
-    let mut plan = plan.clone();
-    let step = plan.working()?;
+pub fn end_step(blueprint: &Blueprint, result: &str, files: Files) -> Result<Blueprint, Refusal> {
+    let mut blueprint = blueprint.clone();
+    let step = blueprint.working()?;
     let result = filled(result, MAX_TEXT, || {
         format!("say what you did in 1 to {MAX_TEXT} characters")
     })?;
@@ -539,15 +539,15 @@ pub fn end_step(plan: &Plan, result: &str, files: Files) -> Result<Plan, Refusal
     step.result = Some(result);
     step.look_due |= files == Files::Unseen && step.kind != StepKind::Research;
     if step.kind == StepKind::Research {
-        plan.end_open(Ended::Unchecked)?;
+        blueprint.end_open(Ended::Unchecked)?;
     } else if step.items.iter().any(is_declined) {
-        plan.hold(Reason::Declined);
+        blueprint.hold(Reason::Declined);
     } else if step.look_due {
-        plan.check();
+        blueprint.check();
     } else {
-        plan.end_open(Ended::Passed)?;
+        blueprint.end_open(Ended::Passed)?;
     }
-    Ok(plan)
+    Ok(blueprint)
 }
 
 /// Something that must be fixed and that the operator will not fix.
@@ -555,33 +555,38 @@ fn is_declined(item: &Item) -> bool {
     item.id.is_blocking() && matches!(item.state, ItemState::Declined { .. })
 }
 
-/// Takes what came of check number `check`. `None` when the plan does not wait for it any more.
+/// Takes what came of check number `check`. `None` when the blueprint does not wait for it any more.
 ///
 /// A report that leaves anything in doubt counts as no report, and no report ever passes a step.
-pub fn look(plan: &Plan, check: u32, outcome: &Outcome, used: &[Used]) -> Option<Plan> {
-    if plan.stage != (Stage::Checking { check }) {
+pub fn look(
+    blueprint: &Blueprint,
+    check: u32,
+    outcome: &Outcome,
+    used: &[Used],
+) -> Option<Blueprint> {
+    if blueprint.stage != (Stage::Checking { check }) {
         return None;
     }
-    let mut plan = plan.clone();
-    let open = plan.open_step()?;
-    plan.steps[open].checks.push(Check {
+    let mut blueprint = blueprint.clone();
+    let open = blueprint.open_step()?;
+    blueprint.steps[open].checks.push(Check {
         number: check,
         used: used.to_vec(),
     });
-    let mut after = plan.clone();
+    let mut after = blueprint.clone();
     let done = match outcome {
         Outcome::Reported(report) => take_report(&mut after, report),
         Outcome::Failed(why) => Err(why.clone()),
     };
     if let Err(why) = done {
-        after = plan;
+        after = blueprint;
         after.hold(Reason::CheckFailed { why });
     }
     Some(after)
 }
 
-fn take_report(plan: &mut Plan, report: &Report) -> Result<(), String> {
-    let step = plan.open().map_err(|e| e.message)?;
+fn take_report(blueprint: &mut Blueprint, report: &Report) -> Result<(), String> {
+    let step = blueprint.open().map_err(|e| e.message)?;
     for item in &mut step.items {
         let is_fixed = item.id.is_blocking() && matches!(item.state, ItemState::Fixed { .. });
         let mut said = report.fixes.iter().filter(|fix| fix.item == item.id);
@@ -642,11 +647,11 @@ fn take_report(plan: &mut Plan, report: &Report) -> Result<(), String> {
     step.look_due = false;
     let (looks, any_open) = (step.looks, step.items.iter().any(is_open));
     if step.items.iter().filter(blocking).any(is_open) && looks >= LOOKS_ALONE {
-        plan.hold(Reason::NotSettled);
+        blueprint.hold(Reason::NotSettled);
     } else if any_open {
-        plan.stage = Stage::Working;
+        blueprint.stage = Stage::Working;
     } else {
-        plan.end_open(Ended::Passed).map_err(|e| e.message)?;
+        blueprint.end_open(Ended::Passed).map_err(|e| e.message)?;
     }
     Ok(())
 }
@@ -658,21 +663,21 @@ fn cut(text: &str) -> String {
 
 /// The person or the foreman answers hold number `hold`.
 pub fn answer_hold(
-    plan: &Plan,
+    blueprint: &Blueprint,
     judge: Judge,
     hold: u32,
     verdict: Verdict,
     text: &str,
-) -> Result<Plan, Refusal> {
-    let mut plan = plan.clone();
-    let because = match &plan.stage {
+) -> Result<Blueprint, Refusal> {
+    let mut blueprint = blueprint.clone();
+    let because = match &blueprint.stage {
         Stage::Held { hold: now, because } if *now == hold => because.clone(),
         Stage::Held { .. } => {
             return Err(Refusal::conflict(
-                "that hold was answered, and the plan is held for something else now: read it again",
+                "that hold was answered, and the blueprint is held for something else now: read it again",
             ));
         }
-        _ => return Err(Refusal::conflict("this plan is not held any more")),
+        _ => return Err(Refusal::conflict("this blueprint is not held any more")),
     };
     let text = at_most(text, MAX_TEXT, || {
         format!("an answer has at most {MAX_TEXT} characters")
@@ -687,23 +692,23 @@ pub fn answer_hold(
         by: judge,
         text: text.clone(),
     };
-    let step = plan.open()?;
+    let step = blueprint.open()?;
     match (because, verdict) {
         (Reason::Declined, Verdict::Approve) => {
             for item in step.items.iter_mut().filter(|item| is_declined(item)) {
                 item.state = ItemState::Accepted;
             }
             if step.look_due {
-                plan.check();
+                blueprint.check();
             } else {
-                plan.end_open(approved)?;
+                blueprint.end_open(approved)?;
             }
         }
         (Reason::Declined, Verdict::Refuse) => {
             for item in step.items.iter_mut().filter(|item| is_declined(item)) {
                 item.state = ItemState::Open;
             }
-            plan.stage = Stage::Working;
+            blueprint.stage = Stage::Working;
         }
         (Reason::NotSettled, Verdict::Approve) => {
             for item in &mut step.items {
@@ -711,7 +716,7 @@ pub fn answer_hold(
                     item.state = ItemState::Accepted;
                 }
             }
-            plan.end_open(approved)?;
+            blueprint.end_open(approved)?;
         }
         (Reason::CheckFailed { .. }, Verdict::Approve) => {
             if judge == Judge::Foreman && text.is_empty() {
@@ -719,15 +724,15 @@ pub fn answer_hold(
                     "nothing has checked this step: say why it may pass, or continue has it checked again",
                 ));
             }
-            plan.end_open(approved)?;
+            blueprint.end_open(approved)?;
         }
-        (Reason::CheckFailed { .. }, Verdict::Continue) => plan.check(),
-        (Reason::NotSettled, Verdict::Continue) => plan.stage = Stage::Working,
+        (Reason::CheckFailed { .. }, Verdict::Continue) => blueprint.check(),
+        (Reason::NotSettled, Verdict::Continue) => blueprint.stage = Stage::Working,
         (Reason::ChangeAsked { change }, Verdict::Approve) => {
-            apply(&mut plan, &change)?;
-            plan.stage = Stage::Working;
+            apply(&mut blueprint, &change)?;
+            blueprint.stage = Stage::Working;
         }
-        (Reason::ChangeAsked { .. }, Verdict::Refuse) => plan.stage = Stage::Working,
+        (Reason::ChangeAsked { .. }, Verdict::Refuse) => blueprint.stage = Stage::Working,
         (Reason::Declined | Reason::ChangeAsked { .. }, Verdict::Continue) => {
             return Err(Refusal::conflict("answer this hold with approve or refuse"));
         }
@@ -737,20 +742,20 @@ pub fn answer_hold(
             ));
         }
     }
-    Ok(plan)
+    Ok(blueprint)
 }
 
 /// The operator changes what is still ahead. What it is measured by right now changes only once somebody agrees.
-pub fn change(plan: &Plan, wanted: &Change) -> Result<Plan, Refusal> {
-    let mut plan = plan.clone();
-    plan.working()?;
+pub fn change(blueprint: &Blueprint, wanted: &Change) -> Result<Blueprint, Refusal> {
+    let mut blueprint = blueprint.clone();
+    blueprint.working()?;
     let reason = filled(&wanted.reason, MAX_TEXT, || {
-        format!("say in 1 to {MAX_TEXT} characters why the plan changes")
+        format!("say in 1 to {MAX_TEXT} characters why the blueprint changes")
     })?;
     if (&wanted.goals, &wanted.criteria, &wanted.later_steps) == (&None, &None, &None) {
         return Err(Refusal::invalid("say what is to change"));
     }
-    let mut changed = plan.clone();
+    let mut changed = blueprint.clone();
     apply(&mut changed, wanted)?;
     if wanted.goals.is_none() && wanted.criteria.is_none() {
         return Ok(changed);
@@ -759,59 +764,61 @@ pub fn change(plan: &Plan, wanted: &Change) -> Result<Plan, Refusal> {
         reason,
         ..wanted.clone()
     };
-    plan.hold(Reason::ChangeAsked { change });
-    Ok(plan)
+    blueprint.hold(Reason::ChangeAsked { change });
+    Ok(blueprint)
 }
 
-fn apply(plan: &mut Plan, wanted: &Change) -> Result<(), Refusal> {
+fn apply(blueprint: &mut Blueprint, wanted: &Change) -> Result<(), Refusal> {
     if let Some(goals) = &wanted.goals {
-        plan.goals = checked_goals(goals)?;
-        plan.open()?.look_due = true;
+        blueprint.goals = checked_goals(goals)?;
+        blueprint.open()?.look_due = true;
     }
     if let Some(criteria) = &wanted.criteria {
-        let step = plan.open()?;
+        let step = blueprint.open()?;
         step.criteria = checked_criteria(step.kind, criteria)?;
         step.look_due = true;
     }
     if let Some(steps) = &wanted.later_steps {
-        let kept = plan.open_step().map_or(plan.steps.len(), |open| open + 1);
+        let kept = blueprint
+            .open_step()
+            .map_or(blueprint.steps.len(), |open| open + 1);
         let later = checked_steps(steps, kept)?;
-        let was_last_build = plan.is_last_build();
+        let was_last_build = blueprint.is_last_build();
         let builds = |steps: &[Step]| steps.iter().any(|step| step.kind == StepKind::Build);
         let ahead = kept.saturating_sub(1);
-        let had_one = builds(&plan.steps[ahead..]);
-        plan.steps.truncate(kept);
-        plan.steps.extend(later);
+        let had_one = builds(&blueprint.steps[ahead..]);
+        blueprint.steps.truncate(kept);
+        blueprint.steps.extend(later);
         // Or nothing would ever look at the whole of what was built.
-        if had_one && builds(&plan.steps[..ahead]) && !builds(&plan.steps[ahead..]) {
+        if had_one && builds(&blueprint.steps[..ahead]) && !builds(&blueprint.steps[ahead..]) {
             return Err(Refusal::conflict(
-                "this plan has built something, so keep a build step: the last one has the whole change checked",
+                "this blueprint has built something, so keep a build step: the last one has the whole change checked",
             ));
         }
         // Its check now covers the whole change, and an earlier look did not.
-        if plan.is_last_build() && !was_last_build {
-            plan.open()?.look_due = true;
+        if blueprint.is_last_build() && !was_last_build {
+            blueprint.open()?.look_due = true;
         }
     }
     Ok(())
 }
 
-pub fn stop(plan: &Plan, why: &str) -> Result<Plan, Refusal> {
-    if plan.is_over() {
-        return Err(Refusal::conflict("this plan is over already"));
+pub fn stop(blueprint: &Blueprint, why: &str) -> Result<Blueprint, Refusal> {
+    if blueprint.is_over() {
+        return Err(Refusal::conflict("this blueprint is over already"));
     }
     let why = filled(why, MAX_TEXT, || {
         format!("say in 1 to {MAX_TEXT} characters why it stops")
     })?;
-    let mut plan = plan.clone();
-    plan.stage = Stage::Stopped { why };
-    Ok(plan)
+    let mut blueprint = blueprint.clone();
+    blueprint.stage = Stage::Stopped { why };
+    Ok(blueprint)
 }
 
 fn checked_goals(goals: &[String]) -> Result<Vec<String>, Refusal> {
     let goals = lines(goals, "goal")?;
     if goals.is_empty() {
-        return Err(Refusal::invalid("say what the plan is to achieve"));
+        return Err(Refusal::invalid("say what the blueprint is to achieve"));
     }
     Ok(goals)
 }
@@ -830,7 +837,7 @@ fn checked_criteria(kind: StepKind, criteria: &[String]) -> Result<Vec<String>, 
 fn checked_steps(steps: &[NewStep], before: usize) -> Result<Vec<Step>, Refusal> {
     if before + steps.len() > MAX_STEPS {
         return Err(Refusal::invalid(format!(
-            "a plan has at most {MAX_STEPS} steps"
+            "a blueprint has at most {MAX_STEPS} steps"
         )));
     }
     steps
@@ -867,5 +874,5 @@ fn line(text: &str, what: &str) -> Result<String, Refusal> {
 }
 
 #[cfg(test)]
-#[path = "plans_tests.rs"]
+#[path = "blueprints_tests.rs"]
 mod tests;

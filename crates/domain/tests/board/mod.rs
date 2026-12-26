@@ -132,8 +132,8 @@ impl Board {
             withdrawn_from_caller: caller
                 .job()
                 .is_some_and(|job| self.withdrawals.contains_key(&(number, job.clone()))),
-            // The board knows no plans. The store's tests do.
-            planned: false,
+            // The board knows no blueprints. The store's tests do.
+            has_blueprint: false,
         };
         let words = text(raw)?;
         let ticket = &self.rows[&number].ticket;

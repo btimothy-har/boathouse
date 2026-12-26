@@ -16,12 +16,12 @@ use hopper_domain::tickets::{TicketNumber, TicketState};
 use hopper_domain::{AgentId, Refusal, WorksiteKey};
 use hopper_host::terminals::Key;
 use hopper_protocol::{
-    ActOnPlan, ActOnTicket, AddWorksite, Agent, AgentTerminal, AgentsResponse, AssignResponse,
-    AssignTicket, Conversation, ConversationsResponse, EditChannel, EditSettings, EditTicket,
-    EnginesResponse, EntriesResponse, FileTicket, LabelsResponse, MarkRead, OpenChannel, OpenJob,
-    Person, Plan, PlansResponse, Post, PostsResponse, PressKey, Screen, SettingsResponse,
-    StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse, TranscriptResponse,
-    WaitingResponse, Worksite, WorksitesResponse, WritePost,
+    ActOnBlueprint, ActOnTicket, AddWorksite, Agent, AgentTerminal, AgentsResponse, AssignResponse,
+    AssignTicket, Blueprint, BlueprintsResponse, Conversation, ConversationsResponse, EditChannel,
+    EditSettings, EditTicket, EnginesResponse, EntriesResponse, FileTicket, LabelsResponse,
+    MarkRead, OpenChannel, OpenJob, Person, Post, PostsResponse, PressKey, Screen,
+    SettingsResponse, StartForeman, TerminalKey, Ticket, TicketDetail, TicketsResponse,
+    TranscriptResponse, WaitingResponse, Worksite, WorksitesResponse, WritePost,
 };
 use hopper_store::TicketFilter;
 use serde::Deserialize;
@@ -61,9 +61,9 @@ pub(crate) fn router(app: App) -> Router {
         ("/waiting", get(waiting)),
         ("/settings", get(settings).patch(edit_settings)),
         ("/engines", get(engines)),
-        ("/plans", get(plans)),
-        ("/plans/{id}", get(plan)),
-        ("/plans/{id}/act", post(act_on_plan)),
+        ("/blueprints", get(blueprints)),
+        ("/blueprints/{id}", get(blueprint)),
+        ("/blueprints/{id}/act", post(act_on_blueprint)),
         ("/foremen", post(start_foreman)),
         ("/jobs", post(open_job)),
         ("/agents/{id}/stop", post(stop_turn)),
@@ -430,39 +430,47 @@ async fn waiting(State(app): State<App>, Human(_): Human) -> Answer<WaitingRespo
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct WhichPlans {
+struct WhichBlueprints {
     worksite: Option<WorksiteKey>,
     agent: Option<AgentId>,
     #[serde(default)]
     over: bool,
 }
 
-async fn plans(
+async fn blueprints(
     State(app): State<App>,
     Human(_): Human,
-    Asked(asked): Asked<WhichPlans>,
-) -> Answer<PlansResponse> {
-    let plans = app
-        .store(move |store| store.plans(asked.worksite.as_ref(), asked.agent.as_ref(), asked.over))
+    Asked(asked): Asked<WhichBlueprints>,
+) -> Answer<BlueprintsResponse> {
+    let blueprints = app
+        .store(move |store| {
+            store.blueprints(asked.worksite.as_ref(), asked.agent.as_ref(), asked.over)
+        })
         .await?;
-    Ok(Json(PlansResponse { plans }))
+    Ok(Json(BlueprintsResponse { blueprints }))
 }
 
-async fn plan(State(app): State<App>, Human(who): Human, Number(id): Number<i64>) -> Answer<Plan> {
-    app.store(move |store| store.plan(&who.caller, id))
-        .await
-        .map(Json)
-}
-
-async fn act_on_plan(
+async fn blueprint(
     State(app): State<App>,
     Human(who): Human,
     Number(id): Number<i64>,
-    Body(wanted): Body<ActOnPlan>,
-) -> Answer<Plan> {
-    crew(app, move |crew| crew.act_on_plan(&who.caller, id, &wanted))
+) -> Answer<Blueprint> {
+    app.store(move |store| store.blueprint(&who.caller, id))
         .await
         .map(Json)
+}
+
+async fn act_on_blueprint(
+    State(app): State<App>,
+    Human(who): Human,
+    Number(id): Number<i64>,
+    Body(wanted): Body<ActOnBlueprint>,
+) -> Answer<Blueprint> {
+    crew(app, move |crew| {
+        crew.act_on_blueprint(&who.caller, id, &wanted)
+    })
+    .await
+    .map(Json)
 }
 
 async fn agent(State(app): State<App>, Human(_): Human, Which(id): Which) -> Answer<Agent> {

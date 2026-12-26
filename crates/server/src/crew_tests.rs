@@ -3,15 +3,15 @@
 use super::follow::STOPPING;
 use super::*;
 use crate::engines::Work;
+use hopper_domain::blueprints::{Change, NewStep, Stage, StepKind};
 use hopper_domain::fleet::{LOOK_EVERY_MS, LeftBehind, Status, Unsaved};
 use hopper_domain::leftovers::{Thing, Touch};
-use hopper_domain::plans::{Change, NewStep, Stage, StepKind};
 use hopper_domain::tickets::CloseReason;
 use hopper_engine::{EngineError, Once};
 use hopper_host::git::Cleared;
 use hopper_host::terminals::{News, State, Wait};
 use hopper_protocol::{
-    ActOnPlan, ActOnTicket, AgentState, FileTicket, TicketAction, WaitsFor, WritePost,
+    ActOnBlueprint, ActOnTicket, AgentState, FileTicket, TicketAction, WaitsFor, WritePost,
 };
 use std::collections::VecDeque;
 use std::path::Path;
@@ -685,24 +685,24 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     world.reaches(&job, &AgentState::Working);
     assert_eq!((look(0), look(60)), (0, 0), "nothing waits for it");
 
-    // An operator asks to change its plan, which holds it, and asks something in its ticket.
+    // An operator asks to change its blueprint, which holds it, and asks something in its ticket.
     let step = NewStep {
         kind: StepKind::Build,
         goal: "add".into(),
         criteria: vec!["it adds".into()],
     };
-    let plan = (&["sums".to_owned()][..], &[ticket.number][..], &[step][..]);
+    let blueprint = (&["sums".to_owned()][..], &[ticket.number][..], &[step][..]);
     world
         .store
-        .file_plan(&operator, plan, ("tree", "base"), 3)
-        .expect("a plan");
+        .file_blueprint(&operator, blueprint, ("tree", "base"), 3)
+        .expect("a blueprint");
     let change = Change {
         reason: "wrong".into(),
         goals: Some(vec!["products".into()]),
         ..Change::default()
     };
-    let plan = world.store.change_plan(&operator, &change, 4);
-    let plan = plan.expect("a held plan");
+    let blueprint = world.store.change_blueprint(&operator, &change, 4);
+    let blueprint = blueprint.expect("a held blueprint");
     let say = |text: &str| WritePost {
         text: text.into(),
         key: None,
@@ -722,19 +722,19 @@ fn what_a_foreman_leaves_lying_comes_back_to_it_when_it_is_at_rest() {
     world.reaches(&floor, &AgentState::Idle);
     assert_eq!((look(76), look(77)), (1, 1));
     let said = reminders().remove(0);
-    assert!(said.contains("plan of kestrel is held"), "{said}");
+    assert!(said.contains("blueprint of kestrel is held"), "{said}");
 
     // What it dealt with is gone from the list. The question still waits, and shows by the turn that has ended.
-    let Stage::Held { hold, .. } = plan.plan.stage else {
+    let Stage::Held { hold, .. } = blueprint.blueprint.stage else {
         panic!("not held");
     };
-    let agrees = ActOnPlan::Approve {
+    let agrees = ActOnBlueprint::Approve {
         hold,
         text: "yes".into(),
     };
     world
         .store
-        .act_on_plan(&over, plan.id, &agrees, "tree", 7)
+        .act_on_blueprint(&over, blueprint.id, &agrees, "tree", 7)
         .expect("approve");
     world.becomes(&session, State::Done);
     world.reaches(&job, &AgentState::Done);

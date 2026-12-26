@@ -49,7 +49,7 @@ pub enum Standing {
 
 /// Whether an agent waits for the person, or an operator for its foreman. One that is at rest does while it holds
 /// tickets, since a turn's end is not the work's. It does not when it waits for something that is shown by itself or
-/// comes by itself: an answer to a held plan, or the result of a check.
+/// comes by itself: an answer to a held blueprint, or the result of a check.
 pub fn waits_for_person(standing: Standing, holds_tickets: bool, waits_elsewhere: bool) -> bool {
     match standing {
         Standing::Busy => false,

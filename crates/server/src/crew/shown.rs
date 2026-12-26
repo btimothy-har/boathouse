@@ -2,8 +2,8 @@
 
 use super::{Crew, Sight, lock, session_of, since};
 use crate::answer::ApiError;
+use hopper_domain::blueprints::Stage;
 use hopper_domain::fleet::{Standing, Status, waits_for_person};
-use hopper_domain::plans::Stage;
 use hopper_domain::{AgentId, WorksiteKey, printable_line};
 use hopper_host::terminals::{State, Wait};
 use hopper_protocol::{Agent, AgentState, Copy, Person, WaitingResponse, WaitsFor};
@@ -117,8 +117,8 @@ impl Crew {
 
     /// What waits for the person, in every worksite.
     pub fn waiting(&self) -> Result<WaitingResponse, ApiError> {
-        let mut plans = self.store.plans(None, None, false)?;
-        plans.retain(|plan| !matches!(plan.plan.stage, Stage::Working));
+        let mut blueprints = self.store.blueprints(None, None, false)?;
+        blueprints.retain(|blueprint| !matches!(blueprint.blueprint.stage, Stage::Working));
         let mut agents = self.agents(None, false)?;
         agents.retain(|agent| {
             let standing = match agent.state {
@@ -128,12 +128,14 @@ impl Crew {
                 | AgentState::Failed { .. }
                 | AgentState::Ended { .. } => Standing::Stuck,
             };
-            let plan_waits = plans.iter().any(|plan| plan.operator == agent.person);
-            waits_for_person(standing, !agent.holds.is_empty(), plan_waits)
+            let blueprint_waits = blueprints
+                .iter()
+                .any(|blueprint| blueprint.operator == agent.person);
+            waits_for_person(standing, !agent.holds.is_empty(), blueprint_waits)
         });
-        plans.retain(|plan| matches!(plan.plan.stage, Stage::Held { .. }));
-        plans.reverse();
-        Ok(WaitingResponse { plans, agents })
+        blueprints.retain(|blueprint| matches!(blueprint.blueprint.stage, Stage::Held { .. }));
+        blueprints.reverse();
+        Ok(WaitingResponse { blueprints, agents })
     }
 
     pub fn agent(&self, agent: &AgentId) -> Result<Agent, ApiError> {
