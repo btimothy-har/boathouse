@@ -1,0 +1,308 @@
+import { expect, expectToFit, type Page, test } from "./stand";
+import type { StandIn } from "./stand-in";
+import { FOREMAN, OPERATOR } from "./workspace";
+
+const REPO = "/work/repo";
+const OTHER = "/work/other";
+const HERON = {
+  kind: "operator",
+  agent_id: "ag_3",
+  floor_id: "fl_2",
+  job: { id: "jb_3", name: "heron" },
+} as const;
+
+const toggle = (page: Page) => page.getByRole("button", { name: /^Agents/ });
+const panel = (page: Page) => page.locator(".agents-panel");
+const row = (page: Page, name: string) => panel(page).getByRole("link", { name: new RegExp(name) });
+const about = (page: Page) => panel(page).getByRole("region", { name: "About this agent" });
+const session = (page: Page, name: string) => panel(page).getByRole("region", { name });
+const close = (page: Page) => panel(page).getByRole("button", { name: "Close the agents" });
+const writing = (page: Page, channel = "general") =>
+  page.getByRole("textbox", { name: `Write in #${channel}` });
+const closeTicket = async (page: Page, phone: boolean) => {
+  await page
+    .getByRole("link", { name: phone ? "Back" : "Close the ticket" })
+    .filter({ visible: true })
+    .last()
+    .click();
+};
+
+/** Two worksites: the first has a Job that waits and a Foreman, the other a Job of its own. */
+function fill(server: StandIn): { design: number; ideas: number } {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.addWorksite(OTHER);
+  workspace.addAgent(REPO, OPERATOR);
+  workspace.addAgent(REPO, FOREMAN);
+  workspace.addAgent(OTHER, HERON);
+  workspace.setState("ag_1", { state: "blocked", on: "question", line: "Which one?" });
+  workspace.setState("ag_3", { state: "failed", line: "No sign-in." });
+  workspace.file(
+    { worksite: REPO, title: "Keep the basket", body: "Merge both.", labels: [], parent: null },
+    FOREMAN,
+  );
+  workspace.act(REPO, 1, { action: "promote" });
+  workspace.act(REPO, 1, { action: "claim" }, OPERATOR);
+  return {
+    design: workspace.addChannel(REPO, "design"),
+    ideas: workspace.addChannel(OTHER, "ideas"),
+  };
+}
+
+test("the toggle opens the agents of the channel's worksite, and counts those that wait", async ({
+  page,
+  server,
+}, { project }) => {
+  fill(server);
+  await page.goto("/#/channels/1");
+  await expect(toggle(page)).toContainText("1");
+  await expect(panel(page)).toHaveCount(0);
+  await writing(page).fill("Half a sentence");
+  await toggle(page).click();
+  await expect(row(page, "kestrel")).toContainText("Blocked");
+  await expect(row(page, "Foreman")).toBeVisible();
+  await expect(row(page, "heron")).toHaveCount(0);
+  await expectToFit(page, "the panel");
+  // The sections are as before, with the agents of every worksite.
+  const sections = page.getByRole("navigation", { name: "Sections" });
+  await expect(sections.getByRole("link", { name: /^Agents/ })).toContainText("2");
+  await expect(sections.getByRole("link", { name: /^Channels/ })).toHaveText("Channels");
+
+  server.workspace.setState("ag_1", { state: "working" });
+  await expect(row(page, "kestrel")).toContainText("Working");
+  if (project.name !== "phone") await expect(toggle(page)).toHaveText("Agents");
+  await close(page).click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(writing(page)).toHaveValue("Half a sentence");
+});
+
+test("closed agents are shown when asked for, those of this worksite", async ({ page, server }) => {
+  fill(server);
+  server.workspace.setState("ag_2", { state: "closed", note: null });
+  server.workspace.setState("ag_3", { state: "closed", note: null });
+  await page.goto("/#/channels/1");
+  await toggle(page).click();
+  await expect(row(page, "kestrel")).toBeVisible();
+  await expect(row(page, "Foreman")).toHaveCount(0);
+  await panel(page).getByLabel("Show closed agents").check();
+  await expect(row(page, "Foreman")).toBeVisible();
+  await expect(row(page, "heron")).toHaveCount(0);
+});
+
+test("a session opens in place of the list, and the address keeps it", async ({ page, server }) => {
+  fill(server);
+  await page.goto("/#/channels/1");
+  await writing(page).fill("Half a sentence");
+  await toggle(page).click();
+  await row(page, "kestrel").click();
+  await expect(about(page)).toContainText("Which one?");
+  await expect(page).toHaveURL(/#\/channels\/1\?agents=ag_1$/);
+  await expect(page).toHaveTitle("#general · Hopper");
+  await expect(
+    session(page, "kestrel").getByRole("link", { name: "Open on a page of its own" }),
+  ).toHaveAttribute("href", "#/agents/ag_1");
+  await expectToFit(page, "a session in the panel");
+
+  await page.reload();
+  await expect(about(page)).toContainText("Which one?");
+  await expect(writing(page)).toHaveValue("Half a sentence");
+  await session(page, "kestrel").getByRole("link", { name: "Back" }).click();
+  await expect(row(page, "Foreman")).toBeVisible();
+  await expect(about(page)).toHaveCount(0);
+});
+
+test("a ticket lies on top, and closing it brings back what was there", async ({ page, server }, {
+  project,
+}) => {
+  const phone = project.name === "phone";
+  fill(server);
+  await page.goto("/#/channels/1");
+  await writing(page).fill("Half a sentence");
+  await toggle(page).click();
+  await row(page, "kestrel").click();
+  await session(page, "kestrel").getByRole("button", { name: "Terminal" }).click();
+  await about(page).getByText("Tickets and working copy").click();
+  await about(page).getByRole("link", { name: "#1 Keep the basket" }).click();
+  await expect(page.getByRole("region", { name: "#1 Keep the basket" })).toBeVisible();
+  await expect(panel(page)).toBeHidden();
+  await closeTicket(page, phone);
+  await expect(about(page)).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "Terminal" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(writing(page)).toHaveValue("Half a sentence");
+});
+
+test("another channel keeps the agent, and another worksite shows its own", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name === "phone", "there the panel covers the channels");
+  const { design, ideas } = fill(server);
+  await page.goto("/#/channels/1");
+  await writing(page).fill("Half a sentence");
+  await toggle(page).click();
+  await row(page, "kestrel").click();
+  const list = page.getByRole("region", { name: "Conversations" });
+  await list.getByRole("link", { name: /design/ }).click();
+  await expect(page).toHaveURL(new RegExp(`channels/${design}\\?agents=ag_1$`));
+  await expect(about(page)).toBeVisible();
+
+  await list.getByRole("link", { name: /ideas/ }).click();
+  await expect(page).toHaveURL(new RegExp(`channels/${ideas}$`));
+  await expect(row(page, "heron")).toBeVisible();
+  await expect(row(page, "kestrel")).toHaveCount(0);
+  await expect(toggle(page)).toContainText("1");
+
+  await list.getByRole("link", { name: /design/ }).click();
+  await list
+    .getByRole("link", { name: /general/ })
+    .first()
+    .click();
+  await expect(writing(page)).toHaveValue("Half a sentence");
+  // An address that names an agent of another worksite shows the list of this one.
+  await page.goto("/#/channels/1?agents=ag_3");
+  await expect(row(page, "kestrel")).toBeVisible();
+  await expect(about(page)).toHaveCount(0);
+});
+
+test("the Foreman named in a channel opens beside it", async ({ page, server }, { project }) => {
+  fill(server);
+  await page.goto("/#/channels/1");
+  // In the list of channels, and on a phone in the channel's bar.
+  await page
+    .getByRole("link", { name: /^Foreman · / })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/#\/channels\/1\?agents=ag_2$/);
+  await expect(about(page)).toBeVisible();
+  if (project.name === "phone") return;
+  // Opened like this, it stays open on the way back to the list.
+  await session(page, "Foreman").getByRole("link", { name: "Back" }).click();
+  await expect(row(page, "kestrel")).toBeVisible();
+});
+
+test("a wide screen remembers the panel, for Channels and for the Board each", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name === "phone", "a phone starts without it");
+  fill(server);
+  await page.goto("/#/channels/1");
+  await toggle(page).click();
+  await page.goto("/#/board");
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(panel(page)).toHaveCount(0);
+  await page.goto("/#/channels/1");
+  await page.reload();
+  await expect(row(page, "kestrel")).toBeVisible();
+  await toggle(page).click();
+  await page.reload();
+  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test("on a narrow window the list of channels gives way", async ({ page, server }, { project }) => {
+  test.skip(project.name === "phone", "a phone is narrower still");
+  await page.setViewportSize({ width: 900, height: 800 });
+  fill(server);
+  await page.goto("/#/channels/1");
+  const list = page.getByRole("region", { name: "Conversations" });
+  await expect(list).toBeVisible();
+  await writing(page).fill("Half a sentence");
+  await toggle(page).click();
+  await expect(list).toBeHidden();
+  const channel = await page.getByRole("region", { name: "#general" }).boundingBox();
+  const beside = await panel(page).boundingBox();
+  if (!channel || !beside) throw new Error("nothing was laid out");
+  expect(channel.x + channel.width).toBeLessThanOrEqual(beside.x + 1);
+  await expect(writing(page)).toBeVisible();
+  await row(page, "kestrel").click();
+  await expectToFit(page, "at 900");
+  await close(page).click();
+  await expect(list).toBeVisible();
+  await expect(writing(page)).toHaveValue("Half a sentence");
+});
+
+test("on a phone it fills the screen, and the browser's way back closes it first", async ({
+  page,
+  server,
+}, { project }) => {
+  test.skip(project.name !== "phone", "only there does it cover the channel");
+  fill(server);
+  await page.goto("/#/channels");
+  await page
+    .getByRole("link", { name: /general/ })
+    .first()
+    .click();
+  await writing(page).fill("Half a sentence");
+  await toggle(page).click();
+  const beside = await panel(page).boundingBox();
+  expect(beside?.width).toBe(page.viewportSize()?.width);
+  await row(page, "kestrel").click();
+  await expect(about(page)).toBeVisible();
+
+  await page.goBack();
+  await expect(row(page, "Foreman")).toBeVisible();
+  await expect(about(page)).toHaveCount(0);
+  await page.goBack();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(writing(page)).toHaveValue("Half a sentence");
+
+  // What its own buttons closed, the way back does not open again.
+  await toggle(page).click();
+  await row(page, "kestrel").click();
+  await session(page, "kestrel").getByRole("link", { name: "Back" }).click();
+  await row(page, "kestrel").click();
+  await close(page).click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(writing(page)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/channels$/);
+
+  // It starts closed, also after it was open.
+  await page.goto("/#/channels/1");
+  await expect(toggle(page)).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test("the Board has the panel of its worksite, or of all of them", async ({ page, server }, {
+  project,
+}) => {
+  const phone = project.name === "phone";
+  fill(server);
+  await page.goto("/#/board");
+  await expect(toggle(page)).toContainText("2");
+  await toggle(page).click();
+  await expect(row(page, "kestrel")).toBeVisible();
+  await expect(row(page, "heron")).toBeVisible();
+  await expectToFit(page, "the panel on the Board");
+  await close(page).click();
+
+  await page.getByRole("combobox", { name: "Worksite" }).selectOption(REPO);
+  await expect(toggle(page)).toContainText("1");
+  await toggle(page).click();
+  await expect(row(page, "kestrel")).toBeVisible();
+  await expect(row(page, "heron")).toHaveCount(0);
+  await row(page, "kestrel").click();
+  await expect(page).toHaveURL(/#\/board\?worksite=%2Fwork%2Frepo&agents=ag_1$/);
+  await page.reload();
+  await expect(about(page)).toBeVisible();
+
+  await about(page).getByText("Tickets and working copy").click();
+  await about(page).getByRole("link", { name: "#1 Keep the basket" }).click();
+  await expect(page.getByRole("region", { name: "#1 Keep the basket" })).toBeVisible();
+  await expect(panel(page)).toBeHidden();
+  await closeTicket(page, phone);
+  await expect(about(page)).toBeVisible();
+
+  if (phone) {
+    await page.goBack();
+    await expect(page.getByRole("region", { name: "#1 Keep the basket" })).toBeVisible();
+    return;
+  }
+  await page.setViewportSize({ width: 900, height: 800 });
+  await expectToFit(page, "at 900");
+});

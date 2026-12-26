@@ -1,6 +1,6 @@
 import { agentMoved, api, queries, useQuery } from "../data";
 import { hrefTo } from "../route";
-import type { Agent, WorksiteKey } from "../wire";
+import type { Agent, AgentId, WorksiteKey } from "../wire";
 import { agentId, agentStates, leadsFloor } from "../words";
 
 /** The Foreman of a worksite. `undefined` until it is known, and `null` when there is none. */
@@ -22,7 +22,14 @@ export async function bringOnline(worksite: WorksiteKey, foreman: Agent | null):
 }
 
 /** What the Foreman is doing, as a dot and a word, with the way to its page once it has one. */
-export function Presence({ foreman }: { foreman: Agent | null }) {
+export function Presence({
+  foreman,
+  hrefOf = (agent) => hrefTo({ view: "agents", agent }),
+}: {
+  foreman: Agent | null;
+  /** Where the way to its session leads. */
+  hrefOf?: ((agent: AgentId) => string) | undefined;
+}) {
   const id = foreman && agentId(foreman.person);
   const offline = isOffline(foreman);
   const word = foreman && !offline ? agentStates[foreman.state] : "Offline";
@@ -38,7 +45,7 @@ export function Presence({ foreman }: { foreman: Agent | null }) {
   );
   if (!id) return <span class="presence">{said}</span>;
   return (
-    <a class="presence" href={hrefTo({ view: "agents", agent: id })}>
+    <a class="presence" href={hrefOf(id)}>
       {said}
     </a>
   );

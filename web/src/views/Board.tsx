@@ -1,5 +1,5 @@
 import { queries, useQuery } from "../data";
-import { BOARD, type BoardRoute, go, hrefTo, type OpenTicket } from "../route";
+import { BOARD, type BoardRoute, go, hrefTo, type OpenAgents, type OpenTicket } from "../route";
 import { Progress } from "../ui/bits";
 import { Toggle } from "../ui/Dialog";
 import { useEscape } from "../ui/escape";
@@ -7,6 +7,7 @@ import { Loaded } from "../ui/Loaded";
 import { Empty, Page } from "../ui/Shell";
 import type { Ticket, TicketLabel, TicketNumber, Worksite, WorksiteKey } from "../wire";
 import { STATES } from "../words";
+import { AgentsPanel, AgentsToggle, useAgentsPanel } from "./AgentsPanel";
 import { Columns } from "./Columns";
 import { TicketBeside } from "./Ticket";
 import { AddWorksite } from "./worksites";
@@ -19,18 +20,28 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
   const none = worksites.data?.worksites.length === 0;
   const back = hrefTo(board);
 
-  useEscape(open && back);
+  const { agents, ...bare } = board;
+  const panel = useAgentsPanel({
+    page: "board",
+    shows: agents,
+    covered: open !== null,
+    hrefWith: (shows?: OpenAgents) => hrefTo({ ...bare, ...(shows && { agents: shows }) }),
+  });
+  useEscape(open ? back : panel.open && panel.agent ? panel.listHref : null);
 
   return (
-    <div class={open ? "board-split open" : "board-split"}>
+    <div class={open || panel.open ? "board-split open" : "board-split"}>
       <div class="board-main">
         <Page
           title="Board"
           tools={
             !none && (
-              <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
-                File a ticket
-              </a>
+              <div class="board-tools">
+                <a class="button strong" href={hrefTo({ view: "file", worksite: board.worksite })}>
+                  File a ticket
+                </a>
+                <AgentsToggle worksite={board.worksite} panel={panel} />
+              </div>
             )
           }
         >
@@ -49,6 +60,7 @@ export function BoardView({ board, open }: { board: BoardRoute; open: OpenTicket
         </Page>
       </div>
       {open && <TicketBeside ticket={open} back={back} />}
+      {panel.open && <AgentsPanel worksite={board.worksite} panel={panel} />}
     </div>
   );
 }
@@ -115,7 +127,15 @@ function Trail({
   const parent = ticket?.parent_ticket;
   return (
     <nav class="trail" aria-label="Where this board is">
-      <a href={hrefTo({ ...BOARD, worksite: board.worksite })}>All tickets</a>
+      <a
+        href={hrefTo({
+          ...BOARD,
+          worksite: board.worksite,
+          ...(board.agents && { agents: board.agents }),
+        })}
+      >
+        All tickets
+      </a>
       {parent && (
         <>
           <span aria-hidden="true">›</span>
@@ -159,9 +179,17 @@ function Filters({
         <select
           aria-label="Worksite"
           value={board.worksite ?? ""}
-          onChange={(event) =>
-            show({ worksite: event.currentTarget.value || null, labels: [], under: null })
-          }
+          onChange={(event) => {
+            // The open agent is one of the worksite that is left.
+            const { agents, ...bare } = board;
+            go({
+              ...bare,
+              worksite: event.currentTarget.value || null,
+              labels: [],
+              under: null,
+              ...(agents && { agents: "list" }),
+            });
+          }}
         >
           <option value="">Every worksite</option>
           {worksites.map((worksite) => (
