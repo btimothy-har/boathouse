@@ -42,3 +42,28 @@ macro_rules! skill_files {
         ]
     };
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An engine passes over a head that it cannot read, and the agent then has no word of what the skill is for.
+    #[test]
+    fn every_skill_says_its_name_and_when_to_use_it() {
+        for (name, contents) in [
+            ("writing-tests", WRITING_TESTS),
+            ("pull-request", PULL_REQUEST),
+            ("publishing", PUBLISHING),
+            ("merging", MERGING),
+            ("browser-checks", BROWSER_CHECKS),
+        ] {
+            let text = std::str::from_utf8(contents).expect("words");
+            let head = text.strip_prefix("---\n").expect("a head");
+            let (head, _) = head.split_once("\n---\n").expect("the end of the head");
+            let about = head.strip_prefix(&format!("name: {name}\ndescription: "));
+            let about: String =
+                serde_json::from_str(about.expect("its name first")).expect("one text in quotes");
+            assert!(about.contains("Use "), "{name}: {about}");
+        }
+    }
+}
