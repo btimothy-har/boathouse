@@ -23,7 +23,7 @@ web:
 adapter:
 	set -e; for each in agents/*/adapter; do (cd $$each && pnpm install --frozen-lockfile && pnpm check); done
 
-# The tests of every engine with the real programs, where a missing one is a failure. The daily workflow runs it.
+# The tests of every engine with the real programs, where a missing one is a failure. CI runs it when a pin moves.
 engines:
 	failed=0; for each in agents/*/recipe; do \
 		(cd $$each && HOPPER_REQUIRE_ALL=1 cargo test --locked --all-features --no-fail-fast) || failed=1; \
