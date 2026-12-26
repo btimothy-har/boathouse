@@ -35,3 +35,10 @@ jobs:
             web/pnpm-lock.yaml
             agents/*/adapter/pnpm-lock.yaml
       - run: make check
+
+  ages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck scripts/check-crate-age.sh scripts/tests/crate-age.sh
+      - run: make ages
