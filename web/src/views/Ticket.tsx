@@ -36,14 +36,14 @@ export function TicketPage({
     >
       <Loaded answer={answer}>
         {(ticket) => (
-          <div class="ticket">
+          <>
             <Facts ticket={ticket} />
             <div class="ticket-main">
               <Markdown text={ticket.body} worksite={worksite} />
               <Posts id={ticket.conversation_id} />
               <Comment key={ticket.conversation_id} id={ticket.conversation_id} />
             </div>
-          </div>
+          </>
         )}
       </Loaded>
     </Page>

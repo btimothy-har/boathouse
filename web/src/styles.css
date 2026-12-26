@@ -82,6 +82,7 @@ a {
 }
 
 .sections a {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -337,10 +338,6 @@ a.button {
   text-align: center;
 }
 
-.sections a {
-  position: relative;
-}
-
 .sections .unread {
   position: absolute;
   top: 0.25rem;
@@ -544,21 +541,12 @@ a.button {
 }
 
 .category .icon {
-  flex: none;
   width: 0.875rem;
   height: 0.875rem;
 }
 
 .category[aria-expanded="false"] .icon {
   transform: rotate(-90deg);
-}
-
-.worksite-group h3 {
-  margin: 0.375rem 0 0;
-  padding: 0.125rem 0.5rem;
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
 }
 
 .icon-button {
@@ -607,10 +595,6 @@ a.button {
 
 .has-unread .row-name {
   font-weight: 700;
-}
-
-.worksite-group > .link {
-  padding-left: 0.5rem;
 }
 
 .sidebar-foot {
@@ -665,6 +649,7 @@ a.button {
 }
 
 .post.joins .post-side time {
+  margin: 0;
   padding-top: 0.1875rem;
   font-size: 0.6875rem;
   opacity: 0;
@@ -674,12 +659,8 @@ a.button {
   opacity: 1;
 }
 
-.post-head,
-.change {
-  margin: 0;
-}
-
 .post-head {
+  margin: 0;
   line-height: 1.25;
 }
 
@@ -689,11 +670,8 @@ a.button {
   font-size: 0.75rem;
 }
 
-.post.joins .post-side time {
-  margin: 0;
-}
-
 .change {
+  margin: 0;
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -830,22 +808,6 @@ div.comment {
   padding-bottom: 0.5rem;
 }
 
-.waiting-card {
-  margin-bottom: 1rem;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  overflow-wrap: anywhere;
-}
-
-.waiting-card p {
-  margin: 0 0 0.375rem;
-}
-
-.waiting-card .composer {
-  margin-top: 0.5rem;
-}
-
 /* Settings */
 
 .settings {
@@ -897,6 +859,18 @@ div.comment {
   border-radius: 0.5rem;
   background: var(--warning);
   color: var(--on-warning);
+}
+
+.settings-worksite {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  overflow-wrap: anywhere;
+}
+
+.settings-worksite p {
+  margin: 0 0 0.375rem;
 }
 
 .engines {
@@ -1100,6 +1074,16 @@ div.comment {
   font-weight: 600;
 }
 
+.card {
+  position: relative;
+  margin-bottom: 0.5rem;
+  padding: 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
 /* While a card is dragged */
 
 .board.dragging .column.refuses {
@@ -1144,10 +1128,6 @@ div.comment {
 }
 
 /* The whole card opens its ticket. What else can be pressed lies above that. */
-.card {
-  position: relative;
-}
-
 .card-open::after {
   position: absolute;
   inset: 0;
@@ -1192,23 +1172,10 @@ div.comment {
   }
 }
 
-.card {
-  margin-bottom: 0.5rem;
-  padding: 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
-  overflow-wrap: anywhere;
-}
-
 .card > a {
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
-}
-
-.card > a .quiet {
-  font-weight: 400;
 }
 
 .card-head {
@@ -1318,10 +1285,6 @@ div.comment {
 
 /* Ticket */
 
-.ticket-main {
-  min-width: 0;
-}
-
 .children {
   margin-top: 0.75rem;
 }
@@ -1336,7 +1299,6 @@ div.comment {
 }
 
 .ticket-facts {
-  min-width: 0;
   padding: 1rem 1.25rem;
   border-bottom: 1px solid var(--border);
 }
@@ -1902,7 +1864,6 @@ a.presence:hover {
   .sidebar-foot > *,
   .entry summary,
   .note summary,
-  .step summary,
   .tabs button,
   .ticket-more summary {
     min-height: 2.75rem;

@@ -417,7 +417,7 @@ function Card({
     >
       <p class="card-head">
         {inEvery && <WorksiteMark worksite={worksite} size="small" />}
-        <span class="card-number">#{number}</span>
+        <span>#{number}</span>
       </p>
       <a
         class="card-open"

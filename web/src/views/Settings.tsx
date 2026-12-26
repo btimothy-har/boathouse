@@ -318,7 +318,7 @@ function Worksites({
           }
           if (named.size === 0) return <p class="quiet">There is no worksite yet.</p>;
           return [...named].map(([key, label]) => (
-            <section key={key} class="waiting-card" aria-label={label}>
+            <section key={key} class="settings-worksite" aria-label={label}>
               <h3>{label}</h3>
               {label !== key && <p class="quiet">{key}</p>}
               <WorksiteFacts settings={settings} worksite={key} />

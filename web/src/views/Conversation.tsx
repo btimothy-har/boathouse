@@ -137,7 +137,7 @@ function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
   const { post, startsDay, startsNew, joins } = line;
   const name = personName(post.author);
   const time = <Time at={post.at}>{clock(post.at)}</Time>;
-  const looks = ["post", joins && "joins", post.change && "changed"].filter(Boolean).join(" ");
+  const looks = joins ? "post joins" : "post";
   return (
     <li>
       {startsDay && (
@@ -150,7 +150,7 @@ function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
         <div class="post-side">
           {joins ? time : <Avatar person={post.author} small={post.change !== null} />}
         </div>
-        <div class="post-said">
+        <div>
           {post.change ? (
             <p class="change">
               <strong>{name}</strong> {changeWords[post.change]} {time}
