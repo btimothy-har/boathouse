@@ -2,10 +2,15 @@
 //! terminal.
 
 use crate::machine::{Answer, Home, Server, example, send, until};
-use hopper_domain::{AgentId, Caller, FloorId, JobId, SessionId, TokenId, WorksiteKey};
+use hopper_domain::attachments::AttachmentType;
+use hopper_domain::{
+    AgentId, AttachmentId, Caller, FloorId, JobId, SessionId, TokenId, WorksiteKey,
+};
 use hopper_engine::wire::{Key, Reference};
 use hopper_engine::{Engine, Launch, Role};
 use hopper_fake_engine::{Fake, Script, Step};
+use hopper_protocol::Attachment;
+use hopper_server::now;
 use hopper_store::{NewToken, Store};
 use serde_json::{Value, json};
 use std::io::Write;
@@ -571,6 +576,66 @@ fn a_foreman_asks_the_person_with_a_post_and_the_answer_starts_its_next_turn() {
     until("the foreman hears of it", || {
         (crew.heard("1 from the person") == 1).then_some(())
     });
+}
+
+/// Writes a file down as if it had been sent. That it can be is tested in `files.rs`.
+fn file(crew: &Crew, n: u64, name: &str, kind: AttachmentType) -> String {
+    let file = Attachment {
+        id: AttachmentId::mint(n),
+        name: name.into(),
+        kind,
+        size: 5,
+        removed_at: None,
+    };
+    let store = crew.store();
+    store
+        .add_attachment(&Caller::Human, &file, now())
+        .expect("add");
+    file.id.to_string()
+}
+
+#[test]
+fn an_agent_is_told_where_the_files_of_a_post_are() {
+    let mut crew = Crew::new();
+    crew.enlist(&operator());
+    let server = crew.home.serve();
+    let folder = crew.home.path("state/attachments");
+    let write = |conversation: i64, text: &str, file: &str| {
+        let path = format!("/api/v1/conversations/{conversation}/posts");
+        server.post(&path, &json!({"text": text, "attachments": [file]}));
+    };
+
+    let image = file(&crew, 1, "the board.png", AttachmentType::Png);
+    write(line(&server), "", &image);
+    let next = crew.ask(&server, "/agent/v1/next", &json!({"holding": []}));
+    let told = next.json()["text"].as_str().expect("a post").to_owned();
+    let at = folder.join(format!("{image}.png")).display().to_string();
+    assert!(
+        told.contains(&format!("\"the board.png\" (image/png, 5 bytes): {at}\n")),
+        "{told}"
+    );
+    assert!(told.contains("do not guess"), "{told}");
+    let mark = next.json()["mark"].as_str().expect("a mark").to_owned();
+    assert!(told.ends_with(&format!("[end of {mark}]")));
+
+    crew.enlist(&foreman());
+    let text = file(&crew, 2, "notes.txt", AttachmentType::Text);
+    let at = folder.join(format!("{text}.txt")).display().to_string();
+    let channel = server.get("/api/v1/conversations")["conversations"][0]["id"].clone();
+    write(channel.as_i64().expect("an id"), "Read this.", &text);
+    let (worked, new) = crew.tool(&server, "new", "read_posts", json!({}));
+    assert!(
+        worked && new.contains("Read this.\n\nOne file came with this post:"),
+        "{new}"
+    );
+    assert!(new.contains(&at) && !new.contains("do not guess"), "{new}");
+    let general = json!({"channel": "general"});
+    let (worked, page) = crew.tool(&server, "page", "read_posts", general);
+    assert!(
+        worked && page.contains(&format!("\"path\":\"{at}\"")),
+        "{page}"
+    );
+    assert!(page.contains("Open a file by its path"), "{page}");
 }
 
 #[test]

@@ -4,13 +4,14 @@ use crate::answer::{ApiError, Asked, Body, Number, Reason, Which};
 use crate::crew::Crew;
 use crate::log::Line;
 use crate::sign_in::{self, Human, Who};
-use crate::{App, agents, feed, now, random, web};
+use crate::{App, agents, attachments, feed, now, random, web};
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get, patch, post};
 use axum::{Json, Router};
+use hopper_domain::attachments::MAX_SIZE;
 use hopper_domain::tickets::{TicketNumber, TicketState};
 use hopper_domain::{AgentId, Refusal, WorksiteKey};
 use hopper_host::terminals::Key;
@@ -49,6 +50,11 @@ pub(crate) fn router(app: App) -> Router {
         ("/channels/{id}", patch(edit_channel)),
         ("/conversations/{id}/posts", get(posts).post(write_post)),
         ("/conversations/{id}/read", post(mark_read)),
+        (
+            "/attachments",
+            post(attachments::send).layer(DefaultBodyLimit::max(MAX_SIZE)),
+        ),
+        ("/attachments/{id}", get(attachments::read)),
         ("/changes", get(feed::changes)),
         ("/agents", get(agents_in)),
         ("/agents/{id}", get(agent)),

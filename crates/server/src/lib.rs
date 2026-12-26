@@ -5,6 +5,7 @@
 
 mod agents;
 mod answer;
+mod attachments;
 mod backups;
 mod checks;
 mod clock;
@@ -54,6 +55,7 @@ struct App {
     crew: Arc<crew::Crew>,
     settings: Arc<settings::SettingsFile>,
     calls: Arc<agents::Calls>,
+    attachments: Arc<attachments::Attachments>,
     /// Goes up with every change in the store. A feed that sees it move reads the store again.
     changed: watch::Sender<u64>,
     /// Goes up when a sign-in was ended, so that its feeds end too.
@@ -67,11 +69,19 @@ impl App {
         &self,
         work: impl FnOnce(&Store) -> Result<T, StoreError> + Send + 'static,
     ) -> Result<T, ApiError> {
+        self.work(move |store| work(store).map_err(ApiError::from))
+            .await
+    }
+
+    /// The same for work that also needs the disk.
+    async fn work<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Store) -> Result<T, ApiError> + Send + 'static,
+    ) -> Result<T, ApiError> {
         let store = Arc::clone(&self.store);
         tokio::task::spawn_blocking(move || work(&store))
             .await
             .map_err(|_| ApiError::internal("a request panicked"))?
-            .map_err(ApiError::from)
     }
 }
 
@@ -152,8 +162,10 @@ pub async fn serve(
         move || crew.follow(&stopped)
     });
     let clearing = Arc::downgrade(&crew);
+    let attachments = Arc::new(attachments::Attachments::new(folders.attachments()));
     let app = App {
         crew,
+        attachments: Arc::clone(&attachments),
         settings: Arc::clone(&file),
         calls: Arc::default(),
         store: Arc::clone(&store),
@@ -166,6 +178,7 @@ pub async fn serve(
     let upkeep = tokio::spawn(backups::keep_up(
         Arc::clone(&store),
         folders.backups(),
+        attachments,
         Arc::clone(&file),
         Arc::clone(&log),
         stopped.clone(),

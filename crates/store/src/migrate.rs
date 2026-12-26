@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0004_job_levels.sql"),
     include_str!("../migrations/0005_questions.sql"),
     include_str!("../migrations/0006_worksites.sql"),
+    include_str!("../migrations/0007_attachments.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -144,6 +145,37 @@ mod tests {
         let old = "SELECT COUNT(*) FROM sqlite_schema WHERE sql LIKE '%place%'";
         let left: i64 = db.query_row(old, [], |r| r.get(0)).expect("a count");
         assert_eq!(left, 0);
+    }
+
+    #[test]
+    fn a_store_from_before_files_takes_a_post_of_a_file_alone() {
+        let mut db = Connection::open_in_memory().expect("open");
+        migrate_with(&mut db, &MIGRATIONS[..6]).expect("the older store");
+        db.execute_batch(
+            "INSERT INTO worksites (key, label, added_at) VALUES ('/work/repo', 'repo', 1);
+             INSERT INTO conversations (id, worksite, channel, created_at) VALUES (1, '/work/repo', 'general', 1);
+             INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, 'human', 1, 'before');",
+        )
+        .expect("what it had");
+        let empty =
+            "INSERT INTO posts (conversation_id, author_kind, at, text) VALUES (1, ?1, 2, '')";
+        assert!(db.execute(empty, ["human"]).is_err());
+        migrate(&mut db).expect("upgrade");
+        db.execute(empty, ["human"]).expect("a file alone");
+        assert!(db.execute(empty, ["program"]).is_err());
+        let kept: String = db
+            .query_row("SELECT group_concat(text) FROM posts", [], |r| r.get(0))
+            .expect("the posts");
+        assert_eq!(kept, "before,");
+        let state: String = db
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .expect("a check");
+        assert_eq!(state, "ok");
+        // The schema can be changed by nobody else.
+        assert!(
+            db.execute("UPDATE sqlite_schema SET sql = sql", [])
+                .is_err()
+        );
     }
 
     #[test]

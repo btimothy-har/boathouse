@@ -52,7 +52,7 @@ pub enum ChangeBody {
     Read {
         conversation_id: i64,
     },
-    /// An agent took a post or answered it.
+    /// An agent took a post or answered it, or a file of it was cleared away.
     Receipt {
         conversation_id: i64,
         post_id: i64,
