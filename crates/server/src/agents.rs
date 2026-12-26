@@ -10,7 +10,7 @@ pub(crate) use tools::Calls;
 
 use crate::answer::{ApiError, Body};
 use crate::sign_in::SignedIn;
-use crate::{App, attachments, now, random};
+use crate::{App, attachments, blocking, now, random};
 use axum::Json;
 use axum::extract::{DefaultBodyLimit, FromRequestParts, State};
 use axum::http::request::Parts;
@@ -242,14 +242,13 @@ async fn jobs_line(app: App, caller: Caller) -> Result<Option<String>, ApiError>
     let Caller::Foreman { agent, .. } = caller else {
         return Ok(None);
     };
-    tokio::task::spawn_blocking(move || {
+    blocking(move || {
         let jobs = app.crew.jobs(&app.store.agent(&agent)?.worksite)?;
         Ok(fleet::jobs_line(
             jobs.into_iter().map(|(_, how)| how).collect(),
         ))
     })
     .await
-    .map_err(|_| ApiError::internal("a request panicked"))?
 }
 
 fn delivery(app: &App, handed: &Handed) -> Result<Delivery, ApiError> {
@@ -349,11 +348,8 @@ async fn compacted(
     Ok(Json(Reminder { text }))
 }
 
-/// Off the threads that serve requests, since what a job does is asked of the machine.
 async fn where_it_stands(app: App, running: Running) -> Result<Option<String>, ApiError> {
-    tokio::task::spawn_blocking(move || recap::of(&app, &running))
-        .await
-        .map_err(|_| ApiError::internal("a request panicked"))?
+    blocking(move || recap::of(&app, &running)).await
 }
 
 async fn tool(
@@ -365,8 +361,7 @@ async fn tool(
     let result = match read {
         Err(text) => ToolResult { text, failed: true },
         Ok(wanted) => {
-            // Off the threads that serve requests, since some of these wait for the machine.
-            tokio::task::spawn_blocking(move || {
+            blocking(move || {
                 let from = tools::From {
                     session: &running.session,
                     caller: &running.caller,
@@ -375,8 +370,7 @@ async fn tool(
                 };
                 tools::run(&app, &from, wanted)
             })
-            .await
-            .map_err(|_| ApiError::internal("a request panicked"))??
+            .await?
         }
     };
     Ok(Json(result))

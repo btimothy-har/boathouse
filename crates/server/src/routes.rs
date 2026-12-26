@@ -4,7 +4,7 @@ use crate::answer::{ApiError, Asked, Body, Number, Reason, Which};
 use crate::crew::Crew;
 use crate::log::Line;
 use crate::sign_in::{self, Human, Who};
-use crate::{App, agents, attachments, feed, now, random, web};
+use crate::{App, agents, attachments, blocking, feed, now, random, web};
 use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -378,14 +378,12 @@ async fn mark_read(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Runs work on the crew away from the threads that serve requests: it waits for the machine.
+/// Runs work on the crew, which waits for the machine.
 async fn crew<T: Send + 'static>(
     app: App,
     work: impl FnOnce(&Arc<Crew>) -> Result<T, ApiError> + Send + 'static,
 ) -> Result<T, ApiError> {
-    tokio::task::spawn_blocking(move || work(&app.crew))
-        .await
-        .map_err(|_| ApiError::internal("a request panicked"))?
+    blocking(move || work(&app.crew)).await
 }
 
 #[derive(Deserialize)]
@@ -409,7 +407,7 @@ async fn agents_in(
 }
 
 async fn settings(State(app): State<App>, Human(_): Human) -> Answer<SettingsResponse> {
-    on_disk(move || Ok(app.settings.show())).await
+    blocking(move || Ok(app.settings.show())).await.map(Json)
 }
 
 async fn edit_settings(
@@ -417,16 +415,7 @@ async fn edit_settings(
     Human(_): Human,
     Body(edit): Body<EditSettings>,
 ) -> Answer<SettingsResponse> {
-    on_disk(move || app.settings.edit(edit)).await
-}
-
-/// Reads or writes a file away from the threads that serve requests.
-async fn on_disk<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
-) -> Answer<T> {
-    let done = tokio::task::spawn_blocking(work).await;
-    done.map_err(|_| ApiError::internal("a request panicked"))?
-        .map(Json)
+    blocking(move || app.settings.edit(edit)).await.map(Json)
 }
 
 /// Starts each engine's program to ask for its version, so this may take a while.
