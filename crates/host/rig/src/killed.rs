@@ -87,8 +87,13 @@ fn the_run_that_is_killed() {
     let server = rig.serve();
     let floor = server.open_floor(&rig.repository);
     floor.reaches(&["idle", "done"]);
-    let core = serde_json::from_value(rig.core("status")["pid"].clone()).expect("its pid");
-    let pids = with_descendants(vec![core, server.pid().expect("its pid")]);
+    let status = rig.core("status");
+    let pid = |of: &Value| serde_json::from_value(of["pid"].clone()).expect("its pid");
+    // With systemd, what holds the terminals is no child of the core.
+    let (core, holder) = (pid(&status), pid(&status["holder"]));
+    let mut pids = with_descendants(vec![core, holder, server.pid().expect("its pid")]);
+    pids.sort_unstable();
+    pids.dedup();
     let started = json!({"pids": pids, "folders": [rig.folder, rig.home]});
     says_started(Path::new(&folder), &started);
     std::thread::sleep(Duration::from_secs(60));
