@@ -202,6 +202,47 @@ fn channels_open_archive_and_come_back() {
 }
 
 #[test]
+fn a_foreman_is_told_the_open_channels_of_its_worksite_and_nothing_else() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    file(&store, "has a conversation too");
+    let open = |worksite, name: &str| {
+        let wanted = OpenChannel {
+            worksite,
+            name: name.into(),
+        };
+        store.open_channel(&Human, &wanted, 5).expect("open").id
+    };
+    open(repo(), "release");
+    let design = open(repo(), "design");
+    open(other(), "elsewhere");
+    let listed = |floor, worksite| store.open_channels(&foreman(floor), &worksite);
+    let archive = |archived| {
+        store
+            .archive_channel(&Human, design, archived, 6)
+            .expect("archive");
+    };
+    let all = Ok(["design", "general", "release"].map(String::from).to_vec());
+    assert_eq!(listed(1, repo()), all);
+    archive(true);
+    assert_eq!(
+        listed(1, repo()),
+        Ok(["general", "release"].map(String::from).to_vec())
+    );
+    archive(false);
+    assert_eq!(listed(1, repo()), all);
+    assert_eq!(
+        listed(3, other()),
+        Ok(["elsewhere", "general"].map(String::from).to_vec())
+    );
+    assert_eq!(
+        refused(store.open_channels(&operator(1), &repo())),
+        Forbidden
+    );
+}
+
+#[test]
 fn an_operator_sees_and_uses_its_own_line_and_its_worksites_tickets_only() {
     let folder = Folder::new();
     let store = folder.open();

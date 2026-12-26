@@ -25,6 +25,7 @@ pub enum Call {
     ActOnTicket(TicketNumber, ActOnTicket),
     ReadPosts(ReadPosts),
     Post(Post),
+    ListChannels,
     ListJobs,
     ReadScreen(String),
     OpenJob(OpenJob),
@@ -232,6 +233,7 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
                 mentions: raw.mentions,
             }))
         }
+        LIST_CHANNELS => fits::<Nothing>(arguments).map(|_| Call::ListChannels),
         LIST_JOBS => fits::<Nothing>(arguments).map(|_| Call::ListJobs),
         READ_SCREEN => fits(arguments).map(|OneJob { job }| Call::ReadScreen(job)),
         OPEN_JOB => fits(arguments).map(Call::OpenJob),
@@ -360,6 +362,7 @@ const EDIT_TICKET: &str = "edit_ticket";
 const ACT_ON_TICKET: &str = "act_on_ticket";
 const READ_POSTS: &str = "read_posts";
 const POST: &str = "post";
+const LIST_CHANNELS: &str = "list_channels";
 const LIST_JOBS: &str = "list_jobs";
 const READ_SCREEN: &str = "read_screen";
 const OPEN_JOB: &str = "open_job";
@@ -492,6 +495,7 @@ mod tests {
         assert!(refused(READ_TICKET, json!({})).contains("the ticket's number"));
         assert!(refused(POST, json!({"text": "hi"})).contains("either a ticket or a channel"));
         for tool in [
+            LIST_CHANNELS,
             LIST_JOBS,
             OPEN_JOB,
             ASSIGN_TICKET,

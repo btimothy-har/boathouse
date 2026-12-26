@@ -178,6 +178,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             store.write_post(caller, id, &post, now())?;
             Ok("Posted.".to_owned())
         }
+        Call::ListChannels => Ok(text(&store.open_channels(caller, &worksite)?)),
         Call::ListJobs => {
             let all = crew.jobs(&worksite)?;
             let blueprints = store.blueprints(Some(&worksite), None, false)?;
