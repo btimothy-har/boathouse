@@ -42,7 +42,7 @@ agent runs as the same user and could find it, so the server lets a key do only 
 
 | Path under `/agent/v1/` | Takes | Answers with |
 | --- | --- | --- |
-| `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: the role's rules if it has any, its tools and guards, and where the agent stands if it goes on |
+| `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: what the server adds to the system prompt, if anything, its tools and guards, and where the agent stands if it goes on |
 | `next` | `Ask`, with the posts it holds that have not entered a turn | `Next`, after at most 25 seconds |
 | `taken` | `Taken` | `{}` |
 | `turn-ended` | `TurnEnded` | `{}` |
@@ -109,11 +109,22 @@ what was found.
 To add a rule, put its file in the folder and its name in `crates/engine/src/rules.rs`. Leave out what clippy or a
 linter finds. Try it on real code first: one that is wrong half the time teaches agents to ignore the others.
 
+## The Foreman's prompt
+
+`crates/engine/prompts/foreman.md` is a Foreman's prompt on every engine (decision 94). It names no engine.
+
+| | omp | Claude Code |
+| --- | --- | --- |
+| How it gets there | `--system-prompt-template`, in the place of omp's own | `--append-system-prompt-file`, after its own prompt |
+| What the engine adds to it | `foreman-tail.md` in its recipe: skills, the repository's rules, addresses and commands | Nothing. Those come in the conversation |
+| The standing rules | After it | Before it |
+
 ## Skills and the devil's advocate
 
-`crates/engine/skills` has what every agent can look up: writing tests, pull requests and browser checks. A skill costs a
-line of the prompt until an agent reads it. `crates/engine/subagents` has the brief of the devil's advocate, a subagent
-that argues against a plan or a diagnosis. It reads and changes nothing (decision 90).
+`crates/engine/skills` has what every agent can look up: writing tests, pull requests, publishing in the person's name,
+merging and browser checks. A skill costs a line of the prompt until an agent reads it. `crates/engine/subagents` has
+the brief of the devil's advocate, a subagent that argues against a plan or a diagnosis. It reads and changes nothing
+(decision 90).
 
 These texts name no engine. An engine's own words are in its recipe: `driving.md`, how to work a browser, which is put
 beside the browser skill, and `devils-advocate-head.md`, which goes before the brief.
@@ -128,7 +139,7 @@ beside the browser skill, and `devils-advocate-head.md`, which goes before the b
 omp takes the last list of `ignoredSkills` alone, so the person's own list does not count in Hopper.
 
 To add a skill, put it in the folder and in `crates/engine/src/skills.rs`, and its name in `session.yml`. A skill must
-not contradict what the prompts say about publishing, asking and merging.
+not contradict what the Foreman's prompt and the other skills say about publishing, asking and merging.
 
 ## Testing an engine
 

@@ -67,7 +67,7 @@ pub struct Opened {
 /// Everything the session needs to play its role. The adapter keeps none of it for another session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Brief {
-    /// For the system prompt. Absent when the role has none, and then the adapter adds nothing to it.
+    /// What the server adds to the system prompt. Absent when there is nothing, and then the adapter adds nothing.
     pub rules: Option<String>,
     pub tools: Vec<Tool>,
     pub guards: Vec<Guard>,
@@ -198,7 +198,7 @@ pub enum Ending {
     Failed,
 }
 
-/// Where the agent stands, to follow what is left of its conversation once that was shortened. The role's rules need no
+/// Where the agent stands, to follow what is left of its conversation once that was shortened. The rules need no
 /// reminder: they are in the system prompt, which is never shortened.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reminder {

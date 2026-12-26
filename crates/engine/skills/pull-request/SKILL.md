@@ -1,7 +1,7 @@
 ---
 name: pull-request
-description: "Use when you open or update a GitHub pull request, when its build fails, or when somebody commented on it: what to look at first, writing the title and body, putting a failed check right, and checking what a reviewer says"
----
+description: "Use when you open or update a GitHub pull request, when its build fails, or when somebody commented on it:
+what to look at first, writing the title and body, putting a failed check right, and checking what a reviewer says" ---
 
 # Pull requests
 
@@ -9,22 +9,24 @@ The repository's own rules and its template for pull requests come first.
 
 ## In the person's name
 
-- What you publish needs no yes to its words. End it with "[posted by <Name>'s AI agent, without human review]", where the name is the person's.
-- Ask first when it commits the person to something, disagrees with a reviewer or may hold private data. An Operator asks its Foreman in the ticket, and a Foreman asks the person.
-- Only a Foreman merges, never an Operator.
+- Read the publishing skill before you publish anything. It says when to ask first and how to sign.
+- A Foreman or the person merges, never an Operator.
 
 ## Before you write
 
 - Look for a pull request of this branch, and update that one before you open a second.
-- Read the whole change against the commit it started from: `git log --oneline <merge-base>..HEAD` and `git diff <merge-base>`. Describe that, and not what you remember of the work.
-- When the branch mixes things that have nothing to do with each other, say so where your work is discussed, and propose a split. A large diff alone is no reason for one.
+- Read the whole change against the commit it started from: `git log --oneline <merge-base>..HEAD` and `git diff
+  <merge-base>`. Describe that, and not what you remember of the work.
+- When the branch mixes things that have nothing to do with each other, say so where your work is discussed, and propose
+  a split. A large diff alone is no reason for one.
 - Push only your own branch, with an ordinary push. Never rewrite what is already pushed.
 
 ## Title and body
 
 The title says what changes for whoever uses the code. It is not a branch name or a list of commits.
 
-The body adds what the diff cannot show, and is as short as the risk allows. Two short paragraphs are enough for a small change.
+The body adds what the diff cannot show, and is as short as the risk allows. Two short paragraphs are enough for a small
+change.
 
 1. Begin with the problem, the outcome and why it matters.
 2. Group the changes by concern, and not by file or commit. Leave out what a reviewer can read in the diff.
@@ -33,7 +35,8 @@ The body adds what the diff cannot show, and is as short as the risk allows. Two
 5. Link the issue it settles, and name what is left for later.
 6. Leave out empty headings, raw logs, lists of files, secrets and personal data.
 
-Keep a template's headings and what a person wrote there. Read the published text back with `gh pr view`, and correct it when a later commit makes it untrue.
+Keep a template's headings and what a person wrote there. Read the published text back with `gh pr view`, and correct it
+when a later commit makes it untrue.
 
 ## When a check fails
 
