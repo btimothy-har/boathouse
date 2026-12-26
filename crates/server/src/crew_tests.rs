@@ -471,7 +471,7 @@ impl World {
 
     fn crew(store: &Arc<Store>, machine: &Arc<Pretend>) -> Arc<Crew> {
         let machine = Arc::new(Shared(Arc::clone(machine)));
-        Crew::new(Arc::clone(store), machine, "http://here".into())
+        Crew::new(Arc::clone(store), machine, "http://here".into()).expect("a crew")
     }
 
     /// The server comes back over the same store and the same machine.
@@ -618,6 +618,20 @@ fn an_agent_starts_in_its_folder_with_a_key_and_shows_what_it_does() {
     world.reaches(&job, &AgentState::Unknown);
     world.all();
     world.reaches(&job, &AgentState::Working);
+}
+
+#[test]
+fn a_server_does_not_start_when_it_cannot_read_what_the_last_one_left() {
+    let world = World::new();
+    let path = world.folder.join("broken");
+    drop(Store::open(&path).expect("a store"));
+    let store = Arc::new(Store::open(&path).expect("the store again"));
+    // Only the first page of the file is left, so that it opens and nothing in it can be read.
+    let file = std::fs::OpenOptions::new().write(true).open(&path);
+    file.and_then(|file| file.set_len(4096)).expect("cut short");
+    let machine = Arc::new(Shared(Arc::clone(&world.machine)));
+    let crew = Crew::new(store, machine, "http://here".into());
+    assert!(matches!(crew, Err(StoreError::Broken(_))));
 }
 
 #[test]

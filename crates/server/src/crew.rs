@@ -130,7 +130,12 @@ fn why_it_ended(end: End) -> String {
 
 impl Crew {
     /// Starts that the last server did not finish are settled here, before anyone can ask for a new one. So are checks.
-    pub fn new(store: Arc<Store>, machine: Arc<dyn Machine>, address: String) -> Arc<Self> {
+    /// A store that fails now ends the start: nobody would run those checks later.
+    pub fn new(
+        store: Arc<Store>,
+        machine: Arc<dyn Machine>,
+        address: String,
+    ) -> Result<Arc<Self>, StoreError> {
         let crew = Self {
             store,
             machine,
@@ -142,13 +147,12 @@ impl Crew {
             looked: Mutex::new(HashMap::new()),
             reminders: Mutex::new(HashMap::new()),
         };
-        // The first engine is the one there was before a session had a name for it. When this fails, so does whatever
-        // needs that name, and says so.
-        let _ = crew.store.name_engine(&crew.machine.first_engine());
-        crew.settle_starts();
+        // The first engine is the one there was before a session had a name for it.
+        crew.store.name_engine(&crew.machine.first_engine())?;
+        crew.settle_starts()?;
         let crew = Arc::new(crew);
-        crew.resume_checks();
-        crew
+        crew.resume_checks()?;
+        Ok(crew)
     }
 
     /// Whether each engine can work now, asked of all of them at once.
