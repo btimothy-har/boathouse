@@ -1,4 +1,4 @@
-.PHONY: check layout fmt lint test web adapter wire build release
+.PHONY: check layout fmt lint test web adapter ages wire build release
 
 # What CI runs.
 check: layout fmt lint test web adapter
@@ -22,6 +22,11 @@ web:
 # The types and lint of every engine's adapter. What they do is tested with their engines.
 adapter:
 	set -e; for each in agents/*/adapter; do (cd $$each && pnpm install --frozen-lockfile && pnpm check); done
+
+# That no crate in Cargo.lock is younger than 5 days or yanked. A job of its own in CI, since it asks crates.io.
+ages:
+	./scripts/tests/crate-age.sh
+	./scripts/check-crate-age.sh
 
 # The binary with the web app inside, in target/release/hopper.
 build:
