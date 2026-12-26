@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, cache, queries, signOut, useQuery } from "../data";
 import { useFolded } from "../folded";
@@ -56,7 +57,7 @@ export function ChannelsView({
   );
 }
 
-function Sidebar({ open }: { open: number | null }) {
+export function Sidebar({ open }: { open: number | null }) {
   const [archived, setArchived] = useState(false);
   const conversations = useQuery(queries.conversations(archived));
   const leaving = useSending(signOut);
@@ -176,13 +177,14 @@ function OpenChannelDialog({ worksite, onClose }: { worksite: Worksite; onClose:
   );
 }
 
-function OpenConversation({ id }: { id: number }) {
+export function OpenConversation({ id, tools }: { id: number; tools?: ComponentChildren }) {
   const answer = useQuery(queries.posts(id));
   const conversation = answer.data?.conversation;
   if (conversation?.kind === "ticket") {
     return <ToTicket worksite={conversation.worksite} number={conversation.number} />;
   }
-  if (conversation?.kind === "channel") return <Channel conversation={conversation} />;
+  if (conversation?.kind === "channel")
+    return <Channel conversation={conversation} tools={tools} />;
   if (conversation?.kind === "direct") return <AgentOf conversation={conversation} />;
   return (
     <Page title="Conversation" back={LIST}>
@@ -205,7 +207,14 @@ function AgentOf({ conversation }: { conversation: Extract<Conversation, { kind:
   return id && <SessionPage id={id} />;
 }
 
-function Channel({ conversation }: { conversation: Extract<Conversation, { kind: "channel" }> }) {
+function Channel({
+  conversation,
+  tools,
+}: {
+  conversation: Extract<Conversation, { kind: "channel" }>;
+  /** More buttons beside the title. */
+  tools?: ComponentChildren;
+}) {
   const { id, name } = conversation;
   const archived = conversation.archived_at !== null;
   const archiving = useSending(async () => {
@@ -240,6 +249,7 @@ function Channel({ conversation }: { conversation: Extract<Conversation, { kind:
         <div class="channel-tools">
           {foreman !== undefined && <Presence foreman={foreman} />}
           {!archived && name !== GENERAL && button("Archive")}
+          {tools}
         </div>
       }
       scrolls={false}

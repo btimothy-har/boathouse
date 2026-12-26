@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { agentMoved, api, mayBeLost, queries, useQuery } from "../data";
 import { hrefTo } from "../route";
@@ -21,7 +22,16 @@ import { WorksiteMark } from "./worksites";
 
 const LIST = hrefTo({ view: "agents", agent: null });
 
-export function SessionPage({ id }: { id: AgentId }) {
+export function SessionPage({
+  id,
+  back = LIST,
+  tools,
+}: {
+  id: AgentId;
+  back?: string;
+  /** More buttons beside the tabs. */
+  tools?: ComponentChildren;
+}) {
   const answer = useQuery(queries.agent(id));
   const agent = answer.data;
   const name = agent ? personName(agent.person) : "Agent";
@@ -34,16 +44,24 @@ export function SessionPage({ id }: { id: AgentId }) {
     <Page
       title={name}
       lead={agent && <WorksiteMark worksite={agent.worksite} />}
-      back={LIST}
+      back={back}
       scrolls={false}
       tools={
-        <div class="tabs">
-          {tabs.map((one) => (
-            <button key={one} type="button" aria-pressed={one === tab} onClick={() => setTab(one)}>
-              {one}
-            </button>
-          ))}
-        </div>
+        <>
+          <div class="tabs">
+            {tabs.map((one) => (
+              <button
+                key={one}
+                type="button"
+                aria-pressed={one === tab}
+                onClick={() => setTab(one)}
+              >
+                {one}
+              </button>
+            ))}
+          </div>
+          {tools}
+        </>
       }
     >
       <div class="session">

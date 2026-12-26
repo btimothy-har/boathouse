@@ -17,6 +17,8 @@ export type Route =
       conversation: number | null;
       /** A ticket that is open beside the conversation. */
       ticket?: OpenTicket;
+      /** An agent whose session is open beside the conversation. Only in the mock. */
+      agent?: AgentId;
     }
   | {
       view: "board";
@@ -66,7 +68,8 @@ export function parseRoute(hash: string): Route {
     if (!conversation) return UNKNOWN;
     const number = count(query.get("ticket") ?? "");
     const ticket = worksite && number ? { ticket: { worksite, number } } : {};
-    return { view: "channels", conversation, ...ticket };
+    const agent = agentIn(query.get("agent"));
+    return { view: "channels", conversation, ...ticket, ...(agent ? { agent } : {}) };
   }
   if (first === "agents") {
     if (!second) return { view: "agents", agent: null };
@@ -107,6 +110,7 @@ export function hrefTo(route: KnownRoute): string {
     query.set("ticket", `${route.ticket.number}`);
     query.set("worksite", route.ticket.worksite);
   }
+  if (route.view === "channels" && route.agent) query.set("agent", route.agent);
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
   if (route.view === "ticket") path = `tickets/${route.number}`;
   if (route.view === "board") {

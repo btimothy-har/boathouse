@@ -1,0 +1,120 @@
+.agents-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.agents-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+.dock-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.dock-list .sidebar-title {
+  display: none;
+}
+
+.dock-list .worksite-group:first-of-type {
+  border-top: 0;
+}
+
+.with-agents button.page-close {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.with-agents button.page-close:hover {
+  background: var(--hover);
+}
+
+/* What lies on top of the agents leads back to them. */
+.with-agents > .beside .page-back {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: -0.5rem;
+  color: var(--text);
+}
+
+.with-agents > .beside .page-head .worksite-name {
+  display: none;
+}
+
+.with-agents > .beside .page-tools,
+.with-agents > .beside .tabs {
+  display: flex;
+  align-items: center;
+}
+
+.with-agents > .beside .tabs button {
+  padding: 0 0.5rem;
+}
+
+@media (min-width: 48rem) {
+  /* The panel takes the place of the section. A phone keeps its tab. */
+  :root[data-text] .sections a[href="#/agents"] {
+    display: none;
+  }
+}
+
+/* No room for three columns: the list of channels gives way, so that the panel never covers the channel. */
+@media (min-width: 48rem) and (max-width: 68rem) {
+  .channels-split.open.with-agents {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 45%);
+  }
+
+  .channels-split.with-agents > .beside {
+    position: static;
+    width: auto;
+  }
+
+  .channels-split.with-agents > .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .channels-split.with-agents .split-list {
+    display: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .agents-toggle > span:not(.unread) {
+    display: none;
+  }
+
+  .with-agents > .beside .page-back {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .with-agents button.page-close {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+/* The tabs of a session get a row of their own, or there is no room for the agent's name. */
+.with-agents > .beside .page-head:has(.tabs) {
+  flex-wrap: wrap;
+}
+
+.with-agents > .beside .page-head:has(.tabs) .page-tools {
+  display: contents;
+}
+
+.with-agents > .beside .page-head:has(.tabs) h1 {
+  flex: 1;
+}
+
+.with-agents > .beside .page-head .tabs {
+  order: 1;
+  width: 100%;
+}

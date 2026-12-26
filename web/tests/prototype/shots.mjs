@@ -25,6 +25,7 @@ await new Promise((ready, failed) => {
   prototype.stdout.on("data", (text) => `${text}`.includes(`${port}`) && ready());
   prototype.on("exit", () => failed(new Error("The prototype did not start")));
 });
+process.on("exit", () => prototype.kill());
 const browser = await chromium.launch({ executablePath: findBrowser() });
 const SIZES = { desktop: { width: 1280, height: 800 }, phone: { width: 393, height: 852 } };
 const wants = (part) => !only || only === part;
@@ -41,6 +42,7 @@ async function open(size, look = {}) {
   await context.addInitScript((values) => {
     for (const [name, value] of Object.entries(values)) localStorage.setItem(name, value);
   }, look);
+  context.setDefaultTimeout(5000);
   const page = await context.newPage();
   page.on("pageerror", (error) => console.log(`page error: ${error.message}`));
   return page;
@@ -143,6 +145,79 @@ if (wants("look")) {
       }
       await page.context().close();
     }
+  }
+}
+if (wants("panel")) {
+  const wide = { ...SIZES, narrow: { width: 900, height: 800 } };
+  for (const size of Object.keys(wide)) {
+    const page = await open(size === "phone" ? "phone" : "desktop");
+    await page.setViewportSize(wide[size]);
+    const check = (what, holds) => {
+      console.log(`${holds ? "ok" : "FAILED"}: ${size}: ${what}`);
+      if (!holds) process.exitCode = 1;
+    };
+    const shot = async (name) => {
+      await settle(page);
+      await page.screenshot({ path: `${out}/panel-${name}-${size}.png` });
+      const over = await page.evaluate(() =>
+        [...document.querySelectorAll(".view,.page,.page-head,.page-body,.beside,.button")]
+          .filter((part) => part.scrollWidth > part.clientWidth + 1)
+          .map((part) => part.className),
+      );
+      check(`${name}: nothing is too wide ${over}`, over.length === 0);
+    };
+    const toggle = page.locator(".agents-toggle");
+    const list = page.locator(".dock-list");
+    const hash = () => page.evaluate(() => location.hash);
+    await page.goto(`http://127.0.0.1:${port}/#/channels/1`);
+    await page.waitForTimeout(1200);
+    await shot("closed");
+    const composer = page.getByLabel("Write in #general");
+    await composer.fill("half a thought");
+    await toggle.click();
+    await shot("open");
+    const dock = await page.locator(".beside").boundingBox();
+    const writing = await composer.boundingBox();
+    if (size !== "phone") {
+      check("the panel is beside the channel", dock.y === 0 && dock.x >= writing.x + writing.width);
+    }
+    await list.getByRole("link", { name: /kestrel/ }).click();
+    await shot("agent");
+    check("the address stays at the channel", (await hash()).startsWith("#/channels/1"));
+    check("what was being written is kept", (await composer.inputValue()) === "half a thought");
+    await page.locator(".beside .page-back").click();
+    await settle(page);
+    check("back leads to the list", (await list.count()) === 1);
+    await list.getByRole("link", { name: /kestrel/ }).click();
+    if (size === "phone") {
+      await page.getByText("Tickets and working copy").click();
+      await page.locator(".beside").getByRole("link", { name: /#2/ }).first().click();
+    } else await page.locator(".posts").getByRole("link", { name: "#2" }).first().click();
+    await shot("ticket");
+    check("the ticket has the place alone", (await page.locator(".beside").count()) === 1);
+    await page.locator(".beside .page-back").click();
+    await settle(page);
+    check("closing the ticket leads back to the agent", (await hash()).includes("agent=ag_2"));
+    if (size === "desktop") {
+      await page.locator(".split-list").getByRole("link", { name: "design" }).click();
+      await settle(page);
+      check("another channel keeps the agent", /channels\/(?!1\?).*agent=ag_2/.test(await hash()));
+      await page.keyboard.press("Escape");
+      await page.reload();
+      await settle(page);
+      check("the panel is open after a reload", (await list.count()) === 1);
+      await toggle.click();
+      await page.reload();
+      await settle(page);
+      check("and closed after a reload", (await page.locator(".beside").count()) === 0);
+    }
+    if (size === "phone") {
+      await page.goto(`http://127.0.0.1:${port}/#/channels/1`);
+      await page.reload();
+      await settle(page);
+      check("a phone starts at the channel", (await page.locator(".beside").count()) === 0);
+    }
+    await page.context().close();
   }
 }
 if (wants("checks")) {

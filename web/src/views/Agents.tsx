@@ -19,7 +19,7 @@ export function AgentsView({ agent }: { agent: AgentId | null }) {
   );
 }
 
-function Fleet({ open }: { open: AgentId | null }) {
+export function Fleet({ open }: { open: AgentId | null }) {
   const [closed, setClosed] = useState(false);
   const agents = useQuery(queries.agents({ worksite: null, closed }));
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { checkSignIn, queries, useFeed, useFeedStatus, useQuery, useSignIn } from "./data";
+import { ChannelsMock } from "./mock/ChannelsMock";
 import { SettingsMock } from "./mock/SettingsMock";
 import { BOARD, hrefTo, type Route, sectionOf, useRoute } from "./route";
 import { SignInPage } from "./SignIn";
@@ -47,12 +48,16 @@ function Workspace() {
   const channels = conversations.filter((one) => one.kind === "channel");
   const agents = useQuery(queries.agents({ worksite: null })).data?.agents ?? [];
 
+  const stuck = agents.filter(isStuck).length;
+  // In the mock a wide screen has the agents in Channels, so what waits there counts there.
+  const moved = import.meta.env.VITE_MOCK && matchMedia("(min-width: 48rem)").matches;
+
   return (
     <Shell
       section={sectionOf(route)}
       counts={{
-        channels: channels.reduce((sum, { unread }) => sum + unread, 0),
-        agents: agents.filter(isStuck).length,
+        channels: channels.reduce((sum, { unread }) => sum + unread, moved ? stuck : 0),
+        agents: stuck,
       }}
       notice={feed === "lost" ? "Connection lost. What you see may be out of date." : null}
     >
@@ -70,6 +75,7 @@ function View({ route }: { route: Route }) {
     case "board":
       return <BoardView board={route} open={null} />;
     case "channels":
+      if (import.meta.env.VITE_MOCK) return <ChannelsMock {...route} />;
       return <ChannelsView conversation={route.conversation} ticket={route.ticket} />;
     case "file":
       return <FileTicketView worksite={route.worksite} />;
