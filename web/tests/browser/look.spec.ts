@@ -216,11 +216,12 @@ for (const [what, chosen, namesWhole] of [
     const { workspace } = server;
     for (const name of ["field-notes", "hopper-server"]) {
       workspace.addWorksite(`/work/${name}`, name);
-      const filed = workspace.file(
+      workspace.file(
         { worksite: `/work/${name}`, title: "A ticket", body: "Words.", labels: [], parent: null },
         { kind: "human" },
       );
-      filed.number = 142;
+      // What `file` gives back is a copy, so the number is set on the ticket that the stand-in holds.
+      Object.assign(workspace.tickets.at(-1) ?? {}, { number: 142 });
     }
     await page.addInitScript((held) => {
       for (const [name, value] of Object.entries(held)) localStorage.setItem(name, value);
@@ -241,8 +242,10 @@ for (const [what, chosen, namesWhole] of [
             lines: new Set([...range.getClientRects()].map((box) => Math.round(box.y))).size,
             cut: name.scrollWidth - name.clientWidth,
             name: name.textContent,
+            number: number.textContent,
           };
         });
+        expect(found.number, `the number beside ${found.name}`).toBe("#142");
         expect(found.lines, `the number beside ${found.name} at ${width}px`).toBe(1);
         if (namesWhole) expect(found.cut, `${found.name} is cut at ${width}px`).toBe(0);
       }
