@@ -166,7 +166,13 @@ test("channels are opened, written in and archived, and refusals are shown", asy
   await composer(page).fill("| a | b |\n| --- | ---: |\n| 1 | 2 |");
   await send(page).click();
   await expect(page.getByRole("cell", { name: "2" })).toHaveCSS("text-align", "right");
-  await page.getByRole("button", { name: "Archive" }).click();
+  // Archive is on the channel's row, which a phone shows in the list alone.
+  const channel = page.url();
+  await page.goto("/#/channels");
+  await page.getByRole("button", { name: "More for #release" }).click();
+  await page.getByRole("button", { name: "Archive #release" }).click();
+  await expect(page.getByRole("link", { name: /release/ })).toHaveCount(0);
+  await page.goto(channel);
   await expect(page.getByText("takes no posts")).toBeVisible();
   await page.getByRole("button", { name: "Open it again" }).click();
   await expect(composer(page)).toBeVisible();

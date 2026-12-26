@@ -175,9 +175,9 @@ keys.
 
 | View | Shows | Can do |
 | --- | --- | --- |
-| Channels | Worksites with their channels, how each one's Foreman is, and unread counts | Read, write, attach files, add a worksite, open a channel, read a ticket beside it |
+| Channels | Worksites with their channels, how each one's Foreman is, and unread counts | Read, write, attach files, add a worksite, open and archive a channel, read a ticket or the worksite's agents beside it |
 | Ticket | Text, state, holder, links and what the agents said, beside the board or the channel it was opened from | Edit, assign, change state, comment |
-| Board | Tickets by state, filtered by worksite and label. One with others under it has a board of those | File, drag to another state or place in the queue |
+| Board | Tickets by state, filtered by worksite and label. One with others under it has a board of those | File, drag to another state or place in the queue, read the worksite's agents beside it |
 | Agents | State, tickets, branch and working copy | Open its session |
 | Session | One agent's conversation as it happens, with tool calls folded, its terminal screen as plain text, and a Foreman's notes | Stop, restart, close, press Enter, Escape or arrow keys |
 | Settings | What `settings.json` says and which engines are ready | Change it, but for set-up commands, the port and the host names (decision 78) |

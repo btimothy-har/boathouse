@@ -69,7 +69,13 @@ function View({ route }: { route: Route }) {
     case "board":
       return <BoardView board={route} open={null} />;
     case "channels":
-      return <ChannelsView conversation={route.conversation} ticket={route.ticket} />;
+      return (
+        <ChannelsView
+          conversation={route.conversation}
+          ticket={route.ticket}
+          agents={route.agents}
+        />
+      );
     case "file":
       return <FileTicketView worksite={route.worksite} />;
     case "ticket":
