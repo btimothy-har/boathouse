@@ -11,10 +11,32 @@ Start with [docs/handover.md](docs/handover.md): where the work stands, what is 
 - **A query or a table** goes in `crates/store`, and only there. A table change is a new numbered migration.
 - **A request or response** goes in `crates/protocol`. Use the domain's types for ids and states.
 - **Anything that touches the machine** goes in `crates/host`: git, processes and Herdr. It never sees the database.
+- **What every engine shares** goes in `crates/engine`: the contract with the server, the agents' tools, the code rules
+  and skills, and the scripted engine for tests.
 - **Anything about one engine** goes in `agents/<engine>/`.
+- **The HTTP API, sign-in, the live feed and running the agents** go in `crates/server`.
+- **The command line, install and upgrade** go in `crates/hopper`, the one binary.
 - **A screen** goes in `web`.
 
 `crates/store` and `crates/host` never depend on each other. The server joins them.
+
+## Checking and trying it
+
+The tests need Chrome or another browser of its family. `make check` is what CI runs. Parts of it, and more:
+
+```sh
+make layout  # only the boundaries between the folders
+make web     # only the web app
+make adapter # only the engines' adapters
+make build   # the binary with the web app inside, in target/release/hopper
+make release # the release file for this machine, in target/release-files. Uploads nothing
+make wire    # after changing crates/protocol: the examples the web app's types are checked against
+```
+
+- **Without touching a real store:** `export HOPPER_HOME=$(mktemp -d)`, and the same folder in every terminal that runs
+  `hopper`.
+- **The web app while you change it:** `pnpm dev` in `web` uses the server at port 7430. Sign in with the link from
+  `hopper link http://localhost:5173`. `pnpm prototype` there shows the app on made-up data.
 
 ## Pull requests
 
