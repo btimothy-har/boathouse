@@ -5,9 +5,10 @@ test("settings are written to the file, and count without a restart", async ({ p
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   const minutes = page.getByLabel("Minutes a check may take");
   await expect(minutes).toHaveValue("60");
+  // The server gives an engine 20 seconds to say its version, and as long again to list its models.
   await expect(
     page.getByRole("region", { name: "Engines here" }).getByRole("listitem"),
-  ).toHaveCount(2);
+  ).toHaveCount(2, { timeout: 45_000 });
   await minutes.fill("90");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
