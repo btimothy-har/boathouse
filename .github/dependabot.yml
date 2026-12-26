@@ -46,7 +46,8 @@ updates:
       default-days: 5
 
   # The pins of the programs that the engines' tests run: the newest of each, every day, weekends too, with no wait.
-  # Each has a pull request of its own, which merges itself when it is green (.github/workflows/pins.yml). Dependabot
+  # Each has a pull request of its own, where `check` runs those tests too (.github/workflows/ci.yml), and which merges
+  # itself when it is green (.github/workflows/pins.yml). Dependabot
   # takes no second list with a `*` in it, so every engine has its line here.
   - package-ecosystem: npm
     directories:
