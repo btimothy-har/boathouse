@@ -37,13 +37,11 @@ Hopper runs a crew of coding agents on your repositories.
 ";
 
 /// `engines` are made with the environment of the person's login shell.
-#[must_use]
 pub fn run(engines: Engines) -> ExitCode {
     run_with(engines, upgrade_store)
 }
 
 /// The same, for tests of an upgrade that fails.
-#[must_use]
 pub fn run_with(engines: Engines, upgrade_store: UpgradeStore) -> ExitCode {
     // First, because this process stands between a terminal and an engine and must do nothing else.
     let mut raw = std::env::args_os().skip(1);
