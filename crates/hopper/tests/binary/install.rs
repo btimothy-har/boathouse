@@ -3,11 +3,11 @@
 //! Skipped where the user has none, such as in most containers. `HOPPER_REQUIRE_SERVICE=1` makes that a failure
 //! instead. Everything is in a temporary `HOPPER_HOME`, and the service has a name made from it.
 
-use crate::machine::{Answer, Home, example, send};
+use crate::machine::{Answer, Home, example, send, until};
 use crate::older::{from_0_1_0, settings, write};
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 fn has_service() -> bool {
     let asked = if cfg!(target_os = "macos") {
@@ -221,9 +221,16 @@ fn an_upgrade_that_was_taken_back_does_not_keep_the_next_one_from_filling_the_le
     let home = Installed(from_0_1_0(&before));
     let store = std::fs::read(home.0.path("state/hopper.db")).expect("the store");
     let mark = home.0.path("state/job-levels-copied");
-    let said = home.0.fail(&["install"]);
-    assert!(said.contains("does not answer"), "{said}");
-    assert!(home.0.log().contains("copied the model of job_default"));
+    let mut install = home.0.command(&["install"]);
+    install.stdout(Stdio::null()).stderr(Stdio::piped());
+    let first = install.spawn().expect("run hopper");
+    until("the copy", || mark.exists().then_some(()));
+    let out = first.wait_with_output().expect("wait");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !out.status.success() && said.contains("does not answer"),
+        "{said}"
+    );
     assert_eq!(settings(&home.0), before);
     assert_eq!(
         std::fs::read(home.0.path("state/hopper.db")).expect("the store"),
