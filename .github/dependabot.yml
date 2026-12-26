@@ -1,0 +1,38 @@
+version: 2
+
+# Weekly, grouped. The 5-day cooldown matches scripts/check-crate-age.sh for crates and `minimumReleaseAge` in each
+# pnpm-workspace.yaml for npm. A newer crate that a bump pulls in can still fail the check, and the pull request then
+# waits. Security updates do not wait for the cooldown.
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    groups:
+      crates:
+        patterns: ["*"]
+
+  # Each folder has a lock file of its own, and its packages move together.
+  - package-ecosystem: npm
+    directories:
+      - /web
+      - /agents/*/adapter
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    groups:
+      packages:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 5
+    groups:
+      actions:
+        patterns: ["*"]
