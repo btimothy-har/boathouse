@@ -500,6 +500,8 @@ wants to interrupt has Stop, or the terminal.
   started it for all of them. `unanswered` on a conversation counts the person's posts that nobody answered.
 - A new Dock gets the channel posts of the person that no Dockmaster there has read, and so does the open one when an
   archived channel comes back. What was typed at a Dockmaster's terminal is not among them: it was for that one alone.
+- The same holds for what the person writes in a ticket while no Foreman is there. What they did to a ticket is on the
+  board, so it is not told again.
 
 ## 68. A Dockmaster's subagents may change files, each in a copy of its own
 
