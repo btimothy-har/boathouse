@@ -5,7 +5,9 @@ use crate::conversations;
 use crate::people::{Named, People};
 use crate::sessions::agent_of;
 use crate::{Result, Store, attachments, changes, news, stored, unreadable};
-use hopper_domain::deliveries::{Ending, News, READ_AT_ONCE, left_unanswered};
+use hopper_domain::deliveries::{
+    Ending, News, READ_AT_ONCE, SILENCES_AMONG_OPERATORS, left_unanswered,
+};
 use hopper_domain::tickets::{TicketNumber, UpdateKind};
 use hopper_domain::{AgentId, SessionId, WorksiteKey};
 use hopper_protocol::{Attachment, ChangeBody, ConversationKind, Person};
@@ -258,25 +260,28 @@ fn left_in_ticket(tx: &Transaction<'_>, agent: &AgentId, mark: &str) -> Result<O
     };
     let may_wait = match People::load(tx, [Some(&author)])?.get(&author)? {
         Person::Human | Person::Foreman { .. } => true,
-        Person::Operator { agent_id, .. } => !was_asked_for(tx, post, &agent_id)?,
+        Person::Operator { .. } => silences(tx, agent, post)? < SILENCES_AMONG_OPERATORS,
         Person::Program => false,
     };
     Ok(may_wait.then_some((post, ticket)))
 }
 
-/// Whether its author wrote a post after it was told of its silence. Nobody is told of silence about such a post, or two
-/// operators would be made to answer each other for ever.
-fn was_asked_for(tx: &Transaction<'_>, post: i64, author: &AgentId) -> Result<bool> {
-    let answers: Vec<i64> = tx
-        .prepare_cached("SELECT post_id FROM deliveries WHERE agent_id = ?1 AND answer = ?2")?
-        .query_map(params![author.as_str(), post], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    for answered in answers {
-        if conversations::find_key(tx, &told_of_silence(answered, author))?.is_some() {
-            return Ok(true);
+/// How often the agent was told of its silence in the post's conversation since the person or a foreman last wrote there.
+fn silences(tx: &Transaction<'_>, agent: &AgentId, post: i64) -> Result<u32> {
+    let mut left = tx.prepare_cached(
+        "SELECT s.id FROM deliveries d JOIN posts s ON s.id = d.post_id
+         WHERE d.agent_id = ?1 AND s.conversation_id = (SELECT conversation_id FROM posts WHERE id = ?2)
+           AND s.id > (SELECT coalesce(max(p.id), 0) FROM posts p LEFT JOIN agents a ON a.id = p.author_agent
+                       WHERE p.conversation_id = s.conversation_id
+                         AND (p.author_kind = 'human' OR a.kind = 'foreman'))",
+    )?;
+    let mut told = 0;
+    for post in left.query_map(params![agent.as_str(), post], |r| r.get(0))? {
+        if conversations::find_key(tx, &told_of_silence(post?, agent))?.is_some() {
+            told += 1;
         }
     }
-    Ok(false)
+    Ok(told)
 }
 
 fn handed(db: &Connection, post: i64, mark: String) -> Result<Handed> {

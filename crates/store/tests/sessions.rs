@@ -266,47 +266,74 @@ fn an_answer_after_the_message_about_silence_answers_the_post() {
 }
 
 #[test]
-fn two_operators_hear_of_silence_but_no_message_about_it_brings_another() {
+fn an_operator_that_is_asked_back_after_the_message_hears_of_its_silence_too() {
     let folder = Folder::new();
     let store = folder.open();
     crew(&store);
-    let [holder, other] = [1, 2].map(AgentId::mint);
+    let agents = [1, 2].map(AgentId::mint);
     let (_, ticket) = held(&store);
-    let sessions = [
-        start(&store, 1, &holder).expect("start"),
-        start(&store, 2, &other).expect("start"),
-    ];
-    let reads = |who: usize, mark: &str| {
-        let found = next(&store, &sessions[who], &[], mark);
+    let sessions = [1, 2].map(|n| start(&store, n, &agents[n as usize - 1]).expect("start"));
+    let turn = |who: usize, mark: &str, answer: Option<&str>| {
+        let read = next(&store, &sessions[who], &[], mark).expect("a post").1;
         store.take(&sessions[who], mark, 300).expect("take");
-        found.expect("a post").1
+        if let Some(text) = answer {
+            let by = operator(who as u64 + 1);
+            post(&store, &by, ticket, text, &agents[1 - who..2 - who]);
+        }
+        end(&store, &sessions[who], &[mark]);
+        read
     };
-    let heard = || [&holder, &other].map(|agent| hopper_told(&store, agent).len());
 
     post(&store, &operator(2), ticket, "Which port?", &[]);
-    assert_eq!(reads(0, "a1"), "Which port?");
-    end(&store, &sessions[0], &["a1"]);
-    assert_eq!(heard(), [1, 0]);
+    assert_eq!(turn(0, "a1", None), "Which port?");
+    assert!(turn(0, "a2", Some("The API's or the web's?")).contains("without a word"));
+    assert_eq!(turn(1, "b1", None), "The API's or the web's?");
+    assert!(turn(1, "b2", Some("The API's.")).contains("without a word"));
+    assert_eq!(turn(0, "a3", Some("7430.")), "The API's.");
+}
 
-    // It answers since it was told, and the other has nothing to add.
-    assert!(reads(0, "a2").contains("without a word in ticket"));
-    post(
-        &store,
-        &operator(1),
-        ticket,
-        "7430.",
-        std::slice::from_ref(&other),
-    );
-    end(&store, &sessions[0], &["a2"]);
-    assert_eq!(reads(1, "b1"), "7430.");
-    end(&store, &sessions[1], &["b1"]);
-    assert_eq!(heard(), [1, 0]);
+#[test]
+fn two_operators_are_not_told_of_their_silence_for_ever() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let agents = [1, 2].map(AgentId::mint);
+    let (_, ticket) = held(&store);
+    let sessions = [1, 2].map(|n| start(&store, n, &agents[n as usize - 1]).expect("start"));
+    // Each reads all there is, says nothing, and writes two posts to the other whenever it is told of that.
+    let goes_on = |round: &str| {
+        for n in 0..40 {
+            for who in [0, 1] {
+                let mut marks = Vec::new();
+                loop {
+                    let mark = format!("{round}-{n}-{who}-{}", marks.len());
+                    let Some((_, text)) = next(&store, &sessions[who], &[], &mark) else {
+                        break;
+                    };
+                    store.take(&sessions[who], &mark, 300).expect("take");
+                    if text.contains("without a word in ticket") {
+                        for text in ["One.", "Two."] {
+                            let by = operator(who as u64 + 1);
+                            post(&store, &by, ticket, text, &agents[1 - who..2 - who]);
+                        }
+                    }
+                    marks.push(mark);
+                }
+                let marks: Vec<&str> = marks.iter().map(String::as_str).collect();
+                end(&store, &sessions[who], &marks);
+            }
+        }
+        agents
+            .each_ref()
+            .map(|agent| hopper_told(&store, agent).len())
+    };
 
-    // Another question is one of its own.
-    post(&store, &operator(2), ticket, "And the host?", &[]);
-    assert_eq!(reads(0, "a3"), "And the host?");
-    end(&store, &sessions[0], &["a3"]);
-    assert_eq!(heard(), [2, 0]);
+    post(&store, &operator(2), ticket, "Which port?", &[]);
+    assert_eq!(goes_on("first"), [3, 3]);
+    // Somebody looked in, and may have asked them to go on.
+    post(&store, &foreman(1), ticket, "Settle it.", &agents);
+    // One message more for that post itself, and three for theirs.
+    assert_eq!(goes_on("second"), [3 + 1 + 3; 2]);
 }
 
 #[test]

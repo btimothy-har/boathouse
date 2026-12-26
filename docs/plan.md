@@ -166,7 +166,7 @@ keys.
   count (decision 59). Everyone else sees it as unread.
 - **Receipts:** each post shows posted, taken by the session, then answered.
 - **Answers are posted by the agent:** what it says in its own chat goes nowhere. One that was written to in a ticket and
-  ends its turn without a word there is told so (decision 100).
+  ends its turn without a word there is told so (decision 102).
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
 - **A question is a post:** a Foreman asks the person in a channel, and an Operator asks its Foreman in the ticket
   (decision 86). Held blueprints and stopped Operators are the Foreman's too (decision 84).

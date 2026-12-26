@@ -36,11 +36,6 @@
   padding: 0;
 }
 
-.settings-save {
-  align-items: center;
-  margin-bottom: calc(2rem * var(--room));
-}
-
 .settings-note {
   margin: 0 0 calc(1rem * var(--room));
   padding: calc(0.625rem * var(--room)) calc(1rem * var(--room));
@@ -67,16 +62,6 @@
   list-style: none;
 }
 
-.models {
-  margin-bottom: calc(0.875rem * var(--room));
-}
-
-.models > summary {
-  margin-bottom: calc(0.5rem * var(--room));
-  font-weight: 600;
-  cursor: pointer;
-}
-
 .facts {
   margin: 0 0 calc(0.75rem * var(--room));
 }
@@ -100,4 +85,209 @@
   margin-bottom: calc(0.25rem * var(--room));
   padding: 0;
   font-weight: 600;
+}
+
+/* The tabs stay in sight. Where they do not fit, they scroll by themselves. */
+.settings-tabs {
+  display: flex;
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  gap: calc(0.25rem * var(--room));
+  overflow-x: auto;
+  padding: 0 calc(1.25rem * var(--room));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.settings-tabs a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
+  min-height: calc(2.75rem * var(--control-room));
+  padding: 0 calc(0.625rem * var(--room));
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.settings-tabs a[aria-current] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.settings-tabs a:focus-visible {
+  outline-offset: -2px;
+}
+
+.settings-dot {
+  width: calc(0.5rem * var(--text-scale));
+  height: calc(0.5rem * var(--text-scale));
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.settings-foot {
+  padding-top: calc(0.75rem * var(--room));
+  border-top: 1px solid var(--border);
+}
+
+.settings-foot .buttons {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.settings-foot p {
+  margin: 0 0 calc(0.5rem * var(--room));
+}
+
+.area {
+  min-width: 0;
+  padding: calc(1rem * var(--room));
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+}
+
+/* A legend sits on the border of its fieldset unless it floats. */
+.area > legend,
+.area-part > legend {
+  float: left;
+  width: 100%;
+}
+
+.area > legend + *,
+.area-part > legend + * {
+  clear: both;
+}
+
+.area > legend + .field {
+  padding-top: calc(0.75rem * var(--room));
+}
+
+.area > :last-child {
+  margin-bottom: 0;
+}
+
+.area-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 calc(0.75rem * var(--room));
+  align-items: start;
+}
+
+.area-fields > .link,
+.area-fields > .area-none {
+  align-self: center;
+  margin: 0;
+}
+
+.area-from {
+  display: none;
+}
+
+.area-part {
+  min-width: 0;
+  margin: 0 0 calc(0.75rem * var(--room));
+  padding: calc(0.5rem * var(--room)) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.area-part > legend {
+  margin-bottom: calc(0.25rem * var(--room));
+  padding: 0;
+  font-weight: 700;
+}
+
+.area-part p {
+  margin: 0;
+}
+
+.area-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(0.375rem * var(--room));
+}
+
+.levels {
+  display: grid;
+  grid-template-columns: calc(5rem * var(--text-scale)) repeat(2, minmax(0, 1fr));
+  gap: calc(0.5rem * var(--room)) calc(0.75rem * var(--room));
+  align-items: center;
+  margin-bottom: calc(0.875rem * var(--room));
+}
+
+.levels .field,
+.levels .area-none {
+  margin: 0;
+}
+
+/* A picker is no wider than its column, however long the words in it are. */
+.levels .field,
+.area-fields .field {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.levels-name {
+  font-weight: 600;
+}
+
+.dialog .area {
+  margin: 0 0 calc(0.875rem * var(--room));
+  padding: calc(0.75rem * var(--room));
+}
+
+.dialog .area h3 {
+  margin: 0 0 calc(0.25rem * var(--room));
+  font-size: calc(1rem * var(--text-scale));
+}
+
+.dialog .area > p {
+  margin: 0 0 calc(0.5rem * var(--room));
+}
+
+@media (max-width: 47.99rem) {
+  .settings-tabs {
+    gap: 0;
+    padding: 0 calc(0.5rem * var(--room));
+  }
+
+  .settings-tabs a {
+    padding: 0 calc(0.5rem * var(--room));
+  }
+
+  .area-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .area > .area-fields > :first-child,
+  .area-fields > .link {
+    grid-column: 1 / -1;
+  }
+
+  .area-from {
+    display: block;
+  }
+
+  .levels {
+    grid-template-columns: calc(4.25rem * var(--text-scale)) repeat(2, minmax(0, 1fr));
+    gap: calc(0.5rem * var(--room));
+  }
+
+  /* Large text leaves no room for a level beside its pickers, so it stands above them. */
+  :root:is([data-text="large"], [data-text="larger"]) .levels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :root:is([data-text="large"], [data-text="larger"]) .levels > :first-child {
+    display: none;
+  }
+
+  :root:is([data-text="large"], [data-text="larger"]) .levels-name {
+    grid-column: 1 / -1;
+  }
 }

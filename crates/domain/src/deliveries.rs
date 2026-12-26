@@ -249,6 +249,10 @@ pub enum Ending {
     Failed,
 }
 
+/// How often an agent is told of its silence towards other operators in one ticket, until the person or a foreman writes
+/// there again. Each answer can bring the next silence, so without an end two operators could go on for ever.
+pub const SILENCES_AMONG_OPERATORS: u32 = 3;
+
 /// What an agent is told that was written to in a ticket and finished its turn without a word there. Nobody reads what it
 /// said in its own chat, and it may think that somebody does.
 pub fn left_unanswered(ticket: TicketNumber) -> String {
