@@ -9,10 +9,10 @@ fn step(kind: StepKind) -> NewStep {
     }
 }
 
-fn plan(kinds: &[StepKind]) -> Plan {
+fn blueprint(kinds: &[StepKind]) -> Blueprint {
     let steps: Vec<NewStep> = kinds.iter().map(|kind| step(*kind)).collect();
     let ticket = [TicketNumber(4)];
-    file(&["show the queue".into()], &ticket, &steps, &ticket).expect("a plan")
+    file(&["show the queue".into()], &ticket, &steps, &ticket).expect("a blueprint")
 }
 
 fn found(wrong: &str, seen: Seen) -> Finding {
@@ -48,42 +48,48 @@ fn about(fixes: &[(u32, bool)], blocking: usize) -> Outcome {
     })
 }
 
-fn checked(plan: &Plan, outcome: &Outcome) -> Plan {
-    let Stage::Checking { check } = plan.stage else {
-        panic!("not being checked: {:?}", plan.stage);
+fn checked(blueprint: &Blueprint, outcome: &Outcome) -> Blueprint {
+    let Stage::Checking { check } = blueprint.stage else {
+        panic!("not being checked: {:?}", blueprint.stage);
     };
-    look(plan, check, outcome, &[]).expect("it waits for this check")
+    look(blueprint, check, outcome, &[]).expect("it waits for this check")
 }
 
-fn end(plan: &Plan) -> Plan {
-    end_step(plan, "did it", Files::Seen).expect("ends")
+fn end(blueprint: &Blueprint) -> Blueprint {
+    end_step(blueprint, "did it", Files::Seen).expect("ends")
 }
 
-fn fix(plan: &Plan, ids: &[u32]) -> Plan {
+fn fix(blueprint: &Blueprint, ids: &[u32]) -> Blueprint {
     let answers: Vec<_> = ids
         .iter()
         .map(|n| (ItemId::Blocking(*n), ItemAnswer::Fixed, "done".to_owned()))
         .collect();
-    answer_items(plan, &answers).expect("answers")
+    answer_items(blueprint, &answers).expect("answers")
 }
 
-fn decline(plan: &Plan, id: ItemId) -> Plan {
-    answer_items(plan, &[(id, ItemAnswer::Declined, "no".into())]).expect("answers")
+fn decline(blueprint: &Blueprint, id: ItemId) -> Blueprint {
+    answer_items(blueprint, &[(id, ItemAnswer::Declined, "no".into())]).expect("answers")
 }
 
-fn held(plan: &Plan) -> (u32, &Reason) {
-    match &plan.stage {
+fn held(blueprint: &Blueprint) -> (u32, &Reason) {
+    match &blueprint.stage {
         Stage::Held { hold, because } => (*hold, because),
         other => panic!("not held: {other:?}"),
     }
 }
 
-fn verdict(plan: &Plan, verdict: Verdict) -> Result<Plan, Refusal> {
-    answer_hold(plan, Judge::Person, held(plan).0, verdict, "do this")
+fn verdict(blueprint: &Blueprint, verdict: Verdict) -> Result<Blueprint, Refusal> {
+    answer_hold(
+        blueprint,
+        Judge::Person,
+        held(blueprint).0,
+        verdict,
+        "do this",
+    )
 }
 
 #[test]
-fn a_plan_is_for_tickets_the_operator_holds_and_every_checked_step_has_criteria() {
+fn a_blueprint_is_for_tickets_the_operator_holds_and_every_checked_step_has_criteria() {
     let goals = ["g".to_owned()];
     let (one, two) = (TicketNumber(1), TicketNumber(2));
     let build = [step(StepKind::Build)];
@@ -93,7 +99,7 @@ fn a_plan_is_for_tickets_the_operator_holds_and_every_checked_step_has_criteria(
             ..step(kind)
         }]
     };
-    let kind = |made: Result<Plan, Refusal>| made.map_err(|e| e.kind).map(|p| p.tickets);
+    let kind = |made: Result<Blueprint, Refusal>| made.map_err(|e| e.kind).map(|p| p.tickets);
     assert_eq!(
         kind(file(&goals, &[one, one], &build, &[one])),
         Ok(vec![one])
@@ -119,31 +125,37 @@ fn a_plan_is_for_tickets_the_operator_holds_and_every_checked_step_has_criteria(
 
 #[test]
 fn steps_go_one_after_another_and_only_research_goes_unchecked() {
-    let plan = end(&plan(&[
+    let blueprint = end(&blueprint(&[
         StepKind::Research,
         StepKind::Design,
         StepKind::Build,
     ]));
-    assert_eq!(plan.steps[0].ended, Some(Ended::Unchecked));
-    assert_eq!((plan.open_step(), &plan.stage), (Some(1), &Stage::Working));
-    assert!(!plan.is_last_build());
-    let plan = checked(&end(&plan), &report(0, 0));
-    assert_eq!(plan.steps[1].ended, Some(Ended::Passed));
-    assert!(plan.is_last_build());
-    let plan = checked(&end(&plan), &report(0, 0));
-    assert_eq!((plan.open_step(), &plan.stage), (None, &Stage::Finished));
-    assert!(end_step(&plan, "again", Files::Seen).is_err());
-    assert!(stop(&plan, "late").is_err());
+    assert_eq!(blueprint.steps[0].ended, Some(Ended::Unchecked));
+    assert_eq!(
+        (blueprint.open_step(), &blueprint.stage),
+        (Some(1), &Stage::Working)
+    );
+    assert!(!blueprint.is_last_build());
+    let blueprint = checked(&end(&blueprint), &report(0, 0));
+    assert_eq!(blueprint.steps[1].ended, Some(Ended::Passed));
+    assert!(blueprint.is_last_build());
+    let blueprint = checked(&end(&blueprint), &report(0, 0));
+    assert_eq!(
+        (blueprint.open_step(), &blueprint.stage),
+        (None, &Stage::Finished)
+    );
+    assert!(end_step(&blueprint, "again", Files::Seen).is_err());
+    assert!(stop(&blueprint, "late").is_err());
 }
 
 #[test]
 fn what_must_be_fixed_is_looked_at_again() {
-    let plan = checked(&end(&plan(&[StepKind::Build])), &report(2, 0));
-    assert_eq!(plan.stage, Stage::Working);
-    let refused = end_step(&plan, "done", Files::Seen).expect_err("open items");
+    let blueprint = checked(&end(&blueprint(&[StepKind::Build])), &report(2, 0));
+    assert_eq!(blueprint.stage, Stage::Working);
+    let refused = end_step(&blueprint, "done", Files::Seen).expect_err("open items");
     assert!(refused.message.contains("B1, B2"), "{refused}");
     let again = checked(
-        &end(&fix(&plan, &[1, 2])),
+        &end(&fix(&blueprint, &[1, 2])),
         &about(&[(1, true), (2, false)], 1),
     );
     let states: Vec<_> = again.steps[0]
@@ -190,10 +202,12 @@ fn what_must_be_fixed_is_looked_at_again() {
 
 #[test]
 fn suggestions_need_an_answer_and_a_second_look_only_when_files_changed() {
-    let plan = checked(&end(&plan(&[StepKind::Build])), &report(0, 9));
-    assert_eq!(plan.steps[0].items.len(), 5);
-    assert!(end_step(&plan, "done", Files::Seen).is_err());
-    let answered = (1..=5).fold(plan, |plan, n| decline(&plan, ItemId::Suggestion(n)));
+    let blueprint = checked(&end(&blueprint(&[StepKind::Build])), &report(0, 9));
+    assert_eq!(blueprint.steps[0].items.len(), 5);
+    assert!(end_step(&blueprint, "done", Files::Seen).is_err());
+    let answered = (1..=5).fold(blueprint, |blueprint, n| {
+        decline(&blueprint, ItemId::Suggestion(n))
+    });
     let done = end(&answered);
     assert_eq!(done.steps[0].ended, Some(Ended::Passed));
     let other = end_step(&answered, "done", Files::Unseen).expect("ends");
@@ -202,22 +216,22 @@ fn suggestions_need_an_answer_and_a_second_look_only_when_files_changed() {
 }
 
 #[test]
-fn declining_what_must_be_fixed_holds_the_plan() {
-    let found = checked(&end(&plan(&[StepKind::Build])), &report(2, 0));
-    let plan = end(&decline(&fix(&found, &[1]), ItemId::Blocking(2)));
-    assert_eq!(held(&plan).1, &Reason::Declined);
-    assert!(end_step(&plan, "x", Files::Seen).is_err());
-    assert!(verdict(&plan, Verdict::Continue).is_err());
+fn declining_what_must_be_fixed_holds_the_blueprint() {
+    let found = checked(&end(&blueprint(&[StepKind::Build])), &report(2, 0));
+    let blueprint = end(&decline(&fix(&found, &[1]), ItemId::Blocking(2)));
+    assert_eq!(held(&blueprint).1, &Reason::Declined);
+    assert!(end_step(&blueprint, "x", Files::Seen).is_err());
+    assert!(verdict(&blueprint, Verdict::Continue).is_err());
 
     // What was fixed is still looked at.
-    let approved = verdict(&plan, Verdict::Approve).expect("approved");
+    let approved = verdict(&blueprint, Verdict::Approve).expect("approved");
     assert_eq!(approved.steps[0].items[1].state, ItemState::Accepted);
     assert_eq!(
         checked(&approved, &about(&[(1, true)], 0)).stage,
         Stage::Finished
     );
 
-    let refused = verdict(&plan, Verdict::Refuse).expect("refused");
+    let refused = verdict(&blueprint, Verdict::Refuse).expect("refused");
     assert_eq!(refused.steps[0].items[1].state, ItemState::Open);
     assert!(end_step(&refused, "x", Files::Seen).is_err());
 
@@ -231,14 +245,14 @@ fn declining_what_must_be_fixed_holds_the_plan() {
 
 #[test]
 fn a_finding_keeps_how_it_was_seen_and_blocks_either_way() {
-    let plan = end(&plan(&[StepKind::Build]));
+    let blueprint = end(&blueprint(&[StepKind::Build]));
     for seen in Seen::ALL {
         let outcome = Outcome::Reported(Report {
             blocking: vec![found("wrong", *seen)],
             suggestions: vec!["nicer".into()],
             fixes: Vec::new(),
         });
-        let after = checked(&plan, &outcome);
+        let after = checked(&blueprint, &outcome);
         let [fault, suggestion] = &after.steps[0].items[..] else {
             panic!("not two items: {after:?}");
         };
@@ -251,7 +265,7 @@ fn a_finding_keeps_how_it_was_seen_and_blocks_either_way() {
 
 #[test]
 fn no_report_is_never_a_pass() {
-    let plan = end(&plan(&[StepKind::Build]));
+    let blueprint = end(&blueprint(&[StepKind::Build]));
     for outcome in [
         Outcome::Failed("it took too long".into()),
         Outcome::Reported(Report {
@@ -260,14 +274,14 @@ fn no_report_is_never_a_pass() {
         }),
         report(51, 0),
     ] {
-        let after = checked(&plan, &outcome);
+        let after = checked(&blueprint, &outcome);
         assert!(
             matches!(held(&after).1, Reason::CheckFailed { .. }),
             "{outcome:?}"
         );
         assert_eq!((after.steps[0].looks, &after.steps[0].items), (0, &vec![]));
         let hold = held(&after).0;
-        // The foreman may let it pass without the person, but not without a reason that stays on the plan.
+        // The foreman may let it pass without the person, but not without a reason that stays on the blueprint.
         let approve = |judge, why| answer_hold(&after, judge, hold, Verdict::Approve, why);
         let by = Judge::Foreman;
         assert_eq!(approve(by, " ").unwrap_err().kind, RefusalKind::Invalid);
@@ -288,22 +302,22 @@ fn no_report_is_never_a_pass() {
 
 #[test]
 fn a_second_look_has_to_speak_of_every_fix_once() {
-    let plan = checked(&end(&plan(&[StepKind::Build])), &report(2, 0));
-    let plan = end(&fix(&plan, &[1, 2]));
+    let blueprint = checked(&end(&blueprint(&[StepKind::Build])), &report(2, 0));
+    let blueprint = end(&fix(&blueprint, &[1, 2]));
     for fixes in [&[][..], &[(1, true)], &[(1, true), (2, true), (2, false)]] {
-        let after = checked(&plan, &about(fixes, 0));
+        let after = checked(&blueprint, &about(fixes, 0));
         assert!(
             matches!(held(&after).1, Reason::CheckFailed { .. }),
             "{fixes:?}"
         );
-        let mut steps = plan.steps.clone();
+        let mut steps = blueprint.steps.clone();
         steps[0].checks.push(Check {
             number: 2,
             used: vec![],
         });
         assert_eq!(after.steps, steps, "only that it was run is kept");
     }
-    let known = checked(&plan, &about(&[(1, true), (2, true), (7, false)], 0));
+    let known = checked(&blueprint, &about(&[(1, true), (2, true), (7, false)], 0));
     assert_eq!(
         known.stage,
         Stage::Finished,
@@ -320,7 +334,7 @@ fn every_check_says_what_it_took_whatever_came_of_it() {
         cache_read: 0,
         cache_write: 0,
     };
-    let first = end(&plan(&[StepKind::Build]));
+    let first = end(&blueprint(&[StepKind::Build]));
     let failed = Outcome::Failed("x".into());
     let failed = look(&first, 1, &failed, &[used("a")]).expect("held");
     let again = verdict(&failed, Verdict::Continue).expect("again");
@@ -332,7 +346,7 @@ fn every_check_says_what_it_took_whatever_came_of_it() {
 
 #[test]
 fn a_late_answer_meets_nothing() {
-    let first = end(&plan(&[StepKind::Build]));
+    let first = end(&blueprint(&[StepKind::Build]));
     let Stage::Checking { check } = first.stage else {
         panic!("checking");
     };
@@ -356,7 +370,7 @@ fn a_late_answer_meets_nothing() {
 
 #[test]
 fn what_a_step_is_measured_by_changes_only_with_consent() {
-    let start = plan(&[StepKind::Design, StepKind::Build]);
+    let start = blueprint(&[StepKind::Design, StepKind::Build]);
     let ahead = Change {
         reason: "found more".into(),
         later_steps: Some(vec![step(StepKind::Spec), step(StepKind::Build)]),
@@ -416,7 +430,7 @@ fn what_a_step_is_measured_by_changes_only_with_consent() {
 #[test]
 fn new_criteria_and_a_wider_check_need_a_new_look() {
     let found = checked(
-        &end(&plan(&[StepKind::Build, StepKind::Build])),
+        &end(&blueprint(&[StepKind::Build, StepKind::Build])),
         &report(0, 1),
     );
     let answered = decline(&found, ItemId::Suggestion(1));
@@ -446,7 +460,7 @@ fn new_criteria_and_a_wider_check_need_a_new_look() {
 
 #[test]
 fn the_check_of_the_whole_change_cannot_be_dropped() {
-    let start = plan(&[StepKind::Build, StepKind::Research, StepKind::Build]);
+    let start = blueprint(&[StepKind::Build, StepKind::Research, StepKind::Build]);
     let none = Change {
         reason: "why".into(),
         later_steps: Some(vec![]),
@@ -501,9 +515,9 @@ fn operators_write_and_others_judge() {
 
 #[test]
 fn whoever_could_not_know_is_told() {
-    let start = plan(&[StepKind::Build, StepKind::Build]);
+    let start = blueprint(&[StepKind::Build, StepKind::Build]);
     let checking = end(&start);
-    let tell = |before: &Plan, after: &Plan, by| {
+    let tell = |before: &Blueprint, after: &Blueprint, by| {
         let told = notices(before, after, by, "kestrel", "mind the gap");
         (
             told.operator.unwrap_or_default(),
@@ -566,16 +580,18 @@ fn random_work_never_passes_a_step_unseen() {
     let (mut finished, mut holds) = (0, 0);
     for _ in 0..400 {
         let some: Vec<StepKind> = (0..=roll(3)).map(|_| kinds[roll(4) as usize]).collect();
-        let mut plan = plan(&some);
+        let mut blueprint = blueprint(&some);
         // The newest report on the open step said nothing that must be fixed, or it was let pass.
         for _ in 0..60 {
-            let before = plan.clone();
+            let before = blueprint.clone();
             let mut clean_report = false;
             let files = [Files::Seen, Files::Unseen][roll(2) as usize];
             let next = match roll(8) {
-                0 | 1 => end_step(&plan, "did it", files),
+                0 | 1 => end_step(&blueprint, "did it", files),
                 2 | 3 => {
-                    let open = plan.open_step().map_or(&[][..], |at| &plan.steps[at].items);
+                    let open = blueprint
+                        .open_step()
+                        .map_or(&[][..], |at| &blueprint.steps[at].items);
                     let answers: Vec<_> = open
                         .iter()
                         .filter(|item| item.state == ItemState::Open)
@@ -585,10 +601,12 @@ fn random_work_never_passes_a_step_unseen() {
                             (item.id, answer, "words".to_owned())
                         })
                         .collect();
-                    answer_items(&plan, &answers)
+                    answer_items(&blueprint, &answers)
                 }
                 4 | 5 => {
-                    let open = plan.open_step().map_or(&[][..], |at| &plan.steps[at].items);
+                    let open = blueprint
+                        .open_step()
+                        .map_or(&[][..], |at| &blueprint.steps[at].items);
                     let fixes: Vec<(u32, bool)> = open
                         .iter()
                         .filter(|item| matches!(item.state, ItemState::Fixed { .. }))
@@ -604,16 +622,16 @@ fn random_work_never_passes_a_step_unseen() {
                         _ => about(&fixes, new),
                     };
                     clean_report &= matches!(outcome, Outcome::Reported(_));
-                    look(&plan, plan.count, &outcome, &[])
+                    look(&blueprint, blueprint.count, &outcome, &[])
                         .ok_or_else(|| Refusal::conflict("no check"))
                 }
                 6 => {
                     let verdicts = [Verdict::Continue, Verdict::Approve, Verdict::Refuse];
                     let judge = Judge::ALL[roll(2) as usize];
                     answer_hold(
-                        &plan,
+                        &blueprint,
                         judge,
-                        plan.count,
+                        blueprint.count,
                         verdicts[roll(3) as usize],
                         "words",
                     )
@@ -628,7 +646,7 @@ fn random_work_never_passes_a_step_unseen() {
                     } else {
                         wanted.later_steps = Some(vec![step(kinds[roll(4) as usize])]);
                     }
-                    change(&plan, &wanted)
+                    change(&blueprint, &wanted)
                 }
             };
             let Ok(next) = next else { continue };
@@ -654,9 +672,9 @@ fn random_work_never_passes_a_step_unseen() {
             assert_eq!(next.open_step().is_none(), next.stage == Stage::Finished);
             assert!(next.count >= before.count);
             holds += u32::from(matches!(next.stage, Stage::Held { .. }));
-            plan = next;
+            blueprint = next;
         }
-        finished += u32::from(plan.stage == Stage::Finished);
+        finished += u32::from(blueprint.stage == Stage::Finished);
     }
     assert!(
         finished > 100 && holds > 100,

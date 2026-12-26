@@ -1,4 +1,4 @@
-use crate::{Person, Plan, TicketRef};
+use crate::{Blueprint, Person, TicketRef};
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::{SessionId, WorksiteKey};
 use serde::{Deserialize, Serialize};
@@ -195,8 +195,8 @@ pub enum Said {
 /// Everything that does not go on without the person, in every worksite.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaitingResponse {
-    /// Plans that are held, oldest first.
-    pub plans: Vec<Plan>,
+    /// Blueprints that are held, oldest first.
+    pub blueprints: Vec<Blueprint>,
     /// Those that are blocked, failed or ended, and those that stopped with open work and wait for nothing.
     pub agents: Vec<Agent>,
 }

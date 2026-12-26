@@ -1,15 +1,15 @@
 //! The list of tools that each role is offered, with their words and schemas.
 
 use super::{
-    ACT_ON_TICKET, ANSWER_HOLD, ANSWER_ITEMS, ASSIGN_TICKET, CHANGE_PLAN, CLOSE_JOB, EDIT_TICKET,
-    END_STEP, FILE_PLAN, FILE_TICKET, LIST_JOBS, LIST_TICKETS, OPEN_JOB, POST, READ_NOTES,
-    READ_PLAN, READ_POSTS, READ_SCREEN, READ_TICKET, RESTART_JOB, SEARCH_NOTES, STOP_PLAN,
-    STRIKE_NOTE, WITHDRAW_ASSIGNMENT, WRITE_NOTE,
+    ACT_ON_TICKET, ANSWER_HOLD, ANSWER_ITEMS, ASSIGN_TICKET, CHANGE_BLUEPRINT, CLOSE_JOB,
+    EDIT_TICKET, END_STEP, FILE_BLUEPRINT, FILE_TICKET, LIST_JOBS, LIST_TICKETS, OPEN_JOB, POST,
+    READ_BLUEPRINT, READ_NOTES, READ_POSTS, READ_SCREEN, READ_TICKET, RESTART_JOB, SEARCH_NOTES,
+    STOP_BLUEPRINT, STRIKE_NOTE, WITHDRAW_ASSIGNMENT, WRITE_NOTE,
 };
 use crate::Role;
 use crate::wire::Tool;
+use hopper_domain::blueprints::StepKind;
 use hopper_domain::fleet::{FOREMAN, JobLevel};
-use hopper_domain::plans::StepKind;
 use hopper_domain::tickets::{CloseReason, TicketState};
 use serde_json::{Value, json};
 
@@ -165,9 +165,9 @@ pub fn of(role: Role) -> Vec<Tool> {
     if runs_the_board {
         tools.extend(jobs());
         tools.extend(scratchpad());
-        tools.extend(plans_of_jobs());
+        tools.extend(blueprints_of_jobs());
     } else {
-        tools.extend(own_plan());
+        tools.extend(own_blueprint());
     }
     tools
 }
@@ -248,8 +248,8 @@ fn jobs() -> [Tool; 7] {
     ]
 }
 
-/// How an operator works through a plan.
-fn own_plan() -> [Tool; 5] {
+/// How an operator works through a blueprint.
+fn own_blueprint() -> [Tool; 5] {
     let words = json!({"type": "array", "items": {"type": "string"}});
     let steps = json!({"type": "array", "items": {
         "type": "object",
@@ -266,16 +266,16 @@ fn own_plan() -> [Tool; 5] {
     }});
     [
         tool(
-            READ_PLAN,
-            "Shows your newest plan: its steps, what the checker found and what it waits for. The open step is the \
-             first one that has not ended.",
+            READ_BLUEPRINT,
+            "Shows your newest blueprint: its steps, what the checker found and what it waits for. The open step is \
+             the first one that has not ended.",
             json!({}),
             &[],
             true,
         ),
         tool(
-            FILE_PLAN,
-            "Files the plan for tickets you hold: steps that you work on one after another. Each is checked by \
+            FILE_BLUEPRINT,
+            "Files the blueprint for tickets you hold: steps that you work on one after another. Each is checked by \
              somebody else before the next one opens, except research. The last build step has the whole change \
              checked.",
             json!({
@@ -289,7 +289,7 @@ fn own_plan() -> [Tool; 5] {
         tool(
             ANSWER_ITEMS,
             "Answers what the checker found in the open step. Those with a B must be fixed, and declining one holds \
-             the plan until somebody decides. Those with an S are suggestions.",
+             the blueprint until somebody decides. Those with an S are suggestions.",
             json!({
                 "answers": {"type": "array", "items": {
                     "type": "object",
@@ -316,9 +316,9 @@ fn own_plan() -> [Tool; 5] {
             false,
         ),
         tool(
-            CHANGE_PLAN,
-            "Changes your plan. New steps after the open one count at once. Other goals, or other criteria for the \
-             open step, hold the plan until your foreman or the person agrees.",
+            CHANGE_BLUEPRINT,
+            "Changes your blueprint. New steps after the open one count at once. Other goals, or other criteria for \
+             the open step, hold the blueprint until your foreman or the person agrees.",
             json!({
                 "reason": {"type": "string"},
                 "goals": words,
@@ -331,14 +331,14 @@ fn own_plan() -> [Tool; 5] {
     ]
 }
 
-/// What a foreman does with the plans of its jobs.
-fn plans_of_jobs() -> [Tool; 3] {
+/// What a foreman does with the blueprints of its jobs.
+fn blueprints_of_jobs() -> [Tool; 3] {
     let job = json!({"type": "string", "description": "The job's name."});
     [
         tool(
-            READ_PLAN,
+            READ_BLUEPRINT,
             &format!(
-                "Shows a job's newest plan: its steps, what the checker found and why it is held. {TAKES_PART}"
+                "Shows a job's newest blueprint: its steps, what the checker found and why it is held. {TAKES_PART}"
             ),
             json!({"job": job}),
             &["job"],
@@ -346,13 +346,13 @@ fn plans_of_jobs() -> [Tool; 3] {
         ),
         tool(
             ANSWER_HOLD,
-            "Answers a held plan. When the operator declined something or asks for a change, approve or refuse. When \
-             the checker is not satisfied after several looks, approve, or continue with a direction. When a check \
-             gave no result, continue has it done again. Approve lets the step pass unchecked: look at the work \
+            "Answers a held blueprint. When the operator declined something or asks for a change, approve or refuse. \
+             When the checker is not satisfied after several looks, approve, or continue with a direction. When a \
+             check gave no result, continue has it done again. Approve lets the step pass unchecked: look at the work \
              yourself first, and say why it may.",
             json!({
                 "job": job,
-                "hold": {"type": "integer", "minimum": 1, "description": "The number of the hold in the plan."},
+                "hold": {"type": "integer", "minimum": 1, "description": "The number of the hold in the blueprint."},
                 "answer": {"type": "string", "enum": ["continue", "approve", "refuse"]},
                 "text": {"type": "string", "description": "For the operator: what to do next, or why."},
             }),
@@ -360,8 +360,9 @@ fn plans_of_jobs() -> [Tool; 3] {
             false,
         ),
         tool(
-            STOP_PLAN,
-            "Ends a job's plan for good. What was done stays in its working copy, and its operator goes on without.",
+            STOP_BLUEPRINT,
+            "Ends a job's blueprint for good. What was done stays in its working copy, and its operator goes on \
+             without.",
             json!({"job": job, "reason": {"type": "string"}}),
             &["job", "reason"],
             false,

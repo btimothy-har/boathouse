@@ -7,8 +7,8 @@ pub use offered::of;
 
 use crate::Role;
 use crate::wire::{Tool, ToolCall};
+use hopper_domain::blueprints::{Change, ItemId, NewStep};
 use hopper_domain::fleet::JobLevel;
-use hopper_domain::plans::{Change, ItemId, NewStep};
 use hopper_domain::tickets::{TicketNumber, TicketState};
 use hopper_protocol::{ActOnTicket, EditTicket};
 use serde::Deserialize;
@@ -37,13 +37,13 @@ pub enum Call {
     ReadNotes(Vec<i64>),
     StrikeNote(StrikeNote),
     /// Of the job that is named, or the operator's own.
-    ReadPlan(Option<String>),
-    FilePlan(FilePlan),
+    ReadBlueprint(Option<String>),
+    FileBlueprint(FileBlueprint),
     AnswerItems(Vec<ItemReply>),
     EndStep(String),
-    ChangePlan(Change),
+    ChangeBlueprint(Change),
     AnswerHold(AnswerHold),
-    StopPlan(StopPlan),
+    StopBlueprint(StopBlueprint),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -55,7 +55,7 @@ pub struct OpenJob {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct FilePlan {
+pub struct FileBlueprint {
     pub goals: Vec<String>,
     pub tickets: Vec<TicketNumber>,
     pub steps: Vec<NewStep>,
@@ -96,7 +96,7 @@ pub enum HoldReply {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct StopPlan {
+pub struct StopBlueprint {
     pub job: String,
     pub reason: String,
 }
@@ -240,16 +240,16 @@ pub fn read(role: Role, call: &ToolCall) -> Result<Call, String> {
         SEARCH_NOTES => fits(arguments).map(Call::SearchNotes),
         READ_NOTES => fits(arguments).map(|Notes { numbers }| Call::ReadNotes(numbers)),
         STRIKE_NOTE => fits(arguments).map(Call::StrikeNote),
-        READ_PLAN if role == Role::Operator => {
-            fits::<Nothing>(arguments).map(|_| Call::ReadPlan(None))
+        READ_BLUEPRINT if role == Role::Operator => {
+            fits::<Nothing>(arguments).map(|_| Call::ReadBlueprint(None))
         }
-        READ_PLAN => fits(arguments).map(|OneJob { job }| Call::ReadPlan(Some(job))),
-        FILE_PLAN => fits(arguments).map(Call::FilePlan),
+        READ_BLUEPRINT => fits(arguments).map(|OneJob { job }| Call::ReadBlueprint(Some(job))),
+        FILE_BLUEPRINT => fits(arguments).map(Call::FileBlueprint),
         ANSWER_ITEMS => fits(arguments).map(|Replies { answers }| Call::AnswerItems(answers)),
         END_STEP => fits(arguments).map(|StepResult { result }| Call::EndStep(result)),
-        CHANGE_PLAN => fits(arguments).map(Call::ChangePlan),
+        CHANGE_BLUEPRINT => fits(arguments).map(Call::ChangeBlueprint),
         ANSWER_HOLD => fits(arguments).map(Call::AnswerHold),
-        STOP_PLAN => fits(arguments).map(Call::StopPlan),
+        STOP_BLUEPRINT => fits(arguments).map(Call::StopBlueprint),
         _ => unreachable!("every tool in the list is read above"),
     }
     .map_err(|why: String| format!("{} was not called: {why}", tool.name))
@@ -361,13 +361,13 @@ const WRITE_NOTE: &str = "write_note";
 const SEARCH_NOTES: &str = "search_notes";
 const READ_NOTES: &str = "read_notes";
 const STRIKE_NOTE: &str = "strike_note";
-const READ_PLAN: &str = "read_plan";
-const FILE_PLAN: &str = "file_plan";
+const READ_BLUEPRINT: &str = "read_blueprint";
+const FILE_BLUEPRINT: &str = "file_blueprint";
 const ANSWER_ITEMS: &str = "answer_items";
 const END_STEP: &str = "end_step";
-const CHANGE_PLAN: &str = "change_plan";
+const CHANGE_BLUEPRINT: &str = "change_blueprint";
 const ANSWER_HOLD: &str = "answer_hold";
-const STOP_PLAN: &str = "stop_plan";
+const STOP_BLUEPRINT: &str = "stop_blueprint";
 
 #[cfg(test)]
 mod tests {
@@ -487,7 +487,7 @@ mod tests {
             ASSIGN_TICKET,
             WRITE_NOTE,
             ANSWER_HOLD,
-            STOP_PLAN,
+            STOP_BLUEPRINT,
         ] {
             assert!(refused(tool, json!({})).contains("no such tool"), "{tool}");
         }

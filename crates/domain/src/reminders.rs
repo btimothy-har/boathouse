@@ -9,7 +9,7 @@ pub const REMIND_AFTER_MS: i64 = 600_000;
 /// Something that goes on only when a foreman does something.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Waiting {
-    /// `hold` tells one hold of a plan from the next.
+    /// `hold` tells one hold of a blueprint from the next.
     Held {
         job: String,
         hold: u32,
@@ -24,7 +24,9 @@ impl Waiting {
     fn told(&self) -> String {
         match self {
             Self::Held { job, .. } => {
-                format!("The plan of {job} is held: see read_plan, and answer with answer_hold.")
+                format!(
+                    "The blueprint of {job} is held: see read_blueprint, and answer with answer_hold."
+                )
             }
             Self::Stopped { job, trouble } => match trouble {
                 Trouble::Ended => format!(
@@ -128,13 +130,13 @@ mod tests {
         };
         reminders.update(vec![held(1), idle], 9 * MINUTE);
         let said = reminders.due(10 * MINUTE).expect("the hold is due");
-        assert!(said.contains("plan of swift is held"), "{said}");
+        assert!(said.contains("blueprint of swift is held"), "{said}");
         assert!(
             said.contains("operator of heron has ended its turn"),
             "{said}"
         );
 
-        // The hold was answered, and the plan is held for something else.
+        // The hold was answered, and the blueprint is held for something else.
         reminders.update(vec![held(2)], 11 * MINUTE);
         assert_eq!(reminders.due(20 * MINUTE), None);
         assert!(reminders.due(21 * MINUTE).is_some());

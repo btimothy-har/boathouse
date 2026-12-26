@@ -1,7 +1,7 @@
 // Written by `make wire` from crates/protocol/tests/wire_examples.rs. Do not edit.
 
 import type {
-  ActOnPlan,
+  ActOnBlueprint,
   ActOnTicket,
   AddWorksite,
   Agent,
@@ -11,6 +11,8 @@ import type {
   AssignTicket,
   Attachment,
   AttachmentType,
+  Blueprint,
+  BlueprintsResponse,
   Change,
   CloseReason,
   Conversation,
@@ -34,8 +36,6 @@ import type {
   OpenChannel,
   OpenJob,
   Person,
-  Plan,
-  PlansResponse,
   PostsResponse,
   PressKey,
   Screen,
@@ -1388,7 +1388,7 @@ export const agentsForms = {
 } satisfies Record<Agent["state"], true>;
 
 export const waiting = {
-  "plans": [
+  "blueprints": [
     {
       "id": 6,
       "worksite": "/work/repo",
@@ -2091,7 +2091,7 @@ export const waiting = {
   ]
 } satisfies WaitingResponse;
 
-export const plans = [
+export const blueprints = [
   {
     "id": 6,
     "worksite": "/work/repo",
@@ -2893,18 +2893,18 @@ export const plans = [
     "created_at": 1800000000000,
     "updated_at": 1800000060000
   }
-] satisfies Plan[];
+] satisfies Blueprint[];
 
-export const plansForms = {
+export const blueprintsForms = {
   checking: true,
   finished: true,
   held: true,
   stopped: true,
   working: true,
-} satisfies Record<Plan["stage"], true>;
+} satisfies Record<Blueprint["stage"], true>;
 
-export const heldPlans = {
-  "plans": [
+export const heldBlueprints = {
+  "blueprints": [
     {
       "id": 6,
       "worksite": "/work/repo",
@@ -3573,7 +3573,7 @@ export const heldPlans = {
       "updated_at": 1800000060000
     }
   ]
-} satisfies PlansResponse;
+} satisfies BlueprintsResponse;
 
 export const stepKinds = {
   build: true,
@@ -3587,7 +3587,7 @@ export const judges = {
   person: true,
 } satisfies Record<Judge, true>;
 
-export const planActions = [
+export const blueprintActions = [
   {
     "action": "continue",
     "hold": 3,
@@ -3607,14 +3607,14 @@ export const planActions = [
     "action": "stop",
     "text": "Leave it"
   }
-] satisfies ActOnPlan[];
+] satisfies ActOnBlueprint[];
 
-export const planActionsForms = {
+export const blueprintActionsForms = {
   approve: true,
   continue: true,
   refuse: true,
   stop: true,
-} satisfies Record<ActOnPlan["action"], true>;
+} satisfies Record<ActOnBlueprint["action"], true>;
 
 export const waitsFor = {
   permission: true,
@@ -4192,15 +4192,15 @@ export const changes = [
     "id": 54,
     "at": 1800000000000,
     "worksite": "/work/repo",
-    "type": "plan_changed",
-    "plan_id": 6
+    "type": "blueprint_changed",
+    "blueprint_id": 6
   }
 ] satisfies Change[];
 
 export const changesForms = {
   agent_changed: true,
+  blueprint_changed: true,
   channel_changed: true,
-  plan_changed: true,
   posted: true,
   read: true,
   receipt: true,

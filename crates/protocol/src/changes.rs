@@ -61,9 +61,9 @@ pub enum ChangeBody {
     AgentChanged {
         agent_id: AgentId,
     },
-    /// A plan was filed, or anything about it is different.
-    PlanChanged {
-        plan_id: i64,
+    /// A blueprint was filed, or anything about it is different.
+    BlueprintChanged {
+        blueprint_id: i64,
     },
 }
 

@@ -5,13 +5,13 @@
 //! what lets every rule be tested without a server.
 
 pub mod attachments;
+pub mod blueprints;
 pub mod conversations;
 pub mod deliveries;
 pub mod fleet;
 mod id;
 pub mod leftovers;
 mod people;
-pub mod plans;
 pub mod recap;
 mod refusal;
 pub mod reminders;

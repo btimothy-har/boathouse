@@ -74,7 +74,7 @@ make wire    # after changing crates/protocol: the examples the web app's types 
 | Foreman | The agent that files, orders and hands out tickets |
 | Job | One piece of work with its own copy of the repository |
 | Operator | The agent in a Job |
-| Plan | An Operator's plan for its Job |
+| Blueprint | How an Operator does its work: the steps, and what has to hold after each. Not an engine's plan mode |
 | Checker | The agent that checks a Job's work |
 | Scratchpad | The notes of a worksite's Foremen, kept from one to the next |
 | Human | You, on the wire |

@@ -17,6 +17,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0007_attachments.sql"),
     include_str!("../migrations/0008_summaries.sql"),
     include_str!("../migrations/0009_no_questions.sql"),
+    include_str!("../migrations/0010_blueprints.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -120,6 +121,30 @@ mod tests {
             .query_row("SELECT news FROM deliveries", [], |r| r.get(0))
             .expect("one row");
         assert_eq!(news, "message");
+    }
+
+    #[test]
+    fn a_plan_that_was_filed_is_a_blueprint_and_so_is_the_news_of_it() {
+        let mut db = Connection::open_in_memory().expect("open");
+        db.pragma_update(None, "foreign_keys", false).expect("set");
+        migrate_with(&mut db, &MIGRATIONS[..9]).expect("the older store");
+        db.execute_batch(
+            r#"INSERT INTO plans (job_id, stage, body, start_tree, step_tree, created_at, updated_at)
+             VALUES ('jb_1', 'working', '{"stage":"working"}', 'a', 'b', 1, 1);
+             INSERT INTO deliveries (post_id, agent_id, news) VALUES (1, 'a', 'plan'), (2, 'a', 'message');
+             INSERT INTO changes (at, worksite, body) VALUES
+             (1, '/w', '{"type":"plan_changed","plan_id":6}'), (1, '/w', '{"type":"worksite_added"}');"#,
+        )
+        .expect("what it had");
+        migrate(&mut db).expect("upgrade");
+        let all = |sql: &str| -> String { db.query_row(sql, [], |r| r.get(0)).expect("one row") };
+        assert_eq!(all("SELECT job_id FROM blueprints"), "jb_1");
+        let news = "SELECT group_concat(news, ' ' ORDER BY post_id) FROM deliveries";
+        assert_eq!(all(news), "blueprint message");
+        assert_eq!(
+            all("SELECT group_concat(body, ' ' ORDER BY id) FROM changes"),
+            r#"{"type":"blueprint_changed","blueprint_id":6} {"type":"worksite_added"}"#
+        );
     }
 
     #[test]

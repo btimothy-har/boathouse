@@ -3,7 +3,7 @@
 use super::*;
 use crate::engines::Runs;
 use crate::machine::{Ready, Watching};
-use hopper_domain::plans::Used;
+use hopper_domain::blueprints::Used;
 use hopper_engine::wire::Reference;
 use hopper_engine::{
     Answered, Can, Command, Entry, EntryKind, File, Launch, ModelChoice, OfferedModel, Page,

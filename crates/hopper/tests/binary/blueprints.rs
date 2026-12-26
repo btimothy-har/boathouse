@@ -1,4 +1,4 @@
-//! Plans on the built server: an operator's calls, checks in a real repository, and the person's answers.
+//! Blueprints on the built server: an operator's calls, checks in a real repository, and the person's answers.
 
 use crate::machine::{Answer, Home, Server, send, until};
 use hopper_domain::{AgentId, FloorId, JobId, SessionId, TokenId, WorksiteKey};
@@ -110,8 +110,8 @@ impl Job {
 
     fn file(&self, criterion: &str) {
         let step = json!({"kind": "build", "goal": "add", "criteria": [criterion]});
-        let plan = json!({"goals": ["sums are right"], "tickets": [1], "steps": [step]});
-        self.good("operator", "file_plan", plan);
+        let blueprint = json!({"goals": ["sums are right"], "tickets": [1], "steps": [step]});
+        self.good("operator", "file_blueprint", blueprint);
     }
 
     fn end(&self) {
@@ -119,18 +119,18 @@ impl Job {
         assert!(said.contains("being checked"), "{said}");
     }
 
-    fn plan(&self) -> Value {
-        self.server.get("/api/v1/plans?over=true")["plans"][0].clone()
+    fn blueprint(&self) -> Value {
+        self.server.get("/api/v1/blueprints?over=true")["blueprints"][0].clone()
     }
 
     fn after_check(&self) -> Value {
         until("the result", || {
-            Some(self.plan()).filter(|plan| plan["stage"] != "checking")
+            Some(self.blueprint()).filter(|blueprint| blueprint["stage"] != "checking")
         })
     }
 
     fn act(&self, action: Value) -> Answer {
-        let path = format!("/api/v1/plans/{}/act", self.plan()["id"]);
+        let path = format!("/api/v1/blueprints/{}/act", self.blueprint()["id"]);
         self.server.ask("POST", &path, Some(&action))
     }
 }
@@ -142,27 +142,27 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     let finds = json!({"blocking": [fault], "suggestions": [], "fixes": []});
     job.file(&plays(&finds.to_string()));
     job.end();
-    let plan = job.after_check();
-    assert_eq!(plan["stage"], "working");
-    assert_eq!(plan["steps"][0]["items"][0]["text"], "2 + 2 is not 5");
+    let blueprint = job.after_check();
+    assert_eq!(blueprint["stage"], "working");
+    assert_eq!(blueprint["steps"][0]["items"][0]["text"], "2 + 2 is not 5");
     // The operator reads which kind it is.
-    let read = job.good("operator", "read_plan", json!({}));
+    let read = job.good("operator", "read_blueprint", json!({}));
     let evidence = r#""evidence":{"seen":"reproduced","how":"cat sum.txt"}"#;
     assert!(read.contains(evidence), "{read}");
     // What the check took is for the person.
-    assert_eq!(plan["steps"][0]["checks"][0]["used"][0]["output"], 10);
+    assert_eq!(blueprint["steps"][0]["checks"][0]["used"][0]["output"], 10);
     assert!(!read.contains("\"used\""), "{read}");
     let (failed, said) = job.call("operator", "end_step", json!({"result": "so?"}));
     assert!(failed && said.contains("B1"), "{said}");
     let finish = json!({"number": 1, "action": "finish", "text": "done"});
     let (failed, said) = job.call("operator", "act_on_ticket", finish.clone());
-    assert!(failed && said.contains("your plan"), "{said}");
+    assert!(failed && said.contains("your blueprint"), "{said}");
 
     let decline = json!({"answers": [{"item": "B1", "answer": "declined", "text": "it is 5"}]});
     job.good("operator", "answer_items", decline);
     let said = job.good("operator", "end_step", json!({"result": "it is 5"}));
     assert!(said.contains("held"), "{said}");
-    let held = job.server.get("/api/v1/waiting")["plans"][0].clone();
+    let held = job.server.get("/api/v1/waiting")["blueprints"][0].clone();
     assert_eq!(held["because"]["kind"], "declined");
     // The foreman is told how many updates wait, and reads them when that suits it.
     let key = "Authorization: Bearer foreman";
@@ -172,11 +172,11 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     let line = line.expect("an answer").json();
     let line = line["text"].as_str().expect("words");
     // Nothing here answers for the terminals, so how the job is cannot be told.
-    let count = "from Hopper]\n2 updates: 1 ticket claimed, 1 plan held. Jobs: 1 cannot be seen. \
+    let count = "from Hopper]\n2 updates: 1 ticket claimed, 1 blueprint held. Jobs: 1 cannot be seen. \
                  Finish with the person first";
     assert!(line.contains(count), "{line}");
     let news = job.good("foreman", "read_posts", json!({}));
-    assert!(news.contains("plan of swift is held"), "{news}");
+    assert!(news.contains("blueprint of swift is held"), "{news}");
 
     let hold = held["hold"].as_u64().expect("a number");
     let old = job.act(json!({"action": "approve", "hold": hold + 1}));
@@ -185,7 +185,7 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
         .refused(400, "invalid");
     let refuse = json!({"action": "refuse", "hold": hold, "text": "It is 4."});
     assert_eq!(job.act(refuse).json()["stage"], "working");
-    assert_eq!(job.server.get("/api/v1/waiting")["plans"], json!([]));
+    assert_eq!(job.server.get("/api/v1/waiting")["blueprints"], json!([]));
     let news = job.good("operator", "read_posts", json!({}));
     assert!(news.contains("It is 4."), "{news}");
 
@@ -195,9 +195,9 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     let fixed = json!({"answers": [{"item": "B1", "answer": "fixed", "text": plays(fixes)}]});
     job.good("operator", "answer_items", fixed);
     job.end();
-    let plan = job.after_check();
+    let blueprint = job.after_check();
     assert_eq!(
-        (&plan["stage"], &plan["steps"][0]["ended"]["how"]),
+        (&blueprint["stage"], &blueprint["steps"][0]["ended"]["how"]),
         (&json!("finished"), &json!("passed"))
     );
     job.good("operator", "act_on_ticket", finish);
@@ -215,48 +215,48 @@ fn a_checker_that_crashes_or_runs_too_long_never_counts_as_a_pass() {
         let job = Job::new();
         job.file(&part);
         job.end();
-        let plan = job.after_check();
+        let blueprint = job.after_check();
         assert_eq!(
-            (&plan["stage"], &plan["steps"][0]["ended"]),
+            (&blueprint["stage"], &blueprint["steps"][0]["ended"]),
             (&json!("held"), &Value::Null)
         );
-        let because = &plan["because"];
+        let because = &blueprint["because"];
         assert_eq!(because["kind"], "check_failed");
         assert!(
             because["why"].as_str().expect("words").contains(why),
             "{because}"
         );
 
-        let hold = &plan["hold"];
+        let hold = &blueprint["hold"];
         let approve = json!({"job": "swift", "hold": hold, "answer": "approve"});
         let (failed, said) = job.call("foreman", "answer_hold", approve);
         assert!(failed && said.contains("say why it may pass"), "{said}");
         let again = json!({"job": "swift", "hold": hold, "answer": "continue"});
         job.good("foreman", "answer_hold", again);
         assert_eq!(job.after_check()["stage"], "held");
-        let hold = job.plan()["hold"].clone();
+        let hold = job.blueprint()["hold"].clone();
         let why = "I ran its tests myself";
         let approve = json!({"job": "swift", "hold": hold, "answer": "approve", "text": why});
         job.good("foreman", "answer_hold", approve);
         assert_eq!(
-            job.plan()["steps"][0]["ended"],
+            job.blueprint()["steps"][0]["ended"],
             json!({"how": "approved", "by": "foreman", "text": why})
         );
     }
 }
 
 #[test]
-fn a_call_that_comes_again_moves_a_plan_once_and_nobody_else_reads_it() {
+fn a_call_that_comes_again_moves_a_blueprint_once_and_nobody_else_reads_it() {
     let job = Job::new();
     let step = json!({"kind": "research", "goal": "look around"});
-    let plan = json!({"goals": ["g"], "tickets": [1], "steps": [step, step]});
+    let blueprint = json!({"goals": ["g"], "tickets": [1], "steps": [step, step]});
     let twice = |call: &str, tool: &str, arguments: &Value| {
         let [first, second] = [(); 2].map(|()| job.send("operator", call, tool, arguments).json());
         assert_eq!((&first, &first["failed"]), (&second, &json!(false)));
     };
-    twice("file", "file_plan", &plan);
+    twice("file", "file_blueprint", &blueprint);
     twice("end", "end_step", &json!({"result": "seen"}));
-    let shown = job.plan();
+    let shown = job.blueprint();
     assert_eq!(
         (
             &shown["steps"][0]["ended"]["how"],
@@ -265,9 +265,12 @@ fn a_call_that_comes_again_moves_a_plan_once_and_nobody_else_reads_it() {
         (&json!("unchecked"), &Value::Null)
     );
     let stop = json!({"job": "swift", "reason": "not needed"});
-    job.good("foreman", "stop_plan", stop);
-    assert_eq!(job.server.get("/api/v1/plans"), json!({"plans": []}));
-    let path = format!("/api/v1/plans/{}", shown["id"]);
+    job.good("foreman", "stop_blueprint", stop);
+    assert_eq!(
+        job.server.get("/api/v1/blueprints"),
+        json!({"blueprints": []})
+    );
+    let path = format!("/api/v1/blueprints/{}", shown["id"]);
     assert_eq!(job.server.get(&path)["stage"], "stopped");
     job.server
         .plain("GET", &path, &[])
@@ -277,7 +280,7 @@ fn a_call_that_comes_again_moves_a_plan_once_and_nobody_else_reads_it() {
         .plain("GET", &path, &key)
         .refused(403, "forbidden");
     job.server
-        .ask("GET", "/api/v1/plans/99", None)
+        .ask("GET", "/api/v1/blueprints/99", None)
         .refused(404, "not_found");
 }
 
@@ -320,10 +323,10 @@ fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
         &said,
         &[
             "Standing rules (search_notes):\n- [1] Merge on Fridays only.\n\n",
-            &format!("Held plans (read_plan):\n- swift, {held}"),
-            "holds #1; its plan is held",
+            &format!("Held blueprints (read_blueprint):\n- swift, {held}"),
+            "holds #1; its blueprint is held",
             "(list_tickets):\n- #1 claimed, held by swift: Work\n- #2 new, waits for #1, after-may: Later\n",
-            "Not read yet (read_posts):\n- 2 updates: 1 plan held, 1 new message",
+            "Not read yet (read_posts):\n- 2 updates: 1 blueprint held, 1 new message",
             "Newest notes (search_notes):\n- [2] The person wants sums in base ten.\n",
         ],
     );
@@ -332,7 +335,7 @@ fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
         &said,
         &[
             "Your tickets (read_ticket):\n- ticket #1 Work: you hold it",
-            &format!("Your plan (read_plan):\n- {held}"),
+            &format!("Your blueprint (read_blueprint):\n- {held}"),
             "- its goals: sums are right\n",
         ],
     );
@@ -350,16 +353,16 @@ fn an_agent_whose_conversation_was_shortened_hears_where_it_stands() {
 }
 
 #[test]
-fn an_operator_is_reminded_of_its_plan_when_it_claims_and_not_once_it_has_one() {
+fn an_operator_is_reminded_of_its_blueprint_when_it_claims_and_not_once_it_has_one() {
     let job = Job::new();
     let claim = |branch: &str| {
         let again = json!({"number": 1, "action": "claim", "branch": branch});
         job.good("operator", "act_on_ticket", again)
     };
-    assert!(claim("one").contains("file_plan"));
+    assert!(claim("one").contains("file_blueprint"));
     job.file("it adds up");
     let said = claim("two");
-    assert!(!said.contains("file_plan"), "{said}");
+    assert!(!said.contains("file_blueprint"), "{said}");
 }
 
 #[test]

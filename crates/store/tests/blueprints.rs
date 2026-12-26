@@ -1,10 +1,10 @@
-//! Plans as they are kept: one for a job at a time, checked by number, and told to whoever has to know.
+//! Blueprints as they are kept: one for a job at a time, checked by number, and told to whoever has to know.
 
 mod common;
 
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
-use hopper_domain::plans::{
+use hopper_domain::blueprints::{
     Change, Check, Evidence, Finding, ItemAnswer, ItemId, ItemState, Outcome, Report, Seen, Stage,
     StepKind,
 };
@@ -28,17 +28,17 @@ fn start(store: &Store) -> TicketNumber {
     number
 }
 
-fn end(store: &Store, tree: &str) -> Plan {
-    let ended = store.end_plan_step(&operator(1), "did it", tree, 40);
+fn end(store: &Store, tree: &str) -> Blueprint {
+    let ended = store.end_blueprint_step(&operator(1), "did it", tree, 40);
     ended.expect("ends")
 }
 
-fn checked(store: &Store, plan: &Plan, report: Report, tree: &str) -> Plan {
-    let Stage::Checking { check } = plan.plan.stage else {
-        panic!("not being checked: {:?}", plan.plan.stage);
+fn checked(store: &Store, blueprint: &Blueprint, report: Report, tree: &str) -> Blueprint {
+    let Stage::Checking { check } = blueprint.blueprint.stage else {
+        panic!("not being checked: {:?}", blueprint.blueprint.stage);
     };
     let outcome = Outcome::Reported(report);
-    let after = store.plan_checked(plan.id, check, (&outcome, &[]), tree, 50);
+    let after = store.blueprint_checked(blueprint.id, check, (&outcome, &[]), tree, 50);
     after.expect("takes it").expect("it waits for this check")
 }
 
@@ -65,26 +65,26 @@ fn told(store: &Store, agent: &AgentId) -> Vec<String> {
     posts.into_iter().map(|post| post.text).collect()
 }
 
-fn hold(plan: &Plan) -> u32 {
-    match plan.plan.stage {
+fn hold(blueprint: &Blueprint) -> u32 {
+    match blueprint.blueprint.stage {
         Stage::Held { hold, .. } => hold,
         ref other => panic!("not held: {other:?}"),
     }
 }
 
 #[test]
-fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
+fn a_step_is_measured_from_where_it_began_and_a_blueprint_keeps_what_was_found() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
-    let filed = file_plan(
+    let filed = file_blueprint(
         &store,
         1,
         &[ticket],
         &[StepKind::Design, StepKind::Build],
         30,
     );
-    let filed = filed.expect("a plan");
+    let filed = filed.expect("a blueprint");
     assert_eq!(store.due_check(filed.id), Ok(None));
 
     let design = end(&store, "ignored");
@@ -92,7 +92,7 @@ fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
     assert_eq!((due.check, due.step_tree.as_str()), (1, "start"));
     assert_eq!(due.copy.path, "/copies/1");
     let after = checked(&store, &design, found("no example"), "seen");
-    assert_eq!(after.plan.stage, Stage::Working);
+    assert_eq!(after.blueprint.stage, Stage::Working);
 
     // A step that goes on is measured from the same start.
     let fix = [(
@@ -101,12 +101,12 @@ fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
         "added one".to_owned(),
     )];
     store
-        .answer_plan_items(&operator(1), &fix, 45)
+        .answer_blueprint_items(&operator(1), &fix, 45)
         .expect("answers");
     let again = end(&store, "later");
     assert_eq!(store.due_checks().expect("reads")[0].step_tree, "start");
     let report = Report {
-        fixes: vec![hopper_domain::plans::Fix {
+        fixes: vec![hopper_domain::blueprints::Fix {
             item: ItemId::Blocking(1),
             fixed: true,
             remark: "yes".into(),
@@ -114,7 +114,10 @@ fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
         ..Report::default()
     };
     let passed = checked(&store, &again, report, "designed");
-    assert_eq!(passed.plan.steps[0].items[0].state, ItemState::Resolved);
+    assert_eq!(
+        passed.blueprint.steps[0].items[0].state,
+        ItemState::Resolved
+    );
     let build = end(&store, "ignored");
     let due = store.due_check(build.id).expect("reads").expect("due");
     assert_eq!(
@@ -127,26 +130,27 @@ fn a_step_is_measured_from_where_it_began_and_a_plan_keeps_what_was_found() {
     drop(store);
     let store = folder.open();
     assert_eq!(store.due_checks().expect("reads"), [due]);
-    assert_eq!(store.plan(&Human, build.id), Ok(build));
+    assert_eq!(store.blueprint(&Human, build.id), Ok(build));
 }
 
 #[test]
-fn a_job_has_one_open_plan_and_its_tickets_wait_for_it() {
+fn a_job_has_one_open_blueprint_and_its_tickets_wait_for_it() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
     let free = ready(&store, "not claimed");
     assert_eq!(
-        refused(file_plan(&store, 1, &[free], &[StepKind::Build], 30)),
+        refused(file_blueprint(&store, 1, &[free], &[StepKind::Build], 30)),
         Conflict
     );
     assert_eq!(
-        refused(store.end_plan_step(&operator(1), "x", "t", 30)),
+        refused(store.end_blueprint_step(&operator(1), "x", "t", 30)),
         Conflict
     );
-    let plan = file_plan(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a plan");
+    let blueprint =
+        file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
     assert_eq!(
-        refused(file_plan(&store, 1, &[ticket], &[StepKind::Build], 31)),
+        refused(file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 31)),
         Conflict
     );
 
@@ -157,46 +161,48 @@ fn a_job_has_one_open_plan_and_its_tickets_wait_for_it() {
     assert_eq!(try_it().expect("finished").state, TicketState::Done);
 
     moved(&store, &operator(1), free, TicketAction::Claim);
-    let next = file_plan(&store, 1, &[free], &[StepKind::Build], 60).expect("another plan");
+    let next =
+        file_blueprint(&store, 1, &[free], &[StepKind::Build], 60).expect("another blueprint");
     let ids = |worksite: Option<WorksiteKey>, agent: Option<AgentId>, over| {
         let all = store
-            .plans(worksite.as_ref(), agent.as_ref(), over)
+            .blueprints(worksite.as_ref(), agent.as_ref(), over)
             .expect("lists");
-        all.iter().map(|plan| plan.id).collect::<Vec<_>>()
+        all.iter().map(|blueprint| blueprint.id).collect::<Vec<_>>()
     };
     assert_eq!(ids(None, None, false), [next.id]);
     assert_eq!(
         ids(Some(repo()), Some(AgentId::mint(1)), true),
-        [next.id, plan.id]
+        [next.id, blueprint.id]
     );
     assert_eq!(ids(Some(other()), None, true), [0; 0]);
     assert_eq!(ids(None, Some(AgentId::mint(2)), true), [0; 0]);
     assert_eq!(
-        refused(store.plans(Some(&key("/nowhere")), None, true)),
+        refused(store.blueprints(Some(&key("/nowhere")), None, true)),
         NotFound
     );
 }
 
 #[test]
-fn a_held_plan_waits_for_the_person_or_its_own_foreman() {
+fn a_held_blueprint_waits_for_the_person_or_its_own_foreman() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
-    let plan = file_plan(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a plan");
+    let blueprint =
+        file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
     let checking = end(&store, "t");
     let failed = Outcome::Failed("it took too long".into());
-    let held = store.plan_checked(plan.id, 1, (&failed, &[]), "t", 50);
+    let held = store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", 50);
     let held = held.expect("takes it").expect("due");
     assert_eq!(
-        store.plan_checked(plan.id, 1, (&failed, &[]), "t", 51),
+        store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", 51),
         Ok(None)
     );
-    let mut steps = checking.plan.steps;
+    let mut steps = checking.blueprint.steps;
     steps[0].checks.push(Check {
         number: 1,
         used: vec![],
     });
-    assert_eq!(steps, held.plan.steps);
+    assert_eq!(steps, held.blueprint.steps);
     assert_eq!(told(&store, &AgentId::mint(1)), [""; 0]);
     let heard = told(&store, &floor_agent(1));
     assert!(
@@ -205,36 +211,37 @@ fn a_held_plan_waits_for_the_person_or_its_own_foreman() {
     );
     assert_eq!(told(&store, &floor_agent(2)), [""; 0]);
 
-    let go_on = ActOnPlan::Continue {
+    let go_on = ActOnBlueprint::Continue {
         hold: hold(&held),
         text: String::new(),
     };
-    let answer = |who: &_, what: &ActOnPlan| store.act_on_plan(who, plan.id, what, "now", 60);
+    let answer =
+        |who: &_, what: &ActOnBlueprint| store.act_on_blueprint(who, blueprint.id, what, "now", 60);
     for stranger in [operator(1), operator(2), foreman(2)] {
         assert_eq!(refused(answer(&stranger, &go_on)), Forbidden);
     }
     let again = answer(&foreman(1), &go_on).expect("checked again");
-    assert_eq!(again.plan.stage, Stage::Checking { check: 3 });
+    assert_eq!(again.blueprint.stage, Stage::Checking { check: 3 });
     // A result of the first check comes too late for the third.
     assert_eq!(
-        store.plan_checked(plan.id, 1, (&failed, &[]), "t", 61),
+        store.blueprint_checked(blueprint.id, 1, (&failed, &[]), "t", 61),
         Ok(None)
     );
     assert_eq!(refused(answer(&Human, &go_on)), Conflict);
     let words = told(&store, &AgentId::mint(1));
     assert!(
-        words[0].starts_with("The foreman had the plan go on"),
+        words[0].starts_with("The foreman had the blueprint go on"),
         "{words:?}"
     );
 
-    let stop = ActOnPlan::Stop {
+    let stop = ActOnBlueprint::Stop {
         text: "not needed".into(),
     };
     assert_eq!(refused(answer(&operator(1), &stop)), Forbidden);
     let stopped = answer(&Human, &stop).expect("stops");
-    assert!(matches!(stopped.plan.stage, Stage::Stopped { .. }));
+    assert!(matches!(stopped.blueprint.stage, Stage::Stopped { .. }));
     assert_eq!(
-        store.plan_checked(plan.id, 3, (&failed, &[]), "t", 70),
+        store.blueprint_checked(blueprint.id, 3, (&failed, &[]), "t", 70),
         Ok(None)
     );
     let words = told(&store, &AgentId::mint(1));
@@ -243,13 +250,14 @@ fn a_held_plan_waits_for_the_person_or_its_own_foreman() {
 }
 
 #[test]
-fn a_plan_is_read_by_those_who_work_with_it() {
+fn a_blueprint_is_read_by_those_who_work_with_it() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
     let one = AgentId::mint(1);
-    assert_eq!(refused(store.plan_of(&operator(1), &one)), NotFound);
-    let plan = file_plan(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a plan");
+    assert_eq!(refused(store.blueprint_of(&operator(1), &one)), NotFound);
+    let blueprint =
+        file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
     for (who, may) in [
         (Human, true),
         (foreman(1), true),
@@ -257,44 +265,51 @@ fn a_plan_is_read_by_those_who_work_with_it() {
         (operator(2), false),
         (foreman(2), false),
     ] {
-        assert_eq!(store.plan(&who, plan.id).is_ok(), may, "{who:?}");
-        assert_eq!(store.plan_of(&who, &one).is_ok(), may, "{who:?}");
+        assert_eq!(store.blueprint(&who, blueprint.id).is_ok(), may, "{who:?}");
+        assert_eq!(store.blueprint_of(&who, &one).is_ok(), may, "{who:?}");
     }
-    assert_eq!(refused(store.plan(&Human, 99)), NotFound);
+    assert_eq!(refused(store.blueprint(&Human, 99)), NotFound);
     let change = Change {
         reason: "why".into(),
         later_steps: Some(vec![]),
         ..Change::default()
     };
-    assert_eq!(refused(store.change_plan(&Human, &change, 31)), Forbidden);
+    assert_eq!(
+        refused(store.change_blueprint(&Human, &change, 31)),
+        Forbidden
+    );
 }
 
 #[test]
-fn a_plan_ends_with_its_job() {
+fn a_blueprint_ends_with_its_job() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
-    let plan = file_plan(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a plan");
+    let blueprint =
+        file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
     end(&store, "t");
     let before = store.changes_after(None).expect("feed").cursor;
     let closed = store.close_agent(&Human, &AgentId::mint(1), None, 60);
     closed.expect("closes");
-    let after = store.plan(&Human, plan.id).expect("reads");
-    assert!(matches!(after.plan.stage, Stage::Stopped { .. }));
+    let after = store.blueprint(&Human, blueprint.id).expect("reads");
+    assert!(matches!(after.blueprint.stage, Stage::Stopped { .. }));
     assert_eq!(store.due_checks(), Ok(vec![]));
     let feed = store.changes_after(Some(before)).expect("feed").changes;
-    let told = ChangeBody::PlanChanged { plan_id: plan.id };
+    let told = ChangeBody::BlueprintChanged {
+        blueprint_id: blueprint.id,
+    };
     assert_eq!(feed.iter().filter(|c| c.body == told).count(), 1);
 }
 
 #[test]
-fn a_later_plan_is_measured_from_what_the_last_checker_saw() {
+fn a_later_blueprint_is_measured_from_what_the_last_checker_saw() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
-    let filed = |now| file_plan(&store, 1, &[ticket], &[StepKind::Build], now).expect("a plan");
-    let from = |plan: &Plan| {
-        let due = store.due_check(plan.id).expect("reads");
+    let filed =
+        |now| file_blueprint(&store, 1, &[ticket], &[StepKind::Build], now).expect("a blueprint");
+    let from = |blueprint: &Blueprint| {
+        let due = store.due_check(blueprint.id).expect("reads");
         due.expect("due").start_tree
     };
     filed(30);
@@ -302,13 +317,13 @@ fn a_later_plan_is_measured_from_what_the_last_checker_saw() {
     assert_eq!(from(&first), "base");
     checked(&store, &first, Report::default(), "built");
 
-    // What a stopped plan left behind was checked by nobody, so the one after it starts at the same place.
+    // What a stopped blueprint left behind was checked by nobody, so the one after it starts at the same place.
     let second = filed(60);
     store
-        .act_on_plan(
+        .act_on_blueprint(
             &Human,
             second.id,
-            &ActOnPlan::Stop { text: "no".into() },
+            &ActOnBlueprint::Stop { text: "no".into() },
             "half",
             61,
         )
@@ -318,33 +333,35 @@ fn a_later_plan_is_measured_from_what_the_last_checker_saw() {
 }
 
 #[test]
-fn a_plan_that_was_stored_before_findings_had_evidence_still_opens_and_goes_on() {
+fn a_blueprint_that_was_stored_before_findings_had_evidence_still_opens_and_goes_on() {
     let folder = Folder::new();
     let store = folder.open();
     let ticket = start(&store);
-    file_plan(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a plan");
+    file_blueprint(&store, 1, &[ticket], &[StepKind::Build], 30).expect("a blueprint");
     let ended = end(&store, "built");
     checked(&store, &ended, found("no example"), "built");
     let raw = folder.raw();
     let item = "$.steps[0].items[0].evidence";
-    let had = raw.query_row("SELECT json_type(body, ?1) FROM plans", [item], |row| {
-        row.get::<_, String>(0)
-    });
+    let had = raw.query_row(
+        "SELECT json_type(body, ?1) FROM blueprints",
+        [item],
+        |row| row.get::<_, String>(0),
+    );
     assert_eq!(had.expect("reads"), "object");
-    raw.execute("UPDATE plans SET body = json_remove(body, ?1)", [item])
+    raw.execute("UPDATE blueprints SET body = json_remove(body, ?1)", [item])
         .expect("writes");
 
-    let old = store.plan(&Human, ended.id).expect("opens");
-    let fault = &old.plan.steps[0].items[0];
+    let old = store.blueprint(&Human, ended.id).expect("opens");
+    let fault = &old.blueprint.steps[0].items[0];
     assert_eq!(
         (fault.text.as_str(), &fault.evidence),
         ("no example", &None)
     );
     let fix = [(ItemId::Blocking(1), ItemAnswer::Fixed, "done".to_owned())];
-    let gone_on = store.answer_plan_items(&operator(1), &fix, 45);
+    let gone_on = store.answer_blueprint_items(&operator(1), &fix, 45);
     gone_on.expect("answers");
     assert!(matches!(
-        end(&store, "again").plan.stage,
+        end(&store, "again").blueprint.stage,
         Stage::Checking { .. }
     ));
 }

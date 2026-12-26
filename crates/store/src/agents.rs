@@ -3,7 +3,7 @@
 
 use crate::tickets::{refs, release_held, withdraw_all};
 use crate::{Result, Store, changes, fleet, news, sessions, stored, unreadable, worksites};
-use crate::{people, plans};
+use crate::{blueprints, people};
 use hopper_domain::deliveries::News;
 use hopper_domain::fleet::{
     FOREMAN, JobLevel, Post, Trouble, check_floor_may_close, check_runs, job_name,
@@ -326,7 +326,7 @@ impl Store {
             match &record.person {
                 Person::Operator { job, .. } => {
                     withdraw_all(tx, &job.id, now)?;
-                    plans::stop_with_job(tx, &job.id, now)?;
+                    blueprints::stop_with_job(tx, &job.id, now)?;
                     tx.execute(
                         "UPDATE jobs SET closed_at = ?2 WHERE id = ?1",
                         params![job.id.as_str(), now],

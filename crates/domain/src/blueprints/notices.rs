@@ -1,8 +1,8 @@
-//! What Hopper tells the two agents of a plan when it goes on, is held or stops.
+//! What Hopper tells the two agents of a blueprint when it goes on, is held or stops.
 
-use super::{Judge, Plan, Reason, Stage, Verdict};
+use super::{Blueprint, Judge, Reason, Stage, Verdict};
 
-/// Who made a plan go on.
+/// Who made a blueprint go on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mover {
     Operator,
@@ -17,20 +17,20 @@ pub struct Notices {
     pub foreman: Option<String>,
 }
 
-/// `job` is the name of the plan's job, and `text` what a judge said.
-pub fn notices(before: &Plan, after: &Plan, by: Mover, job: &str, text: &str) -> Notices {
+/// `job` is the name of the blueprint's job, and `text` what a judge said.
+pub fn notices(before: &Blueprint, after: &Blueprint, by: Mover, job: &str, text: &str) -> Notices {
     let number = before.open_step().map_or(0, |open| open + 1);
     let ended = after.open_step() != before.open_step();
     let next = match &after.stage {
-        Stage::Finished => "The plan is finished, so finish its tickets.".to_owned(),
+        Stage::Finished => "The blueprint is finished, so finish its tickets.".to_owned(),
         Stage::Checking { .. } => {
             "It is being checked. End your turn, and the result starts the next one.".to_owned()
         }
         Stage::Working if ended => {
-            format!("Step {} is open: see read_plan.", number + 1)
+            format!("Step {} is open: see read_blueprint.", number + 1)
         }
         Stage::Working => {
-            "See read_plan, answer every open item with answer_items, and end the step again."
+            "See read_blueprint, answer every open item with answer_items, and end the step again."
                 .to_owned()
         }
         Stage::Held { .. } | Stage::Stopped { .. } => String::new(),
@@ -47,7 +47,7 @@ pub fn notices(before: &Plan, after: &Plan, by: Mover, job: &str, text: &str) ->
                 Judge::Foreman => "The foreman",
             };
             let did = match verdict {
-                Verdict::Continue => "had the plan go on",
+                Verdict::Continue => "had the blueprint go on",
                 Verdict::Approve => "approved",
                 Verdict::Refuse => "refused",
             };
@@ -70,8 +70,8 @@ pub fn notices(before: &Plan, after: &Plan, by: Mover, job: &str, text: &str) ->
                 Reason::ChangeAsked { .. } => "its operator asks to change what it is measured by",
             };
             Some(format!(
-                "The plan of {job} is held at step {number}: {why}. See read_plan, look at the work, and answer \
-                 with answer_hold. It waits for you and for nobody else."
+                "The blueprint of {job} is held at step {number}: {why}. See read_blueprint, look at the work, and \
+                 answer with answer_hold. It waits for you and for nobody else."
             ))
         }
         _ => None,
@@ -79,11 +79,11 @@ pub fn notices(before: &Plan, after: &Plan, by: Mover, job: &str, text: &str) ->
     Notices { operator, foreman }
 }
 
-/// Tells the operator that its plan was stopped.
+/// Tells the operator that its blueprint was stopped.
 pub fn stop_notice(judge: Judge, why: &str) -> String {
     let who = match judge {
         Judge::Person => "The person",
         Judge::Foreman => "The foreman",
     };
-    format!("{who} stopped your plan. Go on without it, unless this says otherwise:\n\n{why}")
+    format!("{who} stopped your blueprint. Go on without it, unless this says otherwise:\n\n{why}")
 }

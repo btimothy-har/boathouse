@@ -15,7 +15,7 @@ const NUMBERS: { name: NumberName; label: string; least: number; hint: string }[
     name: "check_minutes",
     label: "Minutes a check may take",
     least: 1,
-    hint: "A check of a Plan's step that takes longer is given up, and the plan waits for an answer.",
+    hint: "A check of a Blueprint's step that takes longer is given up, and the blueprint waits for an answer.",
   },
   {
     name: "leftover_days",

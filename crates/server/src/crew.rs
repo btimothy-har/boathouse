@@ -299,8 +299,12 @@ impl Crew {
         for ticket in &record.holds {
             open.push(format!("it holds ticket {}", ticket.number));
         }
-        if !self.store.plans(None, Some(operator), false)?.is_empty() {
-            open.push("its plan is not finished".to_owned());
+        if !self
+            .store
+            .blueprints(None, Some(operator), false)?
+            .is_empty()
+        {
+            open.push("its blueprint is not finished".to_owned());
         }
         // What git cannot say now, closing looks at again and keeps.
         let files = record.copy.as_ref().and_then(|copy| {

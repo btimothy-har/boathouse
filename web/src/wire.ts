@@ -526,18 +526,18 @@ export interface TranscriptResponse {
   fresh: boolean;
 }
 
-// Plans
+// Blueprints
 
 /** `research` is the only kind that nothing checks. */
 export type StepKind = "research" | "design" | "spec" | "build";
 /** Who answered a hold. */
 export type Judge = "person" | "foreman";
 
-/** A Job's plan. A Job has one at a time that is not over. */
-export type Plan = PlanStage & {
+/** A Job's blueprint. A Job has one at a time that is not over. */
+export type Blueprint = BlueprintStage & {
   id: number;
   worksite: WorksiteKey;
-  /** Whose plan it is. */
+  /** Whose blueprint it is. */
   operator: Person;
   goals: string[];
   tickets: TicketNumber[];
@@ -550,7 +550,7 @@ export type Plan = PlanStage & {
   updated_at: Millis;
 };
 
-export type PlanStage =
+export type BlueprintStage =
   /** The Operator works on the open step, or answers what its Checker found. */
   | { stage: "working" }
   | { stage: "checking"; check: number }
@@ -568,10 +568,10 @@ export type HoldReason =
   /** There is no result. `why` is for the person. */
   | { kind: "check_failed"; why: string }
   /** The Operator wants to change what it is measured by. */
-  | { kind: "change_asked"; change: PlanChange };
+  | { kind: "change_asked"; change: BlueprintChange };
 
 /** What is `null` stays as it is. */
-export interface PlanChange {
+export interface BlueprintChange {
   reason: string;
   goals: string[] | null;
   /** The whole new list for the open step. */
@@ -593,7 +593,7 @@ export interface Step extends NewStep {
   looks: number;
   /** Something was done that no Checker has seen. */
   look_due: boolean;
-  items: PlanItem[];
+  items: BlueprintItem[];
   /** Every check of it that came to an end, the oldest first. One that failed is among them. */
   checks: Check[];
   ended: StepEnded | null;
@@ -634,7 +634,7 @@ export interface Evidence {
 }
 
 /** Something a Checker found. `B1` must be fixed, `S1` is a suggestion. */
-export type PlanItem = PlanItemState & {
+export type BlueprintItem = BlueprintItemState & {
   id: string;
   text: string;
   /** Suggestions have none, and neither have findings from before Checkers were asked for it. */
@@ -643,7 +643,7 @@ export type PlanItem = PlanItemState & {
   remark: string | null;
 };
 
-export type PlanItemState =
+export type BlueprintItemState =
   /** It waits for the Operator's answer. */
   | { state: "open" }
   /** The Operator says it did something about it. */
@@ -655,12 +655,12 @@ export type PlanItemState =
   /** It was let pass as it is. */
   | { state: "accepted" };
 
-export interface PlansResponse {
+export interface BlueprintsResponse {
   /** Those that are not over first, and the newest first among them. */
-  plans: Plan[];
+  blueprints: Blueprint[];
 }
 
-export type ActOnPlan =
+export type ActOnBlueprint =
   | { action: "continue"; hold: number; text?: string }
   | { action: "approve"; hold: number; text?: string }
   | { action: "refuse"; hold: number; text: string }
@@ -685,8 +685,8 @@ export type ChangeBody =
   | { type: "receipt"; conversation_id: number; post_id: number }
   /** An agent was opened or closed, or is in another state. */
   | { type: "agent_changed"; agent_id: AgentId }
-  /** A Plan was filed, or anything about it is different. */
-  | { type: "plan_changed"; plan_id: number };
+  /** A Blueprint was filed, or anything about it is different. */
+  | { type: "blueprint_changed"; blueprint_id: number };
 
 /** Something that changed. It names what to read again and carries no text that anyone wrote. */
 export type Change = ChangeBody & {
@@ -723,8 +723,8 @@ export interface EntriesResponse {
 
 /** Everything that does not go on without the person, in every worksite. */
 export interface WaitingResponse {
-  /** Plans that are held, oldest first. */
-  plans: Plan[];
+  /** Blueprints that are held, oldest first. */
+  blueprints: Blueprint[];
   /** Those that are blocked, failed or ended, and those that stopped with open work and wait for nothing. */
   agents: Agent[];
 }

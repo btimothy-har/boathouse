@@ -20,7 +20,7 @@ Most failures of a crew of agents come from guessing one of three facts:
 | 2. Headless agents | The Herdr module, the engine contract, the fake engine and the omp adapter. Start, stop and close from the Agents view, and the terminal screen with its keys | On Linux with only Herdr's core and nothing attached: start five agents at once in one repository, kill one, restart the server and take the rest back, and close one with unsaved work. Then cause, on purpose, every stop under "Where an agent can stop for a person" that Linux can have |
 | 3. Conversations and sessions | Ticket conversations, channels and direct lines reach agents, with receipts and captured answers. A session can be read in the browser | Post to an idle agent, a busy one and a restarted one: each post arrives once. Stop ends a long turn, and the next post still lands. A plain answer appears in the ticket. The same tests pass on the fake engine and omp |
 | 4. Foreman | It opens on a folder, files tickets, sends Operators and asks the person things in a channel | One ticket goes from filed to merged in a throwaway repository, with a person using only the browser |
-| 5. Plans | Plans with checks run by the server | A plan with a planted bug is held, and the Foreman answers it. A checker that crashes or runs too long never counts as a pass |
+| 5. Blueprints | Blueprints with checks run by the server | A blueprint with a planted bug is held, and the Foreman answers it. A checker that crashes or runs too long never counts as a pass |
 | 6. Acceptance | Everything but the release is ready, tried from local builds. Installing, upgrading and uninstalling from one are part of it | The acceptance checklist below, which ends with the owner trying a local build |
 | 7. Release | A workflow that builds the files for macOS on Apple silicon and Linux, the first release, and installing from it | The release checklist below. It starts with the owner's go-ahead |
 
@@ -168,7 +168,7 @@ keys.
   to that conversation.
 - **Stop is a button, not a message.** Herdr presses Escape, and the state shows whether the turn ended.
 - **A question is a post:** a Foreman asks the person in a channel, and an Operator asks its Foreman in the ticket
-  (decision 86). Held plans and stopped Operators are the Foreman's too (decision 84).
+  (decision 86). Held blueprints and stopped Operators are the Foreman's too (decision 84).
 
 ## The web app
 
@@ -196,7 +196,7 @@ list and not a phase. A phase changes only when its test cannot pass without the
 This ends phase 6. All of it runs on local builds, from `make build` or `make release`.
 
 1. The tests that end phases 1 to 5 pass on macOS and Linux.
-2. A full ticket, with a Plan and a planted bug, finishes on a machine with no Herdr app and nothing ever
+2. A full ticket, with a Blueprint and a planted bug, finishes on a machine with no Herdr app and nothing ever
    attached.
 3. Five agents work overnight in two repositories while the server is restarted several times. No post is lost or
    doubled, and no work is lost.

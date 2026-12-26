@@ -6,6 +6,7 @@
 mod agents;
 mod attachments;
 mod backup;
+mod blueprints;
 mod changes;
 mod conversations;
 mod deliveries;
@@ -14,7 +15,6 @@ mod leftovers;
 mod migrate;
 mod news;
 mod people;
-mod plans;
 mod scratchpad;
 mod sessions;
 mod stored;
@@ -25,10 +25,10 @@ mod worksites;
 
 pub use agents::{AgentRecord, CopyRecord, Run};
 pub use backup::{Restored, restore};
+pub use blueprints::DueCheck;
 pub use changes::Changes;
 pub use deliveries::{Ended, Handed, Next};
 pub use leftovers::Leftover;
-pub use plans::DueCheck;
 pub use scratchpad::{EntrySearch, WriteEntry};
 pub use sessions::Talk;
 pub use summaries::{DueFold, Reading, Summary};

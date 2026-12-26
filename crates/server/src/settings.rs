@@ -29,7 +29,7 @@ pub struct Settings {
     /// Where a worksite's working copies go and what is in them, such as
     /// `{"/work/shop": {"folder": "/big/copies", "only": ["libs/shared"]}}`.
     pub copies: BTreeMap<WorksiteKey, CopiesChoice>,
-    /// How long the check of a Plan's step may take, in minutes.
+    /// How long the check of a Blueprint's step may take, in minutes.
     pub check_minutes: u64,
     /// Which engine works as a foreman, as an operator and as a checker, such as `{"operator": "NAME"}`. The first
     /// engine that Hopper has does the rest. An agent that has begun stays with its engine.

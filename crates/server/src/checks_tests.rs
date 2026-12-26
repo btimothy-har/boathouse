@@ -1,8 +1,10 @@
-//! The checks of Plans, on a machine in memory.
+//! The checks of Blueprints, on a machine in memory.
 
 use super::*;
-use hopper_domain::plans::{Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind};
-use hopper_protocol::{ActOnPlan, Plan};
+use hopper_domain::blueprints::{
+    Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind,
+};
+use hopper_protocol::{ActOnBlueprint, Blueprint};
 use serde_json::{Value, json};
 
 struct Work {
@@ -24,7 +26,7 @@ fn step(kind: StepKind) -> NewStep {
 }
 
 impl Work {
-    /// An operator that holds ticket 1 and has filed a plan while the files were at `start`.
+    /// An operator that holds ticket 1 and has filed a blueprint while the files were at `start`.
     fn new(kinds: &[StepKind]) -> Self {
         let world = World::new();
         world.follow();
@@ -61,7 +63,10 @@ impl Work {
         world.memory().files = "start".into();
         let steps: Vec<NewStep> = kinds.iter().map(|kind| step(*kind)).collect();
         let wanted = (&["it works".to_owned()][..], &[number][..], &steps[..]);
-        world.crew.file_plan(&operator, wanted).expect("a plan");
+        world
+            .crew
+            .file_blueprint(&operator, wanted)
+            .expect("a blueprint");
         Self {
             world,
             operator,
@@ -76,25 +81,26 @@ impl Work {
         self.world.memory().answers.push_back(Box::new(play));
     }
 
-    fn end(&self, files: &str) -> Plan {
+    fn end(&self, files: &str) -> Blueprint {
         self.world.memory().files = files.into();
         let ended = self.world.crew.end_step(&self.operator, "I did it");
         ended.expect("ends")
     }
 
-    fn plan(&self) -> Plan {
-        let plan = self.world.store.plan_of(&self.operator, &self.job);
-        plan.expect("a plan")
+    fn blueprint(&self) -> Blueprint {
+        let blueprint = self.world.store.blueprint_of(&self.operator, &self.job);
+        blueprint.expect("a blueprint")
     }
 
-    fn after_check(&self) -> Plan {
+    fn after_check(&self) -> Blueprint {
         until("the result", || {
-            Some(self.plan()).filter(|plan| !matches!(plan.plan.stage, Stage::Checking { .. }))
+            Some(self.blueprint())
+                .filter(|blueprint| !matches!(blueprint.blueprint.stage, Stage::Checking { .. }))
         })
     }
 
     fn held(&self) -> (u32, Reason) {
-        match self.after_check().plan.stage {
+        match self.after_check().blueprint.stage {
             Stage::Held { hold, because } => (hold, because),
             other => panic!("not held: {other:?}"),
         }
@@ -115,7 +121,7 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
         Ok(json!({"blocking": [fault], "suggestions": [], "fixes": []}))
     });
     assert!(matches!(
-        work.end("drawn").plan.stage,
+        work.end("drawn").blueprint.stage,
         Stage::Checking { .. }
     ));
     let first = work.asked(0);
@@ -134,7 +140,7 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
         assert!(first.prompt.contains(part), "{part}: {}", first.prompt);
     }
     assert!(!first.prompt.contains("last step that builds"));
-    let items = work.after_check().plan.steps.swap_remove(0).items;
+    let items = work.after_check().blueprint.steps.swap_remove(0).items;
     let read = Evidence {
         seen: Seen::Read,
         how: "read it".into(),
@@ -166,7 +172,10 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
         second.contains("- B1: no example\n  To see it: read it\n  The worker says: added it"),
         "{second}"
     );
-    assert_eq!(work.after_check().plan.steps[0].ended, Some(Ended::Passed));
+    assert_eq!(
+        work.after_check().blueprint.steps[0].ended,
+        Some(Ended::Passed)
+    );
 
     // The whole change stays the same when the branch is merged before the check.
     work.answer(|_| Ok(nothing()));
@@ -175,7 +184,7 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     let last = work.asked(2).prompt;
     assert!(last.contains("git diff the-base built"), "{last}");
     assert!(last.contains("last step that builds"), "{last}");
-    assert_eq!(work.after_check().plan.stage, Stage::Finished);
+    assert_eq!(work.after_check().blueprint.stage, Stage::Finished);
 }
 
 #[test]
@@ -186,33 +195,33 @@ fn files_that_no_checker_has_seen_are_looked_at_again() {
         let said = good.clone();
         work.answer(|_| Ok(said));
         work.end("built");
-        assert_eq!(work.after_check().plan.steps[0].items.len(), 1);
+        assert_eq!(work.after_check().blueprint.steps[0].items.len(), 1);
         let taken = [(ItemId::Suggestion(1), ItemAnswer::Fixed, "done".to_owned())];
         let noted = work.world.crew.answer_items(&work.operator, &taken);
         noted.expect("answers");
         work
     };
     let same = after_a_suggestion();
-    assert_eq!(same.end("built").plan.stage, Stage::Finished);
+    assert_eq!(same.end("built").blueprint.stage, Stage::Finished);
 
     let other = after_a_suggestion();
     other.answer(move |_| Ok(good));
-    let ended = other.end("rebuilt").plan.stage;
+    let ended = other.end("rebuilt").blueprint.stage;
     assert!(matches!(ended, Stage::Checking { .. }), "{ended:?}");
     assert!(other.asked(1).prompt.contains("git diff the-base rebuilt"));
     // A later look makes no suggestions, so this comes to an end.
-    assert_eq!(other.after_check().plan.stage, Stage::Finished);
+    assert_eq!(other.after_check().blueprint.stage, Stage::Finished);
 }
 
 #[test]
-fn a_check_without_a_result_holds_the_plan_whatever_went_wrong() {
+fn a_check_without_a_result_holds_the_blueprint_whatever_went_wrong() {
     let work = Work::new(&[StepKind::Build]);
-    let agree = |hold| ActOnPlan::Continue {
+    let agree = |hold| ActOnBlueprint::Continue {
         hold,
         text: String::new(),
     };
     work.answer(|_| Err(EngineError::TimedOut));
-    let plan = work.end("built").id;
+    let blueprint = work.end("built").id;
     type Bad = fn(&mut Memory) -> Result<Value, EngineError>;
     let next: [Bad; 5] = [
         |_| Err(EngineError::Failed("it crashed".into())),
@@ -232,7 +241,7 @@ fn a_check_without_a_result_holds_the_plan_whatever_went_wrong() {
     ];
     for (n, why) in whys.into_iter().enumerate() {
         work.held();
-        let checks = work.plan().plan.steps.swap_remove(0).checks;
+        let checks = work.blueprint().blueprint.steps.swap_remove(0).checks;
         assert_eq!(checks.len(), n + 1);
         // Hopper cannot say what the engine did when it failed itself.
         let expected = if why == "itself failed" {
@@ -247,20 +256,20 @@ fn a_check_without_a_result_holds_the_plan_whatever_went_wrong() {
         };
         assert!(said.contains(why), "{said}");
         let waiting = work.world.crew.waiting().expect("reads");
-        assert_eq!(waiting.plans.len(), 1);
+        assert_eq!(waiting.blueprints.len(), 1);
         if let Some(play) = next.get(n).copied() {
             work.answer(play);
             let again = work
                 .world
                 .crew
-                .act_on_plan(&Caller::Human, plan, &agree(hold));
+                .act_on_blueprint(&Caller::Human, blueprint, &agree(hold));
             assert!(matches!(
-                again.expect("again").plan.stage,
+                again.expect("again").blueprint.stage,
                 Stage::Checking { .. }
             ));
         }
     }
-    assert_eq!(work.plan().plan.steps[0].ended, None);
+    assert_eq!(work.blueprint().blueprint.steps[0].ended, None);
 }
 
 #[test]
@@ -278,7 +287,7 @@ fn what_a_checker_tried_is_undone_and_its_answer_counts() {
             then(memory)
         });
         work.end("built");
-        let stage = work.after_check().plan.stage;
+        let stage = work.after_check().blueprint.stage;
         assert_eq!(stage == Stage::Finished, passes, "{stage:?}");
         assert_eq!(work.world.memory().files, "built");
     }
@@ -312,7 +321,7 @@ fn a_new_server_runs_the_checks_that_the_last_one_left() {
     for _ in 0..2 {
         work.answer(|_| Ok(nothing()));
     }
-    assert_eq!(work.after_check().plan.stage, Stage::Finished);
+    assert_eq!(work.after_check().blueprint.stage, Stage::Finished);
 }
 
 #[test]
@@ -323,7 +332,7 @@ fn an_operator_that_waits_for_a_check_does_not_wait_for_the_person() {
     work.world.reaches(&work.job, &AgentState::Done);
     let waiting = || {
         let found = work.world.crew.waiting().expect("reads");
-        (found.plans.len(), found.agents.len())
+        (found.blueprints.len(), found.agents.len())
     };
     assert_eq!(waiting(), (0, 1), "it stopped with open work");
     work.end("built");
@@ -348,16 +357,16 @@ fn a_checker_works_on_the_engine_that_is_set_for_it() {
 
     set("second");
     work.answer(|_| Ok(nothing()));
-    let again = ActOnPlan::Continue {
+    let again = ActOnBlueprint::Continue {
         hold,
         text: String::new(),
     };
     let done = work
         .world
         .crew
-        .act_on_plan(&Caller::Human, work.plan().id, &again);
+        .act_on_blueprint(&Caller::Human, work.blueprint().id, &again);
     done.expect("checks again");
-    assert_eq!(work.after_check().plan.stage, Stage::Finished);
+    assert_eq!(work.after_check().blueprint.stage, Stage::Finished);
     assert_eq!(
         work.world.memory().worked,
         ["first", "first", "second checks"]

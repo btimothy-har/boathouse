@@ -5,8 +5,8 @@
 use super::{Crew, Sight, lock, session_of, since, why_it_ended};
 use crate::machine::Watching;
 use crate::now;
+use hopper_domain::blueprints::Stage;
 use hopper_domain::fleet::{Looked, Standing, Trouble, has_lasted, look_due, waits_for_person};
-use hopper_domain::plans::Stage;
 use hopper_domain::reminders::Waiting;
 use hopper_domain::tickets::TicketState;
 use hopper_domain::{AgentId, Caller, JobId, SessionId, printable_line};
@@ -291,9 +291,9 @@ impl Crew {
     ) -> Result<Vec<Waiting>, StoreError> {
         let worksite = &foreman.worksite;
         let mut found = Vec::new();
-        for plan in self.store.plans(Some(worksite), None, false)? {
+        for blueprint in self.store.blueprints(Some(worksite), None, false)? {
             if let (Stage::Held { hold, .. }, Person::Operator { job, .. }) =
-                (&plan.plan.stage, &plan.operator)
+                (&blueprint.blueprint.stage, &blueprint.operator)
             {
                 found.push(Waiting::Held {
                     job: job.name.clone(),
@@ -390,8 +390,10 @@ impl Crew {
         if !works || !matches!(record.run, Run::Running { opened: true, .. }) {
             return Ok(false);
         }
-        let plans = self.store.plans(None, Some(&record.id), false)?;
-        let waits = plans.iter().any(|plan| plan.plan.stage != Stage::Working);
+        let blueprints = self.store.blueprints(None, Some(&record.id), false)?;
+        let waits = blueprints
+            .iter()
+            .any(|blueprint| blueprint.blueprint.stage != Stage::Working);
         Ok(waits_for_person(Standing::AtRest, works, waits))
     }
 

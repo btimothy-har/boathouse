@@ -4,11 +4,11 @@
 //! `make wire` writes the file. Without it, this test fails when the file is out of date.
 
 use hopper_domain::attachments::AttachmentType;
-use hopper_domain::fleet::JobLevel;
-use hopper_domain::plans::{
+use hopper_domain::blueprints::{
     self, Check, Ended, Evidence, Item, ItemId, ItemState, Judge, NewStep, Reason, Seen, Stage,
     Step, StepKind, Used,
 };
+use hopper_domain::fleet::JobLevel;
 use hopper_domain::tickets::{
     CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
@@ -322,7 +322,7 @@ fn transcript() -> Vec<TranscriptEntry> {
     .collect()
 }
 
-fn plan(stage: Stage) -> Plan {
+fn blueprint(stage: Stage) -> Blueprint {
     let text = || "It breaks on an empty queue.".to_owned();
     let step = |kind, ended| Step {
         kind,
@@ -355,11 +355,11 @@ fn plan(stage: Stage) -> Plan {
         by: Judge::Person,
         text: "Good enough".into(),
     };
-    Plan {
+    Blueprint {
         id: 6,
         worksite: worksite(),
         operator: operator(),
-        plan: plans::Plan {
+        blueprint: blueprints::Blueprint {
             goals: vec!["The board shows what comes next".into()],
             tickets: vec![TicketNumber(4)],
             steps: vec![
@@ -412,8 +412,8 @@ fn plan(stage: Stage) -> Plan {
     }
 }
 
-fn held() -> Vec<Plan> {
-    let change = plans::Change {
+fn held() -> Vec<Blueprint> {
+    let change = blueprints::Change {
         reason: "The ticket changed".into(),
         goals: None,
         criteria: Some(vec!["The oldest ticket is on top".into()]),
@@ -431,7 +431,7 @@ fn held() -> Vec<Plan> {
         },
         Reason::ChangeAsked { change },
     ]
-    .map(|because| plan(Stage::Held { hold: 3, because }))
+    .map(|because| blueprint(Stage::Held { hold: 3, because }))
     .into()
 }
 
@@ -473,7 +473,7 @@ fn changes() -> Vec<Change> {
         ChangeBody::AgentChanged {
             agent_id: AgentId::mint(2),
         },
-        ChangeBody::PlanChanged { plan_id: 6 },
+        ChangeBody::BlueprintChanged { blueprint_id: 6 },
     ]
     .into_iter()
     .zip(41..)
@@ -866,42 +866,42 @@ fn examples() -> String {
         "waiting",
         "WaitingResponse",
         WaitingResponse {
-            plans: held(),
+            blueprints: held(),
             agents: vec![agents().remove(4)],
         },
     );
     let stopped = Stage::Stopped {
         why: "Not needed any more".into(),
     };
-    let mut plans = held();
-    plans.truncate(1);
-    plans.extend(
+    let mut blueprints = held();
+    blueprints.truncate(1);
+    blueprints.extend(
         [
             Stage::Working,
             Stage::Checking { check: 3 },
             Stage::Finished,
             stopped,
         ]
-        .map(plan),
+        .map(blueprint),
     );
-    out.each("plans", "Plan", "stage", &plans);
+    out.each("blueprints", "Blueprint", "stage", &blueprints);
     out.one(
-        "heldPlans",
-        "PlansResponse",
-        PlansResponse { plans: held() },
+        "heldBlueprints",
+        "BlueprintsResponse",
+        BlueprintsResponse { blueprints: held() },
     );
     out.words("stepKinds", "StepKind", "", words(StepKind::ALL));
     out.words("judges", "Judge", "", words(Judge::ALL));
     let (hold, text) = (3, || "Leave it".to_owned());
     out.each(
-        "planActions",
-        "ActOnPlan",
+        "blueprintActions",
+        "ActOnBlueprint",
         "action",
         &[
-            ActOnPlan::Continue { hold, text: text() },
-            ActOnPlan::Approve { hold, text: text() },
-            ActOnPlan::Refuse { hold, text: text() },
-            ActOnPlan::Stop { text: text() },
+            ActOnBlueprint::Continue { hold, text: text() },
+            ActOnBlueprint::Approve { hold, text: text() },
+            ActOnBlueprint::Refuse { hold, text: text() },
+            ActOnBlueprint::Stop { text: text() },
         ],
     );
     out.words(
