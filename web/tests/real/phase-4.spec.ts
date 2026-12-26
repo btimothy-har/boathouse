@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { TicketDetail } from "../../src/wire";
-import { addWorksite, ask, CORE, expect, type Page, tell, test, write } from "./hopper";
+import { addWorksite, CORE, comment, expect, type Page, tell, test, write } from "./hopper";
 
 type Step = { call: { tool: string; arguments: object } } | { write: string };
 const call = (tool: string, args: object): Step => ({ call: { tool, arguments: args } });
@@ -51,18 +50,15 @@ test("one ticket goes from filed to merged, and the person answers in the browse
   const copy = about(page).locator("dd code");
   const branch = await copy.nth(0).innerText();
   const folder = await copy.nth(1).innerText();
-  // The app has no composer on a ticket: there the agents talk to each other.
-  const { conversation_id } = await ask<TicketDetail>(
+  // What the person says on a ticket reaches the Operator that holds it.
+  await page.goto(ticket);
+  await comment(
     page,
-    `tickets/1?worksite=${encodeURIComponent(repository)}`,
-  );
-  await ask(page, `conversations/${conversation_id}/posts`, {
-    text: play([
+    play([
       { write: `${folder}/queue.txt` },
       call("act_on_ticket", { number: 1, action: "finish", text: "It is done." }),
     ]),
-  });
-  await page.goto(ticket);
+  );
   await expect(page.getByRole("list", { name: "Posts" })).toContainText("kestrel finished it", {
     timeout: 30_000,
   });

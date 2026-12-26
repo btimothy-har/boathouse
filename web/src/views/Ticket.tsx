@@ -8,7 +8,7 @@ import { Loaded } from "../ui/Loaded";
 import { Page } from "../ui/Shell";
 import type { Link, TicketDetail, TicketNumber, TicketRef, WorksiteKey } from "../wire";
 import { fullTime, offersFor, personName, reasonNames, type TicketOffer } from "../words";
-import { Posts } from "./Conversation";
+import { Comment, Posts } from "./Conversation";
 import { ActionDialog, AssignDialog, EditDialog } from "./ticket-dialogs";
 
 export function TicketPage({
@@ -41,6 +41,7 @@ export function TicketPage({
             <div class="ticket-main">
               <Markdown text={ticket.body} worksite={worksite} />
               <Posts id={ticket.conversation_id} />
+              <Comment key={ticket.conversation_id} id={ticket.conversation_id} />
             </div>
           </div>
         )}

@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { newKey, useDraft } from "../drafts";
 import { SendIcon } from "./icons";
 
@@ -6,6 +6,8 @@ interface ComposerProps {
   /** Names the draft. One for each thing that can be written to. */
   draft: string;
   label: string;
+  /** Whether to write in it right away, where a press has just opened it. */
+  focused?: boolean;
   /** Rejects with an error whose message can be shown as it is. */
   onSend: (text: string, key: string) => Promise<void>;
 }
@@ -15,11 +17,15 @@ export function Composer(props: ComposerProps) {
   return <DraftComposer key={props.draft} {...props} />;
 }
 
-function DraftComposer({ draft: name, label, onSend }: ComposerProps) {
+function DraftComposer({ draft: name, label, focused = false, onSend }: ComposerProps) {
   const [draft, setDraft] = useDraft(name);
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const busy = useRef(false);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focused) box.current?.focus();
+  }, [focused]);
   const empty = draft.text.trim() === "";
 
   async function send() {
@@ -67,6 +73,7 @@ function DraftComposer({ draft: name, label, onSend }: ComposerProps) {
       )}
       <div class="composer-box">
         <textarea
+          ref={box}
           aria-label={label}
           placeholder={label}
           rows={1}

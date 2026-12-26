@@ -67,6 +67,14 @@ export async function write(page: Page, text: string): Promise<void> {
   await base.expect(page.getByRole("textbox", { name: "Write in #general" })).toHaveValue("");
 }
 
+/** Says something on the ticket that is open. */
+export async function comment(page: Page, text: string): Promise<void> {
+  await page.getByRole("button", { name: "Add a comment" }).click();
+  await page.getByRole("textbox", { name: "Add a comment" }).fill(text);
+  await page.getByRole("button", { name: "Send" }).click();
+  await base.expect(page.getByRole("button", { name: "Add a comment" })).toBeVisible();
+}
+
 const BINARY = resolve(
   process.env.HOPPER_BINARY ?? join(import.meta.dirname, "../../../target/debug/hopper"),
 );

@@ -22,7 +22,8 @@ adapter to stop a turn, since its Stop holds back posts until a person types.
 Nobody has seen an agent merge a real pull request yet, with a build and a protected branch.
 
 The web app has the design that the owner settled on a prototype (decision 85): the person talks to Foremen in channels,
-and reads the rest. Files with a message are parked.
+and reads the rest. Files with a message are parked. A comment on a ticket that is written while its worksite has
+no Foreman does not reach the next one: `catch_up` in `crates/store` covers channels only.
 
 ## Next step
 
