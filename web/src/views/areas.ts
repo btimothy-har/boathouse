@@ -126,12 +126,20 @@ export function isApart(set: Chosen, worksite: WorksiteKey, area: Area, first: s
   return !!here && all.some(({ role }) => isSet(here[role]));
 }
 
-/** Takes away what a worksite has of its own in an area, on every engine. */
+/** Takes away what a worksite has of its own in an area, on every engine. The other areas keep what they work with. */
 export function giveUp(set: Chosen, worksite: WorksiteKey, area: Area, first: string): Chosen {
   const all = [...area.rows, ...partsOf(set, worksite, area, first)];
   const none = Object.fromEntries(all.map(({ role }) => [role, UNSET]));
+  // The Foreman's subagents and those of the Jobs have one role, each on the engine of their area.
+  const here = engineOf(set, worksite, area.name, first);
+  const others = AREAS.filter(({ name, parts }) => name !== area.name && parts.includes(SUBAGENTS))
+    .map(({ name }) => engineOf(set, worksite, name, first))
+    .filter((engine) => engine !== here);
   const models = Object.entries(set.worksite_models[worksite] ?? {});
-  const left = models.map(([engine, choice]) => [engine, { ...choice, ...none }]);
+  const left = models.map(([engine, choice]) => {
+    const kept = others.includes(engine) ? { subagents: choice.subagents } : {};
+    return [engine, { ...choice, ...none, ...kept }];
+  });
   const engines = { ...(set.worksite_engines[worksite] ?? NOBODY), [area.name]: null };
   return {
     ...set,

@@ -373,7 +373,7 @@ test("an empty picker of a worksite says in sight where its value comes from", a
   await expect(words).toHaveText(isMobile ? all.slice(1) : []);
 });
 
-test("a worksite saved meanwhile does not get in the way of what waits in the tabs", async ({
+test("what waits in the tabs outlasts a worksite's own change, and hides no other one", async ({
   page,
   server,
 }) => {
@@ -389,12 +389,70 @@ test("a worksite saved meanwhile does not get in the way of what waits in the ta
     await expect(dialog).toHaveCount(0);
   };
   await page.goto("/#/settings/upkeep");
-  await page.getByLabel("Daily backups to keep").fill("3");
+  const backups = page.getByLabel("Daily backups to keep");
+  await backups.fill("3");
   await saveWorksite("/mine");
   await save(page).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   expect(workspace.settings.backups).toBe(3);
   expect(workspace.settings.copies[REPO]?.folder).toBe("/mine");
+
+  // Somebody changes the file after that, and the page has read it again by the time of Save.
+  await tab(page, "Upkeep").click();
+  await backups.fill("4");
+  await saveWorksite("/other");
+  workspace.setSettings({ backups: 9, log_days: 9 });
+  const reads = () => server.calls.filter((call) => call === "GET /api/v1/settings").length;
+  const before = reads();
+  await server.stop();
+  await server.start();
+  await expect.poll(reads, { timeout: 15_000 }).toBeGreaterThan(before);
+  await tab(page, "Upkeep").click();
+  await expect(page.getByLabel("Days of the request log to keep")).toHaveValue("9");
+  await save(page).click();
+  await expect(page.getByRole("alert")).toContainText("changed meanwhile");
+  expect(workspace.settings.backups).toBe(9);
+});
+
+test("Enter in a number saves", async ({ page, server }) => {
+  await page.goto("/#/settings/upkeep");
+  const backups = page.getByLabel("Daily backups to keep");
+  await backups.fill("3");
+  await backups.press("Enter");
+  await expect(page.getByText("Saved.")).toBeVisible();
+  expect(server.workspace.settings.backups).toBe(3);
+});
+
+test("worksites do not wait for the engines, whether they are slow or fail", async ({
+  page,
+  server,
+}) => {
+  const { workspace } = server;
+  workspace.addWorksite(REPO);
+  workspace.setSettings({ setup: { [REPO]: "pnpm install" } });
+  let fail = () => {};
+  const failed = new Promise<void>((done) => {
+    fail = done;
+  });
+  await page.route("**/api/v1/engines", async (route) => {
+    await failed;
+    await route.fulfill({ status: 500, json: { error: "internal", message: "no engines" } });
+  });
+  await page.goto("/#/settings/worksites");
+  await expect(card(page, "repo")).toContainText("pnpm install");
+  await expect(card(page, "repo")).not.toContainText("The same as everywhere.");
+  const saveFolder = async (folder: string) => {
+    await page.getByRole("button", { name: "Change repo" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Folder for working copies").fill(folder);
+    await save(dialog).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(card(page, "repo")).toContainText(folder);
+  };
+  await saveFolder("/slow");
+  fail();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await saveFolder("/failed");
 });
 
 test("a change made in the file meanwhile is shown and not written over", async ({

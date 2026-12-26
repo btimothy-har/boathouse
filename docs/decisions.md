@@ -977,7 +977,7 @@ The page had 31 pickers: the engine of each role, and then every role's model an
 found that too many, and chose this shape on a mock. With nothing set it shows 13.
 
 - **Agents, Worksites, Look and Upkeep,** each with an address. What only the file can change is under Upkeep, since
-  both are about the machine.
+  both are about the machine. The look is kept in the browser, so it needs no Save.
 - **The Foreman, the Jobs and the Checker each have their engine, model and effort in one place.** Only the models of
   the engine that is chosen are shown. What was chosen for another engine stays in the file, and is there again when
   somebody goes back to it.
@@ -989,7 +989,7 @@ found that too many, and chose this shape on a mock. With nothing set it shows 1
 - **An empty picker says what holds then and where that comes from.** A phone has no room for that in the picker, so it
   stands below.
 - **A worksite says in a sentence what it works with,** and has pickers only for what is made different there. Making it
-  the same again clears that area for every engine.
+  the same again clears that area for every engine, but not the subagents of another area.
 
 ## Open
 

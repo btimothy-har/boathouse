@@ -96,10 +96,15 @@ export async function signOut(): Promise<void> {
   signIn.set("out");
 }
 
-/** Saves, and shows what the server then has. When somebody else was faster, it reads what they left. */
-export async function saveSettings(change: EditSettings): Promise<void> {
+/**
+ * Saves, and shows what the server then has. Answers with the version of that. When somebody else was faster, it reads
+ * what they left.
+ */
+export async function saveSettings(change: EditSettings): Promise<string> {
   try {
-    cache.put(queries.settings(), await api.editSettings(change));
+    const now = await api.editSettings(change);
+    cache.put(queries.settings(), now);
+    return now.version;
   } catch (error) {
     if (isLate(error)) cache.again(queries.settings().path);
     throw error;

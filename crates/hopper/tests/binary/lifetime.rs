@@ -1,9 +1,10 @@
 //! Starting, stopping, crashing and coming back.
 
-use crate::machine::{Feed, Home, Server, send};
+use crate::machine::{Feed, Home, Server, send, until};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -136,6 +137,47 @@ fn one_server_has_the_store_at_a_time() {
     );
     assert_eq!(server.plain("GET", "/api/v1/health", &[]).status, 204);
     assert!(home.say(&["status"]).contains(&server.host));
+}
+
+/// A server that is killed while it starts a program leaves a fork of itself, which has the lock until it becomes that
+/// program. No test can hit that moment at will, so another program is given the same open file here.
+#[test]
+fn a_server_starts_although_what_a_killed_one_left_has_the_lock_for_a_moment() {
+    let home = Home::new();
+    home.serve().kill();
+    let lock = std::fs::File::open(home.path("state/server.lock")).expect("the lock's file");
+    until("the lock of the killed server", || lock.try_lock().ok());
+    let mut left = Command::new("sleep")
+        .arg("0.5")
+        .stdin(lock)
+        .spawn()
+        .expect("run sleep");
+    let server = home.serve();
+    assert_eq!(server.plain("GET", "/api/v1/health", &[]).status, 204);
+    assert!(left.wait().expect("wait").success());
+}
+
+/// `hopper uninstall` deletes the lock's file. A server that waited for that very file would keep nobody out.
+#[test]
+fn a_server_that_waited_for_a_deleted_lock_still_keeps_others_out() {
+    let home = Home::new();
+    home.serve().kill();
+    let path = home.path("state/server.lock");
+    let lock = std::fs::File::open(&path).expect("the lock's file");
+    until("the lock of the killed server", || lock.try_lock().ok());
+    let deleting = std::thread::spawn({
+        let path = path.clone();
+        move || {
+            std::thread::sleep(Duration::from_millis(500));
+            std::fs::remove_file(path).expect("delete it");
+            drop(lock);
+        }
+    });
+    let server = home.serve();
+    deleting.join().expect("deleted");
+    let now = std::fs::File::open(&path).expect("a new file for the lock");
+    assert!(now.try_lock().is_err(), "another server could start");
+    assert_eq!(server.plain("GET", "/api/v1/health", &[]).status, 204);
 }
 
 #[test]

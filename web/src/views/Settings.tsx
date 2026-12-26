@@ -8,6 +8,7 @@ import type { EditSettings, EnginesResponse, SettingsResponse } from "../wire";
 import { AreaFields } from "./AreaFields";
 import { AREAS, type Chosen, isApart, sameEngines, sameModels } from "./areas";
 import { EngineList } from "./Engines";
+import { Look } from "./Look";
 import {
   NUMBERS,
   type NumberName,
@@ -24,6 +25,9 @@ const TABS: [SettingsTab, string][] = [
   ["look", "Look"],
   ["upkeep", "Upkeep"],
 ];
+
+/** The form that Save sends from the foot of the page, and Enter in one of its fields. */
+const FORM = "settings-form";
 
 /** The settings in tabs. What was changed in one waits there while the person looks at another. */
 export function SettingsView({ tab }: { tab: SettingsTab }) {
@@ -105,7 +109,7 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
       <Failure message={failure} />
       {changed.length > 0 && (
         <div class="buttons">
-          <button type="button" class="button strong" disabled={locked} onClick={save}>
+          <button type="submit" form={FORM} class="button strong" disabled={locked}>
             Save
           </button>
           <button type="button" class="button" disabled={locked} onClick={reset}>
@@ -136,11 +140,26 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
           </a>
         ))}
       </nav>
+      {/* A browser keeps its look by itself, so that waits for no settings. */}
+      {tab === "look" && (
+        <div class="settings">
+          <Look />
+        </div>
+      )}
       <Loaded answer={settings}>
         {(held) => {
           const all = worksitesOf(held, worksites.data);
           return (
-            <div class="settings">
+            <form
+              id={FORM}
+              class="settings"
+              hidden={tab === "look"}
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                save();
+              }}
+            >
               <Notices settings={held} />
               {tab === "agents" && (
                 <>
@@ -166,23 +185,14 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
               {tab === "worksites" && (
                 <Loaded answer={worksites}>
                   {() => (
-                    <Loaded answer={engines}>
-                      {(known) => (
-                        <WorksiteList
-                          settings={held}
-                          engines={known}
-                          worksites={all}
-                          onOpen={setWorksite}
-                        />
-                      )}
-                    </Loaded>
+                    <WorksiteList
+                      settings={held}
+                      engines={engines}
+                      worksites={all}
+                      onOpen={setWorksite}
+                    />
                   )}
                 </Loaded>
-              )}
-              {tab === "look" && (
-                <p class="quiet">
-                  There is nothing to set here yet. Text size and spacing will be.
-                </p>
               )}
               {tab === "upkeep" && (
                 <Upkeep
@@ -196,21 +206,21 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
                   }}
                 />
               )}
-              {worksite && engines.data && (
-                <WorksiteDialog
-                  worksite={worksite}
-                  settings={held}
-                  engines={engines.data}
-                  onClose={() => setWorksite(null)}
-                  // What waits in the tabs was made from the file that this has just replaced. When it was made from
-                  // an older one, saving it still has to be refused.
-                  onSaved={(from) => setVersion((mine) => (mine === from ? null : mine))}
-                />
-              )}
-            </div>
+            </form>
           );
         }}
       </Loaded>
+      {worksite && held && (
+        <WorksiteDialog
+          worksite={worksite}
+          settings={held}
+          engines={engines}
+          onClose={() => setWorksite(null)}
+          // What waits in the tabs was made from the file that this has just replaced. When it was made from an older
+          // one, saving it still has to be refused.
+          onSaved={(from, to) => setVersion((mine) => (mine === from ? to : mine))}
+        />
+      )}
     </Page>
   );
 }

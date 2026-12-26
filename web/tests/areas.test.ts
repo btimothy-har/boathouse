@@ -32,3 +32,20 @@ test("a worksite that gives up an area keeps what it has in the others", () => {
   expect(left.worksite_models[SITE]?.one).toEqual({ ...NOTHING, subagents: only("s") });
   expect(isApart(left, SITE, foreman, "one")).toBe(false);
 });
+
+test("giving up an area keeps the subagents of another one on another engine", () => {
+  const [foreman, jobs] = AREAS.filter(({ name }) => name !== "checker");
+  if (!foreman || !jobs) throw new Error("no areas");
+  const own = { ...NOTHING, subagents: only("s") };
+  const apart: Chosen = {
+    ...set,
+    worksite_engines: { [SITE]: { ...NOBODY, foreman: "two", operator: "one" } },
+    worksite_models: { [SITE]: { one: own, two: own, three: own } },
+  };
+  const left = (area: typeof jobs) => {
+    const models = giveUp(apart, SITE, area, "one").worksite_models[SITE] ?? {};
+    return Object.keys(models).filter((engine) => models[engine]?.subagents.model);
+  };
+  expect(left(foreman)).toEqual(["one"]);
+  expect(left(jobs)).toEqual(["two"]);
+});

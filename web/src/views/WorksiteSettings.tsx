@@ -1,7 +1,8 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
-import { saveSettings } from "../data";
+import { type Answer, saveSettings } from "../data";
 import { Field, FormDialog } from "../ui/Dialog";
+import { Loaded } from "../ui/Loaded";
 import type { EnginesResponse, SettingsResponse, WorksiteKey, WorksitesResponse } from "../wire";
 import { AreaFields } from "./AreaFields";
 import { AREAS, areaInWords, type Chosen, giveUp, isApart, ownInWords } from "./areas";
@@ -33,7 +34,8 @@ export function WorksiteList({
   onOpen,
 }: {
   settings: SettingsResponse;
-  engines: EnginesResponse;
+  /** Asking them takes a while, and what they are not needed for does not wait. */
+  engines: Answer<EnginesResponse>;
   worksites: NamedWorksite[];
   onOpen: (worksite: NamedWorksite) => void;
 }) {
@@ -41,12 +43,13 @@ export function WorksiteList({
     <section class="settings-group" aria-labelledby="settings-worksites">
       <h2 id="settings-worksites">Worksites</h2>
       <p class="quiet">Each works as set for all, but for what it has of its own.</p>
+      {!engines.data && <Loaded answer={engines}>{() => null}</Loaded>}
       {worksites.length === 0 && <p class="quiet">There is no worksite yet.</p>}
       {worksites.map((one) => (
         <section key={one.key} class="settings-worksite" aria-label={one.label}>
           <h3>{one.label}</h3>
           {one.label !== one.key && <p class="quiet">{one.key}</p>}
-          <WorksiteFacts settings={settings} worksite={one.key} engines={engines} />
+          <WorksiteFacts settings={settings} worksite={one.key} engines={engines.data} />
           <button
             type="button"
             class="button small"
@@ -69,14 +72,17 @@ function WorksiteFacts({
 }: {
   settings: SettingsResponse;
   worksite: WorksiteKey;
-  engines: EnginesResponse;
+  engines: EnginesResponse | undefined;
 }) {
   const { folder, only } = settings.copies[worksite] ?? NO_COPIES;
   const setup = settings.setup[worksite];
-  const facts: [string, ComponentChildren][] = ownInWords(settings, worksite, engines.engines);
+  const facts: [string, ComponentChildren][] = engines
+    ? ownInWords(settings, worksite, engines.engines)
+    : [];
   if (folder) facts.push(["Working copies in", <code>{folder}</code>]);
   if (only) facts.push(["They have only", ["the worksite's own folder", ...only].join(", ")]);
   if (setup) facts.push(["Set up with", <code>{setup}</code>]);
+  if (facts.length === 0 && !engines) return null;
   if (facts.length === 0) return <p>The same as everywhere.</p>;
   return (
     <dl class="facts">
@@ -105,18 +111,14 @@ export function WorksiteDialog({
 }: {
   worksite: NamedWorksite;
   settings: SettingsResponse;
-  engines: EnginesResponse;
+  engines: Answer<EnginesResponse>;
   onClose: () => void;
-  /** With the version of the file that this was made from. */
-  onSaved: (from: string) => void;
+  /** With the versions of the file before and after. */
+  onSaved: (from: string, to: string) => void;
 }) {
   // What the person looks at while they choose. A newer file is seen by opening this again.
   const [settings] = useState(now);
-  const first = engines.engines[0]?.name ?? "";
   const [set, setSet] = useState<Chosen>(settings);
-  const [open, setOpen] = useState(() =>
-    AREAS.filter((area) => isApart(settings, key, area, first)).map(({ name }) => name),
-  );
   const copies = settings.copies[key] ?? NO_COPIES;
   const [folder, setFolder] = useState(copies.folder ?? "");
   const [some, setSome] = useState(copies.only !== null);
@@ -128,7 +130,7 @@ export function WorksiteDialog({
       submit="Save"
       onClose={onClose}
       onSubmit={async () => {
-        await saveSettings({
+        const version = await saveSettings({
           version: settings.version,
           worksite_engines: set.worksite_engines,
           worksite_models: set.worksite_models,
@@ -137,47 +139,12 @@ export function WorksiteDialog({
             [key]: { folder: folder.trim() || null, only: some ? readLines(only) : null },
           },
         });
-        onSaved(settings.version);
+        onSaved(settings.version, version);
       }}
     >
-      {AREAS.map((area) => (
-        <section key={area.name} class="area" aria-label={area.title}>
-          <h3>{area.title}</h3>
-          {open.includes(area.name) ? (
-            <>
-              <AreaFields
-                area={area}
-                set={set}
-                worksite={key}
-                engines={engines}
-                onChange={setSet}
-              />
-              <button
-                type="button"
-                class="link"
-                onClick={() => {
-                  setSet(giveUp(set, key, area, first));
-                  setOpen((held) => held.filter((name) => name !== area.name));
-                }}
-              >
-                Use the same as everywhere
-              </button>
-            </>
-          ) : (
-            <>
-              <p>As everywhere: {areaInWords(set, null, area, engines.engines)}</p>
-              <button
-                type="button"
-                class="button small"
-                aria-label={`Make it different here: ${area.title}`}
-                onClick={() => setOpen((held) => [...held, area.name])}
-              >
-                Make it different here
-              </button>
-            </>
-          )}
-        </section>
-      ))}
+      <Loaded answer={engines}>
+        {(known) => <WorksiteAreas worksite={key} set={set} engines={known} onChange={setSet} />}
+      </Loaded>
       <Field
         label="Folder for working copies"
         hint="A full path on the machine that Hopper runs on. Empty keeps them with Hopper's own files."
@@ -217,5 +184,65 @@ export function WorksiteDialog({
         there stays as it is.
       </p>
     </FormDialog>
+  );
+}
+
+/** Each area as a sentence, or with its pickers where the worksite is different. */
+function WorksiteAreas({
+  worksite,
+  set,
+  engines,
+  onChange,
+}: {
+  worksite: WorksiteKey;
+  set: Chosen;
+  engines: EnginesResponse;
+  onChange: (set: Chosen) => void;
+}) {
+  const first = engines.engines[0]?.name ?? "";
+  const [open, setOpen] = useState(() =>
+    AREAS.filter((area) => isApart(set, worksite, area, first)).map(({ name }) => name),
+  );
+  return (
+    <>
+      {AREAS.map((area) => (
+        <section key={area.name} class="area" aria-label={area.title}>
+          <h3>{area.title}</h3>
+          {open.includes(area.name) ? (
+            <>
+              <AreaFields
+                area={area}
+                set={set}
+                worksite={worksite}
+                engines={engines}
+                onChange={onChange}
+              />
+              <button
+                type="button"
+                class="link"
+                onClick={() => {
+                  onChange(giveUp(set, worksite, area, first));
+                  setOpen((held) => held.filter((name) => name !== area.name));
+                }}
+              >
+                Use the same as everywhere
+              </button>
+            </>
+          ) : (
+            <>
+              <p>As everywhere: {areaInWords(set, null, area, engines.engines)}</p>
+              <button
+                type="button"
+                class="button small"
+                aria-label={`Make it different here: ${area.title}`}
+                onClick={() => setOpen((held) => [...held, area.name])}
+              >
+                Make it different here
+              </button>
+            </>
+          )}
+        </section>
+      ))}
+    </>
   );
 }
