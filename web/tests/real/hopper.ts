@@ -1,19 +1,11 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import type { Readable, Writable } from "node:stream";
 import { promisify } from "node:util";
 import { test as base, type Page } from "@playwright/test";
 import type { AgentsResponse, Blueprint, BlueprintsResponse } from "../../src/wire";
@@ -85,42 +77,73 @@ const WITH_FAKE_ENGINE = join(import.meta.dirname, "../../../target/debug/exampl
 /** The program that keeps terminals, for the tests in which agents really run. Without it they skip themselves. */
 export const CORE = process.env.HOPPER_TEST_CORE;
 
-/** A core of the test's own, in folders of its own. The one that the person uses is never touched. */
-export class Core {
+/** Where a core of the test's own keeps everything. The one that the person uses is never touched. */
+interface Place {
+  folder: string;
+  env: NodeJS.ProcessEnv;
+}
+
+async function ownPlace(): Promise<Place> {
+  // Short, because the path of a socket may have 103 bytes on macOS.
+  const folder = await realpath(await mkdtemp(join(tmpdir(), "hw-")));
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, SHELL: "/bin/sh", HC_SESSION: "t" };
+  const folders = {
+    HOME: "h",
+    TMPDIR: "t",
+    XDG_STATE_HOME: "s",
+    XDG_CONFIG_HOME: "c",
+    XDG_DATA_HOME: "d",
+    XDG_CACHE_HOME: "e",
+    XDG_RUNTIME_DIR: "r",
+  };
+  for (const [name, sub] of Object.entries(folders)) {
+    env[name] = join(folder, sub);
+    await mkdir(join(folder, sub));
+  }
+  return { folder, env };
+}
+
+const KEEPER = join(import.meta.dirname, "../../../crates/host/rig/keeper.sh");
+
+/** Stops the test's core and server and removes its folders, also when the test is killed. The script says how. */
+class Keeper {
   private constructor(
-    private readonly folder: string,
-    readonly env: NodeJS.ProcessEnv,
+    private readonly tells: Writable,
+    private readonly says: AsyncIterator<string>,
   ) {}
 
-  static async start(): Promise<Core> {
-    // Short, because the path of a socket may have 103 bytes on macOS.
-    const folder = await realpath(await mkdtemp(join(tmpdir(), "hw-")));
-    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, SHELL: "/bin/sh", HC_SESSION: "t" };
-    const folders = {
-      HOME: "h",
-      TMPDIR: "t",
-      XDG_STATE_HOME: "s",
-      XDG_CONFIG_HOME: "c",
-      XDG_DATA_HOME: "d",
-      XDG_CACHE_HOME: "e",
-      XDG_RUNTIME_DIR: "r",
-    };
-    for (const [name, sub] of Object.entries(folders)) {
-      env[name] = join(folder, sub);
-      await mkdir(join(folder, sub));
-    }
-    const core = new Core(folder, env);
-    await core.server("start");
-    return core;
+  /** Starts the core, if there is a place for one. */
+  static async start(core: Place | null, folders: string[]): Promise<Keeper> {
+    const program = core ? (CORE ?? "") : "";
+    // Node closes a program's input when the program ends, and the script goes on in the background after that.
+    const reads = 'exec /bin/sh "$0" "$@" <&3';
+    const script = spawn("/bin/sh", ["-c", reads, KEEPER, program, ...folders], {
+      env: core?.env ?? { PATH: process.env.PATH },
+      cwd: folders[0],
+      stdio: ["ignore", "pipe", "inherit", "pipe"],
+      // In a process group of its own.
+      detached: true,
+    });
+    const [, says, , tells] = script.stdio;
+    const lines = createInterface({ input: says as Readable })[Symbol.asyncIterator]();
+    const keeper = new Keeper(tells as Writable, lines);
+    await keeper.hears("ready", "the core did not start");
+    return keeper;
   }
 
-  async stop(): Promise<void> {
-    await this.server("stop");
-    await rm(this.folder, { recursive: true, force: true });
+  private async hears(word: string, otherwise: string): Promise<void> {
+    if ((await this.says.next()).value !== word) throw new Error(otherwise);
   }
 
-  private async server(what: "start" | "stop"): Promise<void> {
-    await promisify(execFile)(CORE ?? "", ["server", what], { env: this.env, cwd: this.folder });
+  /** Has it end this server too. */
+  minds(server: number | undefined): void {
+    this.tells.write(`server ${server}\n`);
+  }
+
+  /** The test has stopped its servers. */
+  async finish(): Promise<void> {
+    this.tells.end("done\n");
+    await this.hears("stopped", "the core did not stop");
   }
 }
 
@@ -132,6 +155,19 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+/** These processes and all that they started, with everything that those started. */
+export async function withDescendants(pids: number[]): Promise<number[]> {
+  const { stdout } = await promisify(execFile)("ps", ["-axo", "pid=,ppid="]);
+  const lines = stdout.trim().split("\n");
+  const parents = lines.map((line) => line.trim().split(/\s+/).map(Number));
+  const found = [...pids];
+  // It grows while it is walked, down to the last descendant.
+  for (const parent of found) {
+    for (const [pid, parentPid] of parents) if (pid && parentPid === parent) found.push(pid);
+  }
+  return found;
+}
+
 /** The real program, with a folder of its own that outlives each run of the server. */
 export class Hopper {
   private server: ChildProcess | null = null;
@@ -140,22 +176,25 @@ export class Hopper {
     private readonly home: string,
     readonly url: string,
     private readonly program: string,
-    private readonly core: Core | null,
+    private readonly core: Place | null,
+    private readonly keeper: Keeper,
   ) {}
 
-  /** With `agents`, its agents run on the fake engine, in the terminals of `core` if there is one. */
-  static async make(agents = false, core: Core | null = null): Promise<Hopper> {
+  /** With agents, they run on the fake engine, in the terminals of a core of the test's own if it is to have one. */
+  static async make(agents: Agents): Promise<Hopper> {
+    const core = agents === "in a core" ? await ownPlace() : null;
     const home = await realpath(await mkdtemp(join(tmpdir(), "hopper-web-")));
+    const keeper = await Keeper.start(core, core ? [home, core.folder] : [home]);
     // The page has to find the server again at the same address after a restart.
     const port = await freePort();
     await mkdir(join(home, "config"));
     // The fake engine keeps its conversations here.
-    if (agents) await mkdir(join(home, "talks"));
+    if (agents !== "none") await mkdir(join(home, "talks"));
     // The server starts what keeps terminals from the login shell's `PATH`. Here there is only the system on it.
     if (!core) await writeFile(join(home, ".profile"), "PATH=/usr/bin:/bin\n");
     await writeFile(join(home, "config/settings.json"), JSON.stringify({ port }));
-    const program = agents ? WITH_FAKE_ENGINE : BINARY;
-    return new Hopper(home, `http://127.0.0.1:${port}`, program, core);
+    const program = agents === "none" ? BINARY : WITH_FAKE_ENGINE;
+    return new Hopper(home, `http://127.0.0.1:${port}`, program, core, keeper);
   }
 
   /** A repository with one commit. */
@@ -185,6 +224,7 @@ export class Hopper {
       stdio: ["ignore", "pipe", "inherit"],
     });
     this.server = server;
+    this.keeper.minds(server.pid);
     await new Promise<void>((done, fail) => {
       server.once("error", fail);
       server.once("exit", () => fail(new Error("the server ended before it listened")));
@@ -209,6 +249,15 @@ export class Hopper {
     return (await promisify(execFile)(this.program, args, { env: this.env() })).stdout.trim();
   }
 
+  /** What a run with a core has of its own: the folders, and the ids of the core, of the server and of all below them. */
+  async own(): Promise<{ folders: string[]; pids: number[] }> {
+    const { stdout } = await promisify(execFile)(CORE ?? "", ["server", "status", "--json"], {
+      env: this.core?.env,
+    });
+    const pids = await withDescendants([JSON.parse(stdout).pid, this.server?.pid ?? 0]);
+    return { folders: [this.home, this.core?.folder ?? ""], pids };
+  }
+
   /** What the file of settings says. */
   async settings(): Promise<unknown> {
     return JSON.parse(await readFile(join(this.home, "config/settings.json"), "utf8"));
@@ -231,25 +280,25 @@ export class Hopper {
 
   async remove(): Promise<void> {
     await this.stop("SIGKILL");
-    await rm(this.home, { recursive: true, force: true });
+    await this.keeper.finish();
   }
 }
 
+type Agents = "none" | "without a core" | "in a core";
+
 export const test = base.extend<{
-  agents: "none" | "without a core" | "in a core";
+  agents: Agents;
   hopper: Hopper;
   complaints: string[];
 }>({
   agents: ["none", { option: true }],
   hopper: async ({ agents }, use) => {
-    const core = agents === "in a core" ? await Core.start() : null;
-    const hopper = await Hopper.make(agents !== "none", core);
+    const hopper = await Hopper.make(agents);
     try {
       await hopper.start();
       await use(hopper);
     } finally {
       await hopper.remove();
-      await core?.stop();
     }
   },
   baseURL: ({ hopper }, use) => use(hopper.url),
