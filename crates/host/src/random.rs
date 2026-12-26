@@ -9,7 +9,7 @@ pub struct SystemRandom;
 impl Random for SystemRandom {
     fn bits(&self) -> u64 {
         let mut bytes = [0_u8; 8];
-        getrandom::getrandom(&mut bytes).expect("the operating system has random bits");
+        getrandom::fill(&mut bytes).expect("the operating system has random bits");
         u64::from_ne_bytes(bytes)
     }
 }
