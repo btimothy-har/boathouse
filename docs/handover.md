@@ -5,8 +5,8 @@ Where the work stands and how to carry on. Update it in the PR that changes it, 
 
 ## Where it stands
 
-Phases 1 to 5 are built, and so are install, upgrade and uninstall. Phase 6, acceptance, is under way.
-[AGENTS.md](../AGENTS.md) says what goes in each folder.
+Phases 1 to 5 are built, and so are install, upgrade and uninstall. Release 0.1.0 is public, by the owner's decision
+ahead of the end of phase 6, acceptance, which is under way. [AGENTS.md](../AGENTS.md) says what goes in each folder.
 
 | Tried | Where |
 | --- | --- |
@@ -35,13 +35,13 @@ talk about prompts.
 
 ## Next step
 
-The acceptance checklist in [plan.md](plan.md), on local builds. Still open there: a planted bug on a real model (2),
+The acceptance checklist in [plan.md](plan.md). Still open there: a planted bug on a real model (2),
 the night (3), the guesses (4), a real phone (5) and the owner's try (9). Item 6 passes with trial
 versions.
 
-The release comes last. The workflow that builds its files is ready ("Releases" in [AGENTS.md](../AGENTS.md)), and the
-tag waits for the owner's yes. Left for it: a clean Mac. Until a release is public, `hopper upgrade` finds nothing to
-download.
+Then what is left of the release checklist: a ticket and an upgrade while an agent works, from the release, on a clean
+Mac and a clean x86-64 Linux machine. 0.1.0 itself was installed in a clean container on arm64 only. How a release is
+made is under "Releases" in [AGENTS.md](../AGENTS.md).
 
 ## What the owner settled
 
