@@ -69,7 +69,7 @@ async function planned(page: Page, hopper: Hopper, criteria: string[]) {
       call("file_ticket", { title: "Add it up", body: "What is 2 + 2?" }),
       call("act_on_ticket", { number: 1, action: "promote" }),
       call("open_job", { job: "kestrel" }),
-      call("assign_ticket", { number: 1, job: "kestrel", text: files }),
+      call("assign_ticket", { number: 1, job: "kestrel", note: files, blueprint: "not_needed" }),
     ]),
   );
   await expect

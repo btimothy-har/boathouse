@@ -83,12 +83,8 @@ impl FromRequestParts<App> for Running {
     }
 }
 
-fn rules(role: Role) -> &'static str {
-    match role {
-        Role::Foreman => include_str!("../prompts/foreman.md"),
-        Role::Operator => include_str!("../prompts/operator.md"),
-    }
-}
+/// An operator has no rules in its system prompt. The first message of a ticket and its tools say them.
+const FOREMAN: &str = include_str!("../prompts/foreman.md");
 
 /// What the person wants to hold from now on, to stand after the role's rules at every turn.
 fn standing_rules(store: &Store, caller: &Caller, floor: &FloorId) -> Result<String, StoreError> {
@@ -112,10 +108,9 @@ fn standing_rules(store: &Store, caller: &Caller, floor: &FloorId) -> Result<Str
 }
 
 /// Or an agent takes what it does not see for something that the repository does not have.
-const ONLY_SOME_FOLDERS: &str = "
+const ONLY_SOME_FOLDERS: &str = "\
 Your checkout may have only some of the repository's folders. `git ls-tree -r --name-only HEAD` lists all files, and
-`git sparse-checkout add FOLDER` brings a folder in.
-";
+`git sparse-checkout add FOLDER` brings a folder in.";
 
 async fn session(
     State(app): State<App>,
@@ -125,24 +120,22 @@ async fn session(
     let role = running.role();
     let (caller, session) = (running.caller.clone(), running.session.clone());
     let machine = std::sync::Arc::clone(&app.crew.machine);
-    let (copy, standing, goes_on) = app
+    let (copy, rules, goes_on) = app
         .store(move |store| {
             let goes_on = store.open_session(&session, &opened.conversation.0, now())?;
-            let (copy, worksite, mut standing) = match &caller {
-                Caller::Operator { agent, .. } => {
-                    let agent = store.agent(agent)?;
-                    (agent.copy, Some(agent.worksite), String::new())
-                }
+            let (copy, rules) = match &caller {
+                Caller::Operator { agent, .. } => (store.agent(agent)?.copy, None),
                 Caller::Foreman { agent, floor } => {
-                    let worksite = store.agent(agent)?.worksite;
-                    (None, Some(worksite), standing_rules(store, &caller, floor)?)
+                    let mut rules = FOREMAN.to_owned();
+                    if machine.has_only_some_folders(&store.agent(agent)?.worksite) {
+                        rules.push_str(&format!("\n{ONLY_SOME_FOLDERS}\n"));
+                    }
+                    rules.push_str(&standing_rules(store, &caller, floor)?);
+                    (None, Some(rules))
                 }
-                Caller::Human => (None, None, String::new()),
+                Caller::Human => (None, None),
             };
-            if worksite.is_some_and(|worksite| machine.has_only_some_folders(&worksite)) {
-                standing.insert_str(0, ONLY_SOME_FOLDERS);
-            }
-            Ok((copy, standing, goes_on))
+            Ok((copy, rules, goes_on))
         })
         .await?;
     let state = match goes_on {
@@ -150,7 +143,7 @@ async fn session(
         false => None,
     };
     Ok(Json(Brief {
-        rules: format!("{}{standing}", rules(role)),
+        rules,
         tools: offered::of(role),
         guards: vec![guard(role, copy.map(|copy| copy.path.into()))],
         state,

@@ -308,13 +308,24 @@ export type SeenHolder =
   | { kind: "foreman"; agent_id: AgentId }
   | { kind: "operator"; job_id: JobId };
 
+export type BlueprintChoice = "needed" | "not_needed";
+
 export interface AssignTicket {
   job_id: JobId;
-  /** What to tell the job. */
+  /**
+   * Where to start. It goes into the first message that Hopper writes for a new ticket. A job that had the ticket before
+   * gets it alone.
+   */
   text?: string | null;
+  /** Standing rules of the worksite, by their number in the scratchpad. The job gets their words with a new ticket. */
+  rules?: number[];
+  /** What holds for this job only, told like the rules. */
+  limits?: string[];
+  /** Whether the job has to file a blueprint before it changes code. Without one that is needed it cannot finish. */
+  blueprint?: BlueprintChoice | null;
   /** Who held the ticket when the sender last read it. Needed when someone else does. */
   seen_holder?: SeenHolder | null;
-  /** As in `FileTicket`. It counts only together with `text`: without words, doing it twice changes nothing. */
+  /** As in `FileTicket`. */
   key?: string | null;
 }
 

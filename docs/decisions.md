@@ -208,8 +208,8 @@ refusing it would make the session send it for ever. The session's transcript ha
 
 ## 37. The roles' rules are files in the server
 
-`crates/server/prompts` has one for each role, and every engine gets the same words when its session opens. They say
-what the server cannot enforce. What it can, it refuses, with words that say what to do instead.
+`crates/server/prompts` has them, and every engine gets the same words. They say what the server cannot enforce. What it
+can, it refuses, with words that say what to do instead. An Operator has no such file (decision 93).
 
 ## 38. A worksite has one open Floor
 
@@ -299,13 +299,13 @@ again. If they cannot be put back, the blueprint is held.
 
 Git can do that for the files it would show, and for nothing else. Ignored files, commits and what is outside the copy
 stay as the checker left them, so its prompt asks it to leave those alone. What an Operator changes during a check is
-undone too, because nobody can tell whose change it was, and its rules say so.
+undone too, because nobody can tell whose change it was, and `end_step` says so.
 
 ## 54. A blueprint's tickets are finished after the blueprint
 
 Otherwise an Operator could finish a ticket whose check is still open, or that failed it. Blocking and releasing stay
-possible, since both say that the work is not done. A blueprint is never needed: the Operator's rules say when to file
-one.
+possible, since both say that the work is not done. Whether a ticket needs a blueprint is chosen when it is assigned
+(decision 93).
 
 ## 55. The new version installs itself, and an install over an old one is the upgrade
 
@@ -403,7 +403,7 @@ whatever is missing before. The command that signs a browser in is `hopper web` 
 
 ## 63. What a rule can say where it is needed stays out of the prompts
 
-The prompts of all roles together are about 12 KB. Hopper says a rule at the moment it is for: with the number of
+The prompts of all roles together are about 9 KB. Hopper says a rule at the moment it is for: with the number of
 updates that wait, with the news that a ticket is finished or an Operator ended, and as a refusal. `close_job` refuses
 once when the Job holds a ticket, has an open blueprint or files that are not committed, and does it at the second call.
 The standing rules in the scratchpad follow the Foreman's rules at every turn.
@@ -597,7 +597,8 @@ makes and removes every checkout.
   repository.
 - **git writes `extensions.worktreeConfig` into the repository for this,** the only thing here that touches the person's
   own configuration. It happens only for a worksite that sets `only`. Their own checkout keeps all its files.
-- **The agent is told** that folders may be missing and how to bring one in, or it would take them for deleted.
+- **The agent is told** that folders may be missing and how to bring one in, or it would take them for deleted. A Foreman
+  reads it in its rules, and an Operator in the answer when it claims a ticket.
 - What an agent writes outside those folders is saved and put back like everything else.
 
 ## 77. How Claude Code runs as an engine
@@ -884,6 +885,25 @@ one summary and the newest posts as they are, where it got the last 50 whole, ho
 The engines have a plan mode of their own, which is off here, and the word "plan" sent models to it. The owner chose
 "blueprint". It is the word everywhere: in the tools, the API, the store and the docs. Nothing reads the old names,
 since no version was released, and a migration carries the store over.
+
+## 93. An Operator starts with a message, not with a prompt
+
+An Operator's prompt told it everything before it had anything to do. Now nothing of ours is in its system prompt, on
+any engine. Its Foreman's first message is what starts it, as one person would brief another, by the owner's decision.
+
+- **Hopper writes that message** from what `assign_ticket` takes: where to start, the rules for this Job, whether a
+  blueprint is needed and how to hand the work in, always in this order. A part with nothing in it is left out. The
+  ticket's text is not in it, since the Operator reads the ticket itself.
+- **A ticket that comes back to the same Job** brings only the Foreman's words. The same Job means one that was told of
+  the ticket and then claimed it. The Foreman is told that its rules and limits were left out.
+- **Standing rules are picked by number** and copied word for word. A Foreman cannot give a note as a rule, or one that
+  was struck.
+- **Whether a blueprint is needed is always chosen.** Without the one that is needed the ticket cannot be finished, and
+  the claim says so again. One that the Job filed before the assignment does not count. The choice is kept with the
+  ticket and the Job, because claiming uses the assignment up.
+- **When the person assigns a ticket in the app** they choose nothing about a blueprint. The part is left out, and the
+  claim reminds the Operator to file one when it changes how something behaves.
+- **Every other rule is where it is used:** in the words of the tool, in its answer, or in the pull request skill.
 
 ## Open
 

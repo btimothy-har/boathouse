@@ -42,7 +42,7 @@ agent runs as the same user and could find it, so the server lets a key do only 
 
 | Path under `/agent/v1/` | Takes | Answers with |
 | --- | --- | --- |
-| `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: the role's rules, tools and guards, and where the agent stands if it goes on |
+| `session` | `Opened`, at the start and whenever the conversation changes | `Brief`: the role's rules if it has any, its tools and guards, and where the agent stands if it goes on |
 | `next` | `Ask`, with the posts it holds that have not entered a turn | `Next`, after at most 25 seconds |
 | `taken` | `Taken` | `{}` |
 | `turn-ended` | `TurnEnded` | `{}` |

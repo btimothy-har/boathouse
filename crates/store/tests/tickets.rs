@@ -6,7 +6,9 @@ mod common;
 use common::*;
 use hopper_domain::Caller::Human;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, Invalid, NotFound};
-use hopper_domain::tickets::{CloseReason, LinkKind, TicketNumber, TicketState, UpdateKind};
+use hopper_domain::tickets::{
+    CloseReason, HandIn, LinkKind, TicketNumber, TicketState, UpdateKind,
+};
 use hopper_domain::{AgentId, JobId};
 use hopper_protocol::*;
 use hopper_store::{Store, TicketFilter};
@@ -440,11 +442,14 @@ fn an_assignment_is_told_undone_and_withdrawn() {
     let to = |n: u64, text: Option<&str>| AssignTicket {
         job_id: JobId::mint(n),
         text: text.map(str::to_owned),
+        rules: vec![],
+        limits: vec![],
+        blueprint: None,
         seen_holder: None,
         key: None,
     };
     let assign = |caller: &hopper_domain::Caller, n, text| {
-        store.assign_ticket(caller, &repo(), number, &to(n, text), 30)
+        store.assign_ticket(caller, &repo(), number, &to(n, text), HandIn::Commit, 30)
     };
     let one = assign(&foreman(1), 1, Some("please")).expect("assign");
     assert_eq!(
@@ -460,7 +465,8 @@ fn an_assignment_is_told_undone_and_withdrawn() {
         .posts(&Human, one.response.ticket.conversation_id, None, None)
         .expect("posts");
     let last = posts.posts.last().expect("a post");
-    assert_eq!((last.text.as_str(), last.change), ("please", None));
+    assert!(last.text.contains("## Where to start\nplease\n"));
+    assert_eq!(last.change, None);
 
     // Something else moves in between. The ticket must not stay with a job that never heard of it.
     let two = assign(&foreman(1), 2, None).expect("assign");

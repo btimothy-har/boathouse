@@ -366,6 +366,44 @@ fn an_operator_is_reminded_of_its_blueprint_when_it_claims_and_not_once_it_has_o
 }
 
 #[test]
+fn an_operator_does_not_finish_without_the_blueprint_that_its_foreman_asked_for() {
+    let job = Job::new();
+    let filed = json!({"title": "More", "body": "Do more."});
+    job.good("foreman", "file_ticket", filed);
+    job.good(
+        "foreman",
+        "act_on_ticket",
+        json!({"number": 2, "action": "promote"}),
+    );
+    let work =
+        |note: &str| json!({"number": 2, "job": "swift", "note": note, "blueprint": "needed"});
+    let (failed, said) = job.call("foreman", "assign_ticket", work(" "));
+    assert!(failed && said.contains("where to start"), "{said}");
+    job.good("foreman", "assign_ticket", work("Start in sum.txt."));
+    let told = job.good("operator", "read_posts", json!({}));
+    for part in [
+        "Please take ticket #2, \"More\".",
+        "on branch job/one.",
+        "## Where to start\nStart in sum.txt.",
+        "File a blueprint before you change any code.",
+        "Commit your work and finish the ticket with the commit. I'll look",
+    ] {
+        assert!(told.contains(part), "{part} is not in: {told}");
+    }
+    let act = |action: &str| json!({"number": 2, "action": action, "text": "Here."});
+    let said = job.good("operator", "act_on_ticket", act("claim"));
+    assert!(said.contains("you cannot finish the ticket"), "{said}");
+    let (failed, said) = job.call("operator", "act_on_ticket", act("finish"));
+    assert!(failed && said.contains("file_blueprint"), "{said}");
+
+    let without =
+        json!({"number": 2, "job": "swift", "note": "Never mind.", "blueprint": "not_needed"});
+    let said = job.good("foreman", "assign_ticket", without);
+    assert!(said.contains("your note alone"), "{said}");
+    job.good("operator", "act_on_ticket", act("finish"));
+}
+
+#[test]
 fn an_operators_question_goes_to_its_foreman_in_the_ticket() {
     let job = Job::new();
     job.good("foreman", "read_posts", json!({}));
@@ -394,11 +432,12 @@ fn a_foreman_starts_with_the_standing_rules_and_is_told_to_look_at_finished_work
         let host = &job.server.host;
         let brief = send(host, "POST", "/agent/v1/session", &[&key], Some(&opened));
         let brief = brief.expect("an answer").json();
-        brief["rules"].as_str().expect("rules").to_owned()
+        brief["rules"].clone()
     };
     let said = rules("foreman");
+    let said = said.as_str().expect("rules");
     assert!(said.ends_with("] Merge on Fridays only.\n") && !said.contains("Swift is fast"));
-    assert!(!rules("operator").contains("Fridays"));
+    assert_eq!(rules("operator"), Value::Null);
 
     let finish = json!({"number": 1, "action": "finish", "text": "All done."});
     job.good("operator", "act_on_ticket", finish);

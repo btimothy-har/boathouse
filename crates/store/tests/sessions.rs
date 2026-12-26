@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden};
 use hopper_domain::deliveries::{COUNT_EVERY_MS, Ending, READ_AT_ONCE, count_line};
-use hopper_domain::tickets::{CloseReason, TicketNumber};
+use hopper_domain::tickets::{CloseReason, HandIn, TicketNumber};
 use hopper_domain::{AgentId, Caller, FloorId, JobId, SessionId, TokenId};
 use hopper_protocol::*;
 use hopper_store::{Ended, NewToken, Next, Store, StoreError, Talk, TokenKind};
@@ -322,13 +322,16 @@ fn a_post_is_for_the_holder_the_named_and_the_assigned() {
     let to = AssignTicket {
         job_id: JobId::mint(2),
         text: Some("Yours.".into()),
+        rules: vec![],
+        limits: vec![],
+        blueprint: None,
         seen_holder: None,
         key: None,
     };
-    let done = store.assign_ticket(&foreman(1), &repo(), number, &to, 50);
+    let done = store.assign_ticket(&foreman(1), &repo(), number, &to, HandIn::Commit, 50);
     let conversation = done.expect("assign").response.ticket.conversation_id;
     let post = read(&store, conversation).pop().expect("a post");
-    assert_eq!(post.text, "Yours.");
+    assert!(post.text.contains("\n\n## Where to start\nYours.\n\n"));
     assert!(
         matches!(&post.receipts[0].agent, Person::Operator { agent_id, .. } if *agent_id == two)
     );
@@ -782,15 +785,18 @@ fn an_assignment_that_is_sent_twice_tells_the_operator_once() {
     let to = AssignTicket {
         job_id: JobId::mint(1),
         text: Some("Yours.".into()),
+        rules: vec![],
+        limits: vec![],
+        blueprint: None,
         seen_holder: None,
         key: Some("k".into()),
     };
-    let assign = |by: &Caller| store.assign_ticket(by, &repo(), number, &to, 50);
+    let assign = |by: &Caller| store.assign_ticket(by, &repo(), number, &to, HandIn::Commit, 50);
     let first = assign(&foreman(1)).expect("assign").response;
     let again = assign(&foreman(1)).expect("again").response;
     assert_eq!(first, again);
     let said = read(&store, first.ticket.conversation_id);
-    assert_eq!(said.iter().filter(|p| p.text == "Yours.").count(), 1);
+    assert_eq!(said.iter().filter(|p| p.text.contains("Yours.")).count(), 1);
     assert_eq!(refused(assign(&Caller::Human)), Conflict);
 }
 

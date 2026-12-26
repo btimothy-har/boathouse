@@ -1,11 +1,12 @@
 //! Does what an agent's tool call says, as that agent. A call that is sent again does nothing twice: what it writes
 //! carries a key made from the session and the call.
 
-use super::posts;
+use super::{ONLY_SOME_FOLDERS, posts};
 use crate::answer::ApiError;
 use crate::{App, now, random};
 use hopper_domain::blueprints::{ItemAnswer, Stage};
 use hopper_domain::fleet::Status;
+use hopper_domain::tickets::BlueprintDuty;
 use hopper_domain::{Caller, FloorId, SessionId, WorksiteKey};
 use hopper_engine::tools::{self as offered, Call, HoldReply, Reply, Where};
 use hopper_engine::wire::ToolResult;
@@ -140,14 +141,23 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             let ticket =
                 store.act_on_ticket_once(caller, &worksite, number, &wanted, Some(&key), now())?;
             let mut said = format!("Ticket {number} is {}.", ticket.state.as_str());
-            if let (TicketAction::Claim, Caller::Operator { agent, .. }) = (wanted.action, caller)
-                && store.blueprints(None, Some(agent), false)?.is_empty()
-            {
-                // A model that read the rules long before the work forgets the blueprint, and then nobody checks it.
-                said.push_str(
-                    " Before you change how something behaves, file a blueprint with file_blueprint: without one \
-                     nobody checks your work.",
-                );
+            if let (TicketAction::Claim, Caller::Operator { agent, .. }) = (wanted.action, caller) {
+                // Said here because a model that read it long before the work forgets it.
+                let has_none = store.blueprints(None, Some(agent), false)?.is_empty();
+                match store.blueprint_duty(caller, &worksite, number)? {
+                    BlueprintDuty::Owed => said.push_str(
+                        " It needs a blueprint: file one with file_blueprint before you change any code. Without one \
+                         you cannot finish the ticket.",
+                    ),
+                    BlueprintDuty::Unsaid if has_none => said.push_str(
+                        " Before you change how something behaves, file a blueprint with file_blueprint: without one \
+                         nobody checks your work.",
+                    ),
+                    _ => {}
+                }
+                if crew.machine.has_only_some_folders(&worksite) {
+                    said.push_str(&format!("\n{ONLY_SOME_FOLDERS}"));
+                }
             }
             Ok(said)
         }
@@ -223,12 +233,20 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
             };
             let to = AssignTicket {
                 job_id: job.id,
-                text: Some(wanted.text),
+                text: Some(wanted.note),
+                rules: wanted.rules,
+                limits: wanted.limits,
+                blueprint: Some(wanted.blueprint),
                 seen_holder: None,
                 key: Some(key),
             };
-            let done = store.assign_ticket(caller, &worksite, wanted.number, &to, now())?;
-            Ok(if done.response.assigned {
+            let hand_in = crew.hand_in(&worksite)?;
+            let done =
+                store.assign_ticket(caller, &worksite, wanted.number, &to, hand_in, now())?;
+            Ok(if done.sent_back {
+                "Assigned. The job had this ticket before, so its operator gets your note alone, without rules and \
+                 limits. Post in the ticket what else it has to know."
+            } else if done.response.assigned {
                 "Assigned. You hear of what happens to it."
             } else {
                 "Not assigned: somebody else holds that ticket. Read it to see who."

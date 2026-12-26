@@ -10,7 +10,7 @@ use hopper_domain::blueprints::{
 };
 use hopper_domain::fleet::JobLevel;
 use hopper_domain::tickets::{
-    CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
+    BlueprintChoice, CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
 use hopper_domain::{AgentId, AttachmentId, FloorId, JobId, SessionId, WorksiteKey};
 use hopper_protocol::*;
@@ -759,7 +759,10 @@ fn examples() -> String {
         "AssignTicket",
         AssignTicket {
             job_id: JobId::mint(1),
-            text: None,
+            text: Some("Start in list.rs.".into()),
+            rules: vec![12],
+            limits: vec!["Leave the API as it is.".into()],
+            blueprint: Some(BlueprintChoice::Needed),
             seen_holder: Some(SeenHolder::Human),
             key: Some("a-key-of-its-own".into()),
         },

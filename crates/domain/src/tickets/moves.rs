@@ -35,6 +35,21 @@ pub enum Action {
     },
 }
 
+/// How a ticket stands with a blueprint of the caller's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum BlueprintDuty {
+    /// Nobody said whether it needs one, and it has none.
+    #[default]
+    Unsaid,
+    NotNeeded,
+    /// It needs one, and none was filed since the ticket was assigned.
+    Owed,
+    /// It has one that is not over.
+    Open,
+    /// It had the one that it needs.
+    Over,
+}
+
 /// Facts the store reads in the same transaction as the ticket.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Facts {
@@ -42,8 +57,7 @@ pub struct Facts {
     pub open_children: Vec<TicketNumber>,
     /// Whether an assignment to the caller's job was withdrawn and not made again.
     pub withdrawn_from_caller: bool,
-    /// Whether it belongs to a blueprint of the caller's that is not over.
-    pub has_blueprint: bool,
+    pub blueprint: BlueprintDuty,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,11 +137,20 @@ pub fn decide(
         }
         Action::Finish => {
             own_hold(ticket, caller)?;
-            if facts.has_blueprint {
-                return Err(Refusal::conflict(format!(
-                    "ticket {number} belongs to your blueprint, which is not finished: end its steps first, or ask \
-                     your foreman to stop it"
-                )));
+            match facts.blueprint {
+                BlueprintDuty::Open => {
+                    return Err(Refusal::conflict(format!(
+                        "ticket {number} belongs to your blueprint, which is not finished: end its steps first, or \
+                         ask your foreman to stop it"
+                    )));
+                }
+                BlueprintDuty::Owed => {
+                    return Err(Refusal::conflict(format!(
+                        "ticket {number} needs a blueprint, and you filed none for it: file one with file_blueprint \
+                         and have its steps checked, or ask your foreman to assign the ticket again without one"
+                    )));
+                }
+                BlueprintDuty::Unsaid | BlueprintDuty::NotNeeded | BlueprintDuty::Over => {}
             }
             (
                 Change {

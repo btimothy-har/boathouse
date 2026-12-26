@@ -55,6 +55,30 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
 }
 
 #[test]
+fn a_role_without_rules_adds_nothing_to_the_system_prompt() {
+    let Some((rig, model)) = support::set_up("") else {
+        return;
+    };
+    let server = StandIn::start();
+    server.has_no_rules();
+    let mut run = rig.run(server, None);
+    let post = run.server.post(&Script::say("Done.").words());
+    assert_eq!(run.end_of(&post).how, Ending::Finished);
+    let turns = turns(&model);
+    let messages = turns[0]["messages"].as_array().expect("messages");
+    let system = messages
+        .iter()
+        .filter(|message| message["role"] == "system");
+    let system: Vec<String> = system.map(words).collect();
+    assert!(!system.is_empty() && !system.concat().contains(RULES));
+    assert!(
+        system
+            .iter()
+            .all(|part| part != "null" && !part.trim().is_empty())
+    );
+}
+
+#[test]
 fn an_agent_whose_conversation_omp_shortens_by_itself_asks_nothing_before_it_knows_where_it_stands()
 {
     let settings = "compaction: {keepRecentTokens: 1, thresholdTokens: 30000}";

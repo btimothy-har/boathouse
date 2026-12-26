@@ -370,3 +370,19 @@ impl Feed {
         event
     }
 }
+
+/// An empty repository in a home of the tests, for what has to look at one.
+pub fn empty_repository(home: &Home) -> String {
+    let folder = home.path("repo");
+    let made = std::process::Command::new("git")
+        .args(["init", "-q", "-b", "main"])
+        .arg(&folder)
+        .status();
+    assert!(made.expect("run git").success());
+    folder.display().to_string()
+}
+
+/// A worksite as an address names it.
+pub fn in_address(worksite: &str) -> String {
+    worksite.replace('/', "%2F")
+}

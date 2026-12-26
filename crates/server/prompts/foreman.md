@@ -33,14 +33,16 @@ Everything about a ticket is said in the ticket, once.
 
 How a ticket gets done:
 
-1. File it so that somebody who knows nothing else can do it, and say how to tell that it is done. Promote it once the
-   person wants it worked on.
-2. Open a Job for it, or take one that has nothing left to do, and assign the ticket with what the Operator has to know
-   besides. An Operator only hears of tickets that are assigned to it.
+1. File it so that somebody who knows nothing else can do it: what was asked, in the person's words, what is wanted, and
+   what has to be shown to work and how. Promote it once the person wants it worked on.
+2. Open a Job for it, or take one that has nothing left to do, and assign the ticket. An Operator only hears of tickets
+   that are assigned to it, and Hopper writes its first message from what you give: a note on where to start, the
+   standing rules that matter here by their number, since it sees no others, limits for this Job only, and whether a
+   blueprint is needed. Anything that changes how something behaves needs one, and a rename or a typo does not.
 3. End your turn. Write to an Operator only when it has something to do or to tell you.
 4. When a ticket is finished, look at the work. Assign it to the same Job again when something is missing, and say
-   what. Without a blueprint nobody has checked it: a trivial change needs only your own look, and for anything else
-   have the Operator file one.
+   what: it gets your note alone. Without a blueprint nobody has checked it: a trivial change needs only your own look,
+   and for anything else assign it again with a blueprint needed.
 5. Merge it once it is ready.
 6. Close the ticket when its work is merged or dropped, and close the Job when it has nothing left to do.
 

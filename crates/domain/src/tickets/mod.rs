@@ -5,6 +5,7 @@
 
 mod assignment;
 mod filing;
+mod first_message;
 mod labels;
 mod moves;
 mod queue;
@@ -19,8 +20,11 @@ pub use filing::{
     DEFAULT_LIST, Family, MAX_BODY, MAX_LIST, MAX_TITLE, NewTicket, body, check_new_parent,
     check_worksite, list_limit, may_edit, parent_for_new, title, waits_for,
 };
+pub use first_message::{BlueprintChoice, FirstMessage, HandIn, limits};
 pub use labels::{LabelColour, MAX_LABEL, MAX_LABELS, label, labels};
-pub use moves::{Action, Change, Decision, Facts, MAX_LINK, MAX_TEXT, decide, link, text};
+pub use moves::{
+    Action, BlueprintDuty, Change, Decision, Facts, MAX_LINK, MAX_TEXT, decide, link, text,
+};
 pub use queue::{QueueMove, arrange};
 pub use release::release_at_session_end;
 pub(crate) use ticket::words;

@@ -68,6 +68,8 @@ pub(crate) trait Machine: Send + Sync {
     ) -> Result<(Removed, Vec<(String, String)>), String>;
     /// The main checkout of the repository a worksite is in, which names the repository from then on.
     fn repository(&self, worksite: &WorksiteKey) -> Result<String, String>;
+    /// Whether that repository has a remote that work is pushed to.
+    fn has_remote(&self, worksite: &WorksiteKey) -> Result<bool, String>;
     /// What a session's environment needs so that git records what it does to that repository. `count` is the
     /// `GIT_CONFIG_COUNT` that the environment has.
     fn recording(
@@ -311,6 +313,10 @@ impl Machine for RealMachine {
         self.in_repository(worksite.as_str(), |_, repository| {
             Ok(repository.main.display().to_string())
         })
+    }
+
+    fn has_remote(&self, worksite: &WorksiteKey) -> Result<bool, String> {
+        self.in_repository(worksite.as_str(), git::has_remote)
     }
 
     fn recording(

@@ -36,6 +36,7 @@ struct State {
     guards: Vec<Guard>,
     reminder: Reminder,
     standing: Option<String>,
+    without_rules: bool,
     /// Paths whose next request is done but not answered.
     lose: Vec<&'static str>,
     down: bool,
@@ -114,6 +115,11 @@ impl StandIn {
     /// What a session that opens from now on hears of where it stands.
     pub fn stands(&self, text: &str) {
         self.lock().standing = Some(text.to_owned());
+    }
+
+    /// Has no rules for the sessions that open from now on.
+    pub fn has_no_rules(&self) {
+        self.lock().without_rules = true;
     }
 
     /// Does what the next request to this path asks, and hangs up instead of answering.
@@ -235,7 +241,7 @@ impl StandIn {
                 self.hear(Heard::Opened(read(body)?));
                 let state = self.lock();
                 write(&Brief {
-                    rules: RULES.to_owned(),
+                    rules: (!state.without_rules).then(|| RULES.to_owned()),
                     tools: tools::of(Role::Foreman),
                     guards: state.guards.clone(),
                     state: state.standing.clone(),
