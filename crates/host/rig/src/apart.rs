@@ -57,7 +57,13 @@ impl Apart {
         vars.insert("TMPDIR".to_owned(), temporary);
         let mut folders = vec![folder.to_owned(), home.to_owned()];
         folders.extend(more.iter().map(|&one| one.to_owned()));
-        Self { folders, vars }.checked()
+        let apart = Self { folders, vars }.checked();
+        for (name, place) in &apart.vars {
+            if name == "HOME" || (name.starts_with("XDG_") && name.ends_with("_HOME")) {
+                std::fs::create_dir_all(place).expect("a folder");
+            }
+        }
+        apart
     }
 
     /// For a test that needs the login service. On Linux that is reached in the person's own folder for sockets, where

@@ -212,7 +212,6 @@ impl Rig {
         let env = Apart::new(&folder, &home, &engines, env).with_services();
         // The files of a login shell may set `PATH` afresh, and the server starts the core with what that shell knows.
         let login = Path::new(&env.vars()["HOME"]);
-        std::fs::create_dir_all(login).expect("a folder");
         let profile = login.join(".profile");
         std::fs::write(profile, format!("PATH='{}'\n", env.vars()["PATH"])).expect("a file");
         let both = home.parent().expect("the folder of both");

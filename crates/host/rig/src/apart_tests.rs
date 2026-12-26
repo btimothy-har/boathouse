@@ -126,6 +126,20 @@ fn no_program_can_be_started_in_a_home_that_is_not_the_tests() {
     let _ = folder.apart().with(&[("HOME", &folder.path("theirs"))]);
 }
 
+/// The keeper refuses a folder that is not there, and an engine may name one that it would make itself.
+#[test]
+fn the_places_that_an_engine_names_are_made_when_they_are_the_tests() {
+    let folder = Folder::new();
+    let own = folder.0.join("own");
+    let state = |sub: &str| [("XDG_STATE_HOME".to_owned(), folder.path(sub))];
+    let _ = Apart::new(&own, &own.join("home"), &[], &state("own/engine/state"));
+    assert!(own.join("engine/state").is_dir());
+    let refused = std::panic::catch_unwind(|| {
+        Apart::new(&own, &own.join("home"), &[], &state("theirs/state"))
+    });
+    assert!(refused.is_err() && !folder.0.join("theirs/state").exists());
+}
+
 /// Linux has the person's own folder for sockets there, because systemd needs it.
 #[test]
 fn a_core_beside_the_persons_has_a_name_of_the_tests() {
