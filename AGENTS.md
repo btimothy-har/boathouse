@@ -17,6 +17,8 @@ Start with [docs/handover.md](docs/handover.md): where the work stands, what is 
 - **The HTTP API, sign-in, the live feed and running the agents** go in `crates/server`.
 - **The command line, install and upgrade** go in `crates/hopper`, the one binary.
 - **A screen** goes in `web`.
+- **A size or distance in a style file** hangs on a named value of `web/src/styles/look.css`, which the settings of a
+  browser turn. A test says which one does not.
 
 `crates/store` and `crates/host` never depend on each other. The server joins them.
 

@@ -1,11 +1,12 @@
 .tabs {
   display: flex;
-  gap: 0.25rem;
+  flex-wrap: wrap;
+  gap: calc(0.25rem * var(--room));
 }
 
 .tabs button {
-  min-height: 2rem;
-  padding: 0 0.75rem;
+  min-height: calc(2rem * var(--control-room));
+  padding: 0 calc(0.75rem * var(--room));
   border: 0;
   border-radius: 0.5rem;
   background: none;
@@ -26,13 +27,13 @@
 .session-about {
   flex: none;
   max-height: 50%;
-  padding: 0.75rem 1.25rem;
+  padding: calc(0.75rem * var(--room)) calc(1.25rem * var(--room));
   overflow-y: auto;
   border-bottom: 1px solid var(--border);
 }
 
 .session-about .ticket-more {
-  margin-top: 0.5rem;
+  margin-top: calc(0.5rem * var(--room));
 }
 
 .session-about dd p {
@@ -40,7 +41,7 @@
 }
 
 .session-line {
-  margin: 0 0 0.75rem;
+  margin: 0 0 calc(0.75rem * var(--room));
   overflow-wrap: anywhere;
 }
 
@@ -55,7 +56,7 @@
 .session-empty,
 .keys {
   margin: 0;
-  padding: 0.5rem 1.25rem;
+  padding: calc(0.5rem * var(--room)) calc(1.25rem * var(--room));
 }
 
 .session-body > .from-the-end {
@@ -66,12 +67,12 @@
 
 .transcript {
   margin: 0;
-  padding: 0.5rem 0;
+  padding: calc(0.5rem * var(--room)) 0;
   list-style: none;
 }
 
 .entry {
-  padding: 0.25rem 1.25rem;
+  padding: calc(0.25rem * var(--room)) calc(1.25rem * var(--room));
 }
 
 .entry-told {
@@ -92,10 +93,10 @@
 .entry pre,
 .screen {
   overflow: auto;
-  margin: 0.25rem 0;
-  padding: 0.625rem 0.75rem;
+  margin: calc(0.25rem * var(--room)) 0;
+  padding: calc(0.625rem * var(--room)) calc(0.75rem * var(--room));
   background: var(--raised);
-  font-size: 0.8125rem;
+  font-size: calc(0.8125rem * var(--text-scale));
 }
 
 .screen pre {
@@ -103,7 +104,7 @@
 }
 
 .entry pre {
-  max-height: 24rem;
+  max-height: calc(24rem * var(--text-scale));
   border-radius: 0.5rem;
 }
 
@@ -115,16 +116,16 @@
 
 .entry time {
   color: var(--muted);
-  font-size: 0.8125rem;
+  font-size: calc(0.8125rem * var(--text-scale));
 }
 
 .notes {
-  padding: 0.5rem 1.25rem;
+  padding: calc(0.5rem * var(--room)) calc(1.25rem * var(--room));
   overflow-y: auto;
 }
 
 .note {
-  padding: 0.5rem 0;
+  padding: calc(0.5rem * var(--room)) 0;
   border-bottom: 1px solid var(--border);
 }
 
@@ -142,6 +143,6 @@
   .entry summary,
   .note summary,
   .tabs button {
-    min-height: 2.75rem;
+    min-height: calc(2.75rem * var(--control-room));
   }
 }
