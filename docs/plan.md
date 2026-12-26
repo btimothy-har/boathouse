@@ -24,7 +24,8 @@ Most failures of a crew of agents come from guessing one of three facts:
 | 6. Acceptance | Everything but the release is ready, tried from local builds. Installing, upgrading and uninstalling from one are part of it | The acceptance checklist below, which ends with the owner trying a local build |
 | 7. Release | A workflow that builds the files for macOS on Apple silicon and Linux, the first release, and installing from it | The release checklist below. It starts with the owner's go-ahead |
 
-The release comes last, by the owner's decision: everything else is ready first.
+The release was to come last. The owner had 0.1.0 released before phase 6 was over, and what is left of both
+checklists still holds.
 
 Three rules hold in every phase:
 
@@ -210,8 +211,8 @@ This ends phase 6. All of it runs on local builds, from `make build` or `make re
 
 ## Release checklist
 
-This ends phase 7. The owner had the workflow prepared ahead of the rest. No tag is pushed and nothing is published
-before the owner has said yes.
+This ends phase 7. Release 0.1.0 did the first two, and the third is open. No tag is pushed and nothing is published
+before the owner has said yes to that release.
 
 1. A GitHub workflow builds the release files for macOS on Apple silicon and for Linux on x86-64 and arm64. It is
    there: "Releases" in [AGENTS.md](../AGENTS.md) says what it does.

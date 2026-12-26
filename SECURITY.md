@@ -10,5 +10,5 @@ If you find a security problem, please report it privately through the "Report a
 repository's Security tab rather than in a public issue. Say what you found and how to reproduce it, and leave out any
 secret or account detail of your own.
 
-Reports are read, but there is no promise about when, or whether, a fix follows. Only the latest commit on `main` is
-looked at.
+Reports are read, but there is no promise about when, or whether, a fix follows. Only the newest release and the latest
+commit on `main` are looked at.
