@@ -214,6 +214,38 @@ test("a wide screen remembers the panel, for Channels and for the Board each", a
   await visit("/#/board", false);
 });
 
+for (const [how, chosen] of [
+  ["nothing chosen", {} as Record<string, string>],
+  ["the largest of both", { "hopper:text": "larger", "hopper:spacing": "roomy" }],
+] as const) {
+  test(`the panel fits at every width with ${how}`, async ({ page, server }, { project }) => {
+    test.skip(project.name === "phone", "the widths are set here");
+    fill(server);
+    await page.addInitScript((held) => {
+      for (const [name, value] of Object.entries(held)) localStorage.setItem(name, value);
+    }, chosen);
+    for (const path of ["channels/1", "board"]) {
+      for (const shows of ["list", "ag_1"]) {
+        await page.goto(`/#/${path}?agents=${shows}`);
+        // Linux's font is wider than a Mac's, so it is tried with a wide one.
+        await page.addStyleTag({
+          content: 'body { font-family: Verdana, "DejaVu Sans", sans-serif !important; }',
+        });
+        await expect(panel(page).locator(".loading")).toHaveCount(0);
+        for (const width of [320, 393, 768, 900, 1089, 1280]) {
+          await page.setViewportSize({ width, height: 800 });
+          const at = `${path} ${shows} at ${width} px`;
+          await expectToFit(page, at);
+          const over = await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+          expect(over, `${at} scrolls sideways`).toBeLessThanOrEqual(0);
+        }
+      }
+    }
+  });
+}
+
 test("on a narrow window the list of channels gives way", async ({ page, server }, { project }) => {
   test.skip(project.name === "phone", "a phone is narrower still");
   await page.setViewportSize({ width: 900, height: 800 });
@@ -370,18 +402,27 @@ test("on a phone the channel's name stays whole beside the toggle", async ({ pag
       expect(cut, `${channel} ${what}`).toBeLessThanOrEqual(0);
     }
   };
-  for (const width of [393, 360, 320]) {
-    await page.setViewportSize({ width, height: 700 });
-    await whole(names, `at ${width} px`);
-  }
-  // With everything a sixth larger, as a roomier look would have it. A long name may then be cut.
+  const widths = async (how: string, narrowest: number = names.length) => {
+    for (const width of [393, 384, 360, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      await whole(
+        names.slice(0, width === 320 ? narrowest : names.length),
+        `at ${width} px, ${how}`,
+      );
+    }
+  };
+  await widths("nothing chosen");
+  // Where the names have the room beside them, the bar stays one row.
+  await page.goto("/#/channels/1");
+  const bar = await page.locator(".page-head").first().boundingBox();
+  expect(bar?.height).toBeLessThan(70);
   await page.addInitScript(() => {
-    addEventListener("DOMContentLoaded", () => {
-      document.documentElement.style.fontSize = "115%";
-    });
+    localStorage.setItem("hopper:text", "larger");
+    localStorage.setItem("hopper:spacing", "roomy");
   });
   await page.reload();
-  await whole(names.slice(0, 2), "at 320 px, set larger");
+  // There a long name has a row to itself but for the way back and the tile, and may still be cut.
+  await widths("the largest of both", 2);
   // Narrow or not, a screen reader hears the words.
   await expect(page.getByRole("button", { name: "Agents 1 waiting for you" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Foreman · Working" })).toBeVisible();

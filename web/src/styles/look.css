@@ -25,6 +25,8 @@
   --beside-board: clamp(24rem, 40%, 38rem);
   --beside-channels: clamp(22rem, 34%, 36rem);
   --beside-over: 26rem;
+  /* The agents' panel where the list of channels gives way to it. */
+  --beside-docked: minmax(20rem, 45%);
 }
 
 :root[data-text="small"] {

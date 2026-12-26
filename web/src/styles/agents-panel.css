@@ -2,7 +2,7 @@
 .agents-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: calc(0.375rem * var(--room));
 }
 
 .agents-toggle[aria-pressed="true"] {
@@ -14,7 +14,20 @@
 .channel-tools {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: calc(0.5rem * var(--room));
+}
+
+/* A channel's name comes first: its tools move under it only when the name needs their room. */
+.page-head:has(.channel-tools) h1 {
+  flex-basis: auto;
+  /* What stands before the name stays beside it, however long it is. */
+  max-width: calc(100% - 4.75rem * var(--text-scale));
+}
+
+/* Beside an open ticket the Board is narrow. */
+.board-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .agents-panel[hidden] {
@@ -38,9 +51,9 @@
 .agents-panel .page-back {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
-  margin-left: -0.5rem;
+  width: calc(2rem * var(--text-scale));
+  height: calc(2rem * var(--text-scale));
+  margin-left: calc(-0.5rem * var(--room));
   color: var(--text);
 }
 
@@ -81,7 +94,7 @@
 /* No room for three columns: the list of channels gives way, so that the panel never covers the channel. */
 @media (min-width: 48rem) and (max-width: 68rem) {
   .channels-split.open.with-agents {
-    grid-template-columns: minmax(0, 1fr) minmax(20rem, 45%);
+    grid-template-columns: minmax(0, 1fr) var(--beside-docked);
   }
 
   .channels-split.with-agents > .beside {
@@ -110,14 +123,14 @@
 
   /* The channel's name comes first: the toggle is its icon, with the number on a corner of it. */
   .channel-tools {
-    gap: 0.5rem;
+    gap: calc(0.5rem * var(--room));
   }
 
   .agents-toggle {
     position: relative;
     justify-content: center;
-    width: 2.75rem;
-    min-height: 2.75rem;
+    width: calc(2.75rem * var(--text-scale));
+    min-height: calc(2.75rem * var(--text-scale));
     padding: 0;
   }
 
@@ -129,15 +142,15 @@
 
   /* The icon steps out from under the number. */
   .agents-toggle:has(.unread) svg {
-    translate: -0.25rem 0.25rem;
+    translate: calc(-0.25rem * var(--text-scale)) calc(0.25rem * var(--text-scale));
   }
 
   /* The panel fills the screen, so it has its own way out. */
   .agents-panel .page-back,
   .agents-panel .page-close {
     display: grid;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: calc(2.75rem * var(--text-scale));
+    height: calc(2.75rem * var(--text-scale));
   }
 }
 
@@ -145,8 +158,8 @@
 @media (max-width: 23.99rem) {
   /* A dot alone is too small to tap, so the room around it counts, without moving anything. */
   .channel-tools a.presence {
-    margin: -1rem -0.5rem;
-    padding: 1rem 0.5rem;
+    margin: calc(-1rem * var(--room)) calc(-0.5rem * var(--room));
+    padding: calc(1rem * var(--room)) calc(0.5rem * var(--room));
   }
 
   .channel-tools .presence-word {
