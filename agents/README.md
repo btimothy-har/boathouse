@@ -21,7 +21,7 @@ Each engine's folder has two halves, and neither names or uses anything in anoth
 - `adapter` is TypeScript that runs inside the engine, which loads it as it is, so it has no build. Check it with
   `pnpm install && pnpm check` in its folder.
 
-`install-latest.sh` beside them puts the newest version of the engine on a machine of GitHub's, for the daily tests.
+`pinned` beside them has the exact version of the engine that CI tests with. A person's own may be newer or older.
 
 The tests run the real engine with a stand-in for its model, and are skipped where the engine is missing. Every engine
 gets the same ones, of the contract and in the binary as it ships, and has its own for what only it does.

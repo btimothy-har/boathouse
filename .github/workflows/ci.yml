@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
@@ -17,6 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The merge of a pull request, and main below it.
+          fetch-depth: 2
+          persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -35,3 +40,32 @@ jobs:
             web/pnpm-lock.yaml
             agents/*/adapter/pnpm-lock.yaml
       - run: make check
+
+      # The engines' tests with the real programs, when a pull request moves a pin or somebody starts this by hand.
+      - name: See whether a pin moved
+        id: pins
+        if: github.event_name != 'push'
+        run: |
+          moved=$(git diff --name-only HEAD^1 -- 'agents/*/pinned/' crates/host/pinned/)
+          if [[ -n $moved || $GITHUB_EVENT_NAME == workflow_dispatch ]]; then echo "run=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Install the pinned programs
+        if: steps.pins.outputs.run
+        run: |
+          for each in agents/*/pinned; do
+            npm ci --prefix "$each"
+            npm ls --prefix "$each"
+            echo "$PWD/$each/node_modules/.bin" >> "$GITHUB_PATH"
+          done
+          crates/host/pinned/install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # One of the tests installs Hopper as a service of the user.
+      - name: Let the user have services
+        if: steps.pins.outputs.run
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: make engines
+        if: steps.pins.outputs.run
+        env:
+          # Some engines need a lot of memory for every agent.
+          RUST_TEST_THREADS: 2
