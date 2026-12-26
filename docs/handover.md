@@ -97,7 +97,17 @@ is red stays open and shows what the new version broke, while main keeps the old
 decides only what is tested: Hopper runs the version that is on the person's machine.
 
 They start a core of their own, use homes of their own and never call a real model. A core, agents and settings that are
-there already are left alone. `crates/host/rig/keeper.sh` stops their core when they end, also when they are killed.
+there already are left alone, also on the machine that runs the Hopper you work with:
+
+- **One way to start a program.** Hopper, the core and the system's service manager start from an empty environment. It
+  is `Apart` that builds it from the test's own folder: `crates/host/rig/src/apart.rs`, and for the web app
+  `web/tests/real/apart.ts`. Only `PATH` is inherited, and on Linux `XDG_RUNTIME_DIR` where a test needs systemd. The
+  core has a name of the test's own there. `make layout` refuses a test that starts one of them in another way.
+- **What leads out is refused.** A home, a folder for state or a socket outside of the test's folders stops the test
+  before a program starts, and so do settings that name no port, since a server would then take 7430.
+- **The end of a test.** `crates/host/rig/keeper.sh` stops the core when a test ends, also when it is killed. It refuses
+  an environment that is not the test's own as well.
+- **No core at all.** The web app's tests without a core have only `/usr/bin:/bin` on the `PATH`, in a login shell too.
 
 - **Another binary:** `HOPPER_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` in `web`.
 - **An upgrade between two releases on a clean machine:** put the test program of `hopper-omp` there, and set

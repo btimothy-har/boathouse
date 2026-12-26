@@ -38,7 +38,12 @@ impl Folder {
         ];
         for name in ["HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "HOPPER_HOME"] {
             all.push((name, String::new()));
-            for sub in ["theirs", "own/link", "own/../theirs"] {
+            for sub in [
+                "theirs",
+                "own/link",
+                "own/../theirs",
+                "own/gone/../../theirs",
+            ] {
                 all.push((name, self.path(sub)));
             }
         }
