@@ -302,9 +302,8 @@ struct StepResult {
     result: String,
 }
 
-/// Takes out the blank fields that a call does not need. Models fill in what they mean to leave out, and airport
-/// refused their calls for it (its issue 17). An edit keeps them: there they empty a text, or take a ticket from its
-/// parent.
+/// Takes out the blank fields that a call does not need. Models fill in what they mean to leave out, and a
+/// call should not be refused for it. An edit keeps them: there they empty a text, or take a ticket from its parent.
 fn without_blanks(tool: &Tool, mut arguments: Value) -> Value {
     let is_needed = |name: &str| {
         let needed = tool.parameters["required"].as_array();

@@ -1,4 +1,4 @@
-//! The ticket rules as a board uses them, case by case. Most cases come from airport's `tickets-*.test.ts`.
+//! The ticket rules as a board uses them, case by case.
 
 mod board;
 
@@ -73,8 +73,8 @@ fn nobody_else_moves_a_held_ticket() {
 
 #[test]
 fn a_late_action_is_refused_and_never_becomes_a_claim() {
-    // Airport's clients sent the state they believed the ticket was in. A foreman's note on a claimed ticket that
-    // had just been released arrived as "claimed", and claimed the ticket for the foreman.
+    // If callers sent the state they believe a ticket is in, a foreman's note on a claimed ticket that was just
+    // released would arrive as "claimed", and claim the ticket for the foreman.
     let mut board = Board::new();
     let ticket = board.held_by_job_one("moved on");
     board
@@ -273,7 +273,7 @@ fn promoted_tickets_go_on_top_and_released_ones_go_back_to_their_place() {
     let (a, b, c) = (board.ready("a"), board.ready("b"), board.ready("c"));
     assert_eq!(board.queue(), [c, b, a]);
 
-    // Airport gave b its old rank 2 back beside whichever ticket held rank 2 by then.
+    // b must not get its old rank 2 back beside whichever ticket holds rank 2 by then.
     board
         .act(&operator(1), b, Action::Claim, "")
         .expect("claim");
@@ -408,7 +408,7 @@ fn an_undelivered_assignment_is_undone_whatever_happened_to_other_tickets() {
     else {
         panic!("nobody holds it");
     };
-    // In airport this promotion moved the ticket down a rank, and the undo below was then skipped.
+    // This promotion moves the ticket down a rank, which must not stop the undo below.
     board.ready("something else");
     assert!(board.undo(ticket, &second.undo));
     assert_eq!(board.assigned_job(ticket), Some(board::job(1)));
@@ -461,8 +461,8 @@ fn a_session_end_frees_its_tickets_and_keeps_another_jobs_assignment() {
 
 #[test]
 fn any_job_in_the_worksite_may_claim_a_ticket_assigned_to_another() {
-    // An open question carried over from airport (its issue 390): an assignment is guidance, and a claim by someone
-    // else uses it up. This test is here so that a change of mind is a visible change.
+    // An open question: an assignment is guidance, and a claim by someone else uses it up. This test is here so that
+    // a change of mind is a visible change.
     let mut board = Board::new();
     let ticket = board.ready("meant for job one");
     board.assign(&foreman(1), ticket, 1, None).expect("assign");

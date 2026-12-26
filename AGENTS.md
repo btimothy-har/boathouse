@@ -31,7 +31,6 @@ Start with [docs/handover.md](docs/handover.md): where the work stands, what is 
 - Only `crates/host` names Herdr, and it speaks to Herdr's core alone. Nothing may need the Herdr app.
 - Only `crates/store` uses SQLite.
 - `crates/domain` builds with no dependency.
-- Airport's names stay out of the code. A comment may say what airport did when that explains a choice.
 
 ## How we write code here
 
@@ -46,16 +45,16 @@ Start with [docs/handover.md](docs/handover.md): where the work stands, what is 
 
 ## Glossary
 
-| Word | Meaning | In airport |
-| --- | --- | --- |
-| Worksite | A repository, or a folder in one, that tickets belong to | place |
-| Floor | One run of a Foreman over a worksite. Only the code says it: people read "Foreman" | tower |
-| Foreman | The agent that files, orders and hands out tickets | controller |
-| Job | One piece of work with its own copy of the repository | flight |
-| Operator | The agent in a Job | pilot |
-| Plan | An Operator's plan for its Job | flight plan |
-| Checker | The agent that checks a Job's work | validator |
-| Scratchpad | The notes of a worksite's Foremen, kept from one to the next | scratchpad |
-| Human | You, on the wire | human |
+| Word | Meaning |
+| --- | --- |
+| Worksite | A repository, or a folder in one, that tickets belong to |
+| Floor | One run of a Foreman over a worksite. Only the code says it: people read "Foreman" |
+| Foreman | The agent that files, orders and hands out tickets |
+| Job | One piece of work with its own copy of the repository |
+| Operator | The agent in a Job |
+| Plan | An Operator's plan for its Job |
+| Checker | The agent that checks a Job's work |
+| Scratchpad | The notes of a worksite's Foremen, kept from one to the next |
+| Human | You, on the wire |
 
 Branches that Hopper makes start with `job/`.

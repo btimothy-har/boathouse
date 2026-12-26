@@ -1,8 +1,7 @@
 //! Tickets: what each state means and who may change it.
 //!
-//! A ticket's conversation is not here. Airport carried notes as "an update that keeps the state", and a note that
-//! arrived just after the ticket moved could claim it for whoever wrote the note. In Hopper talking is a post in
-//! the ticket's conversation, and only an [`Action`] changes a ticket.
+//! A ticket's conversation is not here. Talking is a post in that conversation, and only an [`Action`] changes a
+//! ticket. A note that was also an update could claim a ticket for whoever wrote it, if the ticket moved just before.
 
 mod assignment;
 mod filing;

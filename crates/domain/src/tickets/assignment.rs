@@ -125,8 +125,8 @@ pub struct Undone {
 
 /// Puts back what an assignment replaced, unless the ticket has been claimed or assigned again since.
 ///
-/// Airport compared the ticket's last change time instead. Promoting any other ticket changed that time, so the undo
-/// was skipped and the ticket stayed assigned to a job that never heard of it.
+/// The ticket's last change time would not do. Promoting any other ticket changes that too, so the undo would be
+/// skipped and the ticket would stay assigned to a job that never heard of it.
 pub fn undo_assignment(ticket: &Ticket, undo: &Undo) -> Option<Undone> {
     let current = ticket.assignment.as_ref()?;
     (current.serial == undo.serial).then(|| Undone {

@@ -30,7 +30,8 @@ stand-in models.
 
 Agents of both engines are told of the code rules in `crates/engine/rules` (decision 89). In Claude Code an edit
 waits for Haiku, 1 to 3 seconds in ten edits on the real model. They have three skills and a devil's advocate as
-well (decision 90). No real model has used those here yet. Airport's system prompt waits for the talk about prompts.
+well (decision 90). No real model has used those here yet. Rules on engineering in general wait for the
+talk about prompts.
 
 ## Next step
 
@@ -104,10 +105,10 @@ there already are left alone.
 
 ## Traps
 
-- **Notify after the commit, and read the feed from the table.** Airport sent events from memory, and two writes could
-  arrive the wrong way round.
-- **A timeout has to stop the whole process group.** Airport stopped only the program, so its children went on writing
-  into a folder being removed. In a container without an init process, dead children linger and the stop takes its full
+- **Notify after the commit, and read the feed from the table.** Events sent from memory could arrive the wrong
+  way round.
+- **A timeout has to stop the whole process group.** If only the program is stopped, its children go on writing into
+  a folder being removed. In a container without an init process, dead children linger and the stop takes its full
   grace period. That is why that test sets a short one.
 - **macOS's temporary folder is behind a link,** so paths that git reports can differ from the ones a test made. It is
   also long, and a socket's path may have 103 bytes.

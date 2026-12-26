@@ -4,8 +4,7 @@ Hopper runs a crew of coding agents on one repository and gives you one place to
 Foreman hands them out, and each Operator works alone in its own copy of the repository, called a Job. Agents run
 headless. You follow them in the browser and talk to them there or in your terminal.
 
-**There is no release yet.** It runs from a local build, on macOS and Linux, and is being tried before the first one. It
-takes the parts of [airport](https://github.com/btimothy-har/airport) that held up and rebuilds the rest.
+**There is no release yet.** It runs from a local build, on macOS and Linux, and is being tried before the first one.
 
 ## What is here
 
