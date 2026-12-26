@@ -145,15 +145,16 @@ conversation.
 - An archived channel can be read but takes no posts.
 - A post is for the agent that holds the ticket or finished it, the agent whose direct line it is, every agent in
   `mentions`, and in a ticket the Foreman of its worksite. In a channel that Foreman gets every post of the person.
-  Without a Foreman such a post has no receipt, and the next Foreman gets it. Each has a receipt on the post:
+  What the person wrote in either while no Foreman was there has no receipt, and the next Foreman gets it, but not
+  what it did to a ticket. Each has a receipt on the post:
   `posted`, then `taken` once it entered a turn of the agent or the agent read it with its tool, then `answered`.
   Everybody else only sees it as unread. Naming an agent that cannot read the conversation is refused.
 - When a turn ends, it answers every post that the agent read in it. Where the agent wrote nothing in the conversation
   meanwhile, its last words are added there as its post. In a ticket they are for its Foreman, and otherwise for
   nobody. A Foreman is only told how many posts wait, and those it answers by writing in the conversation after it
   read them.
-- `unanswered` counts the person's posts in a conversation of which no receipt is `answered`. In a channel it counts
-  those that no Foreman has had yet too.
+- `unanswered` counts the person's posts in a conversation of which no receipt is `answered`. In a channel and a
+  ticket it counts those that no Foreman has had yet too.
 - A question is a post like any other: a Foreman asks the person in a channel, and an Operator asks its Foreman in the
   ticket.
 

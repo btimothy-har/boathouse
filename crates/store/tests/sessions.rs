@@ -697,6 +697,62 @@ fn a_new_floor_hears_of_what_no_foreman_has_read_in_the_channels() {
 }
 
 #[test]
+fn a_new_floor_hears_of_what_the_person_wrote_in_a_ticket_while_no_foreman_was_there() {
+    let folder = Folder::new();
+    let store = folder.open();
+    crew(&store);
+    let boss = floor_agent(3);
+    let wanted = FileTicket {
+        worksite: other(),
+        ..wanted("t")
+    };
+    let filed = store.file_ticket(&Caller::Human, &wanted, 7, 200);
+    let filed = filed.expect("file");
+    let line = filed.conversation_id;
+    let say = |text, to: &[AgentId]| post(&store, &Caller::Human, line, text, to);
+    let session = start(&store, 1, &boss).expect("start");
+    store.take_new(&session, "r1", 300).expect("read");
+    say("read", &[]);
+    store.take_new(&session, "r2", 300).expect("read");
+    say("left", &[]);
+    say("left for you", std::slice::from_ref(&boss));
+    for agent in [AgentId::mint(5), AgentId::mint(6), boss] {
+        store
+            .close_agent(&Caller::Human, &agent, None, 310)
+            .expect("end");
+    }
+    say("nobody there", &[]);
+    // What it did to the ticket is on the board, for whoever looks.
+    let promote = act(TicketAction::Promote { rank: None }, "Go on.");
+    store
+        .act_on_ticket(&Caller::Human, &other(), filed.number, &promote, 320)
+        .expect("promote");
+    assert_eq!(unanswered(&store, line), 4);
+
+    let next_boss = floor_agent(9);
+    store
+        .open_floor(
+            &Caller::Human,
+            &other(),
+            (&FloorId::mint(9), &next_boss),
+            330,
+        )
+        .expect("open");
+    let session = start(&store, 2, &next_boss).expect("start");
+    // It was said to the foreman itself, so it comes whole.
+    assert_eq!(
+        next(&store, &session, &[], "m1"),
+        pair("m1", "left for you")
+    );
+    let (page, left) = store.take_new(&session, "r3", 340).expect("read");
+    let texts: Vec<_> = page.into_iter().map(|post| post.text).collect();
+    assert_eq!(
+        (texts, left),
+        (vec!["left".into(), "nobody there".into()], 0)
+    );
+}
+
+#[test]
 fn a_post_reaches_whoever_finished_the_ticket_until_it_is_closed() {
     let folder = Folder::new();
     let store = folder.open();

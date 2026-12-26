@@ -59,7 +59,8 @@ pub(crate) fn open_direct_line(
     Ok(())
 }
 
-/// Puts before a foreman what the person wrote in its worksite's channels and no foreman there has read.
+/// Puts before a foreman what the person wrote in its worksite's channels and tickets and no foreman there has read.
+/// What the person did to a ticket is on the board.
 pub(crate) fn catch_up(
     tx: &Transaction<'_>,
     worksite: &WorksiteKey,
@@ -67,7 +68,8 @@ pub(crate) fn catch_up(
     now: i64,
 ) -> Result<()> {
     let theirs = "FROM posts s JOIN conversations c ON c.id = s.conversation_id
-         WHERE c.worksite = ?1 AND c.channel IS NOT NULL AND c.archived_at IS NULL AND s.author_kind = 'human'";
+         WHERE c.worksite = ?1 AND c.agent_id IS NULL AND c.archived_at IS NULL AND s.author_kind = 'human'
+           AND s.change IS NULL";
     let of_the_worksite = "SELECT a.id FROM agents a JOIN floors d ON d.id = a.floor_id
          WHERE d.worksite = ?1 AND a.kind = 'foreman'";
     let left: Vec<i64> = tx
