@@ -1,7 +1,7 @@
 ---
 name: pull-request
-description: "Use when you open or update a GitHub pull request, when its build fails, or when somebody commented on it:
-what to look at first, writing the title and body, putting a failed check right, and checking what a reviewer says" ---
+description: "Use when you open or update a GitHub pull request, when its build fails, or when somebody commented on it: what to look at first, writing the title and body, putting a failed check right, and checking what a reviewer says"
+---
 
 # Pull requests
 
