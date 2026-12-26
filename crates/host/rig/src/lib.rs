@@ -24,6 +24,7 @@ pub use server::{Agent, Answer, Server};
 pub use two_engines::two_engines;
 pub use upgrade::upgrade;
 
+use hopper_fake_engine::real::is_required;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -142,8 +143,8 @@ impl Rig {
         let found = Command::new("herdr-core").arg("--version").output();
         if !found.is_ok_and(|out| out.status.success()) {
             assert!(
-                std::env::var_os("HOPPER_REQUIRE_CORE").is_none(),
-                "HOPPER_REQUIRE_CORE is set and there is no herdr-core"
+                !is_required("HOPPER_REQUIRE_CORE"),
+                "a core is required and there is no herdr-core"
             );
             eprintln!("skipped: herdr-core is not installed");
             return None;
@@ -361,6 +362,18 @@ pub fn programs_in(folder: &Path) -> Vec<u32> {
     }
     found.sort_unstable();
     found
+}
+
+/// The same, once none came or went for a moment. A git of the agent or of the server is soon gone.
+pub fn lasting_programs_in(folder: &Path) -> Vec<u32> {
+    let mut before = programs_in(folder);
+    until("programs that stay", || {
+        std::thread::sleep(Duration::from_millis(500));
+        let now = programs_in(folder);
+        let is_same = now == before;
+        before.clone_from(&now);
+        is_same.then_some(now)
+    })
 }
 
 /// As a crash would, or somebody else's `kill -9`. One that ended by itself meanwhile, such as a git of the server, is

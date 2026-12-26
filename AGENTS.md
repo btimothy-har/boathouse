@@ -28,6 +28,7 @@ The tests need Chrome or another browser of its family. `make check` is what CI 
 make layout  # only the boundaries between the folders
 make web     # only the web app
 make adapter # only the engines' adapters
+make engines # the engines' tests with the real programs. CI runs it every day, not on a PR
 make build   # the binary with the web app inside, in target/release/hopper
 make release # the release file for this machine, in target/release-files. Uploads nothing
 make wire    # after changing crates/protocol: the examples the web app's types are checked against

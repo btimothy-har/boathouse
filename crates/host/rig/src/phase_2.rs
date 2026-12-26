@@ -1,5 +1,5 @@
 use crate::server::Agent;
-use crate::{Rig, Server, kill, programs_in, until};
+use crate::{Rig, Server, kill, lasting_programs_in, programs_in, until};
 use hopper_fake_engine::{Script, Step};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ pub fn phase_2(rig: &Rig) {
             scope.spawn(move || job.answers(&hello(n)));
         }
     });
-    let running: Vec<Vec<u32>> = folders.iter().map(|f| programs_in(f)).collect();
+    let running: Vec<Vec<u32>> = folders.iter().map(|f| lasting_programs_in(f)).collect();
     assert!(running.iter().all(|pids| !pids.is_empty()), "{running:?}");
 
     // The first has work that nobody saved, the second dies, and the third is busy when the server dies.
@@ -63,7 +63,8 @@ pub fn phase_2(rig: &Rig) {
     });
     for n in [0, 2, 4] {
         jobs[n].reaches(READY);
-        assert_eq!(programs_in(&folders[n]), running[n], "it was left alone");
+        let now = lasting_programs_in(&folders[n]);
+        assert_eq!(now, running[n], "it was left alone");
         jobs[n].answers(&format!("still here, {}", NAMES[n]));
     }
     server.agent(&floor_id(&server)).answers("the floor too");

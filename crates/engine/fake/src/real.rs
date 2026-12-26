@@ -12,6 +12,14 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+/// Whether a test that cannot run is to fail, not to be skipped. `HOPPER_REQUIRE_ALL=1` says so for every one of them,
+/// and the variable `name` for whatever needs one thing.
+pub fn is_required(name: &str) -> bool {
+    [name, "HOPPER_REQUIRE_ALL"]
+        .iter()
+        .any(|one| std::env::var_os(one).is_some())
+}
+
 /// Where the engine's program is, or `None` on a machine without it. The variable `required` turns that into a failure.
 pub fn program(name: &str, required: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
@@ -19,7 +27,7 @@ pub fn program(name: &str, required: &str) -> Option<PathBuf> {
         .map(|dir| dir.join(name))
         .find(|program| program.is_file());
     assert!(
-        found.is_some() || std::env::var_os(required).is_none(),
+        found.is_some() || !is_required(required),
         "{name} is not on the PATH"
     );
     found
@@ -35,7 +43,7 @@ pub fn folder(prefix: &str) -> PathBuf {
     for part in ["work", "files", "home", "tmp"] {
         fs::create_dir_all(folder.join(part)).expect("a folder");
     }
-    git(&folder.join("work"), &["init", "-q"]);
+    git(&folder.join("work"), &["init", "-q", "-b", "main"]);
     folder.canonicalize().expect("a real path")
 }
 

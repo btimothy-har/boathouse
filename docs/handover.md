@@ -76,8 +76,8 @@ Merge main into your branch before you ask for a merge. Two green PRs can still 
 
 ## Tests that skip themselves
 
-CI has no omp, no Claude Code and no Herdr core, and maybe no login service. The tests that need one skip themselves
-there, so run them by hand. These settings turn a skip into a failure:
+The check on a PR has no omp, no Claude Code and no Herdr core, and maybe no login service. The tests that need one skip
+themselves there, so run them by hand. These settings turn a skip into a failure:
 
 | Needs | Run |
 | --- | --- |
@@ -86,6 +86,11 @@ there, so run them by hand. These settings turn a skip into a failure:
 | omp | `HOPPER_REQUIRE_OMP=1 make test`, with the first one for the built server |
 | launchd, or systemd that runs for the user | `HOPPER_REQUIRE_SERVICE=1 make test`. On Linux it needs `XDG_RUNTIME_DIR` |
 | Herdr's core, in a browser | `HOPPER_TEST_CORE=$(which herdr-core) pnpm check:real` in `web` |
+
+`make engines` runs the tests of every engine, where all of these have to be there. The workflow `Daily` does that every
+day on a machine of GitHub's, with the newest version of each program, so it can fail with no change here. It says at
+its start which versions it has. Start it by hand with `gh workflow run daily.yml`. An engine's folder and `crates/host`
+each have an `install-latest.sh` for it.
 
 They start a core of their own, use homes of their own and never call a real model. A core, agents and settings that are
 there already are left alone.

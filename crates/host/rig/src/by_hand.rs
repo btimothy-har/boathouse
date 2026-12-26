@@ -1,4 +1,4 @@
-use crate::{Agent, Rig, kill, programs_in, until, until_or};
+use crate::{Agent, Rig, kill, lasting_programs_in, programs_in, until, until_or};
 use hopper_engine::Command;
 use hopper_fake_engine::Script;
 use hopper_fake_engine::terminal::Terminal;
@@ -87,14 +87,14 @@ pub fn by_hand(rig: &Rig) {
 
     // Leaving leaves the agent as it is, and coming back is the same command.
     let own = rig.floor_folder().expect("a checkout");
-    let working = programs_in(&own);
+    let working = lasting_programs_in(&own);
     terminal.press("\x1c");
     let said = ends(&mut terminal);
     assert!(
         said.contains("goes on. `hopper open` brings you back"),
         "{said}"
     );
-    assert_eq!(programs_in(&own), working);
+    assert_eq!(lasting_programs_in(&own), working);
     let mut terminal = types(rig, &rig.repository, &["open"]);
     has_it_say(&mut terminal, &floor, "typed three");
 

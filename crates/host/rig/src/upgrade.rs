@@ -1,4 +1,5 @@
-use crate::{Rig, Server, programs_in, until, until_or};
+use crate::{Rig, Server, lasting_programs_in, programs_in, until, until_or};
+use hopper_fake_engine::real::is_required;
 use hopper_fake_engine::{Script, Step};
 use serde_json::json;
 use std::process::Command;
@@ -18,10 +19,9 @@ fn has_service(rig: &Rig) -> bool {
             .output()
     };
     let found = asked.is_ok_and(|out| out.status.success());
-    let is_required = std::env::var_os("HOPPER_REQUIRE_SERVICE").is_some();
     assert!(
-        found || !is_required,
-        "HOPPER_REQUIRE_SERVICE is set and there is no login service"
+        found || !is_required("HOPPER_REQUIRE_SERVICE"),
+        "a login service is required and there is none"
     );
     if !found {
         eprintln!("skipped: this user has no login service");
@@ -91,7 +91,7 @@ pub fn upgrade(rig: &Rig) {
     };
     let folder = job.folder();
     // Before the turn, whose own commands come and go.
-    let running = programs_in(&folder);
+    let running = lasting_programs_in(&folder);
     assert!(!running.is_empty());
     let steps = [
         act("claim", ""),
