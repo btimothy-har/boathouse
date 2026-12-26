@@ -5,7 +5,8 @@ request, with a crew of coding agents that plan, build and check each change.
 
 - **One conversation.** Give it work and follow along in the browser or the terminal.
 - **Parallel by default.** Agents work side by side, each in its own copy of the repository.
-- **Checked before it lands.** A separate agent tests the work against its plan before it is merged.
+- **Verification engineering first.** Every plan settles how the work will be proven before it is built, then a fresh
+  pair of eyes proves it.
 - **Headless.** It runs omp or Claude Code with the models you choose, and keeps going when you close the browser.
 
 There is no release yet. Hopper runs from a local build on macOS and Linux.
