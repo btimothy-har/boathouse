@@ -139,7 +139,8 @@ impl Job {
 fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     let job = Job::new();
     let fault = json!({"wrong": "2 + 2 is not 5", "how_to_see": "cat sum.txt", "reproduced": true});
-    let finds = json!({"blocking": [fault], "suggestions": [], "fixes": []});
+    let holds = json!([{"number": 1, "result": "holds", "how": "read it"}]);
+    let finds = json!({"criteria": holds, "goals": holds, "breaks": [fault], "fixes": []});
     job.file(&plays(&finds.to_string()));
     job.end();
     let blueprint = job.after_check();
@@ -190,9 +191,11 @@ fn a_planted_bug_is_found_and_the_person_decides_when_it_is_not_fixed() {
     assert!(news.contains("It is 4."), "{news}");
 
     // The second look is played from what the operator says about its fix.
-    let fixes = r#"{"blocking": [], "suggestions": [], "fixes": [{"item": "B1", "fixed": true, "remark": "4"}]}"#;
+    let fix = json!({"item": "B1", "fixed": true, "remark": "4"});
+    let fixes = json!({"criteria": holds, "goals": holds, "breaks": [], "fixes": [fix]});
     std::fs::write(job.home.path("repo/sum.txt"), "2 + 2 = 4\n").expect("a file");
-    let fixed = json!({"answers": [{"item": "B1", "answer": "fixed", "text": plays(fixes)}]});
+    let fixed =
+        json!({"answers": [{"item": "B1", "answer": "fixed", "text": plays(&fixes.to_string())}]});
     job.good("operator", "answer_items", fixed);
     job.end();
     let blueprint = job.after_check();

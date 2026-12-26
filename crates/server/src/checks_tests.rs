@@ -2,7 +2,7 @@
 
 use super::*;
 use hopper_domain::blueprints::{
-    Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind,
+    Ended, Evidence, ItemAnswer, ItemId, NewStep, Reason, Seen, StepKind, Unchecked,
 };
 use hopper_protocol::{ActOnBlueprint, Blueprint};
 use serde_json::{Value, json};
@@ -14,7 +14,19 @@ struct Work {
 }
 
 fn nothing() -> Value {
-    json!({"blocking": [], "suggestions": [], "fixes": []})
+    says("holds")
+}
+
+/// About the only criterion, with a goal that holds.
+fn says(result: &str) -> Value {
+    let one = |result: &str| json!([{"number": 1, "result": result, "how": "a printer"}]);
+    json!({"criteria": one(result), "goals": one("holds"), "breaks": [], "fixes": []})
+}
+
+fn with(part: &str, said: Value) -> Value {
+    let mut report = nothing();
+    report[part] = json!([said]);
+    report
 }
 
 fn step(kind: StepKind) -> NewStep {
@@ -118,7 +130,7 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     work.world.memory().settings = serde_json::from_str(set).expect("settings");
     work.answer(|_| {
         let fault = json!({"wrong": "no example", "how_to_see": "read it", "reproduced": false});
-        Ok(json!({"blocking": [fault], "suggestions": [], "fixes": []}))
+        Ok(with("breaks", fault))
     });
     assert!(matches!(
         work.end("drawn").blueprint.stage,
@@ -130,16 +142,11 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
         (first.limit, first.cwd.clone()),
         (LIMIT, Some(std::env::temp_dir()))
     );
-    for part in [
-        "git diff start drawn",
-        "- start-drawn.rs",
-        "- the design holds",
-        "- it works",
-        "I did it",
-    ] {
-        assert!(first.prompt.contains(part), "{part}: {}", first.prompt);
-    }
-    assert!(!first.prompt.contains("last step that builds"));
+    let start = "Please check this piece of work: a design. The work is in this folder. See the change with \
+                 `git diff start drawn`.\n\n## Criteria\n\n1. the design holds\n\n## What the worker says\n\n\
+                 I did it\n\n## How to check\n\nFor each criterion, ";
+    assert!(first.prompt.starts_with(start), "{}", first.prompt);
+    assert_eq!(first.schema["properties"]["goals"], Value::Null);
     let items = work.after_check().blueprint.steps.swap_remove(0).items;
     let read = Evidence {
         seen: Seen::Read,
@@ -155,21 +162,18 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     let noted = work.world.crew.answer_items(&work.operator, &fixed);
     noted.expect("answers");
     let fixed = json!({"item": "B1", "fixed": true, "remark": "seen"});
-    let good = json!({"blocking": [], "suggestions": [], "fixes": [fixed]});
+    let good = with("fixes", fixed);
     work.answer(move |_| Ok(good));
     work.end("redrawn");
     let ids =
         |once: &Once| once.schema["properties"]["fixes"]["items"]["properties"]["item"].clone();
     // It cannot name a finding in another way, such as with the text behind the id.
-    assert_eq!(ids(&first), json!({"type": "string"}));
-    assert_eq!(
-        ids(&work.asked(1)),
-        json!({"type": "string", "enum": ["B1"]})
-    );
+    assert_eq!(ids(&first)["enum"], Value::Null);
+    assert_eq!(ids(&work.asked(1))["enum"], json!(["B1"]));
     let second = work.asked(1).prompt;
     assert!(second.contains("git diff start redrawn"), "{second}");
     assert!(
-        second.contains("- B1: no example\n  To see it: read it\n  The worker says: added it"),
+        second.contains("- B1: no example (read it). The worker says: added it\n"),
         "{second}"
     );
     assert_eq!(
@@ -183,34 +187,55 @@ fn a_checker_sees_the_steps_own_change_and_at_last_the_whole_one() {
     work.end("built");
     let last = work.asked(2).prompt;
     assert!(last.contains("git diff the-base built"), "{last}");
-    assert!(last.contains("last step that builds"), "{last}");
+    let goals = "## Goals\n\n1. it works\n\n## Criteria\n\n1. the build holds\n";
+    assert!(
+        last.contains(goals) && last.contains("run all the tests."),
+        "{last}"
+    );
     assert_eq!(work.after_check().blueprint.stage, Stage::Finished);
 }
 
 #[test]
-fn files_that_no_checker_has_seen_are_looked_at_again() {
-    let good = json!({"blocking": [], "suggestions": ["nicer"], "fixes": []});
-    let after_a_suggestion = || {
-        let work = Work::new(&[StepKind::Build]);
-        let said = good.clone();
-        work.answer(|_| Ok(said));
-        work.end("built");
-        assert_eq!(work.after_check().blueprint.steps[0].items.len(), 1);
-        let taken = [(ItemId::Suggestion(1), ItemAnswer::Fixed, "done".to_owned())];
-        let noted = work.world.crew.answer_items(&work.operator, &taken);
-        noted.expect("answers");
-        work
-    };
-    let same = after_a_suggestion();
-    assert_eq!(same.end("built").blueprint.stage, Stage::Finished);
+fn what_a_checker_could_not_check_holds_the_blueprint() {
+    let work = Work::new(&[StepKind::Build]);
+    work.answer(|_| Ok(says("unchecked")));
+    work.end("built");
+    let what = vec![Unchecked {
+        criterion: "the build holds".into(),
+        missing: "a printer".into(),
+    }];
+    assert_eq!(work.held().1, Reason::NotChecked { what });
+}
 
-    let other = after_a_suggestion();
-    other.answer(move |_| Ok(good));
-    let ended = other.end("rebuilt").blueprint.stage;
-    assert!(matches!(ended, Stage::Checking { .. }), "{ended:?}");
-    assert!(other.asked(1).prompt.contains("git diff the-base rebuilt"));
-    // A later look makes no suggestions, so this comes to an end.
-    assert_eq!(other.after_check().blueprint.stage, Stage::Finished);
+#[test]
+fn what_was_let_pass_is_named_in_the_form_and_not_in_the_message() {
+    let work = Work::new(&[StepKind::Design, StepKind::Build]);
+    work.answer(|_| Ok(says("fails")));
+    work.end("drawn");
+    work.after_check();
+    let no = [(ItemId::Blocking(1), ItemAnswer::Declined, "no".to_owned())];
+    let noted = work.world.crew.answer_items(&work.operator, &no);
+    noted.expect("answers");
+    work.end("drawn");
+    let approve = ActOnBlueprint::Approve {
+        hold: work.held().0,
+        text: String::new(),
+    };
+    let id = work.blueprint().id;
+    let passed = work
+        .world
+        .crew
+        .act_on_blueprint(&Caller::Human, id, &approve);
+    passed.expect("passes");
+    work.answer(|_| Ok(nothing()));
+    work.end("built");
+    let last = work.asked(1);
+    let breaks = last.schema["properties"]["breaks"]["description"].to_string();
+    assert!(
+        breaks.contains("- the design holds (a printer)"),
+        "{breaks}"
+    );
+    assert!(!last.prompt.contains("the design holds"), "{}", last.prompt);
 }
 
 #[test]
@@ -225,10 +250,10 @@ fn a_check_without_a_result_holds_the_blueprint_whatever_went_wrong() {
     type Bad = fn(&mut Memory) -> Result<Value, EngineError>;
     let next: [Bad; 5] = [
         |_| Err(EngineError::Failed("it crashed".into())),
-        |_| Ok(json!({"blocking": "none", "suggestions": [], "fixes": []})),
-        |_| Ok(json!({"suggestions": [], "fixes": []})),
+        |_| Ok(with("breaks", json!("none"))),
+        |_| Ok(json!({"breaks": [], "fixes": []})),
         // It does not say how it knows.
-        |_| Ok(json!({"blocking": ["wrong"], "suggestions": [], "fixes": []})),
+        |_| Ok(with("breaks", json!({"wrong": "wrong"}))),
         |_| panic!("planted"),
     ];
     let whys = [

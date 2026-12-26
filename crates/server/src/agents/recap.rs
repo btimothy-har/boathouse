@@ -3,7 +3,7 @@
 use super::Running;
 use crate::App;
 use crate::answer::ApiError;
-use hopper_domain::blueprints::{ItemState, Reason, Stage};
+use hopper_domain::blueprints::{Reason, Stage};
 use hopper_domain::fleet::{JobLevel, Status};
 use hopper_domain::recap::{self, Section};
 use hopper_domain::tickets::TicketState;
@@ -200,11 +200,11 @@ fn operator(
             .open_step()
             .map(|open| &filed.blueprint.steps[open]);
         let items = open.into_iter().flat_map(|open| &open.items);
-        let items = items.filter(|item| matches!(item.state, ItemState::Open));
+        let items = items.filter(|item| item.must_be_fixed());
         blueprint.extend(items.map(|item| {
             let seen = item.evidence.as_ref().map(|evidence| evidence.seen);
             let seen = seen.map_or(String::new(), |seen| format!(" ({seen})"));
-            format!("{}{seen} is not answered: {}", item.id, item.text)
+            format!("{}{seen} is not answered: {}", item.id, item.finding())
         }));
     }
 
@@ -326,6 +326,7 @@ fn held_because(reason: &Reason) -> String {
             "held, because the checker still finds something after several looks".into()
         }
         Reason::CheckFailed { why } => format!("held, because the check gave no result: {why}"),
+        Reason::NotChecked { .. } => "held, because the checker could not check all of it".into(),
         Reason::ChangeAsked { .. } => {
             "held, because its operator wants to change the blueprint".into()
         }

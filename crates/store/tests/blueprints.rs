@@ -5,8 +5,8 @@ mod common;
 use common::*;
 use hopper_domain::RefusalKind::{Conflict, Forbidden, NotFound};
 use hopper_domain::blueprints::{
-    Change, Check, Evidence, Finding, ItemAnswer, ItemId, ItemState, Outcome, Report, Seen, Stage,
-    StepKind,
+    Change, Check, Evidence, Finding, Holding, ItemAnswer, ItemId, ItemState, Judged, Outcome,
+    Report, Seen, Stage, StepKind,
 };
 use hopper_domain::tickets::{BlueprintChoice, HandIn, TicketNumber, TicketState};
 use hopper_domain::{AgentId, Caller::Human, JobId, WorksiteKey};
@@ -44,13 +44,27 @@ fn checked(store: &Store, blueprint: &Blueprint, report: Report, tree: &str) -> 
 
 fn found(what: &str) -> Report {
     Report {
-        blocking: vec![Finding {
+        breaks: vec![Finding {
             wrong: what.into(),
             evidence: Evidence {
                 seen: Seen::Reproduced,
                 how: "run it".into(),
             },
         }],
+        ..all_holds()
+    }
+}
+
+/// About the only criterion and the only goal.
+fn all_holds() -> Report {
+    let holds = vec![Judged {
+        number: 1,
+        holding: Holding::Holds,
+        how: "ran it".into(),
+    }];
+    Report {
+        criteria: holds.clone(),
+        goals: holds,
         ..Report::default()
     }
 }
@@ -111,7 +125,7 @@ fn a_step_is_measured_from_where_it_began_and_a_blueprint_keeps_what_was_found()
             fixed: true,
             remark: "yes".into(),
         }],
-        ..Report::default()
+        ..all_holds()
     };
     let passed = checked(&store, &again, report, "designed");
     assert_eq!(
@@ -157,7 +171,7 @@ fn a_job_has_one_open_blueprint_and_its_tickets_wait_for_it() {
     let finish = act(TicketAction::Finish, "done");
     let try_it = || store.act_on_ticket(&operator(1), &repo(), ticket, &finish, 32);
     assert_eq!(refused(try_it()), Conflict);
-    checked(&store, &end(&store, "t"), Report::default(), "t");
+    checked(&store, &end(&store, "t"), all_holds(), "t");
     assert_eq!(try_it().expect("finished").state, TicketState::Done);
 
     moved(&store, &operator(1), free, TicketAction::Claim);
@@ -315,7 +329,7 @@ fn a_later_blueprint_is_measured_from_what_the_last_checker_saw() {
     filed(30);
     let first = end(&store, "built");
     assert_eq!(from(&first), "base");
-    checked(&store, &first, Report::default(), "built");
+    checked(&store, &first, all_holds(), "built");
 
     // What a stopped blueprint left behind was checked by nobody, so the one after it starts at the same place.
     let second = filed(60);
@@ -410,7 +424,7 @@ fn a_blueprint_that_is_needed_has_to_be_filed_before_the_ticket_is_finished() {
         file_blueprint(&store, 1, &[number], &[StepKind::Build], 46).expect("a blueprint");
         assert_eq!(refused(finish()), Conflict, "round {round}: it is open");
         let ended = end(&store, &format!("end {round}"));
-        checked(&store, &ended, Report::default(), &format!("end {round}"));
+        checked(&store, &ended, all_holds(), &format!("end {round}"));
         assert_eq!(finish().expect("finishes").state, TicketState::Done);
     }
     let without = to_job_one("A typo.", BlueprintChoice::NotNeeded);

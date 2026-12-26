@@ -172,13 +172,14 @@ The fake speaks to a real server too, and `crates/hopper/examples/fake-hopper.rs
 has omp as well, and the settings say which does what. Give the server `Fake::new(program, folder)` as an engine and
 post `Script::then_say(steps, "words").words()`.
 
-It plays the Checker of a Blueprint too, and follows the first script it finds in what the server asks. Put it into a
+It plays the Checker of a Blueprint too, and follows the last script it finds in what the server asks. Put it into a
 criterion of the step, or for a second look into the text of the answer that says an item is fixed:
 
 | The Checker | The criterion |
 | --- | --- |
-| finds a bug | `PLAY {"say": "{\"blocking\": [{\"wrong\": \"2 + 2 is not 5\", \"how_to_see\": \"cat sum.txt\", \"reproduced\": true}], \"suggestions\": [], \"fixes\": []}"}` |
-| finds nothing | The same with an empty `blocking` |
+| finds a bug | `PLAY {"say": "{\"criteria\": [{\"number\": 1, \"result\": \"holds\", \"how\": \"read it\"}], \"goals\": [{\"number\": 1, \"result\": \"holds\", \"how\": \"read it\"}], \"breaks\": [{\"wrong\": \"2 + 2 is not 5\", \"how_to_see\": \"cat sum.txt\", \"reproduced\": true}], \"fixes\": []}"}` |
+| finds nothing | The same with an empty `breaks` |
+| could not check it | The same with an empty `breaks`, and `unchecked` for `holds` |
 | agrees that `B1` is fixed | The same with `\"fixes\": [{\"item\": \"B1\", \"fixed\": true, \"remark\": \"yes\"}]` |
 | crashes | `PLAY {"say": "I crashed"}`, or no script at all |
 | runs too long | `PLAY {"steps": [{"wait": 3660000}]}`. It answers at once that the hour is over |
