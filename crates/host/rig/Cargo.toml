@@ -1,6 +1,6 @@
 [package]
 name = "hopper-rig"
-description = "The built server with real terminals, and phase 2's test for whichever engine is in it. It never ships."
+description = "The built server with real terminals, and the tests that every engine shares there. It never ships."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

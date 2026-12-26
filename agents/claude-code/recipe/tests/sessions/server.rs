@@ -1,21 +1,14 @@
 //! Real Claude Code in the built server, in real terminals that nobody is attached to.
 
 use crate::support;
+use hopper_claude_code::Recipe;
 use hopper_fake_engine::contract;
 use hopper_fake_engine::{Script, Step};
-use hopper_rig::{
-    AfterStop, Binary, Rig, by_hand, comes_back, guards, in_a_workspace, own_folders, phase_2,
-    phase_3, upgrade,
-};
+use hopper_rig::{AfterStop, Binary, Rig, server_tests};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-const WITH_CLAUDE_CODE: Binary = Binary::Example {
-    package: "hopper-claude-code",
-    name: "claude-code-hopper",
-};
-
-/// Claude Code's own folder comes last, since it has to outlive everything that runs in it.
+/// Claude Code's own folder has to outlive everything that runs in it.
 fn rig() -> Option<(Rig, contract::Rig)> {
     let (own, _) = support::set_up(&json!({}))?;
     let text = |value: &std::ffi::OsStr| value.to_str().expect("text").to_owned();
@@ -27,7 +20,7 @@ fn rig() -> Option<(Rig, contract::Rig)> {
     let model: BTreeMap<_, _> = model.cloned().collect();
     let settings = own.folder.join("home/.claude/settings.json");
     std::fs::write(settings, json!({ "env": model }).to_string()).expect("settings");
-    let rig = Rig::new(WITH_CLAUDE_CODE, &env)?;
+    let rig = Rig::new(Binary::AsItShips, Recipe::NAME, &env)?;
     // The person trusts their repository and the test's folder. Nothing says so for the copies of a repository.
     let file = own.folder.join("home/.claude.json");
     let known = std::fs::read_to_string(&file).expect("what it knows");
@@ -39,61 +32,7 @@ fn rig() -> Option<(Rig, contract::Rig)> {
     Some((rig, own))
 }
 
-#[test]
-fn five_agents_outlive_the_server_and_lose_nothing() {
-    if let Some((rig, _own)) = rig() {
-        phase_2(&rig);
-    }
-}
-
-#[test]
-fn a_core_that_is_gone_is_started_and_the_agent_goes_on() {
-    if let Some((rig, _own)) = rig() {
-        comes_back(&rig);
-    }
-}
-
-#[test]
-fn every_post_arrives_once_and_a_stopped_agent_goes_on_when_somebody_types() {
-    if let Some((rig, _own)) = rig() {
-        phase_3(&rig, AfterStop::WaitsForTyping);
-    }
-}
-
-#[test]
-fn an_upgrade_leaves_the_agents_working() {
-    if let Some((rig, _own)) = rig() {
-        upgrade(&rig);
-    }
-}
-
-#[test]
-fn a_person_works_from_a_terminal() {
-    if let Some((rig, _own)) = rig() {
-        by_hand(&rig);
-    }
-}
-
-#[test]
-fn a_workspace_shows_a_foreman_with_its_operators() {
-    if let Some((rig, _own)) = rig() {
-        in_a_workspace(&rig);
-    }
-}
-
-#[test]
-fn agents_write_only_where_they_may() {
-    if let Some((rig, _own)) = rig() {
-        guards(&rig);
-    }
-}
-
-#[test]
-fn copies_go_where_a_worksite_wants_them_with_the_folders_it_names() {
-    if let Some((rig, _own)) = rig() {
-        own_folders(&rig);
-    }
-}
+server_tests!(rig, AfterStop::WaitsForTyping);
 
 fn shell(command: &str) -> Step {
     Step::Call {
