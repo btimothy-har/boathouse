@@ -175,6 +175,9 @@ export class Hopper {
     return {
       ...process.env,
       HOPPER_HOME: this.home,
+      // TRIAL: stands in for the fix of another ticket.
+      HOME: this.home,
+      SHELL: "/bin/sh",
       HC_SOCKET: join(this.home, "no-core.sock"),
     };
   }

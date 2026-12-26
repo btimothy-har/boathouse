@@ -1,4 +1,4 @@
-# TRIAL. Lives on a branch named trial/ and never merges. Started by hand, to see what passes on which platform.
+# TRIAL. Lives on a branch named trial/ and never merges. Started by hand, to see how short a macOS check can be made.
 name: CI
 
 on:
@@ -16,33 +16,101 @@ defaults:
     shell: bash
 
 jobs:
-  platform:
+  # Fills the caches once. main would do that in real life.
+  seed:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26]
-        group: [spec]
-        part: [1, 2, 3]
-        exclude:
-          - {runner: macos-26, part: 3}
+        include:
+          - {runner: macos-15, build: usual}
+          - {runner: macos-15, build: lean}
+          - {runner: macos-26, build: lean}
+          - {runner: ubuntu-latest, build: lean}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: ${{ matrix.build == 'lean' && '0' || '1' }}
+      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.build == 'lean' && '0' || '2' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: trial-${{ matrix.runner }}-${{ matrix.build }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          lookup-only: true
+      - if: '!steps.cache.outputs.cache-hit'
+        run: mkdir -p web/dist && crates/host/pinned/trial.sh seed && cargo clippy --locked --workspace --all-targets --all-features && du -sh target
+
+  try:
+    needs: seed
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, build: usual, variant: whole}
+          - {runner: macos-15, build: usual, variant: only}
+          - {runner: macos-15, build: lean, variant: onejob}
+          - {runner: macos-15, build: lean, variant: beside}
+          - {runner: macos-15, build: lean, variant: browser}
+          - {runner: macos-15, build: lean, variant: browser3}
+          - {runner: macos-26, build: lean, variant: beside}
+          - {runner: macos-26, build: lean, variant: browser3}
+          - {runner: ubuntu-latest, build: main, variant: whole}
+          - {runner: ubuntu-latest, build: main, variant: rust}
+          - {runner: ubuntu-latest, build: main, variant: web}
+          - {runner: ubuntu-latest, build: lean, variant: rust}
+          - {runner: ubuntu-latest, build: lean, variant: web}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      CARGO_INCREMENTAL: ${{ matrix.build == 'lean' && '0' || '1' }}
+      CARGO_PROFILE_DEV_DEBUG: ${{ matrix.build == 'lean' && '0' || '2' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.build != 'main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: trial-${{ matrix.runner }}-${{ matrix.build }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          fail-on-cache-miss: true
+      # The cache that main keeps today.
+      - if: matrix.build == 'main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          fail-on-cache-miss: true
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          package-manager-cache: false
-      - run: |
-          if [[ ${{ matrix.group }} == restarts ]]; then
-            cargo test --locked -p hopper --all-features --test binary trial_restarts -- --nocapture
-          else
-            cd web && pnpm install --frozen-lockfile && pnpm exec vite build &&
-              cargo build --quiet --locked --workspace --all-features --bin hopper --example fake-hopper --example fake-engine &&
-              pnpm exec playwright test --config playwright.real.config.ts --grep "killed in the middle of a write" --repeat-each 15
-          fi
+          cache: pnpm
+          cache-dependency-path: |
+            web/pnpm-lock.yaml
+            agents/*/adapter/pnpm-lock.yaml
+      - name: Let the user have services
+        if: runner.os == 'Linux'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: Install the core
+        run: |
+          crates/host/pinned/install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: mkdir -p web/dist && crates/host/pinned/trial.sh ${{ matrix.variant }}
