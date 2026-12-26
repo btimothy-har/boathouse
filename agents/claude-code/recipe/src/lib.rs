@@ -8,14 +8,12 @@ use hopper_engine::{
     Answered, Can, Command, Engine, EngineError, File, Launch, ModelChoice, OfferedModel, Once,
     Page, Position, Used, skill_files, skills,
 };
-use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner};
+use hopper_host::PrivateFolder;
+use hopper_host::run::{CommandOutput, CommandRunner, RunOptions, SystemRunner, TIMED_OUT};
 use serde_json::{Value, json};
-use std::fs::DirBuilder;
 use std::io;
-use std::os::unix::fs::DirBuilderExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const ADAPTER: &str = "claude-code/adapter";
@@ -27,8 +25,6 @@ static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
 
 /// The version that the contract tests last passed with. Older ones may lack what the adapter needs.
 const OLDEST: [u32; 3] = [2, 1, 355];
-/// What a program answers when it ran out of time, as the host's runner says it.
-const TIMED_OUT: i32 = 124;
 
 /// Kept out of the way of anything that would ask a person, or change it while it runs. Its terminal title stays on: with
 /// `CLAUDE_CODE_DISABLE_TERMINAL_TITLE` it does not tell the terminal either whether it works or waits.
@@ -172,32 +168,11 @@ fn version(said: &str) -> Option<[u32; 3]> {
     Some([parts.next()??, parts.next()??, parts.next()??])
 }
 
-/// A folder that only this person can read, and that is gone when this is.
-struct Private(PathBuf);
-
-impl Private {
-    fn new() -> io::Result<Self> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let number = NEXT.fetch_add(1, Ordering::Relaxed);
-        let name = format!("hopper-{}-{number}", std::process::id());
-        let path = std::env::temp_dir().join(name);
-        DirBuilder::new().mode(0o700).create(&path)?;
-        Ok(Self(path))
-    }
-
-    /// A folder with one file in it, and where that is.
-    fn with(name: &str, text: &str) -> io::Result<(Self, PathBuf)> {
-        let folder = Self::new()?;
-        let path = folder.0.join(name);
-        std::fs::write(&path, text)?;
-        Ok((folder, path))
-    }
-}
-
-impl Drop for Private {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+/// A folder with one file in it, and where that is.
+fn written(name: &str, text: &str) -> io::Result<(PrivateFolder, String)> {
+    let folder = PrivateFolder::new()?;
+    let path = folder.write(name, text)?;
+    Ok((folder, path))
 }
 
 impl Engine for Recipe {
@@ -255,7 +230,7 @@ impl Engine for Recipe {
         let failed = |why: String| {
             EngineError::Failed(format!("Claude Code did not list its models: {why}"))
         };
-        let ask = Private::with("models.json", &format!("{ask}\n"));
+        let ask = written("models.json", &format!("{ask}\n"));
         let (folder, ask) = ask.map_err(|error| failed(error.to_string()))?;
         let said = self.run(
             &[
@@ -270,9 +245,9 @@ impl Engine for Recipe {
                 "--no-session-persistence",
             ],
             RunOptions {
-                cwd: Some(&folder.0),
+                cwd: Some(folder.path()),
                 timeout: Some(Duration::from_secs(20)),
-                stdin_file: Some(&ask),
+                stdin_file: Some(Path::new(&ask)),
                 ..RunOptions::default()
             },
         );
@@ -354,7 +329,7 @@ impl Engine for Recipe {
 
     fn run_once(&self, once: &Once) -> Answered {
         // Through a file, since a prompt may be long and one that starts with `-` would mean something else.
-        let (folder, prompt) = match Private::with("prompt.md", &once.prompt) {
+        let (folder, prompt) = match written("prompt.md", &once.prompt) {
             Ok(written) => written,
             Err(error) => {
                 let why = format!("the question could not be written down: {error}");
@@ -362,7 +337,7 @@ impl Engine for Recipe {
             }
         };
         // Without one, our own folder: nobody else's files may join in.
-        let cwd = once.cwd.as_ref().unwrap_or(&folder.0);
+        let cwd = once.cwd.as_deref().unwrap_or(folder.path());
         let (schema, settings) = (once.schema.to_string(), self.settings(cwd).to_string());
         // It has no tool that starts a subagent.
         let chosen = flags(&once.models.own);
@@ -392,7 +367,7 @@ impl Engine for Recipe {
             RunOptions {
                 cwd: Some(cwd),
                 timeout: Some(once.limit),
-                stdin_file: Some(&prompt),
+                stdin_file: Some(Path::new(&prompt)),
                 ends_with_us: true,
                 ..RunOptions::default()
             },
