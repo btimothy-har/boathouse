@@ -565,8 +565,10 @@ pub(super) fn id(agent: &Agent) -> AgentId {
     }
 }
 
+/// Waits for what is to come. The limit only ends a test that would hang. It is far off because every write to the
+/// store waits for the disk, and that of a busy build machine can stand still for many seconds.
 pub(super) fn until<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = Instant::now() + Duration::from_secs(60);
     loop {
         if let Some(found) = look() {
             return found;
