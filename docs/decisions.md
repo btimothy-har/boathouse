@@ -913,6 +913,9 @@ too, and joined by some for Rust.
 - **Measured with DeepSeek V4.1 Flash in Haiku's place:** the hook's prompt found 23 of 24 broken rules that were
   planted, and spoke up at 2 of 160 real edits of Hopper, one of them wrongly. A request has about 7,600 tokens, most of
   them the file's.
+- **Then ten edits on the real Haiku 5.5,** with the agent on Sonnet 5.6. An edit waited 1.8 seconds in the middle and
+  2.6 at most. A request had 3,700 to 11,600 tokens. Haiku spoke up at the four edits with a planted fault and at none of
+  the six others.
 - **Airport's rules are unchanged,** but for `test-cannot-fail`, which is for Rust's tests now as well.
 - **Five rules for Rust, each measured on Hopper's own code.** DeepSeek V4.1 Flash judged about 46,000 lines in pieces of
   80, and said yes this often: a discarded error 24, a bool that switches behaviour 11 (8 in another run), a sleep in a

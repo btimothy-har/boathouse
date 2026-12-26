@@ -24,8 +24,8 @@ Nobody has seen an agent merge a real pull request yet, with a build and a prote
 The web app has the design that the owner settled on a prototype (decision 85): the person talks to Foremen in channels,
 and reads the rest.
 
-Agents of both engines are told of the code rules in `crates/engine/rules` (decision 89). Claude Code's hook has not run
-on a real Haiku yet, so how long an edit waits for it is not known. They have three skills and a devil's advocate as
+Agents of both engines are told of the code rules in `crates/engine/rules` (decision 89). In Claude Code an edit
+waits for Haiku, 1 to 3 seconds in ten edits on the real model. They have three skills and a devil's advocate as
 well (decision 90). No real model has used those here yet. Airport's system prompt waits for the talk about prompts.
 
 ## Next step
