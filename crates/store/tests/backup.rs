@@ -71,6 +71,32 @@ fn a_restored_copy_is_the_old_board_and_every_client_reads_again() {
 }
 
 #[test]
+fn what_was_done_to_the_settings_stays_done_when_an_older_copy_comes_back() {
+    let folder = Folder::new();
+    let store = folder.open();
+    assert_eq!(store.job_levels_due(), Ok(false), "a new store");
+    // As one from before this version is, once it was brought up to it.
+    let db = rusqlite::Connection::open(folder.db()).expect("open");
+    db.execute("INSERT INTO settings_due (what) VALUES ('job_levels')", [])
+        .expect("insert");
+    drop(db);
+    assert_eq!(store.job_levels_due(), Ok(true));
+    let copy = folder.0.join("copy.db");
+    store.back_up(&copy).expect("back up");
+
+    // It was not done yet, so it is still to be done.
+    drop(store);
+    restore(&copy, &folder.db(), LATER).expect("restore");
+    let store = folder.open();
+    assert_eq!(store.job_levels_due(), Ok(true));
+
+    store.job_levels_done().expect("done");
+    drop(store);
+    restore(&copy, &folder.db(), LATER + 1).expect("restore");
+    assert_eq!(folder.open().job_levels_due(), Ok(false));
+}
+
+#[test]
 fn a_store_that_cannot_be_read_can_be_replaced() {
     let folder = Folder::new();
     let store = folder.open();

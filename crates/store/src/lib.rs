@@ -17,6 +17,7 @@ mod news;
 mod people;
 mod scratchpad;
 mod sessions;
+mod settings_due;
 mod stored;
 mod summaries;
 mod tickets;
