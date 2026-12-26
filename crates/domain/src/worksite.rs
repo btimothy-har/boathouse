@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn unicode_line_breaks_are_refused() {
-        // Airport let these through (its issue 390), so a worksite could print as two lines.
+        // With one of these a worksite would print as two lines.
         for raw in [
             "/work/re\u{2028}po",
             "/work/re\u{2029}po",

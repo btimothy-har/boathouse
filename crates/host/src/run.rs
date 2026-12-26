@@ -41,8 +41,8 @@ pub trait CommandRunner: Send + Sync {
 ///
 /// It gets no input unless `options.stdin_file` is given, and git may never prompt. A program that cannot start gives
 /// 127. One that overruns its time gives 124, after its whole group was sent `SIGTERM` and then, `KILL_GRACE` later,
-/// `SIGKILL`. Airport stopped only the program itself, so what that had started could go on writing into a folder that
-/// was being removed (its issue 389).
+/// `SIGKILL`. If only the program itself were stopped, what it had started could go on writing into a folder that is
+/// being removed.
 pub struct SystemRunner;
 
 fn read_pipe<R: Read + Send + 'static>(mut pipe: R) -> Receiver<Vec<u8>> {

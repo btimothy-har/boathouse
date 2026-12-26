@@ -159,7 +159,7 @@ fn the_queue_is_one_list_whatever_moves() {
     let claimed = moved(&store, &operator(1), TicketNumber(1), CLAIM);
     assert_eq!((claimed.rank, claimed.held_since), (None, Some(20)));
     assert_eq!(queue(&store), [(4, 1), (2, 2), (3, 3)]);
-    // Airport put a released ticket beside the one that had its rank by then.
+    // A released ticket must not share a rank with the one that has it by then.
     moved(
         &store,
         &operator(1),
@@ -462,7 +462,7 @@ fn an_assignment_is_told_undone_and_withdrawn() {
     let last = posts.posts.last().expect("a post");
     assert_eq!((last.text.as_str(), last.change), ("please", None));
 
-    // Something else moves in between. Airport then left the ticket with a job that never heard of it.
+    // Something else moves in between. The ticket must not stay with a job that never heard of it.
     let two = assign(&foreman(1), 2, None).expect("assign");
     ready(&store, "unrelated");
     let undo = |assigned: &hopper_store::Assigned| {

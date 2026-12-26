@@ -316,9 +316,9 @@ mod tests {
         super::score(&words_of(query), text)
     }
 
-    /// Scores that airport gives, so that searches keep finding what they found.
+    /// Pinned, so that searches keep finding what they found.
     #[test]
-    fn fuzzy_matcher_parity() {
+    fn fuzzy_matcher_scores() {
         let wait = "Waiting for kestrel-42's report on #12 before I propose the landing order for #12 and #14.";
         let merge =
             "Merge a pull request that only changes docs once its checks pass, without asking.";
@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(score("on", wait), 4);
         assert_eq!(score("or", wait), 0);
 
-        // NFKD parity beyond Latin é: non-decomposable stroke, Greek, Cyrillic, Vietnamese, compatibility forms.
+        // NFKD beyond Latin é: non-decomposable stroke, Greek, Cyrillic, Vietnamese, compatibility forms.
         assert_eq!(score("ost", "øst"), 1);
         assert_eq!(score("αθηνα", "Αθήνα"), 4);
         assert_eq!(score("иод", "йод"), 4);

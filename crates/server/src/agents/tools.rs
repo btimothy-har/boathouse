@@ -165,7 +165,7 @@ fn act(app: &App, from: &From<'_>, wanted: Call) -> Result<String, ApiError> {
                 attachments: vec![],
             };
             store.write_post(caller, id, &post, now())?;
-            // Airport's controller took "sent" for "stopped", and told the person so (its issue 15).
+            // A foreman may take "sent" for "stopped", and tell the person so.
             Ok(match caller {
                 Caller::Foreman { .. } => {
                     "Posted. An operator that works reads it at its next step. It does not stop the turn: \

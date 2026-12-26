@@ -1,23 +1,16 @@
 # Plan
 
-One launch version of Hopper, installed as one binary. Until then only its data has to stay readable: no shims and no
-half-ported old paths. There are no dates. A phase ends when its test passes, and the next one builds on it.
-[handover.md](handover.md) says where the work stands.
+One launch version of Hopper, installed as one binary. Until then only its data has to stay readable: no shims.
+There are no dates. A phase ends when its test passes, and the next one builds on it. [handover.md](handover.md) says
+where the work stands.
 
-"Airport" below means [btimothy-har/airport](https://github.com/btimothy-har/airport) at commit `0631dae`. It stays
-untouched and in use until the launch.
+## What Hopper never guesses
 
-## Why this is not a straight port
+Most failures of a crew of agents come from guessing one of three facts:
 
-Of 77 failures sorted from airport's history, 43 came from guessing one of three facts:
-
-- **Who an agent is**, read from names, terminal addresses, clocks or the environment (airport #299, #313, #377).
-- **Whether a message landed.** Sent did not mean received, and an answer could stay in the agent's own session
-  (#26, #324, #333).
-- **What an agent's state means.** Too much was concluded from it: finished, ended, failed to start (#287, #389).
-
-So the half that stores things was ported, and the half that agents and people touch was rebuilt. Agents have ids that
-the server mints, only the agent's own side can say that a post was taken, and a state never stands for anything else.
+- **Who an agent is.** Not read from names, terminal addresses, clocks or the environment: the server mints an id.
+- **Whether a message landed.** Sent does not mean received. Only the agent's own side can say that a post was taken.
+- **What an agent's state means.** It never stands for anything else, such as finished work or a failed start.
 
 ## Phases
 
@@ -57,9 +50,8 @@ Three rules hold in every phase:
 - **macOS:** without an Apple developer certificate, a copy downloaded in a browser is blocked at first. Installing from
   the command line avoids that.
 
-It shares a machine with airport, so it takes nothing of airport's: its own port (7430, airport has 7420), state, data
-and working-copy folders, person key file, cookie name, login agent label, environment prefix, terminal labels and
-branch prefix (`job/`). One repository belongs to one of the two at a time, since git locks live inside each server.
+The server listens on port 7430, and branches that Hopper makes start with `job/`. One repository belongs to one server
+at a time, since git locks live inside it.
 
 ## The Herdr boundary
 
@@ -132,7 +124,7 @@ those that a command, a setting, a sign-in or a missing model can cause, on macO
 | Stop | What Hopper does |
 | --- | --- |
 | Tool approval | `tools.approvalMode` is `yolo` for the role, and no folder is restricted. The adapter allows, once, what the person's own settings still ask about. What they forbid stays forbidden |
-| A question to the person | The `ask` tool is off, since an open dialog holds back every post. The agent asks in a post, answered in the browser or by typing (decision 44) |
+| A question to the person | The `ask` tool is off, since an open dialog holds back every post. The agent asks in a post, answered in the browser (decision 86) |
 | Plan approval | Built-in plan mode is off. The Foreman approves (decision 84) |
 | A command that wants a password or a yes | omp starts with no controlling terminal, so nothing can ask there. `PI_NO_PTY=1` removes the interactive option, and git and SSH are told never to prompt. The command fails and the agent says why |
 | The agent changes an omp setting | Cannot be turned off. `ask.timeout` refuses it after a second |
@@ -148,17 +140,7 @@ those that a command, a setting, a sign-in or a missing model can cause, on macO
 | macOS pop-ups for folder or keychain access | Only the Mac's screen can answer. Clear them once at set-up |
 
 **Safety net:** an agent's page shows its terminal screen as plain text, with buttons for Enter, Escape and the arrow
-keys. Herdr has both calls, and airport's client has only the one that reads.
-
-## What came from airport
-
-The half that stores things was ported with its tests: sign-in, the change feed, backups, tickets, the scratchpad,
-working copies and Plans. Messages, starting and stopping agents, the omp extension and the prompts were made
-anew. Left out on purpose:
-
-- layouts, keys and folder choosers in Herdr, and `/park`,
-- the plan view in a terminal and the problem reporter,
-- the extras that airport installs into omp's shared folder already.
+keys.
 
 ## The data model
 
@@ -200,8 +182,7 @@ anew. Left out on purpose:
 | Settings | What `settings.json` says and which engines are ready | Change it, but for set-up commands, the port and the host names (decision 78) |
 
 - On a phone, the same pages in one column with four tabs at the bottom: Board, Channels, Agents and Settings.
-- Airport refuses any address that is not local. Hopper has a list of allowed host names from phase 1, so that it can
-  be reached over a private network such as Tailscale.
+- Hopper has a list of allowed host names, so that it can be reached over a private network such as Tailscale.
 - The session view shows whatever the agent saw, secrets included, so only the person's sign-in opens it.
 
 ## After launch
@@ -219,7 +200,7 @@ This ends phase 6. All of it runs on local builds, from `make build` or `make re
    attached.
 3. Five agents work overnight in two repositories while the server is restarted several times. No post is lost or
    doubled, and no work is lost.
-4. Each kind of guess under "Why this is not a straight port" has tests, or a line saying why it can't happen now.
+4. Each kind of guess under "What Hopper never guesses" has tests, or a line saying why it can't happen now.
 5. Every view works on a phone over a private network.
 6. An upgrade while an agent works keeps all data, a failed one puts the old version back, and uninstalling leaves only
    the data.
