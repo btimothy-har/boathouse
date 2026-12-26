@@ -16,8 +16,9 @@ There is no release yet. Hopper runs from a local build on macOS and Linux.
 Needs git, Herdr's core, and omp or Claude Code signed in. Building also needs Rust (`rustup`), Node 22.12 or newer and
 pnpm.
 
-Claude Code asks once whether you trust a repository, and its agents wait at their terminals until you answer. To answer
-beforehand, open the repository in Claude Code yourself.
+Hopper starts with omp. To use Claude Code, choose it under Settings in the web app. It asks once whether you trust a
+repository, and its agents wait at their terminals until you answer. To answer beforehand, open the repository in Claude
+Code yourself.
 
 ```sh
 git clone https://github.com/btimothy-har/hopper

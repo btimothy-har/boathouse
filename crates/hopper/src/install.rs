@@ -237,10 +237,17 @@ fn ready_for_agents(place: &Place, settings: &Settings, engines: &Engines) -> Re
         Ok(engine) => engine.installed().err().map(|e| e.to_string()),
         Err(why) => Some(why),
     };
-    let used = settings.engines_in_use(engines.first()).into_iter();
-    let missing: Vec<String> = used.filter_map(missing).collect();
-    if !missing.is_empty() {
-        return Err(missing.join(". "));
+    let used = settings.engines_in_use(engines.first());
+    let faults: Vec<String> = used.iter().filter_map(|name| missing(name)).collect();
+    if !faults.is_empty() {
+        let mut why = faults.join(" ");
+        let others = engines.names().filter(|name| !used.contains(name));
+        for ready in others.filter(|name| missing(name).is_none()) {
+            why.push_str(&format!(
+                " Or choose {ready} under Settings in the web app: it is ready."
+            ));
+        }
+        return Err(why);
     }
     match place.terminals()?.list() {
         // The server starts it when an agent needs it.
