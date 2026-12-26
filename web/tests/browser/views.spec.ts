@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "./stand";
+import { expect, expectToFit, type Page, test } from "./stand";
 import { FOREMAN, OPERATOR } from "./workspace";
 
 const REPO = "/work/repo";
@@ -209,8 +209,12 @@ test("an agent's work is not taken from it by a drag", async ({ page, server, is
   workspace.act(REPO, 1, { action: "claim" }, OPERATOR);
   await page.goto("/");
   await page.getByRole("listitem").filter({ hasText: "Theirs" }).dragTo(column(page, "Ready"));
-  await expect(cards(page, "Claimed")).toHaveText(["#1 Theirs"]);
-  expect(workspace.tickets[0]?.state).toBe("claimed");
+  // It is not even asked for: the server would refuse, and the person would be told of a failure.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await expect(heading(page)).toHaveText("Settings");
+  await expect.poll(() => server.calls).toContain("GET /api/v1/settings");
+  expect(server.calls.filter((call) => call.startsWith("POST"))).toEqual([]);
 });
 
 test("a ticket with others under it leads to a board of those", async ({ page, server }) => {
@@ -491,12 +495,7 @@ test("no view is wider than its screen, and no button too narrow for its words",
     await page.goto(path);
     await expect(page.getByRole("heading").first()).toBeAttached();
     await expect(page.getByText("Loading…")).toHaveCount(0);
-    const wide = await page.evaluate(() =>
-      [...document.querySelectorAll(".page, .page-head, .split-list, .view, .button")]
-        .filter((part) => part.scrollWidth > part.clientWidth + 1)
-        .map((part) => part.className),
-    );
-    expect(wide, path).toEqual([]);
+    await expectToFit(page, path);
   }
 });
 

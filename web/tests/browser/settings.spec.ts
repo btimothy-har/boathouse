@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { expect, type Page, test } from "./stand";
+import { expect, expectToFit, type Page, test } from "./stand";
 
 const REPO = "/work/repo";
 const TWO = [
@@ -287,9 +287,5 @@ test("nothing is wider than the screen", async ({ page, server }) => {
   });
   await page.goto("/#/settings");
   await expect(card(page, "repo")).toContainText("deep");
-  const wide = await page.evaluate(() => {
-    const body = document.querySelector(".page-body");
-    return body ? body.scrollWidth - body.clientWidth : -1;
-  });
-  expect(wide).toBe(0);
+  await expectToFit(page, "settings");
 });
