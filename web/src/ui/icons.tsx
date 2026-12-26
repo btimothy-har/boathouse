@@ -49,6 +49,18 @@ export const SendIcon = () => (
   </Icon>
 );
 
+export const AttachIcon = () => (
+  <Icon>
+    <path d="m20 11.5-8.2 8.2a5 5 0 0 1-7-7L13 4.4a3.3 3.3 0 0 1 4.7 4.7l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.6-7.5" />
+  </Icon>
+);
+
+export const FileIcon = () => (
+  <Icon>
+    <path d="M13.5 3H6.5v18h11V7zM13.5 3v4h4" />
+  </Icon>
+);
+
 export const BackIcon = () => (
   <Icon>
     <path d="m15 5-7 7 7 7" />

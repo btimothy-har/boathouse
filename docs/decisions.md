@@ -831,7 +831,9 @@ The owner tried a prototype and settled this design, one change after another.
 
 `pnpm prototype` in `web` opens the app on made-up data, with a Foreman that answers from a script, to try a design on.
 
-Files with a message were tried there too and are parked: the server would have to keep them, and agents to open them.
+Files go with a message, in a channel and in a comment: chosen, dropped or pasted. Each goes to the server right away, so
+a draft keeps its files over a reload, and the message waits until all of them are there. The four kinds of picture show
+in the thread and open in a tab. Everything else is a name to save it by.
 
 ## 86. A question is a post
 

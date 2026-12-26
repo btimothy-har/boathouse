@@ -1,9 +1,10 @@
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, cache, queries, useQuery } from "../data";
-import { loadDraft } from "../drafts";
+import { isEmpty, loadDraft } from "../drafts";
 import { Markdown } from "../markdown";
 import { type Line, lines, type Timeline, withNewest, withOlder } from "../timeline";
+import { Attachments } from "../ui/Attachments";
 import { Avatar, Time } from "../ui/bits";
 import { Composer } from "../ui/Composer";
 import { Failure, useSending } from "../ui/Dialog";
@@ -125,6 +126,7 @@ function PostLine({ line, worksite }: { line: Line; worksite: WorksiteKey }) {
             </p>
           )}
           {post.text && <Markdown text={post.text} worksite={worksite} />}
+          <Attachments files={post.attachments} />
         </div>
         {post.author.kind === "human" && !post.change && <Ticks receipts={post.receipts} />}
       </div>
@@ -151,7 +153,7 @@ const draftOf = (conversation: number) => `conversation:${conversation}`;
 
 /** A line under a ticket's posts, for a word from the person. It opens into the composer, and closes once that is empty. */
 export function Comment({ id }: { id: number }) {
-  const written = () => loadDraft(draftOf(id)).text !== "";
+  const written = () => !isEmpty(loadDraft(draftOf(id)));
   const [open, setOpen] = useState(written);
   const [pressed, setPressed] = useState(false);
   if (!open) {
@@ -169,7 +171,15 @@ export function Comment({ id }: { id: number }) {
     );
   }
   return (
-    <div class="comment" onFocusOut={() => !written() && setOpen(false)}>
+    <div
+      class="comment"
+      onFocusOut={({ currentTarget, relatedTarget }) => {
+        const within = relatedTarget instanceof Node && currentTarget.contains(relatedTarget);
+        // Choosing a file takes the focus from the whole page, and one may still be on its way.
+        const chooses = !document.hasFocus() || currentTarget.querySelector("[aria-busy=true]");
+        if (!within && !chooses && !written()) setOpen(false);
+      }}
+    >
       <PostComposer
         id={id}
         label="Add a comment"
@@ -197,8 +207,8 @@ export function PostComposer({
       draft={draftOf(id)}
       label={label}
       focused={focused}
-      onSend={async (text, key) => {
-        await api.writePost(id, { text, key });
+      onSend={async (text, key, attachments) => {
+        await api.writePost(id, { text, key, attachments });
         // The feed says so too, but it may be down.
         cache.again(queries.posts(id).path);
         onPosted?.();

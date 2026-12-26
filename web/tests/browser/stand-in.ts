@@ -129,7 +129,20 @@ export class StandIn {
 
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk);
-    const text = Buffer.concat(chunks).toString();
+    const sent = Buffer.concat(chunks);
+    if (url.pathname.startsWith("/api/v1/attachments")) {
+      if (method === "GET") {
+        const { type, content } = this.workspace.fileOf(url.pathname.split("/").at(-1) ?? "");
+        response.writeHead(200, { "Content-Type": type }).end(content);
+        return;
+      }
+      return this.json(
+        response,
+        200,
+        this.workspace.keep(url.searchParams.get("name") ?? "", sent),
+      );
+    }
+    const text = sent.toString();
     const body = text ? JSON.parse(text) : undefined;
     const answer = this.route({ method, path: url.pathname, query: url.searchParams, body });
     if (this.loseNextAnswer && method !== "GET" && !url.pathname.endsWith("/read")) {
