@@ -26,11 +26,34 @@ pub(crate) fn tell(
     text: &str,
     now: i64,
 ) -> Result<()> {
+    say(tx, agent, news, text, None, now)
+}
+
+/// The same, under a key by which the caller can tell that it was said.
+pub(crate) fn tell_once(
+    tx: &Transaction<'_>,
+    agent: &AgentId,
+    news: News,
+    text: &str,
+    key: &str,
+    now: i64,
+) -> Result<()> {
+    say(tx, agent, news, text, Some(key), now)
+}
+
+fn say(
+    tx: &Transaction<'_>,
+    agent: &AgentId,
+    news: News,
+    text: &str,
+    key: Option<&str>,
+    now: i64,
+) -> Result<()> {
     let line = conversations::direct_line(tx, agent)?;
     let post = NewPost {
         text,
         change: None,
-        key: None,
+        key,
         origin: Origin::Told(news),
         audience: Audience {
             addressed: Some(agent),

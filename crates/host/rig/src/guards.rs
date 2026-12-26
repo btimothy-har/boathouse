@@ -16,8 +16,9 @@ pub fn guards(rig: &Rig) {
     let temporary = rig.folder.join("t");
     let own = rig.floor_folder().expect("a checkout");
     let writes = |agent: &Agent<'_>, path: PathBuf| {
-        let post = agent.tell(&Script::then_say([Step::Write(path.clone())], "went on"));
-        agent.progress(post, "answered");
+        let went_on = format!("went on from {}", path.display());
+        agent.tell(&Script::then_say([Step::Write(path.clone())], &went_on));
+        agent.said_once(&went_on);
         path.exists()
     };
     assert!(!writes(&floor, rig.repository.join("by-the-floor.txt")));

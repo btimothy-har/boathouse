@@ -64,11 +64,10 @@ fn a_closed_job_leaves_what_its_subagent_did_on_a_branch_and_no_copy() {
         tool: "Agent".to_owned(),
         arguments: task,
     };
-    let post = job.tell(&Script::then_say(
+    job.tell(&Script::then_say(
         [shell("git branch by-hand"), delegate],
         "handed out",
     ));
-    job.progress(post, "answered");
     job.said_once("handed out");
     // The server clears away what is written down here, once nobody has used it for long. An older git writes nothing.
     let state = folder.ancestors().nth(3).expect("the server's own folder");

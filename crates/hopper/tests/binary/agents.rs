@@ -149,18 +149,27 @@ impl Crew {
 
     /// How often these words entered a turn, in all the conversations the engine kept.
     fn heard(&self, words: &str) -> usize {
+        self.kept("told", words)
+    }
+
+    /// Waits until the agent has said these words in its own chat, which ends a turn, and checks that it did once.
+    fn says(&self, words: &str) {
+        until(words, || (self.kept("said", words) > 0).then_some(()));
+        assert_eq!(self.kept("said", words), 1, "{words}");
+    }
+
+    fn kept(&self, kind: &str, words: &str) -> usize {
+        let kind = format!(r#""kind":"{kind}""#);
         let talks = std::fs::read_dir(self.home.path("talks")).expect("list");
         let all =
             talks.map(|talk| std::fs::read_to_string(talk.expect("one").path()).expect("read"));
-        all.flat_map(|talk| {
-            let told = |line: &&str| line.contains(r#""kind":"told""#) && line.contains(words);
-            talk.lines()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-                .into_iter()
-                .filter(move |line| told(&line.as_str()))
+        all.map(|talk| {
+            let found = talk
+                .lines()
+                .filter(|line| line.contains(&kind) && line.contains(words));
+            found.count()
         })
-        .count()
+        .sum()
     }
 
     /// A request as the recorded run sends it.
@@ -237,20 +246,16 @@ fn an_idle_a_busy_and_a_restarted_agent_get_each_post_once() {
     let agent = crew.launch(&server, &run);
 
     let idle = say(&server, line, &Script::say("idle answer"));
-    let receipt = progress(&server, line, idle, "answered");
-    let answer = posts(&server, line).pop().expect("posts");
-    assert_eq!(
-        (&answer["id"], &answer["text"]),
-        (&receipt["by"], &json!("idle answer"))
-    );
-    assert_eq!(answer["author"]["agent_id"], operator().as_str());
+    crew.says("idle answer");
+    progress(&server, line, idle, "taken");
 
-    // While it works on one, the next joins the turn, and one answer is for both.
+    // While it works on one, the next joins the turn, and it speaks once for both.
     let long = say(&server, line, &Script::then_say([Step::Wait(600)], "long"));
     progress(&server, line, long, "taken");
     let busy = say(&server, line, &Script::say("busy answer"));
-    let both = [long, busy].map(|post| progress(&server, line, post, "answered")["by"].clone());
-    assert_eq!(both[0], both[1]);
+    crew.says("busy answer");
+    progress(&server, line, busy, "taken");
+    assert_eq!(crew.kept("said", r#""long""#), 0);
 
     // It dies in the middle of a turn, with a post waiting. The next run goes on with the same conversation.
     let cut = say(
@@ -263,13 +268,14 @@ fn an_idle_a_busy_and_a_restarted_agent_get_each_post_once() {
     let waiting = say(&server, line, &Script::say("waited answer"));
     let run = crew.enlist(&operator());
     let _agent = crew.launch(&server, &run);
-    progress(&server, line, waiting, "answered");
+    crew.says("waited answer");
+    progress(&server, line, waiting, "taken");
 
-    let said: Vec<Value> = posts(&server, line)
-        .iter()
-        .map(|p| p["text"].clone())
-        .collect();
-    assert!(!said.contains(&json!("never said")));
+    assert_eq!(crew.kept("said", "never said"), 0);
+    // What it says stays in its own chat.
+    let all = posts(&server, line);
+    assert!(all.iter().all(|post| post["author"]["kind"] == "human"));
+    assert_eq!(all.len(), 5);
     for words in ["idle answer", "busy answer", "never said", "waited answer"] {
         assert_eq!(crew.heard(words), 1, "{words}");
     }
@@ -292,14 +298,9 @@ fn a_server_that_dies_doubles_nothing() {
         std::thread::sleep(Duration::from_millis(n * 10));
         server.kill();
         server = crew.home.serve();
-        progress(&server, line, post, "answered");
+        crew.says(&words);
+        progress(&server, line, post, "taken");
         assert_eq!(crew.heard(&words), 1, "{words}");
-        let said = posts(&server, line);
-        assert_eq!(
-            said.iter().filter(|p| p["text"] == words).count(),
-            1,
-            "{words}"
-        );
     }
 }
 
@@ -318,7 +319,8 @@ fn stopping_a_long_turn_lets_the_next_post_land() {
     progress(&server, line, long, "taken");
     agent.stop_turn();
     let next = say(&server, line, &Script::say("on it"));
-    progress(&server, line, next, "answered");
+    crew.says("on it");
+    progress(&server, line, next, "taken");
     assert_eq!(crew.heard("on it"), 1);
 }
 
@@ -334,24 +336,26 @@ fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
     };
     let claim = call("act_on_ticket", json!({"number": 1, "action": "claim"}));
     let line = line(&server);
-    let start = say(&server, line, &Script::then_say([claim], "claimed"));
-    progress(&server, line, start, "answered");
+    say(&server, line, &Script::then_say([claim], "claimed"));
+    crew.says("claimed");
     let ticket = server.get(&ticket_one(&server, ""));
     assert_eq!(
         (&ticket["state"], &ticket["holder"]["kind"]),
         (&json!("claimed"), &json!("operator"))
     );
 
-    // It holds the ticket, so a post there is for it without a mention. A plain answer comes back there.
+    // It holds the ticket, so a post there is for it without a mention. What it says in its own chat does not get
+    // there, and it is told so, once.
     let conversation = ticket_line(&server);
     let asked = say(&server, conversation, &Script::say("It goes well."));
-    progress(&server, conversation, asked, "answered");
-    assert_eq!(
-        posts(&server, conversation).pop().expect("posts")["text"],
-        "It goes well."
-    );
+    crew.says("It goes well.");
+    let notice = "without a word in ticket #1";
+    until("the notice", || (crew.heard(notice) > 0).then_some(()));
+    progress(&server, conversation, asked, "taken");
+    let last = posts(&server, conversation).pop().expect("posts");
+    assert_eq!(last["id"], asked);
 
-    // What it posts there itself is the answer, and its last words are not added.
+    // What it posts there itself is the answer.
     let own = call("post", json!({"ticket": 1, "text": "By hand."}));
     let asked = say(
         &server,
@@ -361,6 +365,8 @@ fn a_ticket_is_worked_on_and_answered_in_its_own_conversation() {
     let by = progress(&server, conversation, asked, "answered")["by"].clone();
     let last = posts(&server, conversation).pop().expect("posts");
     assert_eq!((&last["id"], &last["text"]), (&by, &json!("By hand.")));
+    crew.says("I posted it.");
+    assert_eq!(crew.heard(notice), 1);
 }
 
 #[test]
@@ -506,7 +512,7 @@ fn each_side_has_its_own_routes_and_an_ended_run_has_none() {
 }
 
 #[test]
-fn very_long_last_words_are_cut_and_say_so() {
+fn very_long_last_words_are_taken_and_posted_nowhere() {
     let mut crew = Crew::new();
     crew.enlist(&operator());
     let server = crew.home.serve();
@@ -528,12 +534,8 @@ fn very_long_last_words_are_cut_and_say_so() {
             200
         );
     }
-    progress(&server, line, post, "answered");
-    let said = posts(&server, line);
-    assert_eq!(said.len(), 2);
-    let text = said[1]["text"].as_str().expect("a text");
-    assert_eq!(text.matches('x').count(), 32_000);
-    assert!(text.ends_with("The session has the rest.]"));
+    progress(&server, line, post, "taken");
+    assert_eq!(posts(&server, line).len(), 1);
 }
 
 #[test]
@@ -585,6 +587,34 @@ fn a_foreman_asks_the_person_with_a_post_and_the_answer_starts_its_next_turn() {
     until("the foreman hears of it", || {
         (crew.heard("1 from the person") == 1).then_some(())
     });
+}
+
+#[test]
+fn a_foreman_written_to_in_a_ticket_is_told_to_answer_there() {
+    let mut crew = Crew::new();
+    let run = crew.enlist(&foreman());
+    let server = crew.home.serve();
+    let _agent = crew.launch(&server, &run);
+    let post = |conversation: i64, words: &str| {
+        let path = format!("/api/v1/conversations/{conversation}/posts");
+        let post = server.post(
+            &path,
+            &json!({"text": words, "mentions": [foreman().as_str()]}),
+        );
+        progress(
+            &server,
+            conversation,
+            post["id"].as_i64().expect("an id"),
+            "taken",
+        );
+        assert_eq!(crew.heard(words), 1);
+    };
+    let hint = "The person reads your answer there, not in this chat: write it with post.";
+    // Its direct line is that chat.
+    post(line_of(&server, &foreman()), "in the line");
+    assert_eq!(crew.heard(hint), 0);
+    post(ticket_line(&server), "in the ticket");
+    assert_eq!(crew.heard(hint), 1);
 }
 
 /// Writes a file down as if it had been sent. That it can be is tested in `files.rs`.

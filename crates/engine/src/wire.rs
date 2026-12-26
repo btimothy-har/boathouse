@@ -183,7 +183,8 @@ pub struct TurnEnded {
     /// left over when a turn was cut off is in the next one that goes on with it.
     pub posts: Vec<Mark>,
     pub how: Ending,
-    /// The last thing the agent said, if the turn finished and it said anything.
+    /// The last thing the agent said, if the turn finished and it said anything. It stays in the agent's own chat: the
+    /// server posts it nowhere. The tests of every engine tell by it what a turn had read.
     pub answer: Option<String>,
 }
 

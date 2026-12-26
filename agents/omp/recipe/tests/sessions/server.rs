@@ -136,8 +136,7 @@ fn nothing_waits_for_a_person() {
         },
         shell("echo LAST"),
     ];
-    let post = job.tell(&Script::then_say(steps, "nothing asked"));
-    job.progress(post, "answered");
+    job.tell(&Script::then_say(steps, "nothing asked"));
     job.said_once("nothing asked");
     let whole = serde_json::to_string(&job.transcript()).expect("JSON");
     for words in ["RAN", "LAST"] {
@@ -194,6 +193,6 @@ fn an_agent_without_a_model_says_so_and_its_post_waits_for_one() {
     );
     fs::rename(&away, &models).expect("a model");
     floor.act("/restart");
-    floor.progress(post, "answered");
+    floor.progress(post, "taken");
     floor.said_once("at last");
 }

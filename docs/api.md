@@ -160,12 +160,13 @@ conversation.
   what it did to a ticket. Each has a receipt on the post:
   `posted`, then `taken` once it entered a turn of the agent or the agent read it with its tool, then `answered`.
   Everybody else only sees it as unread. Naming an agent that cannot read the conversation is refused.
-- When a turn ends, it answers every post that the agent read in it. Where the agent wrote nothing in the conversation
-  meanwhile, its last words are added there as its post. In a ticket they are for its Foreman, and otherwise for
-  nobody. A Foreman is only told how many posts wait, and those it answers by writing in the conversation after it
-  read them.
-- `unanswered` counts the person's posts in a conversation of which no receipt is `answered`. In a channel and a
-  ticket it counts those that no Foreman has had yet too.
+- What an agent writes in a conversation answers every post that it had read there. The end of a turn answers nothing:
+  what an agent says in its own chat is posted nowhere. When it finished a turn without a word in an open ticket where
+  the person or another agent had written to it, Hopper tells it so in its direct line, once for each time. For what
+  other Operators wrote it says so three times at most in one ticket, until the person or a Foreman writes there again.
+  A post in a direct line stays `taken`, since the answer is at the agent's terminal.
+- `unanswered` counts the person's posts in a channel or a ticket of which no receipt is `answered`, also those that no
+  Foreman has had yet. In a direct line it is 0.
 - A question is a post like any other: a Foreman asks the person in a channel, and an Operator asks its Foreman in the
   ticket.
 
