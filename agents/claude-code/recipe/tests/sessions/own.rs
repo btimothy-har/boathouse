@@ -7,7 +7,7 @@ use hopper_engine::wire::{Ending, Guard, Mark, Reference, TurnEnded};
 use hopper_engine::{Engine, Entry, EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{Rig, Run};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
-use hopper_fake_engine::{Script, Step};
+use hopper_fake_engine::{RED, Script, Step};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -187,6 +187,26 @@ fn a_post_that_comes_after_escape_waits_for_the_person_to_type() {
     // From then on a post starts a turn again.
     let last = run.server.post(&Script::say("Three.").words());
     assert_eq!(run.end_of(&last).answer.as_deref(), Some("Three."));
+}
+
+#[test]
+fn a_model_sees_an_image_that_came_with_a_post() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    // Outside the agent's folder, like the files that the server keeps.
+    let image = rig.folder.join("red.png");
+    std::fs::write(&image, RED).expect("an image");
+    let read = call("Read", json!({"file_path": image}));
+    let (_run, end, _) = play(rig, &Script::then_say([read], "Done."));
+    assert_eq!(end.how, Ending::Finished);
+    let shown = |request: &Value| {
+        let messages = request["messages"].as_array().into_iter().flatten();
+        let blocks = messages.flat_map(|m| m["content"].as_array().into_iter().flatten());
+        let results = blocks.flat_map(|b| b["content"].as_array().into_iter().flatten());
+        results.filter(|b| b["type"] == "image").count()
+    };
+    assert_eq!(model.requests().last().map(shown), Some(1));
 }
 
 #[test]

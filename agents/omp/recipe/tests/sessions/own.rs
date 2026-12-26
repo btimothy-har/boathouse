@@ -6,8 +6,9 @@ use hopper_engine::wire::{Ending, Guard, TurnEnded};
 use hopper_engine::{Entry, EntryKind, ModelChoice, Models, Once, Position, Role};
 use hopper_fake_engine::contract::{Rig, Run};
 use hopper_fake_engine::stand_in::{Heard, RULES, StandIn};
-use hopper_fake_engine::{Script, Step};
+use hopper_fake_engine::{RED, Script, Step};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 /// Plays one script to its end and answers with the end and the conversation.
 fn play(rig: Rig, script: &Script) -> (Run, TurnEnded, Vec<Entry>) {
@@ -115,6 +116,51 @@ fn an_agent_whose_conversation_omp_shortens_by_itself_asks_nothing_before_it_kno
     let heard = run.server.heard();
     let ends = heard.iter().filter(|h| matches!(h, Heard::TurnEnded(_)));
     assert_eq!(ends.count(), 3, "it starts no turn");
+}
+
+/// Has an agent on this model read an image outside its folder, where the server keeps files too. Answers with what the
+/// tool returned, with the requests that carried an image, and with the models that were asked.
+fn look(model: &str, question: &str) -> Option<(String, usize, BTreeSet<String>)> {
+    let (mut rig, stand_in) = support::set_up("")?;
+    rig.models.own.model = Some(model.to_owned());
+    let image = rig.folder.join("red.png");
+    std::fs::write(&image, RED).expect("an image");
+    let read = Step::Call {
+        tool: "read".to_owned(),
+        arguments: json!({"path": format!("{}{question}", image.display())}),
+    };
+    let (_run, end, entries) = play(rig, &Script::then_say([read], "Done."));
+    assert_eq!(end.how, Ending::Finished);
+    let requests = stand_in.requests();
+    let has_image = |request: &&Value| request.to_string().contains("data:image/");
+    let asked = requests.iter().filter_map(|r| r["model"].as_str());
+    let said = returned(&entries).remove(0).0;
+    Some((
+        said,
+        requests.iter().filter(has_image).count(),
+        asked.map(str::to_owned).collect(),
+    ))
+}
+
+#[test]
+fn only_a_model_that_sees_images_is_shown_one_and_no_other_is_asked_instead() {
+    let looks = [
+        ("standin/eyes", ""),
+        ("standin/m", ""),
+        ("standin/m", "?q=Which colour?"),
+    ];
+    let looks = looks.map(|(model, question)| std::thread::spawn(move || look(model, question)));
+    let [Some(sees), Some(blind), Some(asks)] = looks.map(|look| look.join().expect("a look"))
+    else {
+        return;
+    };
+    let only = |model: &str| BTreeSet::from([model.to_owned()]);
+    assert_eq!((sees.1, sees.2), (1, only("eyes")));
+    // It learns what the file is, and nothing that it could take for what is in it.
+    assert_eq!((blind.1, blind.2), (0, only("m")));
+    assert!(blind.0.contains("MIME: image/png"), "{}", blind.0);
+    assert!(!blind.0.contains("vision model"), "{}", blind.0);
+    assert_eq!((asks.1, asks.2), (0, only("m")), "{}", asks.0);
 }
 
 #[test]

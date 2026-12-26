@@ -18,6 +18,9 @@ computer: { enabled: false }
 bash: { enabled: true }
 # A form from a server waits for ever, and no setting limits it.
 mcp: { allowedServers: ["none"] }
+# For a model that sees no images omp would ask any other one it can find, whatever that costs. The person chose which
+# models work here. The agent says instead that it cannot see the image.
+images: { questionRouting: active, describeForTextModels: false }
 
 # Hopper makes the working copy.
 worktree: { onStart: "off" }
