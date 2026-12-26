@@ -38,8 +38,8 @@ test("a program inherits nothing, and all its places are the test's", async ({ f
   const program = await environmentAsHopper(folder);
   const apart = await Apart.make(own, false);
   try {
-    const started = await apart.start(program, [], { stdio: ["ignore", "pipe", "inherit"] });
-    for (const said of [await apart.run(program, []), await printed(started)]) {
+    const start = apart.start(program, [], { stdio: ["ignore", "pipe", "inherit"] });
+    for (const said of [await start.then(printed), await apart.run(program, [])]) {
       const names = said.split("\n").map((line) => line.split("=")[0]);
       // macOS adds this one to every program.
       const inherited = names.filter((name) => name !== "__CF_USER_TEXT_ENCODING");
