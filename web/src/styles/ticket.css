@@ -1,0 +1,136 @@
+.ticket-facts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.state {
+  padding: 0 0.4375rem;
+  border-radius: 1rem;
+  background: var(--tint, var(--hover));
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+}
+
+/* A tag with a dot. A state is filled, and both use the same colours. */
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  color: var(--text);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+
+.label::before {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--dot, var(--control));
+  content: "";
+}
+
+.state-blocked,
+.agent-blocked,
+.agent-failed {
+  --tint: light-dark(#fbd9dd, #62242e);
+}
+
+.state-done,
+.agent-working {
+  --tint: light-dark(#d3efd8, #1f4d2b);
+}
+
+.state-claimed {
+  --tint: light-dark(#d6e4fb, #24406b);
+}
+
+.state-ready {
+  --tint: light-dark(#cdeef3, #17484f);
+}
+
+.label-red {
+  --dot: light-dark(#c0364c, #ff8fa0);
+}
+
+.label-green {
+  --dot: light-dark(#2c8a45, #6cc985);
+}
+
+.label-yellow {
+  --dot: light-dark(#a87800, #e3b740);
+}
+
+.label-blue {
+  --dot: light-dark(#2f6bc4, #82b1f5);
+}
+
+.label-magenta {
+  --dot: light-dark(#a63a9e, #e58ade);
+}
+
+.label-cyan {
+  --dot: light-dark(#15808f, #5cc6d6);
+}
+
+.children {
+  margin-top: 0.75rem;
+}
+
+.children ul {
+  margin: 0.375rem 0;
+}
+
+.ticket-main > .markdown {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.ticket-facts {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.ticket-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.ticket-more {
+  margin-top: 0.75rem;
+}
+
+.ticket-more summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ticket-more dl {
+  margin: 0.5rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.ticket-more dt {
+  margin-top: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.ticket-more dd {
+  margin: 0;
+}
+
+@media (max-width: 47.99rem) {
+  .ticket-more summary {
+    min-height: 2.75rem;
+  }
+}

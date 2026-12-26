@@ -1,0 +1,147 @@
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.tabs button {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tabs button[aria-pressed="true"] {
+  background: var(--selected);
+}
+
+.session {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.session-about {
+  flex: none;
+  max-height: 50%;
+  padding: 0.75rem 1.25rem;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+}
+
+.session-about .ticket-more {
+  margin-top: 0.5rem;
+}
+
+.session-about dd p {
+  margin: 0;
+}
+
+.session-line {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.session-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.session-body > .failure,
+.session-empty,
+.keys {
+  margin: 0;
+  padding: 0.5rem 1.25rem;
+}
+
+.session-body > .from-the-end {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.transcript {
+  margin: 0;
+  padding: 0.5rem 0;
+  list-style: none;
+}
+
+.entry {
+  padding: 0.25rem 1.25rem;
+}
+
+.entry-told {
+  background: var(--raised);
+}
+
+.entry p.failure {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.entry summary {
+  color: var(--muted);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.entry pre,
+.screen {
+  overflow: auto;
+  margin: 0.25rem 0;
+  padding: 0.625rem 0.75rem;
+  background: var(--raised);
+  font-size: 0.8125rem;
+}
+
+.screen pre {
+  margin: 0;
+}
+
+.entry pre {
+  max-height: 24rem;
+  border-radius: 0.5rem;
+}
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+}
+
+.entry time {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.notes {
+  padding: 0.5rem 1.25rem;
+  overflow-y: auto;
+}
+
+.note {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.note summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.note.struck .markdown {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+@media (max-width: 47.99rem) {
+  .entry summary,
+  .note summary,
+  .tabs button {
+    min-height: 2.75rem;
+  }
+}
