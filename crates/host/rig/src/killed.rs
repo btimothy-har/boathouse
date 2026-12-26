@@ -113,3 +113,36 @@ fn a_killed_run_leaves_no_process_and_no_folder() {
     std::fs::remove_dir_all(&folder).expect("clean up");
     assert_eq!((left, kept), (vec![], vec![]), "what the run left");
 }
+
+/// For a moment there is no core to stop then, and what holds the terminals starts one a few seconds later.
+#[test]
+fn a_test_that_ends_while_its_core_restarts_leaves_nothing_that_starts_it_again() {
+    if !has_core() {
+        return;
+    }
+    let left = [0, 25, 50, 75, 100].map(|after| {
+        let rig = Rig::new(Binary::WithTheFake, "fake", &[]).expect("a core");
+        let sleeps = ["run", "--bg", "--", "/bin/sleep", "300"];
+        let out = rig.command("herdr-core").args(sleeps).output();
+        assert!(out.expect("run the core").status.success());
+        let holder = serde_json::from_value(rig.core("status")["holder"]["pid"].clone());
+        let pids = with_descendants(vec![holder.expect("its pid")]);
+        assert_eq!(pids.len(), 2, "what holds the terminal, and its program");
+
+        let mut restart = rig.command("herdr-core");
+        restart.args(["server", "restart"]).stdout(Stdio::null());
+        let mut restart = restart.stderr(Stdio::null()).spawn().expect("restart");
+        std::thread::sleep(Duration::from_millis(after));
+        restart.kill().expect("kill");
+        restart.wait().expect("wait");
+        drop(rig);
+
+        let left: Vec<u32> = pids.into_iter().filter(|pid| runs(*pid)).collect();
+        // A failure leaves nothing behind either.
+        if !left.is_empty() {
+            kill(&left);
+        }
+        (after, left)
+    });
+    assert_eq!(left, [0, 25, 50, 75, 100].map(|after| (after, vec![])));
+}

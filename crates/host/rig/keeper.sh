@@ -22,6 +22,37 @@ say() {
   (echo "$1") 2>/dev/null
 }
 
+# Whether the program that holds this core's terminals runs. Its socket is in this core's own folder, and a killed one
+# leaves that behind.
+held() {
+  for socket in "$XDG_RUNTIME_DIR/herdr-core/$HC_SESSION".holder.*.sock; do
+    [ -e "$socket" ] || continue
+    case $(ps -axww -o command=) in
+      *"$socket"*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# Has nothing left that serves the terminals, or that could: while a core restarts there is none to stop, and what holds
+# its terminals starts one a few seconds later. So a core has to be found and stopped, and then neither may be there.
+stop() {
+  found=
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    case $("$core" server stop --json 2>/dev/null) in
+      *'"stopped":true'*) found=yes ;;
+      *'"stopped":false'*)
+        [ -z "$found" ] || held || return 0
+        # It takes over the terminals that are held, and ends them when it is stopped.
+        "$core" server start </dev/null >/dev/null 2>&1
+        ;;
+      # It is restarting.
+      *) sleep 0.2 ;;
+    esac
+  done
+  return 1
+}
+
 finish() {
   # First the server, which would start a core that is gone. Its number may be another program's by now.
   if [ -n "$server" ]; then
@@ -35,7 +66,7 @@ finish() {
   fi
   stopped=stopped
   if [ -n "$core" ]; then
-    "$core" server stop >/dev/null || stopped=
+    stop || stopped=
   fi
   # What has just ended may still have written a file meanwhile.
   for _ in 1 2 3 4 5; do
