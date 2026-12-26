@@ -13,7 +13,8 @@ use hopper_store::Store;
 use serde_json::{Map, Value, json};
 
 /// Added to the news that a ticket is finished. A report is what somebody else says about their own work.
-const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this report.)";
+const LOOK_YOURSELF: &str = "\n(Look at the change itself, and not only at this report. When something is \
+                             missing, assign the ticket to the same job again and say what.)";
 
 /// Added to what the person wrote. A foreman talks to them in its own chat, and answered there in a real run.
 const ANSWER_THERE: &str =

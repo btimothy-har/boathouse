@@ -40,7 +40,8 @@ fn the_rules_are_in_the_system_prompt_and_nothing_else_costs_a_request() {
     std::thread::sleep(Duration::from_secs(2));
     let requests = model.requests();
     assert_eq!(requests.len(), 1, "{requests:#?}");
-    assert!(words(&json!({"content": requests[0]["system"]})).contains(RULES));
+    let system = words(&json!({"content": requests[0]["system"]}));
+    assert!(system.contains(RULES) && system.contains("You are the Foreman of this worksite"));
     let tools = requests[0]["tools"].as_array().expect("tools");
     let has = |name: &str| tools.iter().any(|tool| tool["name"] == name);
     assert!(has("Bash") && has("mcp__hopper__read_ticket"));

@@ -19,10 +19,14 @@ use std::time::Duration;
 const ADAPTER: &str = "omp/adapter.ts";
 const SESSION: &str = "omp/session.yml";
 const FOREMAN: &str = "omp/foreman.yml";
+const FOREMAN_PROMPT: &str = "omp/foreman-prompt.md";
 const SUBAGENTS: &str = "omp/subagents.ts";
 const SUBAGENTS_CODE: &str = include_str!("../../adapter/subagents.ts");
 const SUBAGENT_EFFORT: &str = "omp/subagent-effort.yml";
 const SUBAGENT_EFFORT_SETTINGS: &str = include_str!("../subagent-effort.yml");
+/// A Foreman's whole system prompt, as a template of omp's. The tail brings back what omp's own prompt lists.
+static FOREMAN_TEMPLATE: LazyLock<String> =
+    LazyLock::new(|| hopper_engine::FOREMAN_PROMPT.to_owned() + include_str!("../foreman-tail.md"));
 /// Hopper's subagent. It works with what is set for subagents, or with its agent's model.
 static DEVILS_ADVOCATE: LazyLock<String> = LazyLock::new(|| {
     include_str!("../devils-advocate-head.md").to_owned() + skills::DEVILS_ADVOCATE
@@ -246,6 +250,10 @@ impl Engine for Recipe {
                 contents: FOREMAN_SETTINGS.as_bytes(),
             },
             File {
+                path: FOREMAN_PROMPT,
+                contents: FOREMAN_TEMPLATE.as_bytes(),
+            },
+            File {
                 path: SUBAGENTS,
                 contents: SUBAGENTS_CODE.as_bytes(),
             },
@@ -285,7 +293,12 @@ impl Engine for Recipe {
         ];
         // The last one wins.
         match launch.role {
-            Role::Foreman => args.extend(["--config".to_owned(), file(FOREMAN)]),
+            Role::Foreman => args.extend([
+                "--config".to_owned(),
+                file(FOREMAN),
+                "--system-prompt-template".to_owned(),
+                file(FOREMAN_PROMPT),
+            ]),
             Role::Operator => {}
         }
         let models = &launch.models;

@@ -29,7 +29,7 @@ Files can go with a post (decision 88). The older posts of a channel are folded 
 stand-in models.
 
 Agents of both engines are told of the code rules in `crates/engine/rules` (decision 89). In Claude Code an edit
-waits for Haiku, 1 to 3 seconds in ten edits on the real model. They have three skills and a devil's advocate as
+waits for Haiku, 1 to 3 seconds in ten edits on the real model. They have five skills and a devil's advocate as
 well (decision 90). No real model has used those here yet. Rules on engineering in general wait for the
 talk about prompts.
 

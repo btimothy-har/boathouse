@@ -83,11 +83,12 @@ impl FromRequestParts<App> for Running {
     }
 }
 
-/// An operator has no rules in its system prompt. The first message of a ticket and its tools say them.
-const FOREMAN: &str = include_str!("../prompts/foreman.md");
-
-/// What the person wants to hold from now on, to stand after the role's rules at every turn.
-fn standing_rules(store: &Store, caller: &Caller, floor: &FloorId) -> Result<String, StoreError> {
+/// What the person wants to hold from now on, to stand in the prompt at every turn.
+fn standing_rules(
+    store: &Store,
+    caller: &Caller,
+    floor: &FloorId,
+) -> Result<Option<String>, StoreError> {
     let search = EntrySearch {
         standing_rules_only: true,
         limit: Some(MAX_STANDING),
@@ -95,16 +96,16 @@ fn standing_rules(store: &Store, caller: &Caller, floor: &FloorId) -> Result<Str
     };
     let found = store.search_entries(caller, floor, &search)?.entries;
     if found.is_empty() {
-        return Ok(String::new());
+        return Ok(None);
     }
     let mut said =
-        "\nThe standing rules of this worksite, by their number in the scratchpad:\n".to_owned();
+        "The standing rules of this worksite, by their number in the scratchpad:\n".to_owned();
     for entry in found.iter().rev() {
         let text = entry.text.replace('\n', "\n  ");
         said.push_str(&format!("\n- [{}] {text}", entry.id));
     }
     said.push('\n');
-    Ok(said)
+    Ok(Some(said))
 }
 
 /// Or an agent takes what it does not see for something that the repository does not have.
@@ -123,15 +124,15 @@ async fn session(
     let (copy, rules, goes_on) = app
         .store(move |store| {
             let goes_on = store.open_session(&session, &opened.conversation.0, now())?;
+            // The engine has the foreman's prompt itself. An operator is told by the first message and its tools.
             let (copy, rules) = match &caller {
                 Caller::Operator { agent, .. } => (store.agent(agent)?.copy, None),
                 Caller::Foreman { agent, floor } => {
-                    let mut rules = FOREMAN.to_owned();
-                    if machine.has_only_some_folders(&store.agent(agent)?.worksite) {
-                        rules.push_str(&format!("\n{ONLY_SOME_FOLDERS}\n"));
-                    }
-                    rules.push_str(&standing_rules(store, &caller, floor)?);
-                    (None, Some(rules))
+                    let some = machine.has_only_some_folders(&store.agent(agent)?.worksite);
+                    let folders = some.then(|| format!("{ONLY_SOME_FOLDERS}\n"));
+                    let standing = standing_rules(store, &caller, floor)?;
+                    let rules: Vec<String> = folders.into_iter().chain(standing).collect();
+                    (None, (!rules.is_empty()).then(|| rules.join("\n")))
                 }
                 Caller::Human => (None, None),
             };
