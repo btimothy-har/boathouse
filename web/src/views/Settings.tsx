@@ -8,9 +8,9 @@ import { EngineField, EngineList, ROLES } from "./Engines";
 import { ModelFields, type ModelsByEngine } from "./Models";
 import { WorksiteSettings } from "./WorksiteSettings";
 
-type NumberName = "check_minutes" | "leftover_days" | "backups" | "log_days";
+export type NumberName = "check_minutes" | "leftover_days" | "backups" | "log_days";
 
-const NUMBERS: { name: NumberName; label: string; least: number; hint: string }[] = [
+export const NUMBERS: { name: NumberName; label: string; least: number; hint: string }[] = [
   {
     name: "check_minutes",
     label: "Minutes a check may take",
@@ -63,7 +63,7 @@ export function SettingsView() {
   );
 }
 
-function Notices({ settings }: { settings: SettingsResponse }) {
+export function Notices({ settings }: { settings: SettingsResponse }) {
   const waits = settings.waits_for_restart;
   return (
     <>
@@ -211,7 +211,7 @@ function General({
   );
 }
 
-function OnlyInTheFile({ settings }: { settings: SettingsResponse }) {
+export function OnlyInTheFile({ settings }: { settings: SettingsResponse }) {
   return (
     <section class="settings-group" aria-labelledby="settings-file">
       <h2 id="settings-file">Only in the file</h2>

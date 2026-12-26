@@ -135,7 +135,7 @@ export function ModelFields({
 }
 
 /** The models under who provides them, in the order of the engine. */
-function ModelOptions({ models }: { models: OfferedModel[] }) {
+export function ModelOptions({ models }: { models: OfferedModel[] }) {
   const groups = new Map<string | null, OfferedModel[]>();
   for (const one of models) groups.set(one.group, [...(groups.get(one.group) ?? []), one]);
   return (

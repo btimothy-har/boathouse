@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { checkSignIn, queries, useFeed, useFeedStatus, useQuery, useSignIn } from "./data";
+import { SettingsMock } from "./mock/SettingsMock";
 import { BOARD, hrefTo, type Route, sectionOf, useRoute } from "./route";
 import { SignInPage } from "./SignIn";
 import { Empty, Page, Shell } from "./ui/Shell";
@@ -82,7 +83,7 @@ function View({ route }: { route: Route }) {
     case "agents":
       return <AgentsView agent={route.agent} />;
     case "settings":
-      return <SettingsView />;
+      return import.meta.env.VITE_MOCK ? <SettingsMock /> : <SettingsView />;
     case "unknown":
       return (
         <Page title="Not found">

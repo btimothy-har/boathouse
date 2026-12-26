@@ -36,16 +36,22 @@ const offers: ModelsOffered = {
   subagent_effort: true,
 };
 
+const others: ModelsOffered = {
+  models: [
+    { name: "deep", label: "Deep", group: null, efforts: ["low", "medium", "high", "max"] },
+    { name: "swift", label: "Swift", group: null, efforts: ["low", "medium"] },
+  ],
+  models_problem: null,
+  efforts: ["low", "medium", "high", "max"],
+  subagent_model: true,
+  subagent_effort: true,
+};
+
 /** A working day in two worksites, with something in every state that a page can show. */
 export function fill(workspace: Workspace): void {
   workspace.engines = [
     { name: "first", version: "19.8", problem: null, offers },
-    {
-      name: "second",
-      version: null,
-      problem: "second is signed out. Sign in on this machine.",
-      offers: { ...offers, subagent_effort: false },
-    },
+    { name: "second", version: "2.4", problem: null, offers: others },
   ];
   workspace.addWorksite(SHOP, "Tea shop");
   workspace.addWorksite(NOTES, "Field notes");

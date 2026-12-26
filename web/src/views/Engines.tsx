@@ -16,6 +16,7 @@ export function EngineField({
   value,
   engines,
   onChange,
+  always = false,
 }: {
   label: string;
   /** What it means to choose none. */
@@ -23,13 +24,15 @@ export function EngineField({
   value: string | null;
   engines: EnginesResponse | undefined;
   onChange: (engine: string | null) => void;
+  /** An engine is always chosen, so there is nothing to say about none. */
+  always?: boolean;
 }) {
   const known = engines?.engines ?? [];
   const isKnown = known.some(({ name }) => name === value);
   return (
     <Field label={label}>
       <select value={value ?? ""} onChange={(event) => onChange(event.currentTarget.value || null)}>
-        <option value="">{unset}</option>
+        {!always && <option value="">{unset}</option>}
         {value && !isKnown && (
           <option value={value}>{engines ? `${value} (not in this Hopper)` : value}</option>
         )}

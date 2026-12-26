@@ -2,6 +2,7 @@
 // Nothing here reaches a real Hopper. What is clicked and written is gone when this stops.
 import { createServer } from "vite";
 import { playForemen } from "./crew.mjs";
+import { namedValues } from "./named-values.mjs";
 
 const port = Number(process.env.PORT ?? 5180);
 const loader = await createServer({
@@ -21,7 +22,9 @@ await standIn.start();
 
 // Signed in here and not in the browser, so the cookie of a real Hopper on this machine is left alone.
 const headers = { cookie: `hopper_session=${standIn.newSession()}` };
+process.env.VITE_MOCK = "1";
 const vite = await createServer({
+  css: { postcss: { plugins: [namedValues().plugin] } },
   server: {
     host: "127.0.0.1",
     port,

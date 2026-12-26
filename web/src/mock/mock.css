@@ -1,0 +1,122 @@
+.mock-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.25rem;
+  background: var(--warning);
+  color: var(--on-warning);
+}
+
+.settings .area {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+}
+
+/* A legend sits on the border of its fieldset unless it floats. */
+.area > legend {
+  float: left;
+  width: 100%;
+}
+
+.area > legend + * {
+  clear: both;
+}
+
+.area > legend + .field {
+  padding-top: 0.5rem;
+}
+
+.area > :last-child {
+  margin-bottom: 0;
+}
+
+.area-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 0.75rem;
+  align-items: end;
+}
+
+.area-fields > .link,
+.area-fields > .area-none {
+  align-self: center;
+  margin: 0;
+  text-align: start;
+}
+
+.area-part {
+  min-width: 0;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.area-part > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-weight: 700;
+}
+
+.area-part > .area-fields {
+  clear: both;
+}
+
+.area-part p {
+  margin: 0;
+}
+
+.area-apart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.area-note {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--accent);
+  background: var(--raised);
+}
+
+.dialog .area {
+  margin: 0 0 0.875rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+}
+
+.dialog .area h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.dialog .area p {
+  margin: 0 0 0.5rem;
+}
+
+@media (max-width: 47.99rem) {
+  .area-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .area > .area-fields > :first-child,
+  .area-fields > .link {
+    grid-column: 1 / -1;
+  }
+}
+
+.mock {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.mock-page {
+  flex: 1;
+  min-height: 0;
+}

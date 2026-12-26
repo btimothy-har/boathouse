@@ -1,0 +1,59 @@
+/*
+ * The named values. `tests/prototype/named-values.mjs` puts them into the other styles.
+ * Every text size is a share of one base, so all of them grow together. Small and Tight are the app as it was.
+ */
+:root {
+  --text-scale: 1.1;
+  --line: 1.5;
+  --room: 1.35;
+  --control-room: 1.12;
+}
+
+:root[data-text="Small"] {
+  --text-scale: 1;
+}
+
+:root[data-text="Large"] {
+  --text-scale: 1.25;
+}
+
+:root[data-text="Larger"] {
+  --text-scale: 1.4;
+}
+
+:root[data-room="Tight"] {
+  --line: 1.47;
+  --room: 1;
+  --control-room: 1;
+}
+
+:root[data-room="Roomy"] {
+  --line: 1.6;
+  --room: 1.75;
+  --control-room: 1.25;
+}
+
+/* A phone has less width to give away, and its controls are as tall as a finger already. */
+@media (max-width: 47.99rem) {
+  :root {
+    --room: 1.2;
+    --control-room: 1;
+  }
+
+  :root[data-room="Roomy"] {
+    --room: 1.45;
+    --control-room: 1.1;
+  }
+}
+
+.look-steps {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.look-steps legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-weight: 600;
+}
