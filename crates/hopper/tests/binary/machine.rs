@@ -64,7 +64,7 @@ impl Home {
         let path = std::env::temp_dir().join(format!("hopper-run-{}-{n}", std::process::id()));
         std::fs::create_dir_all(path.join("config")).expect("make a folder");
         std::fs::write(path.join("config/settings.json"), settings).expect("write settings");
-        // The login shell finds this one first, so that no test ever starts a core.
+        // Found before any other, so that no test ever starts a core.
         std::fs::create_dir_all(path.join("tools")).expect("make a folder");
         let core = path
             .join("tools")
@@ -74,9 +74,13 @@ impl Home {
         std::fs::write(&core, refuses).expect("write a program");
         let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
         std::fs::set_permissions(&core, mode).expect("make it run");
-        std::fs::write(path.join(".profile"), "PATH=\"$HOME/tools:$PATH\"\n").expect("write");
+        // Not the person's engines either: one that the server asks something may outlive it, and then writes into a
+        // home that is gone.
+        let tools = format!("{}/tools:/usr/bin:/bin", path.display());
+        std::fs::write(path.join(".profile"), format!("PATH='{tools}'\n")).expect("write");
         let inside = |name: &str| path.join(name).display().to_string();
         let env = [
+            ("PATH".to_owned(), tools),
             ("HOME".to_owned(), path.display().to_string()),
             ("HC_SOCKET".to_owned(), inside("no-core.sock")),
         ];

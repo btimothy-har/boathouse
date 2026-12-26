@@ -1,6 +1,7 @@
 //! Starting, stopping, crashing and coming back.
 
 use crate::machine::{Feed, Home, Server, send, until};
+use hopper_host::terminals::APP_PROGRAM;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::os::unix::fs::PermissionsExt;
@@ -9,6 +10,8 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+/// Names a stand-in for the app's program.
+const APP: &str = "HOPPER_TEST_APP";
 const POSTS: &str = "/api/v1/conversations/1/posts";
 
 fn texts(server: &Server) -> Vec<String> {
@@ -275,6 +278,10 @@ fn the_command_line_explains_itself() {
 #[test]
 fn commands_for_the_terminal_say_what_to_do_when_they_cannot() {
     let home = Home::new();
+    // From the test below, which looks whether it is called.
+    if let Some(app) = std::env::var_os(APP) {
+        std::fs::copy(app, home.path("tools").join(APP_PROGRAM)).expect("copy");
+    }
     let said = home.fail(&["jobs"]);
     assert!(said.contains("run `hopper install`"), "{said}");
     let _server = home.serve();
@@ -301,7 +308,7 @@ fn a_test_opens_nothing_in_the_app_of_the_person_who_runs_it() {
     let folder = std::env::temp_dir().join(format!("hopper-app-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder");
     let called = folder.join("called");
-    let app = folder.join(hopper_host::terminals::APP_PROGRAM);
+    let app = folder.join(APP_PROGRAM);
     let shown =
         json!({"spaces": [{"id": "s", "tabs": [{"id": "t", "terminals": [{"terminal": "one"}]}]}]});
     let script = format!(
@@ -319,6 +326,7 @@ fn a_test_opens_nothing_in_the_app_of_the_person_who_runs_it() {
             "--exact",
             "lifetime::commands_for_the_terminal_say_what_to_do_when_they_cannot",
         ])
+        .env(APP, &app)
         .env("HC_TERMINAL_SOCKET", &socket)
         .env("HC_TERMINAL_ID", "one")
         .env("PATH", format!("{}:{path}", folder.display()))
