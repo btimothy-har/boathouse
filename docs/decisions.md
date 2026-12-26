@@ -354,9 +354,9 @@ and reads five at a time with `read_posts`.
   updates. They count as taken when they are read, also where they stand, in their ticket.
 - Without anything new there is no second line. The next session of a Foreman hears of what the last one left.
 - A post in a finished ticket still reaches the Operator that finished it, until the ticket or its Job is closed.
-- It tells the person only when something finishes, goes wrong or needs them. A turn over any other news ends with the
-  one word "Noted.", in its own chat. omp 19.8.11 takes no turn that ends without a word: it asks for an answer up to
-  three times, and an extension cannot turn that off.
+- It tells the person only when something was decided, finishes, goes wrong or needs them, and does so in a channel
+  (decision 97). A turn over any other news ends with the one word "Noted.", in its own chat. omp 19.8.11 takes no turn
+  that ends without a word: it asks for an answer up to three times, and an extension cannot turn that off.
 
 ## 60. What a person types at a terminal stays there
 
@@ -950,6 +950,36 @@ checked, and how it knows. Then it lists what else the change breaks. By the own
   the message.
 - **The form is explained in the form.** The message says what to check and how, and is the same for every kind of step.
 - **Suggestions in a stored blueprint stay readable,** and nobody has to answer them.
+
+## 97. Every essential update for the person is in a channel, wherever the talk was
+
+The owner's rule. The person reads the channels, so the record of what was decided and finished has to be there. It adds
+to decision 67, which says where a Foreman answers. Two things reached no channel: what was settled at the Foreman's
+terminal, and what an Operator's update brought, such as a merge.
+
+- **Essential** is what was decided, finished, went wrong or needs the person. The talk is not, and neither is news that
+  needs nothing from anybody.
+- **The channel** is the one that the subject has, otherwise `general`. Only the person makes channels, and a ticket is
+  none: Foremen that were not told so posted the news in the ticket.
+- **Once.** An answer that the Foreman gave in that channel is the record.
+- **A Foreman's last message never gets into a channel by itself.** What the person writes in a channel and what
+  Operators do reach it as a count (decision 59), and nothing answers a count. The prompt and the `post` tool used to
+  say that the last message is posted where the turn began, and four of ten Foremen relied on that after a merge.
+
+Tried on 26 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11. Each run had a store, a Herdr
+core and a repository of its own. The middle column has the new words beside that old sentence about the last message.
+
+| Runs that did the right thing | Old words | Old sentence kept | Final words |
+| --- | --- | --- | --- |
+| Settled at the terminal: posted in a channel, once | 0 of 4 | 9 of 10 | 10 of 10 |
+| Asked in a channel, answered at the terminal: the outcome posted in the channel | 0 of 3 | 3 of 5 | 5 of 5 |
+| An Operator finished a ticket: the merge posted in a channel | 0 of 3 | 5 of 10 | 10 of 10 |
+| Settled in a channel: answered there, and not a second time | 3 of 3 | 10 of 10 | 9 of 10 |
+| Settled at the terminal, with a channel for the subject: posted in that one | 3 of 3 | 5 of 5 | 4 of 5 |
+
+With the final words one Foreman posted its answer again to add the signature line of the skill `publishing`, and one
+took `general` because it no longer knew the name of the other channel. Two more did the right thing and also posted
+something nobody needed: that a ticket was claimed, and the answer to a question asked at the terminal.
 
 ## Open
 
