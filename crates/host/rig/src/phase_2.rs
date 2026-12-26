@@ -38,8 +38,8 @@ pub fn phase_2(rig: &Rig) {
 
     // The first has work that nobody saved, the second dies, and the third is busy when the server dies.
     let unsaved = Step::Write(folders[0].join("unsaved.txt"));
-    let post = jobs[0].tell(&Script::then_say([unsaved], "written"));
-    jobs[0].progress(post, "answered");
+    jobs[0].tell(&Script::then_say([unsaved], "written"));
+    jobs[0].said_once("written");
     kill(&running[1]);
     let ended = until("the end", || {
         let now = jobs[1].now();
@@ -56,7 +56,6 @@ pub fn phase_2(rig: &Rig) {
 
     let server = rig.serve();
     let jobs: Vec<Agent<'_>> = ids.iter().map(|id| server.agent(id)).collect();
-    jobs[2].progress(busy, "answered");
     jobs[2].said_once("worked through");
     until("the end of the fourth", || {
         (jobs[3].now()["state"] == "ended").then_some(())

@@ -1,3 +1,4 @@
+import { NOTHING } from "../../src/views/areas";
 import { fill } from "../prototype/sample";
 import { expect, expectToFit, type Page, test } from "./stand";
 
@@ -13,32 +14,41 @@ const SPACING = {
   phone: { Tight: 1, Normal: 1.2, Roomy: 1.45 },
 };
 
+const tab = (page: Page, name: string) =>
+  page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name });
+
+/** The pixels that a property of the first such part comes to. */
+const px = (page: Page, selector: string, property: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate(
+      (part, name) => Number.parseFloat(getComputedStyle(part).getPropertyValue(name)),
+      property,
+    );
+
 /** Several kinds of text and several distances on the settings page, in pixels. */
-const measure = (page: Page) =>
-  page.evaluate(() => {
-    const px = (selector: string, property: string) => {
-      const found = document.querySelector(selector);
-      if (!found) throw new Error(`nothing is ${selector}`);
-      return Number.parseFloat(getComputedStyle(found).getPropertyValue(property));
-    };
-    return {
-      text: {
-        title: px(".page-head h1", "font-size"),
-        heading: px("#settings-look", "font-size"),
-        words: px(".settings-group .quiet", "font-size"),
-        section: px(".sections a", "font-size"),
-        step: px(".look-steps .chip", "font-size"),
-        hint: px(".field-hint", "font-size"),
-      },
-      distances: {
-        page: px(".settings", "padding-left"),
-        group: px(".settings-group", "margin-bottom"),
-        bar: px(".sections", "row-gap"),
-        step: px(".look-steps .chip", "padding-left"),
-        field: px(".field", "margin-bottom"),
-      },
-    };
-  });
+async function measure(page: Page) {
+  const text = {
+    title: await px(page, ".page-head h1", "font-size"),
+    heading: await px(page, "#settings-look", "font-size"),
+    words: await px(page, ".settings-group .quiet", "font-size"),
+    section: await px(page, ".sections a", "font-size"),
+    step: await px(page, ".look-steps .chip", "font-size"),
+  };
+  const distances = {
+    page: await px(page, ".settings", "padding-left"),
+    group: await px(page, ".settings-group", "margin-bottom"),
+    bar: await px(page, ".sections", "row-gap"),
+    step: await px(page, ".look-steps .chip", "padding-left"),
+  };
+  // The tab with the look has no field.
+  await tab(page, "Upkeep").click();
+  const hint = await px(page, ".field-hint", "font-size");
+  const field = await px(page, ".field", "margin-bottom");
+  await tab(page, "Look").click();
+  return { text: { ...text, hint }, distances: { ...distances, field } };
+}
 
 /** The same at factor 1, which is how the app was before there was a choice. */
 const TODAY = {
@@ -68,7 +78,7 @@ test("text size and spacing each scale all of their kind, at once and after a re
 }, { project }) => {
   const spacing = SPACING[project.name as keyof typeof SPACING];
   server.workspace.addWorksite(SHOP);
-  await page.goto("/#/settings");
+  await page.goto("/#/settings/look");
 
   // A browser that has chosen nothing.
   await expect(step(page, "Text size", "Normal")).toHaveAttribute("aria-pressed", "true");
@@ -96,6 +106,9 @@ test("text size and spacing each scale all of their kind, at once and after a re
 for (const spacing of ["tight", "normal", "roomy"]) {
   test(`the largest text with ${spacing} spacing breaks nothing`, async ({ page, server }) => {
     fill(server.workspace);
+    const large = { model: "maker/large", effort: "high" };
+    const levels = { job_high: large, job_default: large, job_low: large };
+    server.workspace.setSettings({ models: { first: { ...NOTHING, ...levels } } });
     await page.addInitScript((chosen) => {
       localStorage.setItem("hopper:text", "larger");
       localStorage.setItem("hopper:spacing", chosen);
@@ -150,10 +163,28 @@ for (const spacing of ["tight", "normal", "roomy"]) {
       await page.addStyleTag({ content: WIDE_FONT });
       await expectToFit(page, hash);
     }
-    await page.goto("/#/settings");
+    await page.goto("/#/settings/look");
     await page.addStyleTag({ content: WIDE_FONT });
     await expect(page.getByRole("heading", { name: "Look" })).toBeVisible();
-    await expectToFit(page, "settings");
+    await expectToFit(page, "look");
+    await tab(page, "Agents").click();
+    await expect(page.getByRole("group", { name: "Jobs" })).toBeVisible();
+    await expectToFit(page, "agents");
+
+    // In the form of a worksite there is the least room.
+    await tab(page, "Worksites").click();
+    await page.getByRole("button", { name: "Change Tea shop" }).click();
+    const jobs = page.getByRole("dialog").getByRole("region", { name: "Jobs" });
+    await jobs.getByRole("button", { name: "Make it different here" }).click();
+    const boxes = await jobs.locator(".levels .field").all();
+    expect(boxes.length).toBe(6);
+    for (const box of boxes) {
+      const over = await box.evaluate((field) => {
+        const edge = field.getBoundingClientRect().right;
+        return Math.max(...[...field.children].map((p) => p.getBoundingClientRect().right - edge));
+      });
+      expect(over, "a picker is wider than its column").toBeLessThanOrEqual(1);
+    }
   });
 }
 
@@ -176,7 +207,10 @@ for (const [what, chosen] of [
       "channels/1",
       "board",
       `tickets/2?worksite=${shop}`,
-      "settings",
+      "settings/agents",
+      "settings/worksites",
+      "settings/look",
+      "settings/upkeep",
       "agents",
       "agents/ag_1",
       "agents/ag_2",

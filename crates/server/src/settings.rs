@@ -1,4 +1,5 @@
 use crate::answer::ApiError;
+use crate::engines::fill_job_levels;
 use crate::folders::replace_file;
 use hopper_domain::{Refusal, WorksiteKey, printable_line};
 use hopper_protocol::{
@@ -37,8 +38,8 @@ pub struct Settings {
     /// The same for single worksites, which goes before what is set for all.
     pub worksite_engines: BTreeMap<WorksiteKey, EngineChoice>,
     /// The model and effort of each role, by engine, such as
-    /// `{"NAME": {"foreman": {"model": "M", "effort": "high"}}}`. Whatever is left out the engine decides, but a job of
-    /// level high or low takes what is set for the default one, and a summary what is set for a job of level low.
+    /// `{"NAME": {"foreman": {"model": "M", "effort": "high"}}}`. Whatever is left out the engine decides, but a summary
+    /// takes what is set for the foreman.
     pub models: BTreeMap<String, ModelsChoice>,
     /// The same for single worksites, which goes before what is set for all.
     pub worksite_models: BTreeMap<WorksiteKey, BTreeMap<String, ModelsChoice>>,
@@ -145,16 +146,19 @@ fn raw(path: &Path) -> Result<Option<String>, String> {
 pub(crate) struct SettingsFile {
     path: PathBuf,
     started: Settings,
+    /// The names of the engines that this Hopper has, the one that does what nobody set first.
+    known_engines: Vec<String>,
     /// What it said when it could last be read. Held while the file is changed.
     last: Mutex<Settings>,
 }
 
 impl SettingsFile {
-    pub fn new(path: PathBuf, started: Settings) -> Self {
+    pub fn new(path: PathBuf, started: Settings, known_engines: Vec<String>) -> Self {
         Self {
             path,
             last: Mutex::new(started.clone()),
             started,
+            known_engines,
         }
     }
 
@@ -197,6 +201,7 @@ impl SettingsFile {
             version,
             problem,
             waits_for_restart: waits.map(|(name, _)| name.to_owned()).collect(),
+            known_engines: self.known_engines.clone(),
             engines: now.engines,
             worksite_engines: now.worksite_engines,
             models: now.models,
@@ -209,6 +214,31 @@ impl SettingsFile {
             port: now.port,
             hosts: now.hosts,
             setup: now.setup,
+        }
+    }
+
+    /// Copies what is set for a job of the default level to the levels without their own, for a file that was written
+    /// for 0.1.0. Says whether there was something to copy, and leaves the file alone when there was not.
+    pub fn fill_job_levels(&self) -> Result<bool, String> {
+        let now = self.show();
+        if let Some(why) = now.problem {
+            return Err(why);
+        }
+        let (mut models, mut worksite_models) = (now.models.clone(), now.worksite_models.clone());
+        fill_job_levels(&mut models, &mut worksite_models);
+        if models == now.models && worksite_models == now.worksite_models {
+            return Ok(false);
+        }
+        let change = EditSettings {
+            version: now.version,
+            models: Some(models),
+            worksite_models: Some(worksite_models),
+            ..EditSettings::default()
+        };
+        match self.edit(change).map_err(ApiError::into_words) {
+            Ok(_) => Ok(true),
+            Err(Ok(why)) => Err(why),
+            Err(Err(_)) => Err(format!("write {} failed", self.path.display())),
         }
     }
 

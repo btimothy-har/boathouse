@@ -9,6 +9,7 @@ use hopper_domain::blueprints::{
     Step, StepKind, Unchecked, Used,
 };
 use hopper_domain::fleet::JobLevel;
+use hopper_domain::sign_in::SignInCode;
 use hopper_domain::tickets::{
     BlueprintChoice, CloseReason, LabelColour, LinkKind, TicketNumber, TicketState, UpdateKind,
 };
@@ -544,6 +545,20 @@ fn examples() -> String {
             path: "/sign-in?t=0123456789abcdef".into(),
         },
     );
+    out.one(
+        "code",
+        "CodeResponse",
+        CodeResponse {
+            code: SignInCode::mint(12_345),
+        },
+    );
+    out.one(
+        "signIn",
+        "SignIn",
+        SignIn {
+            code: "012 345".into(),
+        },
+    );
 
     out.one(
         "worksites",
@@ -601,6 +616,7 @@ fn examples() -> String {
             hosts: vec!["job.example.net".into()],
             setup: BTreeMap::from([(worksite(), "make".into())]),
             waits_for_restart: vec!["port".into()],
+            known_engines: vec!["one".into(), "two".into()],
         },
     );
     out.one(

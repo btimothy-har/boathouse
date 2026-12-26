@@ -174,14 +174,16 @@ A copy is checked out on no branch, the repository's set-up command runs in it, 
 branch that nobody works on stays for 30 days (decision 73), so one made earlier would stay behind after every failed
 set-up. The command runs in `/bin/sh` with the environment of the person's login shell, and has ten minutes.
 
-## 32. Last words wake nobody
+## 32. Two agents cannot remind each other for ever
 
-What an agent says at the end of a turn joins the conversation by itself. If that woke whoever had asked, two agents
-could answer each other for ever. An agent that wants another to act says so in a post. Entries that Hopper writes
-itself wake nobody either.
+What Hopper tells an agent in its own words wakes that agent alone, and nobody hears of the answer unless the agent
+posts it. The message about a post left without a word (decision 102) comes once for each post. For what other Operators
+wrote, an agent gets it three times at most in one ticket, until the person or a Foreman writes there again. Otherwise
+two Operators could be made to answer each other for ever. After the third a silence is not noticed any more. That is
+the price of an end, and the Foreman hears of every post in its tickets.
 
-A Foreman is the exception, and it goes one way only: it hears of everything in its tickets, last words too (decision
-59). In the first run on a real model the Operator merged, said so, and the Foreman waited for ever.
+A Foreman hears of everything in its tickets, as a count (decision 59). In the first run on a real model the Operator
+merged, said so, and the Foreman waited for ever.
 
 ## 33. A mark that nobody knows is passed over
 
@@ -201,10 +203,10 @@ is kept with a key made of the session and the call's id, and the same key again
 `read_posts` hands out are kept with the call too, so a lost answer loses none of them. An edit has no key: it sets
 whole values, so the second one changes nothing.
 
-## 36. Very long last words are cut
+## 36. The last words of a turn are kept in the session alone
 
-At 32,000 characters, with a line that says so. A post of a megabyte would be in every page of its conversation, and
-refusing it would make the session send it for ever. The session's transcript has the rest.
+A turn's report has them whole, and the server posts them nowhere (decision 102). So nothing cuts them, and a megabyte
+of them is in no conversation. The engines' tests read them from the report.
 
 ## 37. The Foreman's prompt is one file for every engine
 
@@ -354,15 +356,14 @@ and reads five at a time with `read_posts`.
   updates. They count as taken when they are read, also where they stand, in their ticket.
 - Without anything new there is no second line. The next session of a Foreman hears of what the last one left.
 - A post in a finished ticket still reaches the Operator that finished it, until the ticket or its Job is closed.
-- It tells the person only when something finishes, goes wrong or needs them. A turn over any other news ends with the
-  one word "Noted.", in its own chat. omp 19.8.11 takes no turn that ends without a word: it asks for an answer up to
-  three times, and an extension cannot turn that off.
+- It tells the person only when something was decided, finishes, goes wrong or needs them, and does so in a channel
+  (decision 101). A turn over any other news ends with whatever the model says in its own chat (decision 102).
 
 ## 60. What a person types at a terminal stays there
 
 Copying it would fill the conversations with half sentences.
 
-- A turn answers every post that the agent read in it, so one that joined a typed turn is answered as well.
+- What the agent posts in a turn answers what it had read there, so a post that joined a typed turn is answered as well.
 - Escape starts nothing. A post that waited then is read in the next turn, whoever starts it.
 
 ## 61. A Foreman hears of an Operator that does not go on
@@ -687,9 +688,9 @@ effort, for each engine by itself, with an override per worksite. Hopper has no 
 
 - **`models` and `worksite_models` in the settings hold them,** by the name of the engine, since each has its own names
   for models and efforts. The server hands the words on and knows none of them.
-- **What is blank is looked up field by field:** the worksite, then what holds everywhere, and for a high or low Job
-  then the same two for Job default. If all are blank, the engine gets no word about it and uses what the person has
-  there.
+- **What is blank is looked up field by field:** the worksite, then what holds everywhere. If both are blank, the engine
+  gets no word about it and uses what the person has there. Until 0.1.0 a high or low Job took what Job default has
+  before that. Decision 99 says why it no longer does.
 - **The Foreman gives the level when it opens a Job,** and so can the person. It is written down once and stays. Without
   one it is `default`. It says how hard the work is, and the settings say which model that means.
 - **The settings are read each time a session starts.** So a restarted Job keeps its level and may get another model, if
@@ -704,7 +705,7 @@ effort, for each engine by itself, with an override per worksite. Hopper has no 
   one without anybody knowing. A fork in Claude Code keeps its agent's model, since it goes on with the same
   conversation, and gets the effort alone.
 - **Both engines can give subagents a model and an effort of their own.** An engine says in `Can` when it cannot, and
-  the settings page then says so and has no field for it.
+  the settings page then has no field for it.
 
 ## 83. Claude Code is in the binary, and works only where the settings name it
 
@@ -740,7 +741,7 @@ The owner tried a prototype and settled this design, one change after another.
 
 - **There is no page of what waits for the person.** What the Foreman asks is a message in a channel
   like any other, so nothing marks a question or keeps it open. Agents that are blocked or have failed are counted under
-  Agents.
+  Agents, and on the Agents toggle of a channel and of the Board (decision 97).
 - **Tickets are where agents talk to each other.** The person reads them, and can file, edit, assign, close and drag
   them. A line under the posts opens into a composer, for a word from the person now and then. It wakes the Operator
   that holds the ticket, and the Foreman counts it among its updates. It starts nobody, and nothing on a ticket counts
@@ -757,7 +758,8 @@ The owner tried a prototype and settled this design, one change after another.
 - **The Board shows the tickets that are under no other one.** A card says how many of its own are closed and leads to a
   board of those. A label finds tickets at every depth. Dragging a card names the action that leads to that state, asks
   for words where the action needs them, and never takes work from an agent. A phone and the keyboard have buttons.
-- **A ticket opens beside what it was opened from,** the Board or a channel, which stays as it was.
+- **A ticket opens beside what it was opened from,** the Board or a channel, which stays as it was. It takes turns
+  there with the panel of agents (decision 97).
 - **An agent's state is in the words of Herdr,** with those that Hopper adds. Jobs are opened by the Foreman, so the app
   has no button for it.
 - **Each worksite has a tile** in a colour of its own wherever it is named.
@@ -859,8 +861,8 @@ one summary and the newest posts as they are, where it got the last 50 whole, ho
 - **Who writes it:** the server asks the engine that works as the Foreman there, in one run outside any session, as a
   check is. It gets no tool and no folder, so a post cannot make it do anything, and it costs only the reading and the
   writing. It may take five minutes.
-- **The model is a role of its own,** `summary`, in the settings (decision 82). Where nothing is set it takes the one
-  for a Job of level low, then the default one: this is light work.
+- **The model is a role of its own,** `summary`, in the settings (decision 82). Where nothing is set it takes the
+  Foreman's (decision 99).
 - **What stays in it:** what was decided, what is open and what the person asked for, each with the number of its post.
   It is asked to stay under 4,000 characters, and is not taken when it has more than 8,000.
 - **When it fails,** the summary before it stays, and the channel is tried again after ten minutes. The log says why.
@@ -951,7 +953,155 @@ checked, and how it knows. Then it lists what else the change breaks. By the own
 - **The form is explained in the form.** The message says what to check and how, and is the same for every kind of step.
 - **Suggestions in a stored blueprint stay readable,** and nobody has to answer them.
 
-## 99. A Foreman asks which channels there are
+## 97. The agents of the open worksite can stand beside a channel or the Board
+
+The owner wants to see how the agents are doing without leaving the channel they read.
+
+- **A toggle "Agents"** at the right end of the top bar of a channel and of the Board opens a panel on the right. It
+  counts the agents there that are blocked or have failed.
+- **The panel shows the open worksite alone,** that of the channel or of the Board. A Board of every worksite shows all.
+  An agent's session opens in the panel in place of the list, and can be opened on a page of its own.
+- **The open agent is in the address.** A wide screen also remembers that the panel is open, for Channels and for the
+  Board each. A phone starts without it, since there it covers the page, and the browser's back button closes it.
+- **A ticket and the panel take turns** on the right. A narrow window gives up the list of channels for the panel.
+- **On a phone, what is covered is not read.** Nothing in a channel counts as seen while the panel or a ticket lies over
+  it, and none of it can be tapped or reached by keyboard.
+- **The Agents section stays** in the side bar as it was, by the owner's word. The number on Channels counts unread posts
+  only.
+- **Archive is on the channel's row** in the list, behind "⋯", and no longer in the top bar. An archived channel can be
+  opened again from its row and from its foot. #general has neither.
+
+## 98. A code of six digits signs a browser in where a link cannot reach it
+
+A link opens in whichever browser the phone picks, and inside another app that is the wrong one. So `hopper code` prints
+six digits to type or paste into the sign-in page that is already open. Six digits and five minutes are the owner's
+choice.
+
+- **The fifth wrong try ends a code,** whoever made the tries: behind a proxy everybody looks the same. At most one code
+  is open, since a new one ends the last, and only the person's key makes one. So guessing has at most 5 chances in
+  1,000,000 for each code made, which is 1 in 200,000. Slowing the tries as well would not change that number.
+- **What that costs:** who can reach the page can end a code by guessing. They cannot end a link, so the person still
+  gets in.
+- **A code is a short name for a link's row.** Both are used up by the same write, in one transaction. The code's row
+  has only its hash and its wrong tries. The hash keeps the digits out of sight, and no more: a million are soon tried
+  by whoever can read the store.
+- **A command of its own,** because it needs no address, and `hopper web` would otherwise open a code that nobody sees
+  and end the one that somebody is typing.
+- **Links keep their ten minutes.** Nobody guesses 256 random bits, so a shorter life would only be a nuisance.
+- **A page from elsewhere** in a browser cannot try a code. The request has to come from Hopper's own page, like every
+  write of a browser, and that is checked before a try is counted. So such a page cannot end a code either. A program on
+  the machine can send what it likes, and has the same five tries.
+- **A try that does not work always gets the same answer,** whether the code is wrong, used, too old or was never made.
+  What cannot be a code, such as five digits, is said to be that and is no try.
+
+## 99. Each level of a Job has a model of its own, and a summary has the Foreman's
+
+The owner wants high, default and low "set specifically". So a level that is not set uses what its engine is set to, and
+nothing from another level. This changes decisions 82 and 91.
+
+- **A summary without a model of its own takes the Foreman's,** field by field like the rest. The Foreman's engine
+  writes it. The low Job's model, which it took before, may be one for an engine that no Job works on.
+- **Nobody's Job changes its model with the upgrade.** What is set for Job default is copied once into the levels that
+  took it, for each worksite and for all. A level of a worksite that is set for all stays empty there, since that
+  counted before the worksite's own default. Summaries do change, where no model is set for them.
+- **It happens when the server first starts on a store from before,** ahead of any agent, and only writes when a
+  level is missing something. A new store has nothing to copy. A level that somebody empties afterwards stays empty.
+- **The store remembers that it is due, and not the file.** 0.1.0 refuses a file with a field that it does not know, so
+  a mark in there would keep it from starting when a failed upgrade is taken back. The filled file means the same to it.
+- **An old backup does not bring it back.** That it was done is kept in a file beside the store, `job-levels-copied`,
+  so it still holds when the store is replaced, broken or gone. A machine whose store began new has no such file. An old
+  backup that is restored there has the copy ahead of it, since the old settings may have come with it.
+- **Going back to 0.1.0 takes that back.** An upgrade that fails puts back all that the new version wrote and an older one
+  reads: the store, the settings and that file, from one list. Whoever goes back by hand may leave the file there, so it
+  says when the copy was made. A store in which the older version wrote something after that is copied for again.
+- **When the file cannot be written, the server does not start** and says what to do. Agents would otherwise work with
+  another model than the person chose, without a word.
+
+## 100. The settings page has four tabs, and what belongs to one kind of agent stands together
+
+The page had 31 pickers: the engine of each role, and then every role's model and effort for every engine. The owner
+found that too many, and chose this shape on a mock. With nothing set it shows 13.
+
+- **Agents, Worksites, Look and Upkeep,** each with an address. What only the file can change is under Upkeep, since
+  both are about the machine. The look is kept in the browser, so it needs no Save.
+- **The Foreman, the Jobs and the Checker each have their engine, model and effort in one place.** Only the models of
+  the engine that is chosen are shown. What was chosen for another engine stays in the file, and is there again when
+  somebody goes back to it.
+- **High, default and low are three rows that are always there,** under one engine for all Jobs (decision 99).
+- **Channel summaries and subagents have no picker until somebody wants one.** Subagents have one model for each engine,
+  so where the Foreman and the Jobs share an engine it stands with the Jobs, and the page says so.
+- **One Save for all tabs.** It shows once something differs from the file and names the tabs, and going to another tab
+  loses nothing. A worksite is saved in its own form.
+- **The engines' answer adds the choices, and nothing that is set waits for it.** It can take a while or fail. The names
+  of the engines come with the settings, since the server knows those without asking, so it is always clear which engine
+  does what. Until the lists of models are there, a model goes by the name it has in the file.
+- **A worksite also says what is kept for an engine that does not work there,** since the file has it.
+- **An empty picker says what holds then and where that comes from.** A phone has no room for that in the picker, so it
+  stands below.
+- **A worksite says in a sentence what it works with,** and has pickers only for what is made different there. Making it
+  the same again clears that area for every engine, but not the subagents of another area.
+
+## 101. Every essential update for the person is in a channel, wherever the talk was
+
+The owner's rule. The person reads the channels, so the record of what was decided and finished has to be there. It adds
+to decision 67, which says where a Foreman answers. Two things reached no channel: what was settled at the Foreman's
+terminal, and what an Operator's update brought, such as a merge.
+
+- **Essential** is what was decided, finished, went wrong or needs the person. The talk is not, and neither is news that
+  needs nothing from anybody.
+- **The channel** is the one that the subject has, otherwise `general`. Only the person makes channels, and a ticket is
+  none: Foremen that were not told so posted the news in the ticket.
+- **Once.** An answer that the Foreman gave in that channel is the record.
+- **`general` is named first,** and another channel only when it fits better. With "in the channel of the subject,
+  otherwise general", 5 of 60 Foremen took the ticket for that channel.
+
+The tries are in decision 102.
+
+## 102. Nothing that an agent says is posted for it
+
+The owner's word: messages never post themselves. The last message of a turn used to be posted where the turn began,
+unless the agent had posted there itself. For a Foreman that held in tickets and never in channels. So the prompt and
+the `post` tool had to explain when it happens. In a first round of tries the prompt asked for posts in a channel and
+kept that explanation, and four of ten Foremen relied on it after a merge, so nobody heard of the merge. Now what
+reaches a conversation was written with a tool, for a Foreman and an Operator, and there is nothing to explain.
+
+- **What was lost by it is asked for.** An agent that read a post of the person or another agent in an open ticket,
+  and finished its turn without a word there, is told so once, in its direct line. It then posts its answer, or does
+  nothing when nobody asked. A turn that was stopped or failed brings no such message.
+- **A Foreman is told with the post that the answer belongs there,** also when the post reaches it whole. A ticket's
+  Operator gets the same post. So a Foreman that was not named in it is told that the Operator answers, as long as that
+  one runs and holds the ticket. Without that both did, in 6 of 10 runs.
+- **The end of a turn over news that needs nothing** has no prescribed word any more. omp 19.8.11 takes no turn that
+  ends without a word: it asks for an answer up to three times, and an extension cannot turn that off. So the model says
+  something, in its own chat, where it disturbs nobody. Claude Code 2.1.355 asks once more and then lets the turn end
+  with nothing, which the adapter reports as finished. A test with a stand-in model holds it to that. What the Claude
+  models themselves do there nobody has tried.
+
+Tried on 27 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11, and with no other model. Each run
+had a store, a Herdr core and a repository of its own. "Old" is the behaviour and the words before this decision.
+
+| Runs that did the right thing | Old | New |
+| --- | --- | --- |
+| An Operator asked a question in its ticket: answered there | 10 of 10 | 10 of 10 |
+| An Operator that finishes: the ticket finished, with a report | 10 of 10 | 10 of 10 |
+| The news of that ticket: the merge posted in a channel | 0 of 10 | 10 of 10 |
+| A Foreman written to in a ticket: answered there | 10 of 10 | 10 of 10 |
+| A Foreman written to in a channel: answered there, once | 10 of 10 | 10 of 10 |
+| Asked in a channel, answered at the terminal: the outcome posted in the channel | 0 of 10 | 10 of 10 |
+| Settled at the Foreman's terminal: posted in a channel, once | 0 of 10 | 10 of 10 |
+| The same, with a channel for the subject: posted in that one | 4 of 5 | 5 of 5 |
+
+In the round before the last, two of ten Operators that were asked a question answered in their own chat first, and
+posted it when they were told. In the last round all ten posted it at once.
+
+| Runs with a repeat or a post that nobody needed | Old | New |
+| --- | --- | --- |
+| An Operator asked a question | 2 of 10 | 2 of 10 |
+| A Foreman written to in a ticket | 0 of 10 | 1 of 10 |
+| Settled at the terminal, with a channel for the subject | 0 of 5 | 1 of 5 |
+| The four other kinds of run | 0 of 40 | 0 of 40 |
+
+## 103. A Foreman asks which channels there are
 
 A Foreman posts what is settled in the channel of its subject. It knew a channel's name only from a post that it had
 read there, and lost it when its conversation was shortened. Then it posted in `general`. The owner chose a tool for the
@@ -967,9 +1117,9 @@ Foreman alone, `list_channels`.
   talks in tickets. So the words need to fit a Foreman only.
 
 Tried on 27 December 2026 with DeepSeek V4.1 Flash 1214 at high effort in omp 19.8.11, and with no other model. Each run
-had a store, a Herdr core and a repository of its own, with the Foreman's words of decisions 97 and 98. The worksite had
-the channels `formats`, `general` and `releases`, all without a post. The person settled something at the terminal and
-named no channel.
+had a store, a Herdr core and a repository of its own, with the Foreman's words of decisions 101 and 102. The worksite
+had the channels `formats`, `general` and `releases`, all without a post. The person settled something at the terminal
+and named no channel.
 
 | What the Foreman did | Without the tool | With it |
 | --- | --- | --- |

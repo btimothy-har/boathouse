@@ -15,6 +15,7 @@ import type {
   BlueprintsResponse,
   Change,
   CloseReason,
+  CodeResponse,
   Conversation,
   ConversationsResponse,
   EditChannel,
@@ -41,6 +42,7 @@ import type {
   Screen,
   SeenHolder,
   SettingsResponse,
+  SignIn,
   StartForeman,
   StepKind,
   TerminalKey,
@@ -153,6 +155,14 @@ export const me = {
 export const link = {
   "path": "/sign-in?t=0123456789abcdef"
 } satisfies LinkResponse;
+
+export const code = {
+  "code": "012345"
+} satisfies CodeResponse;
+
+export const signIn = {
+  "code": "012 345"
+} satisfies SignIn;
 
 export const worksites = {
   "worksites": [
@@ -271,6 +281,10 @@ export const settings = {
   },
   "waits_for_restart": [
     "port"
+  ],
+  "known_engines": [
+    "one",
+    "two"
   ]
 } satisfies SettingsResponse;
 

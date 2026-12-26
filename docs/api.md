@@ -49,10 +49,15 @@ The person's own key is in a file that only they can read. The command line send
 gets a link that works once and for ten minutes. The browser follows the link and gets the cookie `hopper_session`,
 which scripts cannot read. With that cookie, a write must come from the same origin: the browser says so by itself.
 
+Where a link cannot reach the browser, the command line gets a code of six digits instead, and the sign-in page sends
+it. A code works once and for five minutes. The fifth wrong try ends it, and so does a newer code.
+
 | Route | Takes | Answers with |
 | --- | --- | --- |
 | `POST /api/v1/sign-in-links` | Nothing. Only with the person's key, never in a browser | `LinkResponse` |
 | `GET /sign-in?t=…` | | Uses the link up, sets the cookie and redirects to `/`. A bad link redirects to `/?sign-in=failed` |
+| `POST /api/v1/sign-in-codes` | Nothing. Only with the person's key, never in a browser | `CodeResponse` |
+| `POST /api/v1/sign-in` | `SignIn`. Needs no sign-in, and must come from the same origin | `204`, and sets the cookie. `403` for every code that does not work, with one message for all |
 | `GET /api/v1/me` | | `Me` |
 | `POST /api/v1/sign-out` | Nothing | `204`. Ends this browser's sign-in and its live feeds |
 | `GET /api/v1/health` | Needs no sign-in | `204` once the server can answer |
@@ -79,12 +84,14 @@ A worksite starts with one channel, `general`, which cannot be archived.
 - A map in a change replaces the whole one. What a change leaves out stays.
 - `setup`, `port` and `hosts` are changed only in the file. A change that names one is refused.
 - `models` has what each engine works with, by its name: a `model` and an `effort` for `foreman`, `job_high`,
-  `job_default`, `job_low`, `checker`, `summary` and `subagents`. `worksite_models` has the same for a worksite. What is
-  `null` in `job_high` or `job_low` comes from `job_default`, what is `null` in `summary` from `job_low`, and any other
-  `null` leaves it to the engine (decision 82).
+  `job_default`, `job_low`, `checker`, `summary` and `subagents`. `worksite_models` has the same for a worksite, and
+  what is `null` there comes from `models`. What is `null` in both leaves it to the engine, but `summary` then takes
+  what `foreman` has. No level of a job takes anything from another one (decision 99).
 - `offers` of an engine has the models that this person can use, each with the efforts it takes, or `models_problem`
   when the engine did not list them. It also has all its words for efforts, and whether subagents can have a model or an
   effort of their own.
+- `known_engines` has the names of the engines here, the one that does what nobody set first. So everything that is set
+  can be shown before `/api/v1/engines` has answered, or when it cannot.
 - `problem` says why the file cannot be read. What is shown is then what held before, and a change is refused.
 - A change counts at once, except for what `waits_for_restart` names. No event on the live feed tells of one.
 
@@ -153,12 +160,13 @@ conversation.
   what it did to a ticket. Each has a receipt on the post:
   `posted`, then `taken` once it entered a turn of the agent or the agent read it with its tool, then `answered`.
   Everybody else only sees it as unread. Naming an agent that cannot read the conversation is refused.
-- When a turn ends, it answers every post that the agent read in it. Where the agent wrote nothing in the conversation
-  meanwhile, its last words are added there as its post. In a ticket they are for its Foreman, and otherwise for
-  nobody. A Foreman is only told how many posts wait, and those it answers by writing in the conversation after it
-  read them.
-- `unanswered` counts the person's posts in a conversation of which no receipt is `answered`. In a channel and a
-  ticket it counts those that no Foreman has had yet too.
+- What an agent writes in a conversation answers every post that it had read there. The end of a turn answers nothing:
+  what an agent says in its own chat is posted nowhere. When it finished a turn without a word in an open ticket where
+  the person or another agent had written to it, Hopper tells it so in its direct line, once for each time. For what
+  other Operators wrote it says so three times at most in one ticket, until the person or a Foreman writes there again.
+  A post in a direct line stays `taken`, since the answer is at the agent's terminal.
+- `unanswered` counts the person's posts in a channel or a ticket of which no receipt is `answered`, also those that no
+  Foreman has had yet. In a direct line it is 0.
 - A question is a post like any other: a Foreman asks the person in a channel, and an Operator asks its Foreman in the
   ticket.
 

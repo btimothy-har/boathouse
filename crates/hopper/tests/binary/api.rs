@@ -104,6 +104,7 @@ fn settings_are_changed_in_a_browser_but_for_what_runs_a_command_or_locks_out() 
     let engines = server.get("/api/v1/engines");
     let engines = engines["engines"].as_array().expect("a list").clone();
     let names: Vec<_> = engines.iter().map(|engine| &engine["name"]).collect();
+    assert_eq!(server.get(path)["known_engines"], json!(names));
     assert_eq!(names.len(), 2, "{names:?}");
     for engine in engines {
         assert_ne!(
@@ -303,6 +304,20 @@ fn the_log_has_every_request_and_no_secret_or_words() {
     server.ask("GET", "/api/v1/tickets?label=quiet-label", None);
     server.plain("GET", "/api/v1/me", &[]);
     server.plain("GET", "/sign-in?t=quiet-guess", &[]);
+    let code = home.say(&["code"]);
+    let code = code.trim_end();
+    let wrong = if code == "271828" { "314159" } else { "271828" };
+    for (code, status) in [(wrong, 403), (code, 204)] {
+        let body = json!({"code": code});
+        let tried = send(
+            &server.host,
+            "POST",
+            "/api/v1/sign-in",
+            &[&own],
+            Some(&body),
+        );
+        assert_eq!(tried.expect("an answer").status, status);
+    }
     let key = server.key.clone();
     assert!(server.stop());
 
@@ -312,16 +327,19 @@ fn the_log_has_every_request_and_no_secret_or_words() {
         " GET /api/v1/tickets 200 ",
         " GET /api/v1/me 401 ",
         " GET /sign-in 303 ",
+        " POST /api/v1/sign-in-codes 200 ",
+        " POST /api/v1/sign-in 403 ",
+        " POST /api/v1/sign-in 204 ",
     ] {
         assert_eq!(
             log.matches(line).count(),
-            if line.contains("sign-in") { 2 } else { 1 },
+            if line.contains("GET /sign-in") { 2 } else { 1 },
             "{line}"
         );
     }
     assert!(log.contains("ms human\n") && log.contains("ms anonymous\n"));
     assert!(log.contains(" start version=") && log.trim_end().ends_with(" stop"));
-    for hidden in [key.as_str(), &secret, "quiet"] {
+    for hidden in [key.as_str(), &secret, "quiet", code, wrong] {
         assert!(!log.contains(hidden), "{log}");
     }
 }

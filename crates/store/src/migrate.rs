@@ -1,4 +1,4 @@
-use crate::{Result, StoreError};
+use crate::{Result, StoreError, settings_upgrades};
 use rusqlite::{Connection, TransactionBehavior};
 use std::fs::OpenOptions;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -19,6 +19,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0009_no_questions.sql"),
     include_str!("../migrations/0010_blueprints.sql"),
     include_str!("../migrations/0011_briefings.sql"),
+    include_str!("../migrations/0012_sign_in_code.sql"),
+    include_str!("../migrations/0013_settings_upgrades.sql"),
 ];
 
 pub(crate) fn connect(path: &Path) -> Result<Connection> {
@@ -57,7 +59,12 @@ pub(crate) fn schema_of(connection: &Connection) -> Result<u32> {
 }
 
 pub(crate) fn migrate(connection: &mut Connection) -> Result<()> {
-    migrate_with(connection, MIGRATIONS)
+    let is_new = schema_of(connection)? == 0;
+    migrate_with(connection, MIGRATIONS)?;
+    if is_new {
+        settings_upgrades::none(connection)?;
+    }
+    Ok(())
 }
 
 fn migrate_with(connection: &mut Connection, migrations: &[&str]) -> Result<()> {
@@ -248,6 +255,18 @@ mod tests {
         ] {
             assert!(db.execute(wrong, []).is_err(), "{wrong}");
         }
+    }
+
+    #[test]
+    fn only_a_store_from_before_job_levels_stood_apart_has_them_due() {
+        let mut db = Connection::open_in_memory().expect("open");
+        migrate(&mut db).expect("a new store");
+        assert_eq!(settings_upgrades::job_levels_from(&db), Ok(None));
+
+        let mut db = Connection::open_in_memory().expect("open");
+        migrate_with(&mut db, &MIGRATIONS[..12]).expect("the older store");
+        migrate(&mut db).expect("upgrade");
+        assert_eq!(settings_upgrades::job_levels_from(&db), Ok(Some(0)));
     }
 
     #[test]

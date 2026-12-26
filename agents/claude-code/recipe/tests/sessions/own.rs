@@ -748,3 +748,19 @@ fn a_post_wakes_an_agent_whose_turn_failed() {
     assert_eq!(end.how, Ending::Finished);
     assert_eq!(end.answer.as_deref(), Some("Done again."));
 }
+
+/// The server posts nothing that is said here, so a turn over news that needs nothing may end with nothing. Claude Code
+/// asks for words once more, and then takes the silence.
+#[test]
+fn a_turn_may_end_without_a_word() {
+    let Some((rig, model)) = support::set_up(&json!({})) else {
+        return;
+    };
+    let mut run = rig.start();
+    let post = run.server.post(&Script::say("").words());
+    let end = run.end_of(&post);
+    assert_eq!((end.how, end.answer), (Ending::Finished, None));
+    assert_eq!(model.requests().len(), 2);
+    let next = run.server.post(&Script::say("Done.").words());
+    assert_eq!(run.end_of(&next).answer.as_deref(), Some("Done."));
+}

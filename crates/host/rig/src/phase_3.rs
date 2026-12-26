@@ -1,4 +1,4 @@
-use crate::{Rig, kill, programs_in, until};
+use crate::{Rig, kill, programs_in, until, until_or};
 use hopper_fake_engine::{Script, Step};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
@@ -15,8 +15,8 @@ pub enum AfterStop {
     WaitsForTyping,
 }
 
-/// Phase 3's test in docs/plan.md: posts to an idle agent, a busy one and a restarted one, stops a long turn, and reads
-/// a plain answer in the ticket.
+/// Phase 3's test in docs/plan.md: posts to an idle agent, a busy one and a restarted one, stops a long turn, and
+/// reads the answer that the agent posts in the ticket.
 pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     let server = rig.serve();
     server.open_floor(&rig.repository).reaches(READY);
@@ -25,13 +25,11 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
 
     job.answers("while idle");
 
-    // The turn goes on with the second post, so one answer is for both.
+    // The turn goes on with the second post, and the agent speaks once for both.
     let long = job.tell(&Script::then_say([Step::Wait(3000)], "not said"));
     job.progress(long, "taken");
     let joined = job.tell(&Script::say("while busy"));
-    for post in [long, joined] {
-        job.progress(post, "answered");
-    }
+    job.progress(joined, "taken");
     job.said_once("while busy");
 
     let endless = job.tell(&Script::then_say([FOR_EVER], "stopped"));
@@ -49,7 +47,8 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
         job.reaches(READY);
         job.progress(waits, "posted");
         rig.types_to("job-avocet", &Script::say("typed after the stop").words());
-        job.progress(waits, "answered");
+        job.progress(waits, "taken");
+        job.said_once("typed after the stop");
     }
 
     // It dies in the middle of a turn, and the next post comes while nobody is there.
@@ -59,7 +58,7 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     until("the end", || (job.now()["state"] == "ended").then_some(()));
     let waited = job.tell(&Script::say("after the restart"));
     job.act("/restart");
-    job.progress(waited, "answered");
+    job.progress(waited, "taken");
     job.said_once("after the restart");
 
     // A restart that the person asks for, with a turn that runs.
@@ -68,7 +67,8 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
     job.act("/restart");
     job.answers("after a restart in a turn");
 
-    // It holds the ticket, so a post there is for it, and its plain answer comes back there.
+    // It holds the ticket, so a post there is for it. What it says in its own chat does not get there, and it is told
+    // so. What it posts there is the answer.
     let worksite = rig.repository.display().to_string();
     let wanted =
         json!({"worksite": worksite, "title": "Talk", "body": "Say something.", "key": "1"});
@@ -83,13 +83,31 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
         tool: "act_on_ticket".to_owned(),
         arguments: json!({"number": number, "action": "claim"}),
     };
-    let post = job.tell(&Script::then_say([claim], "claimed"));
-    job.progress(post, "answered");
+    job.tell(&Script::then_say([claim], "claimed"));
+    job.said_once("claimed");
     let posts = format!("/api/v1/conversations/{}/posts", ticket["conversation_id"]);
-    let asked = server.post(
-        &posts,
-        &json!({"text": Script::say("in the ticket").words()}),
-    );
+    let ask = |script: Script| server.post(&posts, &json!({"text": script.words()}));
+    let asked = ask(Script::say("in the ticket"));
+    job.said_once("in the ticket");
+    let notice = format!("without a word in ticket #{number}");
+    let is_told = || {
+        let has = |entry: &Value| entry["text"].as_str().is_some_and(|t| t.contains(&notice));
+        let all = job.transcript();
+        all.iter()
+            .any(|entry| entry["kind"] == "told" && has(entry))
+            .then_some(())
+    };
+    until_or("the notice", is_told, || job.explain());
+    job.reaches(READY);
+    let page = server.get(&posts);
+    let last = page["posts"].as_array().expect("posts").last();
+    assert_eq!(last.expect("a post")["id"], asked["id"], "{page:#?}");
+
+    let write = Step::Call {
+        tool: "post".to_owned(),
+        arguments: json!({"ticket": number, "text": "by its own hand"}),
+    };
+    let asked = ask(Script::then_say([write], "posted it"));
     let answer = until("the answer in the ticket", || {
         let page = server.get(&posts);
         let all = page["posts"].as_array().expect("posts").clone();
@@ -102,16 +120,10 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
         let answered = receipts.iter().any(|r| r["progress"] == "answered");
         answered.then(|| all.last().cloned())?
     });
-    assert_eq!(answer["text"], "in the ticket");
+    assert_eq!(answer["text"], "by its own hand");
     assert_eq!(answer["author"]["agent_id"], job.id.as_str());
 
     let transcript = job.transcript();
-    let told = |words: &str| {
-        let has = |entry: &&Value| {
-            entry["kind"] == "told" && entry["text"].as_str().is_some_and(|t| t.contains(words))
-        };
-        transcript.iter().filter(has).count()
-    };
     for words in [
         "while idle",
         "not said",
@@ -123,14 +135,14 @@ pub fn phase_3(rig: &Rig, after_stop: AfterStop) {
         "cut again",
         "after a restart in a turn",
         "in the ticket",
+        "posted it",
     ] {
-        assert_eq!(told(&format!("\"{words}\"")), 1, "{words}: {transcript:#?}");
+        assert_eq!(job.times_told(words), 1, "{words}: {transcript:#?}");
+    }
+    for words in ["not said", "stopped", "cut off", "cut again"] {
+        assert_eq!(job.times_said(words), 0, "{words}: {transcript:#?}");
     }
     let line = job.line();
-    for words in ["not said", "stopped", "cut off", "cut again"] {
-        assert!(
-            line.iter().all(|post| post["text"] != words),
-            "{words}: {line:#?}"
-        );
-    }
+    let by_nobody_else = |post: &Value| post["author"]["kind"] != "operator";
+    assert!(line.iter().all(by_nobody_else), "{line:#?}");
 }

@@ -54,6 +54,16 @@ export interface LinkResponse {
   path: string;
 }
 
+export interface CodeResponse {
+  /** Six digits. */
+  code: string;
+}
+
+export interface SignIn {
+  /** As it was typed. Spaces and hyphens do not count. */
+  code: string;
+}
+
 // Settings
 
 /** Which engine does what, by name. Whatever is null is decided elsewhere. */
@@ -69,8 +79,8 @@ export interface ModelChoice {
   effort: string | null;
 }
 
-/** What one engine works with in each role. A job of a level without its own takes what `job_default` says, and the
- * summary of a channel what `job_low` says, and then `job_default`. */
+/** What one engine works with in each role. What is null the engine decides, but the summary of a channel takes what
+ * `foreman` says. A level of a job takes nothing from another level. */
 export interface ModelsChoice {
   foreman: ModelChoice;
   job_high: ModelChoice;
@@ -114,6 +124,8 @@ export interface SettingsResponse extends OpenSettings {
   setup: Record<WorksiteKey, string>;
   /** What the file says and the running server does not do yet. */
   waits_for_restart: string[];
+  /** The names of the engines here, which need not be asked for that. The first does what nobody set. */
+  known_engines: string[];
 }
 
 /** What is left out or null stays as it is. A map replaces the one that was there. */

@@ -1,0 +1,264 @@
+//! What a test started ends when the test is killed, which leaves it no time to clean up.
+
+use crate::upgrade::{domain, has_service};
+use crate::{Binary, Rig, has_core, kill, until};
+use serde_json::{Value, json};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const FOLDER: &str = "HOPPER_TEST_FOLDER";
+
+/// These processes and all that they started, with everything that those started.
+fn with_descendants(mut pids: Vec<u32>) -> Vec<u32> {
+    let out = Command::new("ps").args(["-axo", "pid=,ppid="]).output();
+    let out = String::from_utf8(out.expect("run ps").stdout).expect("text");
+    let all: Vec<(u32, u32)> = out
+        .lines()
+        .map(|line| {
+            let mut ids = line.split_whitespace().map(|id| id.parse().expect("an id"));
+            (ids.next().expect("a pid"), ids.next().expect("a parent"))
+        })
+        .collect();
+    let mut next = 0;
+    while let Some(&parent) = pids.get(next) {
+        let children = all.iter().filter(|(_, its)| *its == parent);
+        pids.extend(children.map(|(pid, _)| pid));
+        next += 1;
+    }
+    pids
+}
+
+fn runs(pid: u32) -> bool {
+    let out = Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .expect("run ps");
+    out.status.success() && !out.stdout.starts_with(b"Z")
+}
+
+/// A run that is to be killed is in a process group of its own, so nobody who ends its test ends it too. That test holds
+/// the other end of the input, which closes with it.
+fn ends_with_its_input() {
+    std::thread::spawn(|| {
+        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+        Command::new("/bin/sh")
+            .args(["-c", "kill -s KILL 0"])
+            .status()
+    });
+}
+
+/// Starts one of the runs here that are to be killed. It says in this folder when it has `started`.
+fn start(run: &str, folder: &Path) -> Child {
+    std::fs::create_dir_all(folder).expect("a folder");
+    Command::new(std::env::current_exe().expect("this test"))
+        .args(["--exact", run])
+        .env(FOLDER, folder)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .expect("start it")
+}
+
+/// What it said.
+fn started(run: &mut Child, folder: &Path) -> Value {
+    until("a run that has started", || {
+        assert!(run.try_wait().expect("look").is_none(), "it ended early");
+        let text = std::fs::read(folder.join("started")).ok()?;
+        Some(serde_json::from_slice(&text).expect("JSON"))
+    })
+}
+
+fn says_started(folder: &Path, what: &Value) {
+    std::fs::write(folder.join("written"), what.to_string()).expect("write");
+    std::fs::rename(folder.join("written"), folder.join("started")).expect("rename");
+}
+
+/// Only does something when the test below starts it, as the run that will be killed.
+#[test]
+fn the_run_that_is_killed() {
+    let Some(folder) = std::env::var_os(FOLDER) else {
+        return;
+    };
+    ends_with_its_input();
+    let rig = Rig::new(Binary::WithTheFake, "fake", &[]).expect("a core");
+    let server = rig.serve();
+    let floor = server.open_floor(&rig.repository);
+    floor.reaches(&["idle", "done"]);
+    let core = serde_json::from_value(rig.core("status")["pid"].clone()).expect("its pid");
+    let pids = with_descendants(vec![core, server.pid().expect("its pid")]);
+    let started = json!({"pids": pids, "folders": [rig.folder, rig.home]});
+    says_started(Path::new(&folder), &started);
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+#[test]
+fn a_killed_run_leaves_no_process_and_no_folder() {
+    if !has_core() {
+        return;
+    }
+    let folder = std::env::temp_dir().join(format!("hopper-killed-{}", std::process::id()));
+    let mut run = start("killed::the_run_that_is_killed", &folder);
+    let started = started(&mut run, &folder);
+    let pids: Vec<u32> = serde_json::from_value(started["pids"].clone()).expect("pids");
+    // The core, what holds its terminals, the agent's program in one of them, its engine, and the server.
+    assert!(pids.len() >= 5 && pids.iter().all(|pid| runs(*pid)));
+
+    // Some end the process group, and others every descendant.
+    let descendants = with_descendants(vec![run.id()]);
+    let group = format!("-{}", run.id());
+    let killed = Command::new("kill")
+        .args(["-s", "KILL", "--", &group])
+        .status();
+    assert!(killed.expect("run kill").success());
+    kill(&descendants);
+    run.wait().expect("wait");
+
+    let folders: Vec<String> = serde_json::from_value(started["folders"].clone()).expect("paths");
+    let end = Instant::now() + Duration::from_secs(20);
+    let (mut left, mut kept) = (pids, folders);
+    while !(left.is_empty() && kept.is_empty()) && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100));
+        left.retain(|pid| runs(*pid));
+        kept.retain(|path| Path::new(path).exists());
+    }
+    // A failure leaves nothing behind either.
+    if !left.is_empty() {
+        kill(&left);
+    }
+    std::fs::remove_dir_all(&folder).expect("clean up");
+    assert_eq!((left, kept), (vec![], vec![]), "what the run left");
+}
+
+/// For a moment there is no core to stop then, and what holds the terminals starts one a few seconds later.
+#[test]
+fn a_test_that_ends_while_its_core_restarts_leaves_nothing_that_starts_it_again() {
+    if !has_core() {
+        return;
+    }
+    let left = [0, 25, 50, 75, 100].map(|after| {
+        let rig = Rig::new(Binary::WithTheFake, "fake", &[]).expect("a core");
+        let sleeps = ["run", "--bg", "--", "/bin/sleep", "300"];
+        let out = rig.command("herdr-core").args(sleeps).output();
+        assert!(out.expect("run the core").status.success());
+        let holder = serde_json::from_value(rig.core("status")["holder"]["pid"].clone());
+        let pids = with_descendants(vec![holder.expect("its pid")]);
+        assert_eq!(pids.len(), 2, "what holds the terminal, and its program");
+
+        let mut restart = rig.command("herdr-core");
+        restart.args(["server", "restart"]).stdout(Stdio::null());
+        let mut restart = restart.stderr(Stdio::null()).spawn().expect("restart");
+        std::thread::sleep(Duration::from_millis(after));
+        restart.kill().expect("kill");
+        restart.wait().expect("wait");
+        drop(rig);
+
+        let left: Vec<u32> = pids.into_iter().filter(|pid| runs(*pid)).collect();
+        // A failure leaves nothing behind either.
+        if !left.is_empty() {
+            kill(&left);
+        }
+        (after, left)
+    });
+    assert_eq!(left, [0, 25, 50, 75, 100].map(|after| (after, vec![])));
+}
+
+/// Only does something when the test below starts it, as the run that will be killed.
+#[test]
+fn the_run_that_installs() {
+    let Some(folder) = std::env::var_os(FOLDER) else {
+        return;
+    };
+    ends_with_its_input();
+    let rig = Rig::new(Binary::WithTheFake, "fake", &[]).expect("a core");
+    let both = rig.home.parent().expect("the folder of both");
+    says_started(
+        Path::new(&folder),
+        &json!({"home": [rig.home], "folders": [rig.folder, both]}),
+    );
+    rig.keeper.runs(rig.command(&rig.program).arg("install"));
+    std::thread::sleep(Duration::from_secs(60));
+}
+
+/// Asks about the service with this name, through a rig that has nothing to do with it.
+fn asks_service(rig: &Rig, name: &str, mac: &str, linux: &str) -> bool {
+    let out = if cfg!(target_os = "macos") {
+        let target = format!("{}/{name}", domain());
+        rig.command("launchctl").args([mac, &target]).output()
+    } else {
+        let unit = format!("{name}.service");
+        rig.command("systemctl")
+            .args(["--user", linux, &unit])
+            .output()
+    };
+    out.expect("ask for the service").status.success()
+}
+
+/// The name of the service that is described in this home, if one is.
+fn service_in(home: &Path) -> Option<String> {
+    let files = std::fs::read_dir(home.join("service")).ok()?;
+    let mut paths = files.filter_map(|file| Some(file.ok()?.path()));
+    let is_whole = |path: &PathBuf| path.extension().is_some_and(|ending| ending != "part");
+    let file = paths.find(is_whole)?;
+    Some(file.file_stem()?.to_str()?.to_owned())
+}
+
+/// Nobody ends the install then: it goes on, and sets up a service that starts a server.
+#[test]
+fn a_run_that_is_killed_alone_leaves_nothing_of_what_it_installs() {
+    let Some(rig) = Rig::new(Binary::WithTheFake, "fake", &[]) else {
+        return;
+    };
+    if !has_service(&rig) {
+        return;
+    }
+    let left = [0, 200, 400, 600, 800].map(|after| {
+        let folder = format!("hopper-installs-{}-{after}", std::process::id());
+        let folder = std::env::temp_dir().join(folder);
+        let mut run = start("killed::the_run_that_installs", &folder);
+        let started = started(&mut run, &folder);
+        let paths = |name: &str| -> Vec<PathBuf> {
+            serde_json::from_value(started[name].clone()).expect("paths")
+        };
+        let (homes, folders) = (paths("home"), paths("folders"));
+        std::thread::sleep(Duration::from_millis(after));
+        let mut pids = with_descendants(vec![run.id()]);
+        run.kill().expect("kill");
+        run.wait().expect("wait");
+        std::fs::remove_dir_all(&folder).expect("clean up");
+
+        // What describes the service goes with the folders, and so does its name.
+        let mut service = None;
+        let mut look = |pids: &mut Vec<u32>, is_over: &dyn Fn(&[u32]) -> bool| {
+            let end = Instant::now() + Duration::from_secs(60);
+            while !is_over(pids) && Instant::now() < end {
+                service = service_in(&homes[0]).or(service.take());
+                std::thread::sleep(Duration::from_millis(20));
+                pids.retain(|pid| runs(*pid));
+            }
+            service.clone()
+        };
+        let are_gone = |_: &[u32]| !folders.iter().any(|path| path.exists());
+        look(&mut pids, &are_gone);
+        pids.retain(|pid| runs(*pid));
+        let still_run = pids.clone();
+        // A failure leaves nothing behind either.
+        let service = look(&mut pids, &<[u32]>::is_empty);
+        let service = service.filter(|name| asks_service(&rig, name, "print", "is-active"));
+        if let Some(name) = &service {
+            asks_service(&rig, name, "bootout", "stop");
+        }
+        let kept: Vec<_> = folders.iter().filter(|path| path.exists()).collect();
+        for path in &kept {
+            let _ = std::fs::remove_dir_all(path);
+        }
+        (after, still_run.len(), service, kept.len())
+    });
+    let nothing = [0, 200, 400, 600, 800].map(|after| (after, 0, None, 0));
+    assert_eq!(
+        left, nothing,
+        "programs, a service and folders that are left"
+    );
+}

@@ -79,8 +79,8 @@ pub fn of(role: Role) -> Vec<Tool> {
         ),
     });
     let asks = if runs_the_board {
-        "A question for the person goes into a channel, general unless another fits better, since they look nowhere \
-         else: say which ticket it is about, what the choices are and which one you would take."
+        "What the person has to know goes into a channel, general unless another fits better, and not into a ticket. \
+         With a question, say which ticket it is about, what the choices are and which one you would take."
     } else {
         "A question for your foreman goes into the ticket: mention it, say what the choices are and which one you \
          would take, and end your turn. The answer starts the next one."
@@ -166,10 +166,7 @@ pub fn of(role: Role) -> Vec<Tool> {
         ),
         tool(
             POST,
-            &format!(
-                "Posts in a conversation. When a post started your turn, your last message is posted there for you \
-                 unless you post there yourself. {asks}"
-            ),
+            &format!("Posts in a conversation. Nothing else you write reaches anybody. {asks}"),
             write,
             if runs_the_board {
                 &["text"]
