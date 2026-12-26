@@ -97,7 +97,7 @@ is red stays open and shows what the new version broke, while main keeps the old
 decides only what is tested: Hopper runs the version that is on the person's machine.
 
 They start a core of their own, use homes of their own and never call a real model. A core, agents and settings that are
-there already are left alone.
+there already are left alone. `crates/host/rig/keeper.sh` stops their core when they end, also when they are killed.
 
 - **Another binary:** `HOPPER_BINARY=… pnpm exec playwright test -c playwright.real.config.ts` in `web`.
 - **An upgrade between two releases on a clean machine:** put the test program of `hopper-omp` there, and set
