@@ -1,54 +1,12 @@
 //! Reads a conversation from the file that omp keeps it in: one JSON object a line, only ever added to.
 
+use hopper_engine::lines::{self, milliseconds, text};
 use hopper_engine::{EngineError, Entry, EntryKind, Page, Position};
 use serde_json::Value;
-use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
-/// As much as one page reads, so that a long conversation does not have to fit into memory twice.
-const PAGE_BYTES: u64 = 4 * 1024 * 1024;
-
 pub fn read(path: &Path, from: Position) -> Result<Page, EngineError> {
-    let failed = |error: io::Error| match error.kind() {
-        io::ErrorKind::NotFound => EngineError::NoConversation,
-        _ => EngineError::Failed(format!("the conversation could not be read: {error}")),
-    };
-    let mut file = File::open(path).map_err(failed)?;
-    file.seek(SeekFrom::Start(from.0)).map_err(failed)?;
-    let mut bytes = Vec::new();
-    file.by_ref()
-        .take(PAGE_BYTES)
-        .read_to_end(&mut bytes)
-        .map_err(failed)?;
-    if bytes.len() as u64 == PAGE_BYTES && !bytes.contains(&b'\n') {
-        // One line that is longer than a page.
-        let mut byte = [0];
-        while byte != *b"\n" && file.read(&mut byte).map_err(failed)? == 1 {
-            bytes.push(byte[0]);
-        }
-    }
-    // A line without an end is still being written.
-    let whole = bytes
-        .iter()
-        .rposition(|byte| *byte == b'\n')
-        .map_or(0, |end| end + 1);
-    let mut entries = Vec::new();
-    for line in bytes[..whole].split(|byte| *byte == b'\n') {
-        // A line that cannot be read is one that omp could not either. The rest still counts.
-        if let Ok(line) = serde_json::from_slice::<Value>(line) {
-            add(&line, &mut entries);
-        }
-    }
-    Ok(Page {
-        entries,
-        next: Position(from.0 + whole as u64),
-    })
-}
-
-/// A field that is text, or nothing.
-fn text<'a>(value: &'a Value, field: &str) -> &'a str {
-    value[field].as_str().unwrap_or_default()
+    lines::read(path, from, add)
 }
 
 /// The words of a message, whose content is a text or a list of parts.
@@ -123,59 +81,10 @@ fn add(line: &Value, entries: &mut Vec<Entry>) {
     }
 }
 
-/// Reads a time in the one form that JavaScript writes: `2026-12-25T01:02:03.456Z`.
-fn milliseconds(time: &str) -> Option<i64> {
-    let shape = "0000-00-00T00:00:00.000Z";
-    let fits = time.len() == shape.len()
-        && time.bytes().zip(shape.bytes()).all(|(byte, like)| {
-            if like == b'0' {
-                byte.is_ascii_digit()
-            } else {
-                byte == like
-            }
-        });
-    if !fits {
-        return None;
-    }
-    let number = |from: usize, to: usize| time[from..to].parse::<i64>().ok();
-    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
-    // Days since 1970, counting years from March so that a leap day comes last.
-    let (year, month) = if month > 2 {
-        (year, month - 3)
-    } else {
-        (year - 1, month + 9)
-    };
-    let days =
-        year * 365 + year / 4 - year / 100 + year / 400 + (month * 153 + 2) / 5 + day - 719_469;
-    let seconds = ((days * 24 + number(11, 13)?) * 60 + number(14, 16)?) * 60 + number(17, 19)?;
-    Some(seconds * 1000 + number(20, 23)?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
-
-    #[test]
-    fn times_are_read() {
-        assert_eq!(milliseconds("1970-01-01T00:00:00.000Z"), Some(0));
-        assert_eq!(
-            milliseconds("2000-02-29T12:00:00.001Z"),
-            Some(951_825_600_001)
-        );
-        assert_eq!(
-            milliseconds("2026-12-25T01:02:03.456Z"),
-            Some(1_798_160_523_456)
-        );
-        for bad in [
-            "",
-            "2026-12-25",
-            "2026-12-25T01:02:03.456+",
-            "é026-12-25T01:02:03.456Z",
-        ] {
-            assert_eq!(milliseconds(bad), None, "{bad}");
-        }
-    }
 
     #[test]
     fn a_failed_turn_keeps_its_reason() {
@@ -193,30 +102,5 @@ mod tests {
                 text: "No credit".into()
             }
         );
-    }
-
-    #[test]
-    fn a_line_that_is_still_being_written_waits_for_the_next_page() {
-        let path = std::env::temp_dir().join(format!("hopper-half-{}.jsonl", std::process::id()));
-        let line = |text: &str| {
-            json!({"type": "message", "message": {"role": "user", "content": text}}).to_string()
-        };
-        std::fs::write(&path, format!("{}\nnot json\n{}", line("one"), line("two"))).unwrap();
-        let first = read(&path, Position::default()).unwrap();
-        std::fs::write(
-            &path,
-            format!("{}\nnot json\n{}\n", line("one"), line("two")),
-        )
-        .unwrap();
-        let second = read(&path, first.next).unwrap();
-        std::fs::remove_file(&path).unwrap();
-        let told = |page: &Page| {
-            page.entries
-                .iter()
-                .map(|e| e.kind.clone())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(told(&first), [EntryKind::Told { text: "one".into() }]);
-        assert_eq!(told(&second), [EntryKind::Told { text: "two".into() }]);
     }
 }
