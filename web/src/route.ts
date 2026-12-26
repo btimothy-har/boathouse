@@ -5,6 +5,9 @@ import type { AgentId, TicketNumber, WorksiteKey } from "./wire";
 
 export type Section = "channels" | "board" | "agents" | "settings";
 
+export const SETTINGS_TABS = ["agents", "worksites", "look", "upkeep"] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
 /** Which ticket is open beside something else. */
 export interface OpenTicket {
   worksite: WorksiteKey;
@@ -36,7 +39,8 @@ export type Route =
   | { view: "ticket"; worksite: WorksiteKey; number: TicketNumber }
   | { view: "file"; worksite: WorksiteKey | null }
   | { view: "agents"; agent: AgentId | null }
-  | { view: "settings" }
+  /** Without a tab it is the first one. */
+  | { view: "settings"; tab?: SettingsTab }
   | { view: "unknown" };
 
 export type KnownRoute = Exclude<Route, { view: "unknown" }>;
@@ -86,6 +90,10 @@ export function parseRoute(hash: string): Route {
     const number = count(second);
     return number && worksite ? { view: "ticket", worksite, number } : UNKNOWN;
   }
+  if (first === "settings" && second) {
+    const tab = SETTINGS_TABS.find((one) => one === second);
+    return tab ? { view: "settings", tab } : UNKNOWN;
+  }
   if (second) return UNKNOWN;
   switch (first) {
     case "":
@@ -121,6 +129,7 @@ export function hrefTo(route: KnownRoute): string {
     query.set("agents", route.agents);
   }
   if (route.view === "agents" && route.agent) path = `agents/${route.agent}`;
+  if (route.view === "settings" && route.tab) path = `settings/${route.tab}`;
   if (route.view === "ticket") path = `tickets/${route.number}`;
   if (route.view === "board") {
     for (const label of route.labels) query.append("label", label);

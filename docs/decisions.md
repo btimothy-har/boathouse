@@ -687,9 +687,9 @@ effort, for each engine by itself, with an override per worksite. Hopper has no 
 
 - **`models` and `worksite_models` in the settings hold them,** by the name of the engine, since each has its own names
   for models and efforts. The server hands the words on and knows none of them.
-- **What is blank is looked up field by field:** the worksite, then what holds everywhere, and for a high or low Job
-  then the same two for Job default. If all are blank, the engine gets no word about it and uses what the person has
-  there.
+- **What is blank is looked up field by field:** the worksite, then what holds everywhere. If both are blank, the engine
+  gets no word about it and uses what the person has there. Until 0.1.0 a high or low Job took what Job default has
+  before that. Decision 99 says why it no longer does.
 - **The Foreman gives the level when it opens a Job,** and so can the person. It is written down once and stays. Without
   one it is `default`. It says how hard the work is, and the settings say which model that means.
 - **The settings are read each time a session starts.** So a restarted Job keeps its level and may get another model, if
@@ -704,7 +704,7 @@ effort, for each engine by itself, with an override per worksite. Hopper has no 
   one without anybody knowing. A fork in Claude Code keeps its agent's model, since it goes on with the same
   conversation, and gets the effort alone.
 - **Both engines can give subagents a model and an effort of their own.** An engine says in `Can` when it cannot, and
-  the settings page then says so and has no field for it.
+  the settings page then has no field for it.
 
 ## 83. Claude Code is in the binary, and works only where the settings name it
 
@@ -860,8 +860,8 @@ one summary and the newest posts as they are, where it got the last 50 whole, ho
 - **Who writes it:** the server asks the engine that works as the Foreman there, in one run outside any session, as a
   check is. It gets no tool and no folder, so a post cannot make it do anything, and it costs only the reading and the
   writing. It may take five minutes.
-- **The model is a role of its own,** `summary`, in the settings (decision 82). Where nothing is set it takes the one
-  for a Job of level low, then the default one: this is light work.
+- **The model is a role of its own,** `summary`, in the settings (decision 82). Where nothing is set it takes the
+  Foreman's (decision 99).
 - **What stays in it:** what was decided, what is open and what the person asked for, each with the number of its post.
   It is asked to stay under 4,000 characters, and is not taken when it has more than 8,000.
 - **When it fails,** the summary before it stays, and the channel is tried again after ten minutes. The log says why.
@@ -992,6 +992,53 @@ choice.
   the machine can send what it likes, and has the same five tries.
 - **A try that does not work always gets the same answer,** whether the code is wrong, used, too old or was never made.
   What cannot be a code, such as five digits, is said to be that and is no try.
+
+## 99. Each level of a Job has a model of its own, and a summary has the Foreman's
+
+The owner wants high, default and low "set specifically". So a level that is not set uses what its engine is set to, and
+nothing from another level. This changes decisions 82 and 91.
+
+- **A summary without a model of its own takes the Foreman's,** field by field like the rest. The Foreman's engine
+  writes it. The low Job's model, which it took before, may be one for an engine that no Job works on.
+- **Nobody's Job changes its model with the upgrade.** What is set for Job default is copied once into the levels that
+  took it, for each worksite and for all. A level of a worksite that is set for all stays empty there, since that
+  counted before the worksite's own default. Summaries do change, where no model is set for them.
+- **It happens when the server first starts on a store from before,** ahead of any agent, and only writes when a
+  level is missing something. A new store has nothing to copy. A level that somebody empties afterwards stays empty.
+- **The store remembers that it is due, and not the file.** 0.1.0 refuses a file with a field that it does not know, so
+  a mark in there would keep it from starting when a failed upgrade is taken back. The filled file means the same to it.
+- **An old backup does not bring it back.** That it was done is kept in a file beside the store, `job-levels-copied`,
+  so it still holds when the store is replaced, broken or gone. A machine whose store began new has no such file. An old
+  backup that is restored there has the copy ahead of it, since the old settings may have come with it.
+- **Going back to 0.1.0 takes that back.** An upgrade that fails puts back all that the new version wrote and an older one
+  reads: the store, the settings and that file, from one list. Whoever goes back by hand may leave the file there, so it
+  says when the copy was made. A store in which the older version wrote something after that is copied for again.
+- **When the file cannot be written, the server does not start** and says what to do. Agents would otherwise work with
+  another model than the person chose, without a word.
+
+## 100. The settings page has four tabs, and what belongs to one kind of agent stands together
+
+The page had 31 pickers: the engine of each role, and then every role's model and effort for every engine. The owner
+found that too many, and chose this shape on a mock. With nothing set it shows 13.
+
+- **Agents, Worksites, Look and Upkeep,** each with an address. What only the file can change is under Upkeep, since
+  both are about the machine. The look is kept in the browser, so it needs no Save.
+- **The Foreman, the Jobs and the Checker each have their engine, model and effort in one place.** Only the models of
+  the engine that is chosen are shown. What was chosen for another engine stays in the file, and is there again when
+  somebody goes back to it.
+- **High, default and low are three rows that are always there,** under one engine for all Jobs (decision 99).
+- **Channel summaries and subagents have no picker until somebody wants one.** Subagents have one model for each engine,
+  so where the Foreman and the Jobs share an engine it stands with the Jobs, and the page says so.
+- **One Save for all tabs.** It shows once something differs from the file and names the tabs, and going to another tab
+  loses nothing. A worksite is saved in its own form.
+- **The engines' answer adds the choices, and nothing that is set waits for it.** It can take a while or fail. The names
+  of the engines come with the settings, since the server knows those without asking, so it is always clear which engine
+  does what. Until the lists of models are there, a model goes by the name it has in the file.
+- **A worksite also says what is kept for an engine that does not work there,** since the file has it.
+- **An empty picker says what holds then and where that comes from.** A phone has no room for that in the picker, so it
+  stands below.
+- **A worksite says in a sentence what it works with,** and has pickers only for what is made different there. Making it
+  the same again clears that area for every engine, but not the subagents of another area.
 
 ## Open
 

@@ -19,8 +19,8 @@ pub struct ModelChoice {
     pub effort: Option<String>,
 }
 
-/// What one engine works with in each role. A job of a level without its own takes what `job_default` says, and the
-/// summary of a channel what `job_low` says, and then `job_default`.
+/// What one engine works with in each role. What is left out the engine decides, but the summary of a channel takes what
+/// `foreman` says. A level of a job takes nothing from another level.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ModelsChoice {
@@ -70,6 +70,9 @@ pub struct SettingsResponse {
     pub setup: BTreeMap<WorksiteKey, String>,
     /// The names of what the file says and the running server does not do yet, because it reads that when it starts.
     pub waits_for_restart: Vec<String>,
+    /// The engines that this Hopper has, by name. The first does whatever nobody set. It knows them without asking
+    /// their programs, so who shows the settings does not have to wait for `EnginesResponse`.
+    pub known_engines: Vec<String>,
 }
 
 /// Changes what is named here and leaves the rest of the file. A map replaces the one that was there.
