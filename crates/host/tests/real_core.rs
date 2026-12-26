@@ -2,11 +2,15 @@
 //!
 //! Skipped where the core is not installed. `HOPPER_REQUIRE_CORE=1` makes that a failure instead.
 
+#[path = "../rig/src/keeper.rs"]
+mod keeper;
+
 use hopper_domain::SessionId;
 use hopper_host::run::{CommandOutput, CommandRunner, RunOptions};
 use hopper_host::terminals::{
     End, Key, News, Session, Start, State, TerminalError, Terminals, Wait, Watch, core_socket,
 };
+use keeper::Keeper;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Command;
@@ -15,6 +19,7 @@ use std::time::{Duration, Instant};
 struct Core {
     folder: PathBuf,
     env: BTreeMap<String, String>,
+    keeper: Keeper,
 }
 
 impl Core {
@@ -50,9 +55,12 @@ impl Core {
             std::fs::create_dir_all(&sub).unwrap();
             env.insert(var.to_owned(), sub.to_str().unwrap().to_owned());
         }
-        let core = Self { folder, env };
-        core.server("start");
-        Some(core)
+        let keeper = Keeper::start(&env, &[&folder]);
+        Some(Self {
+            folder,
+            env,
+            keeper,
+        })
     }
 
     fn server(&self, what: &str) {
@@ -107,12 +115,10 @@ impl CommandRunner for Core {
 
 impl Drop for Core {
     fn drop(&mut self) {
+        let stopped = self.keeper.finish();
         if !std::thread::panicking() {
-            self.server("stop");
-        } else {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.server("stop")));
+            assert!(stopped, "the core did not stop");
         }
-        let _ = std::fs::remove_dir_all(&self.folder);
     }
 }
 

@@ -1,0 +1,56 @@
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "@playwright/test";
+import { CORE, withDescendants } from "./hopper";
+
+test.skip(!CORE, "HOPPER_TEST_CORE does not name a program that keeps terminals");
+
+function runs(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+
+function kill(pids: number[]): void {
+  for (const pid of pids.filter(runs)) process.kill(pid, "SIGKILL");
+}
+
+/** pnpm does this to the other checks as soon as one has failed, and some time limits do it too. */
+test("a run that is killed leaves no process and no folder", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "hopper-killed-"));
+  const playwright = join(import.meta.dirname, "../../node_modules/@playwright/test/cli.js");
+  const config = join(import.meta.dirname, "killed/playwright.config.ts");
+  const run = spawn(process.execPath, [playwright, "test", "--config", config], {
+    env: { ...process.env, HOPPER_TEST_FOLDER: folder },
+    stdio: ["ignore", "ignore", "inherit"],
+    detached: true,
+  });
+  const ended = new Promise((done) => run.once("exit", done));
+  let pids: number[] = [];
+  try {
+    const started = join(folder, "started");
+    await expect.poll(() => existsSync(started), { timeout: 40_000 }).toBe(true);
+    const own: { folders: string[]; pids: number[] } = JSON.parse(await readFile(started, "utf8"));
+    pids = own.pids;
+    // The core, what holds its terminals, the agent's program in one of them, its engine, and the server.
+    expect(pids.filter(runs).length).toBeGreaterThanOrEqual(5);
+
+    // Some end the process group, and others every descendant.
+    const descendants = await withDescendants([run.pid ?? 0]);
+    process.kill(-(run.pid ?? 0), "SIGKILL");
+    kill(descendants);
+    await ended;
+    const left = () => ({ pids: pids.filter(runs), folders: own.folders.filter(existsSync) });
+    await expect.poll(left, { timeout: 15_000 }).toEqual({ pids: [], folders: [] });
+  } finally {
+    // A failure leaves nothing behind either.
+    if (run.exitCode === null && run.signalCode === null) process.kill(-(run.pid ?? 0), "SIGKILL");
+    kill(pids);
+    await rm(folder, { recursive: true, force: true });
+  }
+});

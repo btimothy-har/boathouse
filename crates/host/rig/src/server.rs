@@ -59,6 +59,11 @@ impl Server {
         }
     }
 
+    /// `None` when the system keeps it running.
+    pub(crate) fn pid(&self) -> Option<u32> {
+        self.child.as_ref().map(Child::id)
+    }
+
     /// As a crash or a power cut would.
     pub fn kill(mut self) {
         let child = self.child.as_mut().expect("a server of the test's own");

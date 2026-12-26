@@ -7,6 +7,9 @@
 mod by_hand;
 mod comes_back;
 mod guards;
+mod keeper;
+#[cfg(test)]
+mod killed;
 mod own_folders;
 mod phase_2;
 mod phase_3;
@@ -25,6 +28,7 @@ pub use two_engines::two_engines;
 pub use upgrade::upgrade;
 
 use hopper_fake_engine::real::is_required;
+use keeper::Keeper;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -121,7 +125,22 @@ impl Binary {
     }
 }
 
-/// Everything one run needs. Dropping it stops the core and removes the folder.
+/// Whether the core is installed. `HOPPER_REQUIRE_CORE=1` makes a no a failure.
+fn has_core() -> bool {
+    let found = Command::new("herdr-core").arg("--version").output();
+    let found = found.is_ok_and(|out| out.status.success());
+    assert!(
+        found || !is_required("HOPPER_REQUIRE_CORE"),
+        "a core is required and there is no herdr-core"
+    );
+    if !found {
+        eprintln!("skipped: herdr-core is not installed");
+    }
+    found
+}
+
+/// Everything one run needs. Dropping it stops the core and removes the folders, and so does the end of the test's own
+/// process.
 pub struct Rig {
     /// Short and temporary, for the core and for whatever a test needs.
     pub folder: PathBuf,
@@ -131,6 +150,7 @@ pub struct Rig {
     pub repository: PathBuf,
     env: BTreeMap<String, String>,
     program: PathBuf,
+    keeper: Keeper,
 }
 
 impl Rig {
@@ -140,13 +160,7 @@ impl Rig {
     /// `env` is laid over a home of the rig's own, for an engine that needs one with its settings in it.
     pub fn new(binary: Binary, engine: &str, env: &[(String, String)]) -> Option<Self> {
         static NEXT: AtomicU32 = AtomicU32::new(0);
-        let found = Command::new("herdr-core").arg("--version").output();
-        if !found.is_ok_and(|out| out.status.success()) {
-            assert!(
-                !is_required("HOPPER_REQUIRE_CORE"),
-                "a core is required and there is no herdr-core"
-            );
-            eprintln!("skipped: herdr-core is not installed");
+        if !has_core() {
             return None;
         }
         let program = binary.path();
@@ -210,18 +224,20 @@ impl Rig {
         std::fs::create_dir_all(login).expect("a folder");
         let profile = login.join(".profile");
         std::fs::write(profile, format!("PATH='{}'\n", all["PATH"])).expect("a file");
+        let both = home.parent().expect("the folder of both");
+        let keeper = Keeper::start(&all, &[&folder, both]);
         let rig = Self {
             folder,
             home,
             repository,
             env: all,
             program,
+            keeper,
         };
         rig.git(&rig.repository, &["init", "-q", "-b", "main"]);
         std::fs::write(rig.repository.join("a.txt"), "one\n").expect("a file");
         rig.git(&rig.repository, &["add", "-A"]);
         rig.git(&rig.repository, &["commit", "-q", "-m", "first"]);
-        rig.core("start");
         Some(rig)
     }
 
@@ -293,22 +309,18 @@ impl Rig {
     }
 
     pub fn serve(&self) -> Server {
-        Server::start(self.command(&self.program), &self.home)
+        let server = Server::start(self.command(&self.program), &self.home);
+        self.keeper.minds(server.pid().expect("its process id"));
+        server
     }
 }
 
 impl Drop for Rig {
     fn drop(&mut self) {
-        let stopped = self
-            .command("herdr-core")
-            .args(["server", "stop"])
-            .output()
-            .is_ok_and(|out| out.status.success());
+        let stopped = self.keeper.finish();
         if !std::thread::panicking() {
             assert!(stopped, "the core did not stop");
         }
-        let _ = std::fs::remove_dir_all(&self.folder);
-        let _ = std::fs::remove_dir_all(self.home.parent().expect("the folder of both"));
     }
 }
 

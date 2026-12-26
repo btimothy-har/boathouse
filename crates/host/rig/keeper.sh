@@ -1,0 +1,71 @@
+#!/bin/sh
+# Ends what a test started once the test is over, however that came about: a core goes on without the one who started
+# it, and a test that is killed has no time to stop it.
+#
+#   keeper.sh CORE FOLDER...
+#
+# CORE is the program that keeps terminals, or empty for a test without one. It is started and stopped in this
+# script's environment. The FOLDERs are removed at the end.
+#
+# It says `ready`, and then reads what the test says, a line each:
+#
+#   server PID   this server of the test runs now
+#   done         the test has stopped its servers
+#
+# When the test ends without `done`, the pipe closes. At the end it says `stopped`, unless the core did not stop.
+#
+# Nobody who ends the test may end this with it. Some end a process group, so whoever starts this puts it in one of its
+# own. Others, such as pnpm, end every descendant, so the script goes on in the background and what was started ends.
+
+# In a process of its own, since a test that is gone reads nothing, and writing to it would end the script.
+say() {
+  (echo "$1") 2>/dev/null
+}
+
+finish() {
+  # First the server, which would start a core that is gone. Its number may be another program's by now.
+  if [ -n "$server" ]; then
+    case $(ps -ww -o command= -p "$server") in
+      *" serve") kill -s KILL "$server" ;;
+    esac
+  fi
+  # One that was installed is the login service's, which would start it again.
+  if [ -n "$HOPPER_HOME" ] && [ -x "$HOPPER_HOME/bin/hopper" ]; then
+    "$HOPPER_HOME/bin/hopper" uninstall --stop-agents >/dev/null
+  fi
+  stopped=stopped
+  if [ -n "$core" ]; then
+    "$core" server stop >/dev/null || stopped=
+  fi
+  # What has just ended may still have written a file meanwhile.
+  for _ in 1 2 3 4 5; do
+    rm -rf "$@" 2>/dev/null && break
+    sleep 0.2
+  done
+  [ -z "$stopped" ] || say stopped
+}
+
+keep() {
+  core=$1
+  shift
+  server=
+  if [ -n "$core" ] && ! "$core" server start </dev/null >/dev/null; then
+    finish "$@" >/dev/null
+    return
+  fi
+  say ready
+  while read -r what pid; do
+    case $what in
+      server) server=$pid ;;
+      done)
+        server=
+        break
+        ;;
+    esac
+  done
+  finish "$@"
+}
+
+# A shell gives what it puts in the background no input, unless it is told which.
+exec 3<&0
+keep "$@" <&3 3<&- &
