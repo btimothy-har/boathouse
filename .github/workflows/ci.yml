@@ -52,12 +52,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        runner: [ubuntu-latest]
+        build: [lean]
+        variant: [rust, rustb, rustb2]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
         include:
-          - {runner: macos-15, build: lean, variant: onejob, cache: none}
-          - {runner: macos-15, build: lean, variant: onejob}
-          - {runner: ubuntu-latest, build: lean, variant: rustb, cache: none}
-          - {runner: ubuntu-latest, build: lean, variant: rustb}
-          - {runner: ubuntu-latest, build: lean, variant: web}
+          - {runner: macos-15, build: lean, variant: onejob, n: 11}
+          - {runner: macos-15, build: lean, variant: onejob, n: 12}
+          - {runner: macos-15, build: lean, variant: onejob, n: 13}
+          - {runner: macos-15, build: lean, variant: onejob, n: 14}
+          - {runner: macos-15, build: lean, variant: onejob, n: 15}
+          - {runner: macos-15, build: lean, variant: onejob, n: 16}
+          - {runner: macos-15, build: lean, variant: onejob, n: 17}
+          - {runner: macos-15, build: lean, variant: onejob, n: 18}
+          - {runner: macos-15, build: lean, variant: onejob2, n: 21}
+          - {runner: macos-15, build: lean, variant: onejob2, n: 22}
+          - {runner: macos-15, build: lean, variant: onejob2, n: 23}
+          - {runner: macos-15, build: lean, variant: onejob2, n: 24}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
