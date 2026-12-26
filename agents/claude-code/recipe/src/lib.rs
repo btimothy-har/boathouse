@@ -44,6 +44,10 @@ const QUIET: [(&str, &str); 6] = [
 const SUBAGENT_MODEL: &str = "HOPPER_SUBAGENT_MODEL";
 const SUBAGENT_EFFORT: &str = "HOPPER_SUBAGENT_EFFORT";
 
+/// Where the adapter finds the prompt that goes in the place of Claude Code's own. Empty for a role that keeps that one.
+/// With `--system-prompt-file` Claude Code never asks the adapter, and the server's rules would not reach the model.
+const PROMPT: &str = "HOPPER_PROMPT";
+
 /// Without these Claude Code goes by the person's own settings.
 fn flags(set: &ModelChoice) -> Vec<String> {
     let model = set.model.iter().map(|model| ["--model", model]);
@@ -306,16 +310,6 @@ impl Engine for Recipe {
             "--strict-mcp-config".to_owned(),
             "--no-chrome".to_owned(),
         ];
-        // After its own prompt: with `--system-prompt-file` the adapter's standing rules never reach the model.
-        match launch.role {
-            Role::Foreman => {
-                args.extend([
-                    "--append-system-prompt-file".to_owned(),
-                    file(FOREMAN_PROMPT),
-                ]);
-            }
-            Role::Operator => {}
-        }
         args.extend(flags(&launch.models.own));
         if let Some(conversation) = &launch.resume {
             let path = Path::new(&conversation.0);
@@ -333,6 +327,11 @@ impl Engine for Recipe {
         let ModelChoice { model, effort } = launch.models.subagents.clone();
         env.push((SUBAGENT_MODEL.to_owned(), model.unwrap_or_default()));
         env.push((SUBAGENT_EFFORT.to_owned(), effort.unwrap_or_default()));
+        let prompt = match launch.role {
+            Role::Foreman => file(FOREMAN_PROMPT),
+            Role::Operator => String::new(),
+        };
+        env.push((PROMPT.to_owned(), prompt));
         Ok(Command {
             program: self.program.clone(),
             args,
